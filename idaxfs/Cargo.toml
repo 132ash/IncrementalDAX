@@ -33,3 +33,7 @@ path = "steps/A3/test.rs"
 name = "a3_overlaybd"
 path = "steps/A3/overlaybd.rs"
 required-features = ["overlaybd"]
+
+[[test]]
+name = "a4"
+path = "steps/A4/test.rs"

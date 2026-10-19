@@ -28,6 +28,7 @@ pub struct LayerCatalog { root: PathBuf }
 impl LayerCatalog {
     pub fn new(root: impl AsRef<Path>) -> Result<Self> {
         fs::create_dir_all(root.as_ref().join("layers"))?;
+        fs::create_dir_all(root.as_ref().join("leases"))?;
         Ok(Self { root: fs::canonicalize(root)? })
     }
     pub fn root(&self) -> &Path { &self.root }
@@ -68,7 +69,8 @@ impl LayerCatalog {
         let record = self.registry()?.objects.into_values().find(|r| r.id == id).context("unknown layer ID")?;
         let file = File::open(&record.path)?;
         if record.encoding == "raw" { ensure!(file.metadata()?.len() == record.length, "immutable layer length changed"); }
-        Ok(Layer { record, file })
+        let lease = Lock::shared(&self.root.join("leases").join(id.0.to_string()))?;
+        Ok(Layer { record, file, _lease: lease })
     }
     fn registry(&self) -> Result<Registry> {
         let path = self.root.join("catalog.json");
@@ -77,7 +79,7 @@ impl LayerCatalog {
     fn lock(&self) -> Result<Lock> { Lock::exclusive(&self.root.join("catalog.lock")) }
 }
 
-pub struct Layer { record: LayerRecord, file: File }
+pub struct Layer { record: LayerRecord, file: File, _lease: Lock }
 impl Layer {
     pub fn record(&self) -> &LayerRecord { &self.record }
     pub fn read(&self, offset: u64, length: usize) -> Result<Vec<u8>> {

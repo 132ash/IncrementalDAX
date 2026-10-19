@@ -9,10 +9,16 @@ use std::path::Path;
 pub(crate) struct Lock(File);
 impl Lock {
     pub fn exclusive(path: &Path) -> Result<Self> {
+        Self::acquire(path, libc::LOCK_EX)
+    }
+    pub fn shared(path: &Path) -> Result<Self> {
+        Self::acquire(path, libc::LOCK_SH)
+    }
+    fn acquire(path: &Path, operation: i32) -> Result<Self> {
         let file = OpenOptions::new().create(true).truncate(false).read(true).write(true).open(path)?;
         loop {
             // SAFETY: live descriptor, flock does not retain a userspace pointer.
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0 { break; }
+            if unsafe { libc::flock(file.as_raw_fd(), operation) } == 0 { break; }
             let e = std::io::Error::last_os_error();
             if e.kind() != std::io::ErrorKind::Interrupted { return Err(e.into()); }
         }
