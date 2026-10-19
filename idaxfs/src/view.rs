@@ -7,14 +7,27 @@ use std::sync::Arc;
 // u64 byte addresses contain 52 page-number bits.
 const BITS: u32 = 52;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Address { Zero, Layer { id: LayerId, offset: u64 } }
+pub enum Address {
+    Zero,
+    Layer { id: LayerId, offset: u64 },
+}
 impl Address {
     pub fn advance(self, delta: u64) -> Self {
-        match self { Self::Zero => self, Self::Layer { id, offset } => Self::Layer { id, offset: offset + delta } }
+        match self {
+            Self::Zero => self,
+            Self::Layer { id, offset } => Self::Layer {
+                id,
+                offset: offset + delta,
+            },
+        }
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Extent { pub offset: u64, pub length: u64, pub address: Address }
+pub struct Extent {
+    pub offset: u64,
+    pub length: u64,
+    pub address: Address,
+}
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Node {
@@ -24,14 +37,25 @@ struct Node {
     spans: Vec<Extent>,
 }
 #[derive(Clone, Serialize, Deserialize)]
-pub struct ViewIndex { length: u64, root: Option<Arc<Node>> }
+pub struct ViewIndex {
+    length: u64,
+    root: Option<Arc<Node>>,
+}
 impl ViewIndex {
-    pub fn empty(length: u64) -> Self { Self { length, root: None } }
-    pub fn len(&self) -> u64 { self.length }
-    pub fn is_empty(&self) -> bool { self.length == 0 }
+    pub fn empty(length: u64) -> Self {
+        Self { length, root: None }
+    }
+    pub fn len(&self) -> u64 {
+        self.length
+    }
+    pub fn is_empty(&self) -> bool {
+        self.length == 0
+    }
     pub fn apply(&self, offset: u64, length: u64, address: Address) -> Result<Self> {
         range(self.length, offset, length)?;
-        if let Address::Layer { offset, .. } = address { range(u64::MAX, offset, length)?; }
+        if let Address::Layer { offset, .. } = address {
+            range(u64::MAX, offset, length)?;
+        }
         let mut next = self.clone();
         let mut cursor = offset;
         while cursor < offset + length {
@@ -42,78 +66,190 @@ impl ViewIndex {
             let mut spans = Vec::new();
             for span in old.into_iter().flat_map(|n| n.spans.iter()) {
                 if span.offset < start {
-                    push(&mut spans, Extent { offset: span.offset, length: span.length.min(start - span.offset), address: span.address });
+                    push(
+                        &mut spans,
+                        Extent {
+                            offset: span.offset,
+                            length: span.length.min(start - span.offset),
+                            address: span.address,
+                        },
+                    );
                 }
                 if span.offset + span.length > start + count {
                     let begin = span.offset.max(start + count);
-                    push(&mut spans, Extent { offset: begin, length: span.offset + span.length - begin, address: span.address.advance(begin - span.offset) });
+                    push(
+                        &mut spans,
+                        Extent {
+                            offset: begin,
+                            length: span.offset + span.length - begin,
+                            address: span.address.advance(begin - span.offset),
+                        },
+                    );
                 }
             }
-            spans.push(Extent { offset: start, length: count, address: address.advance(cursor - offset) });
+            spans.push(Extent {
+                offset: start,
+                length: count,
+                address: address.advance(cursor - offset),
+            });
             spans.sort_by_key(|s| s.offset);
             let mut merged = Vec::new();
-            for s in spans { if s.address != Address::Zero { push(&mut merged, s); } }
+            for s in spans {
+                if s.address != Address::Zero {
+                    push(&mut merged, s);
+                }
+            }
             next.root = replace(&next.root, page, BITS, merged);
             cursor += count;
         }
         Ok(next)
     }
-    pub fn lookup(&self, offset: u64, length: u64) -> Result<Vec<Extent>> { Ok(self.lookup_counted(offset, length)?.0) }
+    pub fn lookup(&self, offset: u64, length: u64) -> Result<Vec<Extent>> {
+        Ok(self.lookup_counted(offset, length)?.0)
+    }
     /// Node visits make history-independent lookup testable without wall-clock noise.
     pub fn lookup_counted(&self, offset: u64, length: u64) -> Result<(Vec<Extent>, usize)> {
         range(self.length, offset, length)?;
-        let mut result = Vec::new(); let mut visits = 0; let mut cursor = offset;
+        let mut result = Vec::new();
+        let mut visits = 0;
+        let mut cursor = offset;
         while cursor < offset + length {
             let base = cursor / PAGE_SIZE * PAGE_SIZE;
             let end = (offset + length - base).min(PAGE_SIZE);
-            let (node, count) = leaf(&self.root, cursor / PAGE_SIZE); visits += count;
+            let (node, count) = leaf(&self.root, cursor / PAGE_SIZE);
+            visits += count;
             let mut pos = cursor - base;
             for span in node.into_iter().flat_map(|n| n.spans.iter()) {
-                let begin = pos.max(span.offset); let stop = end.min(span.offset + span.length);
-                if begin >= stop { continue; }
-                if pos < begin { push(&mut result, Extent { offset: base + pos, length: begin - pos, address: Address::Zero }); }
-                push(&mut result, Extent { offset: base + begin, length: stop - begin, address: span.address.advance(begin - span.offset) });
+                let begin = pos.max(span.offset);
+                let stop = end.min(span.offset + span.length);
+                if begin >= stop {
+                    continue;
+                }
+                if pos < begin {
+                    push(
+                        &mut result,
+                        Extent {
+                            offset: base + pos,
+                            length: begin - pos,
+                            address: Address::Zero,
+                        },
+                    );
+                }
+                push(
+                    &mut result,
+                    Extent {
+                        offset: base + begin,
+                        length: stop - begin,
+                        address: span.address.advance(begin - span.offset),
+                    },
+                );
                 pos = stop;
             }
-            if pos < end { push(&mut result, Extent { offset: base + pos, length: end - pos, address: Address::Zero }); }
+            if pos < end {
+                push(
+                    &mut result,
+                    Extent {
+                        offset: base + pos,
+                        length: end - pos,
+                        address: Address::Zero,
+                    },
+                );
+            }
             cursor = base + end;
         }
         Ok((result, visits))
     }
-    pub fn node_count(&self) -> usize { count_nodes(&self.root) }
+    pub fn node_count(&self) -> usize {
+        count_nodes(&self.root)
+    }
+    pub fn layer_ids(&self) -> std::collections::BTreeSet<LayerId> {
+        fn visit(node: &Option<Arc<Node>>, ids: &mut std::collections::BTreeSet<LayerId>) {
+            if let Some(node) = node {
+                for span in &node.spans {
+                    if let Address::Layer { id, .. } = span.address {
+                        ids.insert(id);
+                    }
+                }
+                visit(&node.left, ids);
+                visit(&node.right, ids);
+            }
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        visit(&self.root, &mut ids);
+        ids
+    }
     pub fn shares_page_index(&self, other: &Self, page: u64) -> bool {
         match (leaf(&self.root, page).0, leaf(&other.root, page).0) {
-            (Some(a), Some(b)) => std::ptr::eq(a, b), (None, None) => true, _ => false,
+            (Some(a), Some(b)) => std::ptr::eq(a, b),
+            (None, None) => true,
+            _ => false,
         }
     }
 }
 fn leaf(root: &Option<Arc<Node>>, page: u64) -> (Option<&Node>, usize) {
-    let mut current = root.as_deref(); let mut visits = 0;
+    let mut current = root.as_deref();
+    let mut visits = 0;
     for bit in (0..BITS).rev() {
         match current {
-            Some(n) => { visits += 1; current = if (page >> bit) & 1 == 0 { n.left.as_deref() } else { n.right.as_deref() }; }
+            Some(n) => {
+                visits += 1;
+                current = if (page >> bit) & 1 == 0 {
+                    n.left.as_deref()
+                } else {
+                    n.right.as_deref()
+                };
+            }
             None => return (None, visits),
         }
     }
-    if current.is_some() { visits += 1; }
+    if current.is_some() {
+        visits += 1;
+    }
     (current, visits)
 }
-fn replace(root: &Option<Arc<Node>>, page: u64, bits: u32, spans: Vec<Extent>) -> Option<Arc<Node>> {
-    if bits == 0 { return if spans.is_empty() { None } else { Some(Arc::new(Node { spans, ..Node::default() })) }; }
+fn replace(
+    root: &Option<Arc<Node>>,
+    page: u64,
+    bits: u32,
+    spans: Vec<Extent>,
+) -> Option<Arc<Node>> {
+    if bits == 0 {
+        return if spans.is_empty() {
+            None
+        } else {
+            Some(Arc::new(Node {
+                spans,
+                ..Node::default()
+            }))
+        };
+    }
     let mut next = root.as_deref().cloned().unwrap_or_default();
-    if (page >> (bits - 1)) & 1 == 0 { next.left = replace(&next.left, page, bits - 1, spans); }
-    else { next.right = replace(&next.right, page, bits - 1, spans); }
-    if next.left.is_none() && next.right.is_none() { None } else { Some(Arc::new(next)) }
+    if (page >> (bits - 1)) & 1 == 0 {
+        next.left = replace(&next.left, page, bits - 1, spans);
+    } else {
+        next.right = replace(&next.right, page, bits - 1, spans);
+    }
+    if next.left.is_none() && next.right.is_none() {
+        None
+    } else {
+        Some(Arc::new(next))
+    }
 }
 fn push(out: &mut Vec<Extent>, span: Extent) {
-    if span.length == 0 { return; }
+    if span.length == 0 {
+        return;
+    }
     if let Some(last) = out.last_mut() {
-        if last.offset + last.length == span.offset && last.address.advance(last.length) == span.address {
-            last.length += span.length; return;
+        if last.offset + last.length == span.offset
+            && last.address.advance(last.length) == span.address
+        {
+            last.length += span.length;
+            return;
         }
     }
     out.push(span);
 }
 fn count_nodes(root: &Option<Arc<Node>>) -> usize {
-    root.as_ref().map_or(0, |n| 1 + count_nodes(&n.left) + count_nodes(&n.right))
+    root.as_ref()
+        .map_or(0, |n| 1 + count_nodes(&n.left) + count_nodes(&n.right))
 }

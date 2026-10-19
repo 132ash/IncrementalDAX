@@ -1,5 +1,9 @@
 use incremental_dax::catalog::LayerCatalog;
-use std::{fs, os::unix::fs::{MetadataExt, PermissionsExt}, sync::Arc};
+use std::{
+    fs,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    sync::Arc,
+};
 
 #[test]
 fn identities_bounds_immutability_and_reopen() -> anyhow::Result<()> {
@@ -35,10 +39,13 @@ fn concurrent_registration() -> anyhow::Result<()> {
     let path = dir.path().join("data");
     fs::write(&path, [17; 4096])?;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
-    let tasks: Vec<_> = (0..16).map(|_| {
-        let catalog = catalog.clone(); let path = path.clone();
-        std::thread::spawn(move || catalog.register_layer("one-source", &path).unwrap())
-    }).collect();
+    let tasks: Vec<_> = (0..16)
+        .map(|_| {
+            let catalog = catalog.clone();
+            let path = path.clone();
+            std::thread::spawn(move || catalog.register_layer("one-source", &path).unwrap())
+        })
+        .collect();
     let ids: Vec<_> = tasks.into_iter().map(|t| t.join().unwrap()).collect();
     assert!(ids.iter().all(|id| *id == ids[0]));
     Ok(())
