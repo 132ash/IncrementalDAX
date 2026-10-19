@@ -1,0 +1,80 @@
+//! Stable object identities; no content deduplication and no instance-local IDs.
+use crate::durable::{range, read_json, sync_dir, write_json, Lock};
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct LayerId(pub u64);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LayerRecord {
+    pub id: LayerId,
+    pub source_ref: String,
+    pub length: u64,
+    pub path: PathBuf,
+}
+#[derive(Default, Serialize, Deserialize)]
+struct Registry { next: u64, objects: BTreeMap<String, LayerRecord> }
+
+#[derive(Clone)]
+pub struct LayerCatalog { root: PathBuf }
+impl LayerCatalog {
+    pub fn new(root: impl AsRef<Path>) -> Result<Self> {
+        fs::create_dir_all(root.as_ref().join("layers"))?;
+        Ok(Self { root: fs::canonicalize(root)? })
+    }
+    pub fn root(&self) -> &Path { &self.root }
+    /// The caller transfers immutable ownership: no writable fd/mapping or external
+    /// writer may remain. Mode bits are a misuse check, not a security boundary.
+    /// A hard link retains the original inode even if the input pathname moves.
+    pub fn register_layer(&self, source_ref: &str, path: &Path) -> Result<LayerId> {
+        ensure!(!source_ref.is_empty(), "empty source reference");
+        let _lock = self.lock()?;
+        let mut registry = self.registry()?;
+        if let Some(old) = registry.objects.get(source_ref) { return Ok(old.id); }
+        let file = File::open(path)?;
+        let meta = file.metadata()?;
+        ensure!(meta.is_file(), "layer must be a regular file");
+        ensure!(meta.permissions().mode() & 0o222 == 0, "published layer must be read-only");
+        file.sync_all()?;
+        registry.next = registry.next.checked_add(1).context("layer ID exhausted")?;
+        let id = LayerId(registry.next);
+        let target = self.root.join("layers").join(format!("{}.data", id.0));
+        // An unpublished link from an interrupted transaction has no readers.
+        if target.exists() { fs::remove_file(&target)?; }
+        fs::hard_link(path, &target).context("layer import needs same-filesystem immutable ownership")?;
+        let linked = fs::metadata(&target)?;
+        ensure!((meta.dev(), meta.ino()) == (linked.dev(), linked.ino()), "source replaced during import");
+        sync_dir(&self.root.join("layers"))?;
+        registry.objects.insert(source_ref.into(), LayerRecord { id, source_ref: source_ref.into(), length: meta.len(), path: target });
+        write_json(&self.root.join("catalog.json"), &registry)?;
+        Ok(id)
+    }
+    pub fn open_layer(&self, id: LayerId) -> Result<Layer> {
+        let _lock = self.lock()?;
+        let record = self.registry()?.objects.into_values().find(|r| r.id == id).context("unknown layer ID")?;
+        let file = File::open(&record.path)?;
+        ensure!(file.metadata()?.len() == record.length, "immutable layer length changed");
+        Ok(Layer { record, file })
+    }
+    fn registry(&self) -> Result<Registry> {
+        let path = self.root.join("catalog.json");
+        if path.exists() { read_json(&path) } else { Ok(Registry::default()) }
+    }
+    fn lock(&self) -> Result<Lock> { Lock::exclusive(&self.root.join("catalog.lock")) }
+}
+
+pub struct Layer { record: LayerRecord, file: File }
+impl Layer {
+    pub fn record(&self) -> &LayerRecord { &self.record }
+    pub fn read(&self, offset: u64, length: usize) -> Result<Vec<u8>> {
+        range(self.record.length, offset, length as u64)?;
+        let mut bytes = vec![0; length];
+        self.file.read_exact_at(&mut bytes, offset)?;
+        Ok(bytes)
+    }
+}
