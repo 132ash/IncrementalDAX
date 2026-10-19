@@ -15,3 +15,7 @@ tempfile = "3"
 [[test]]
 name = "a1"
 path = "steps/A1/test.rs"
+
+[[test]]
+name = "a2"
+path = "steps/A2/test.rs"
