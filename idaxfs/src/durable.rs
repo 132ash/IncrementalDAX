@@ -8,6 +8,13 @@ use std::path::Path;
 
 pub(crate) struct Lock(File);
 impl Lock {
+    pub fn try_exclusive(path: &Path) -> Result<Option<Self>> {
+        match Self::acquire(path, libc::LOCK_EX | libc::LOCK_NB) {
+            Ok(lock) => Ok(Some(lock)),
+            Err(e) if e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
     pub fn exclusive(path: &Path) -> Result<Self> {
         Self::acquire(path, libc::LOCK_EX)
     }

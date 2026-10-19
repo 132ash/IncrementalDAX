@@ -1,7 +1,7 @@
 //! A single branch: immutable view + dense private pages. Mutable operations
 //! require exclusive Rust access; Linux inode/page-table locking belongs outside.
-use crate::{durable::range,shared_pages::SharedPageStore,view::ViewIndex,writable::WritableLayer,PAGE_SIZE};
-use anyhow::Result;
+use crate::{durable::{range,Lock},shared_pages::SharedPageStore,view::ViewIndex,writable::WritableLayer,PAGE_SIZE};
+use anyhow::{ensure,Context,Result};
 use std::{fs,path::{Path,PathBuf}};
 
 pub struct Instance {
@@ -9,17 +9,21 @@ pub struct Instance {
     pub(crate) store: SharedPageStore,
     pub(crate) upper: WritableLayer,
     pub(crate) directory: PathBuf,
+    pub(crate) pending: bool,
+    pub(crate) _owner: Lock,
 }
 impl Instance {
     pub fn create(directory:impl AsRef<Path>,view:ViewIndex,store:SharedPageStore)->Result<Self> {
         fs::create_dir(directory.as_ref())?;
+        let owner=Lock::try_exclusive(&directory.as_ref().join("instance.lock"))?.context("instance already open")?;
         let upper=WritableLayer::create(directory.as_ref().join("upper-0.block"))?;
-        Ok(Self{view,store,upper,directory:directory.as_ref().into()})
+        Ok(Self{view,store,upper,directory:fs::canonicalize(directory)?,pending:false,_owner:owner})
     }
     pub fn view(&self)->&ViewIndex {&self.view}
     pub fn writable(&self)->&WritableLayer {&self.upper}
     pub fn directory(&self)->&Path {&self.directory}
     pub fn read(&self,offset:u64,length:usize)->Result<Vec<u8>> {
+        ensure!(!self.pending,"checkpoint recovery required");
         range(self.view.len(),offset,length as u64)?;
         let mut bytes=Vec::with_capacity(length);let mut cursor=offset;
         while cursor<offset+length as u64 {
@@ -35,6 +39,7 @@ impl Instance {
         Ok(self.store.acquire_view(&self.view,page*PAGE_SIZE)?.map()?.bytes().to_vec())
     }
     pub fn write(&mut self,offset:u64,data:&[u8])->Result<()> {
+        ensure!(!self.pending,"checkpoint recovery required");
         range(self.view.len(),offset,data.len() as u64)?;
         let mut cursor=0;
         while cursor<data.len(){
@@ -53,5 +58,5 @@ impl Instance {
         while cursor<offset+length {let count=(offset+length-cursor).min(PAGE_SIZE) as usize;self.write(cursor,&zeros[..count])?;cursor+=count as u64;}
         Ok(())
     }
-    pub fn flush(&self)->Result<()> {self.upper.flush()}
+    pub fn flush(&self)->Result<()> {ensure!(!self.pending,"checkpoint recovery required");self.upper.flush()}
 }

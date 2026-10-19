@@ -11,6 +11,11 @@ pub struct WritableLayer {
     copied_bytes: u64,
 }
 impl WritableLayer {
+    pub(crate) fn open_empty(path:&Path)->Result<Self> {
+        let file=OpenOptions::new().read(true).write(true).open(path)?;
+        ensure!(file.metadata()?.len()==0,"uncheckpointed upper cannot be reopened without its index");
+        Ok(Self{path:path.into(),file,pages:BTreeMap::new(),copied_bytes:0})
+    }
     pub fn create(path: impl AsRef<Path>) -> Result<Self> {
         let file=OpenOptions::new().read(true).write(true).create_new(true).open(path.as_ref())?;
         Ok(Self{path:path.as_ref().into(),file,pages:BTreeMap::new(),copied_bytes:0})
