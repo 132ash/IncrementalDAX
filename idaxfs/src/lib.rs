@@ -6,6 +6,7 @@ pub mod shared_pages;
 pub mod writable;
 pub mod instance;
 pub mod checkpoint;
+pub mod branch;
 mod durable;
 
 pub const PAGE_SIZE: u64 = 4096;
