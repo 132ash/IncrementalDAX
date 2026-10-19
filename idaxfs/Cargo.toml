@@ -37,3 +37,7 @@ required-features = ["overlaybd"]
 [[test]]
 name = "a4"
 path = "steps/A4/test.rs"
+
+[[test]]
+name = "a5"
+path = "steps/A5/test.rs"
