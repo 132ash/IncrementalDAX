@@ -1,0 +1,137 @@
+//! Format adaptation. All higher layers consume complete 4 KiB pages.
+use crate::{catalog::{LayerCatalog, LayerId}, durable::{range, read_json, sync_dir, write_json, Lock}, view::{Address, ViewIndex}, PAGE_SIZE};
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fs::{self, File}, io::Write, os::unix::fs::PermissionsExt, path::PathBuf, sync::{Arc, Mutex}};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct PageId { pub layer: LayerId, pub offset: u64 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FileRegion { pub page: PageId, pub path: PathBuf, pub offset: u64 }
+
+pub trait LayerSource: Send + Sync {
+    fn read(&self, offset: u64, length: usize) -> Result<Vec<u8>>;
+}
+
+pub struct PagePreparer {
+    catalog: LayerCatalog,
+    adapters: Mutex<BTreeMap<LayerId, Arc<dyn LayerSource>>>,
+}
+impl PagePreparer {
+    pub fn new(catalog: LayerCatalog) -> Result<Self> {
+        fs::create_dir_all(catalog.root().join("pages"))?;
+        Ok(Self { catalog, adapters: Mutex::new(BTreeMap::new()) })
+    }
+    pub fn catalog(&self) -> &LayerCatalog { &self.catalog }
+    /// Attach an immutable byte reader (including AgentENV remote VirtualFile).
+    /// It must implement the exact object registered under this ID.
+    pub fn attach(&self, id: LayerId, source: Arc<dyn LayerSource>) -> Result<()> {
+        self.catalog.open_layer(id)?;
+        let mut adapters = self.adapters.lock().unwrap();
+        ensure!(!adapters.contains_key(&id), "adapter already attached");
+        adapters.insert(id, source); Ok(())
+    }
+    pub fn read(&self, id: LayerId, offset: u64, length: usize) -> Result<Vec<u8>> {
+        let layer = self.catalog.open_layer(id)?;
+        range(layer.record().length, offset, length as u64)?;
+        let adapter = self.adapters.lock().unwrap().get(&id).cloned();
+        let data = if let Some(adapter) = adapter { adapter.read(offset, length)? }
+        else { layer.read(offset, length)? };
+        ensure!(data.len() == length, "source returned a short page; refusing publication");
+        Ok(data)
+    }
+    /// Stable key is layer identity and aligned offset, never the view ID.
+    pub fn prepare_page(&self, page: PageId) -> Result<FileRegion> {
+        ensure!(page.offset % PAGE_SIZE == 0, "unaligned page");
+        let layer = self.catalog.open_layer(page.layer)?;
+        let record = layer.record();
+        ensure!(page.offset < record.length, "page outside layer");
+        if record.encoding == "raw" && record.length - page.offset >= PAGE_SIZE {
+            return Ok(FileRegion { page, path: record.path.clone(), offset: page.offset });
+        }
+        let base = self.catalog.root().join("pages").join(format!("{}-{}", page.layer.0, page.offset));
+        let _lock = Lock::exclusive(&base.with_extension("lock"))?;
+        let target = base.with_extension("data");
+        if !target.exists() {
+            let length = (record.length - page.offset).min(PAGE_SIZE) as usize;
+            let mut data = self.read(page.layer, page.offset, length)?;
+            data.resize(PAGE_SIZE as usize, 0);
+            publish_page(&target, &data)?;
+        }
+        ensure!(fs::metadata(&target)?.len() == PAGE_SIZE, "invalid published page length");
+        Ok(FileRegion { page, path: target, offset: 0 })
+    }
+    /// A recipe contains every contributing identity AND source offset. Equal
+    /// delta bytes over different parents therefore cannot alias a composite.
+    pub fn prepare_view_page(&self, view: &ViewIndex, offset: u64) -> Result<FileRegion> {
+        ensure!(offset % PAGE_SIZE == 0 && offset < view.len(), "invalid view page");
+        let length = PAGE_SIZE.min(view.len() - offset);
+        let mut spans = view.lookup(offset, length)?;
+        if length == PAGE_SIZE && spans.len() == 1 {
+            if let Address::Layer { id, offset } = spans[0].address {
+                if offset % PAGE_SIZE == 0 { return self.prepare_page(PageId { layer: id, offset }); }
+            }
+        }
+        for span in &mut spans { span.offset -= offset; }
+        let recipe = serde_json::to_string(&(length, &spans))?;
+        let _lock = Lock::exclusive(&self.catalog.root().join("recipes.lock"))?;
+        let table_path = self.catalog.root().join("recipes.json");
+        let mut table: BTreeMap<String, LayerId> = if table_path.exists() { read_json(&table_path)? } else { BTreeMap::new() };
+        let id = if let Some(id) = table.get(&recipe) { *id } else {
+            let mut data = vec![0; PAGE_SIZE as usize];
+            for span in &spans {
+                if let Address::Layer { id, offset } = span.address {
+                    let bytes = self.read(id, offset, span.length as usize)?;
+                    data[span.offset as usize..(span.offset+span.length) as usize].copy_from_slice(&bytes);
+                }
+            }
+            let path = self.catalog.root().join("composite.data");
+            publish_page(&path, &data)?;
+            let id = self.catalog.register_layer(&format!("composite:{recipe}"), &path)?;
+            table.insert(recipe, id);
+            write_json(&table_path, &table)?;
+            fs::remove_file(path)?;
+            id
+        };
+        self.prepare_page(PageId { layer: id, offset: 0 })
+    }
+}
+fn publish_page(path: &std::path::Path, data: &[u8]) -> Result<()> {
+    let pending = path.with_extension("pending");
+    // A previous interrupted preparation may leave a read-only pending inode.
+    if pending.exists() { fs::remove_file(&pending)?; }
+    let mut file = File::create(&pending)?; file.write_all(data)?;
+    file.set_permissions(fs::Permissions::from_mode(0o444))?; file.sync_all()?;
+    fs::rename(pending, path)?; sync_dir(path.parent().context("missing parent")?)
+}
+
+#[cfg(feature = "overlaybd")]
+pub mod overlay {
+    use super::*;
+    use overlaybd::virtual_file::VirtualFile;
+    /// Consume OverlayBD's already merged index. moffset belongs to the
+    /// decompressed layer stream; it is never used to mmap a compressed file.
+    pub fn import_mappings(length: u64, mappings: &[overlaybd::index::SegmentMapping], layers: &[LayerId]) -> Result<ViewIndex> {
+        let mut view = ViewIndex::empty(length);
+        for m in mappings {
+            let address = if m.zeroed { Address::Zero } else {
+                Address::Layer { id: *layers.get(m.tag as usize).context("unknown OverlayBD layer tag")?, offset: m.moffset.checked_mul(512).context("source offset overflow")? }
+            };
+            view = view.apply(m.offset().checked_mul(512).context("logical offset overflow")?, m.length() as u64 * 512, address)?;
+        }
+        Ok(view)
+    }
+    /// Blocking core adapter. Call from a normal thread / spawn_blocking, never
+    /// from inside a Tokio async task. No parser or decompressor is reimplemented.
+    pub struct OverlaySource { file: Arc<dyn VirtualFile>, runtime: tokio::runtime::Runtime }
+    impl OverlaySource {
+        pub fn new(file: Arc<dyn VirtualFile>) -> Result<Self> {
+            Ok(Self { file, runtime: tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build()? })
+        }
+    }
+    impl LayerSource for OverlaySource {
+        fn read(&self, offset: u64, length: usize) -> Result<Vec<u8>> {
+            Ok(self.runtime.block_on(self.file.read_at(offset, length))?.to_vec())
+        }
+    }
+}

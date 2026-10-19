@@ -16,7 +16,10 @@ pub struct LayerRecord {
     pub source_ref: String,
     pub length: u64,
     pub path: PathBuf,
+    #[serde(default = "raw_encoding")]
+    pub encoding: String,
 }
+fn raw_encoding() -> String { "raw".into() }
 #[derive(Default, Serialize, Deserialize)]
 struct Registry { next: u64, objects: BTreeMap<String, LayerRecord> }
 
@@ -32,6 +35,11 @@ impl LayerCatalog {
     /// writer may remain. Mode bits are a misuse check, not a security boundary.
     /// A hard link retains the original inode even if the input pathname moves.
     pub fn register_layer(&self, source_ref: &str, path: &Path) -> Result<LayerId> {
+        self.register_encoded(source_ref, path, fs::metadata(path)?.len(), "raw")
+    }
+    /// The persisted encoding describes how to reopen the container; length is
+    /// the uncompressed address space, not necessarily the container file size.
+    pub fn register_encoded(&self, source_ref: &str, path: &Path, length: u64, encoding: &str) -> Result<LayerId> {
         ensure!(!source_ref.is_empty(), "empty source reference");
         let _lock = self.lock()?;
         let mut registry = self.registry()?;
@@ -50,7 +58,8 @@ impl LayerCatalog {
         let linked = fs::metadata(&target)?;
         ensure!((meta.dev(), meta.ino()) == (linked.dev(), linked.ino()), "source replaced during import");
         sync_dir(&self.root.join("layers"))?;
-        registry.objects.insert(source_ref.into(), LayerRecord { id, source_ref: source_ref.into(), length: meta.len(), path: target });
+        if encoding == "raw" { ensure!(length == meta.len(), "raw length mismatch"); }
+        registry.objects.insert(source_ref.into(), LayerRecord { id, source_ref: source_ref.into(), length, path: target, encoding: encoding.into() });
         write_json(&self.root.join("catalog.json"), &registry)?;
         Ok(id)
     }
@@ -58,7 +67,7 @@ impl LayerCatalog {
         let _lock = self.lock()?;
         let record = self.registry()?.objects.into_values().find(|r| r.id == id).context("unknown layer ID")?;
         let file = File::open(&record.path)?;
-        ensure!(file.metadata()?.len() == record.length, "immutable layer length changed");
+        if record.encoding == "raw" { ensure!(file.metadata()?.len() == record.length, "immutable layer length changed"); }
         Ok(Layer { record, file })
     }
     fn registry(&self) -> Result<Registry> {
@@ -72,6 +81,7 @@ pub struct Layer { record: LayerRecord, file: File }
 impl Layer {
     pub fn record(&self) -> &LayerRecord { &self.record }
     pub fn read(&self, offset: u64, length: usize) -> Result<Vec<u8>> {
+        ensure!(self.record.encoding == "raw", "encoded layer needs a LayerSource adapter");
         range(self.record.length, offset, length as u64)?;
         let mut bytes = vec![0; length];
         self.file.read_exact_at(&mut bytes, offset)?;
