@@ -15,7 +15,8 @@
 | 1. AgentENV 的代码结构怎样？ | [代码结构与关键调用链](01-code-structure.md) |
 | 2. 数据如何统一共享，模块怎样划分，接下来读什么？ | [文件系统设计、概念解释与修改位置](02-change-points.md) |
 | 3. 如何先独立完成文件系统，再集成沙箱？ | [分模块实现与测试计划](03-implementation-plan.md) |
-| 4. A9–A13 需要什么环境，本机缺什么，DAX 怎样实现？ | [环境准备与 DAX 实现指导](04-environment-and-dax-design.md) |
+| 4. 已经准备了什么环境，如何构建和启动？ | [已准备的环境](04-prepared-environment.md) |
+| 5. guest 中的 DAX 文件系统应该怎样实现？ | [DAX 实现计划](05-dax-implementation-plan.md) |
 
 ## 分析边界
 

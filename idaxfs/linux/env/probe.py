@@ -12,6 +12,8 @@ import shutil
 import subprocess
 import tempfile
 
+PROJECT = Path(__file__).resolve().parents[2]
+
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
@@ -20,7 +22,9 @@ def run(*args, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", default="6.19.9+")
-    parser.add_argument("--kernel", type=Path, default=Path("/boot/vmlinuz-6.19.9+"))
+    parser.add_argument("--kernel", type=Path, default=PROJECT / "build/kernel-basic/arch/x86/boot/bzImage")
+    parser.add_argument("--host-modules", action="store_true",
+                        help="load installed host modules; only for a matching --kernel/--release")
     parser.add_argument("--accel", choices=("kvm", "tcg"), default="kvm")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args()
@@ -33,7 +37,9 @@ def main():
         finally:
             os.close(fd)
 
-    with tempfile.TemporaryDirectory(prefix="incremental-dax-env-") as temporary:
+    temporary_root = PROJECT / "build/probes"
+    temporary_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="probe-", dir=temporary_root) as temporary:
         work = Path(temporary)
         root = work / "root"
         for directory in ("bin", "dev", "proc", "sys", "mnt", "modules", "trace"):
@@ -42,8 +48,9 @@ def main():
         for command in ("sh", "mount", "insmod", "sleep", "cat", "grep", "poweroff"):
             (root / "bin" / command).symlink_to("busybox")
         modules = Path("/lib/modules") / args.release / "kernel/drivers/nvdimm"
-        for name in ("nd_btt", "nd_pmem", "nd_virtio", "virtio_pmem"):
-            shutil.copy2(modules / (name + ".ko"), root / "modules")
+        if args.host_modules:
+            for name in ("nd_btt", "nd_pmem", "nd_virtio", "virtio_pmem"):
+                shutil.copy2(modules / (name + ".ko"), root / "modules")
         run("gcc", "-static", "-O2", "-Wall", "-Wextra", "-o", str(root / "probe"),
             str(Path(__file__).with_name("probe.c")))
         fixture = work / "fixture"
@@ -59,8 +66,9 @@ fail() { echo DAX_ENV_FAIL; poweroff -f; exit 1; }
 mount -t devtmpfs devtmpfs /dev || fail
 mount -t proc proc /proc || fail
 mount -t sysfs sysfs /sys || fail
-for name in nd_btt nd_pmem nd_virtio virtio_pmem; do
-    insmod /modules/$name.ko || fail
+for module in /modules/*.ko; do
+    [ -f "$module" ] || continue
+    insmod "$module" || fail
 done
 sleep 1
 echo DEVICE_DAX
@@ -87,7 +95,7 @@ poweroff -f
         command = [
             "qemu-system-x86_64", "-machine", f"q35,accel={args.accel}",
             "-cpu", "host" if args.accel == "kvm" else "max",
-            "-m", "512M,slots=2,maxmem=1G", "-smp", "2",
+            "-m", "2G,slots=2,maxmem=4G", "-smp", "2",
             "-kernel", str(args.kernel), "-initrd", str(initrd),
             "-append", "console=ttyS0 quiet panic=-1 nokaslr",
             "-nographic", "-no-reboot", "-nodefaults", "-serial", "stdio",

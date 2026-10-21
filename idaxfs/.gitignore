@@ -1,1 +1,8 @@
 /target/
+/toolchains/rust/
+/linux/vendor/
+/build/
+/runtime/
+/results/environment/*.log
+/results/environment/kernel-*.config
+__pycache__/

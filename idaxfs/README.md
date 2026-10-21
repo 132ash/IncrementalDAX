@@ -11,7 +11,14 @@
 运行：`cargo test`。需要 Linux 和 Rust；OverlayBD 兼容测试需要能够编译当前 AgentENV 的较新 Rust。
 每步详细说明见对应目录。开发状态和未通过项以各步 `RESULTS.md` 为准。
 
-A9–A13 的环境缺项、准备命令和内核实现边界见
-[环境准备与 DAX 实现指导](../docs/agentenv-incremental-dax/04-environment-and-dax-design.md)。
-基础 DAX 环境可用 `python3 linux/env/probe.py --log /tmp/incremental-dax-env.log` 检查；
-此脚本通过不代表 A9 分层文件系统验收通过。
+工作目录统一为 `/home/shao/IncrementalDAX_moti/incremental-dax`，执行 `source env.sh`
+会进入此目录并启用项目内持久 Rust 工具链。
+
+A9–A13 的环境与实现计划已经拆分：
+
+- [已准备的环境](../docs/agentenv-incremental-dax/04-prepared-environment.md)：实际目录、内核、guest 工具和验证入口。
+- [DAX 实现计划](../docs/agentenv-incremental-dax/05-dax-implementation-plan.md)：待开发的 guest 文件系统和设备协议。
+- [Linux 环境操作说明](linux/README.md)：构建、自动测试和交互 guest。
+- [环境验证结果](results/environment/README.md)：本次实际结果与原始记录。
+
+环境测试通过不代表 A9 分层文件系统验收通过。内核修改目标是 guest；宿主内核和引导配置保持原状。
