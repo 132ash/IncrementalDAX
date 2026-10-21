@@ -10,3 +10,8 @@
 
 运行：`cargo test`。需要 Linux 和 Rust；OverlayBD 兼容测试需要能够编译当前 AgentENV 的较新 Rust。
 每步详细说明见对应目录。开发状态和未通过项以各步 `RESULTS.md` 为准。
+
+A9–A13 的环境缺项、准备命令和内核实现边界见
+[环境准备与 DAX 实现指导](../docs/agentenv-incremental-dax/04-environment-and-dax-design.md)。
+基础 DAX 环境可用 `python3 linux/env/probe.py --log /tmp/incremental-dax-env.log` 检查；
+此脚本通过不代表 A9 分层文件系统验收通过。
