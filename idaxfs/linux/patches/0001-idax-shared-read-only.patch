@@ -1,0 +1,145 @@
+diff --git a/drivers/block/Kconfig b/drivers/block/Kconfig
+index 858320b6e..31c449560 100644
+--- a/drivers/block/Kconfig
++++ b/drivers/block/Kconfig
+@@ -373,3 +373,9 @@ config BLK_DEV_ZONED_LOOP
+ 	  If unsure, say N.
+ 
+ endif # BLK_DEV
++
++config IDAX
++	bool "Experimental immutable layered DAX PCI device"
++	depends on PCI && FS_DAX && ZONE_DEVICE && X86_64
++	help
++	  A9 fixed-address read-only independent-layer export. Experimental.
+diff --git a/drivers/block/Makefile b/drivers/block/Makefile
+index 2d8096eb8..59ead9af5 100644
+--- a/drivers/block/Makefile
++++ b/drivers/block/Makefile
+@@ -41,3 +41,5 @@ obj-$(CONFIG_BLK_DEV_UBLK)			+= ublk_drv.o
+ obj-$(CONFIG_BLK_DEV_ZONED_LOOP) += zloop.o
+ 
+ swim_mod-y	:= swim.o swim_asm.o
++
++obj-$(CONFIG_IDAX) += idax/
+diff --git a/drivers/dax/super.c b/drivers/dax/super.c
+index c00b9dff4..b66c58313 100644
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -523,6 +523,12 @@ struct inode *dax_inode(struct dax_device *dax_dev)
+ }
+ EXPORT_SYMBOL_GPL(dax_inode);
+ 
++bool dax_device_is_shared(struct dax_device *dax_dev)
++{
++	return dax_dev && dax_dev->ops && dax_dev->ops->shared;
++}
++EXPORT_SYMBOL_GPL(dax_device_is_shared);
++
+ void *dax_get_private(struct dax_device *dax_dev)
+ {
+ 	if (!test_bit(DAXDEV_ALIVE, &dax_dev->flags))
+diff --git a/fs/dax.c b/fs/dax.c
+index 289e6254a..ec19f105c 100644
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -392,6 +392,8 @@ static inline unsigned long dax_folio_put(struct folio *folio)
+ 		return ref;
+ 
+ 	folio->mapping = NULL;
++	/* index aliases share: do not leave a nonzero index as a phantom ref. */
++	folio->share = 0;
+ 	order = folio_order(folio);
+ 	if (!order)
+ 		return 0;
+@@ -438,6 +440,12 @@ static void dax_folio_init(void *entry)
+ 	}
+ }
+ 
++/*
++ * Different inode xarray locks do not serialize a shared physical folio.
++ * Association and final disassociation must update its ownership together.
++ */
++static DEFINE_SPINLOCK(dax_association_lock);
++
+ static void dax_associate_entry(void *entry, struct address_space *mapping,
+ 				struct vm_area_struct *vma,
+ 				unsigned long address, bool shared)
+@@ -448,6 +456,7 @@ static void dax_associate_entry(void *entry, struct address_space *mapping,
+ 	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
+ 		return;
+ 
++	spin_lock(&dax_association_lock);
+ 	index = linear_page_index(vma, address & ~(size - 1));
+ 	if (shared && (folio->mapping || dax_folio_is_shared(folio))) {
+ 		if (folio->mapping)
+@@ -463,6 +472,7 @@ static void dax_associate_entry(void *entry, struct address_space *mapping,
+ 		folio->mapping = mapping;
+ 		folio->index = index;
+ 	}
++	spin_unlock(&dax_association_lock);
+ }
+ 
+ static void dax_disassociate_entry(void *entry, struct address_space *mapping,
+@@ -473,7 +483,9 @@ static void dax_disassociate_entry(void *entry, struct address_space *mapping,
+ 	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
+ 		return;
+ 
++	spin_lock(&dax_association_lock);
+ 	dax_folio_put(folio);
++	spin_unlock(&dax_association_lock);
+ }
+ 
+ static struct page *dax_busy_page(void *entry)
+diff --git a/fs/ext4/inode.c b/fs/ext4/inode.c
+index 0c466ccbe..134ff408b 100644
+--- a/fs/ext4/inode.c
++++ b/fs/ext4/inode.c
+@@ -3500,9 +3500,13 @@ static void ext4_set_iomap(struct inode *inode, struct iomap *iomap,
+ 	if (flags & IOMAP_ATOMIC)
+ 		iomap->flags |= IOMAP_F_ATOMIC_BIO;
+ 
+-	if (flags & IOMAP_DAX)
++	if (flags & IOMAP_DAX) {
+ 		iomap->dax_dev = EXT4_SB(inode->i_sb)->s_daxdev;
+-	else
++		/* A9 exports only immutable views. Writes remain rejected by the
++		 * block device; writable shared iomaps require A10 COW handling. */
++		if (sb_rdonly(inode->i_sb) && dax_device_is_shared(iomap->dax_dev))
++			iomap->flags |= IOMAP_F_SHARED;
++	} else
+ 		iomap->bdev = inode->i_sb->s_bdev;
+ 	iomap->offset = EXT4_LBLK_TO_B(inode, map->m_lblk);
+ 	iomap->length = EXT4_LBLK_TO_B(inode, map->m_len);
+diff --git a/include/linux/dax.h b/include/linux/dax.h
+index 9d624f4d9..de509dbde 100644
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -20,6 +20,8 @@ enum dax_access_mode {
+ };
+ 
+ struct dax_operations {
++	/* Immutable physical pages may belong to independent inode mappings. */
++	bool shared;
+ 	/*
+ 	 * direct_access: translate a device-relative
+ 	 * logical-page-offset into an absolute physical pfn. Return the
+@@ -50,6 +52,7 @@ struct dax_holder_operations {
+ };
+ 
+ #if IS_ENABLED(CONFIG_DAX)
++bool dax_device_is_shared(struct dax_device *dax_dev);
+ struct dax_device *alloc_dax(void *private, const struct dax_operations *ops);
+ void *dax_holder(struct dax_device *dax_dev);
+ void put_dax(struct dax_device *dax_dev);
+@@ -76,6 +79,10 @@ static inline bool daxdev_mapping_supported(vm_flags_t vm_flags,
+ 	return dax_synchronous(dax_dev);
+ }
+ #else
++static inline bool dax_device_is_shared(struct dax_device *dax_dev)
++{
++	return false;
++}
+ static inline void *dax_holder(struct dax_device *dax_dev)
+ {
+ 	return NULL;

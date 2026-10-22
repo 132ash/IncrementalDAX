@@ -1,0 +1,444 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Fixed PCI DAX aperture and immutable logical views. No filesystem parsing. */
+#include <linux/pci.h>
+#include <linux/module.h>
+#include <linux/blkdev.h>
+#include <linux/bio.h>
+#include <linux/dax.h>
+#include <linux/memremap.h>
+#include <linux/miscdevice.h>
+#include <linux/file.h>
+#include <linux/uaccess.h>
+#include <linux/highmem.h>
+#include "protocol.h"
+#include "uapi.h"
+
+struct idax_device;
+struct idax_view {
+    struct idax_device *dev;
+    struct gendisk *disk;
+    struct dax_device *dax;
+    struct idax_extent *extents;
+    u64 length, generation;
+    unsigned int count, openers;
+    bool dying;
+    atomic64_t dax_calls, bio_bytes;
+};
+struct idax_device {
+    struct pci_dev *pci;
+    void __iomem *control;
+    void *address;
+    u64 physical, capacity;
+    struct dev_pagemap pgmap;
+    struct mutex lock; /* control transactions and view lifetime */
+    struct idax_view *views[IDAX_MAX_VIEWS];
+    struct miscdevice misc;
+    int major;
+};
+
+static u64 binding_read(struct idax_device *d, u64 index, unsigned int field)
+{
+    return readq(d->control + IDAX_TABLE + index * IDAX_RECORD_SIZE + field);
+}
+
+static int binding_ref(struct idax_device *d, const struct idax_extent *e, bool hold)
+{
+    writeq(e->binding, d->control + IDAX_REG_SELECT);
+    writeq(e->generation, d->control + IDAX_REG_GENERATION);
+    writeq(hold ? IDAX_ACQUIRE : IDAX_RELEASE, d->control + IDAX_REG_HOLD);
+    return readq(d->control + IDAX_REG_RESULT) ? -ESTALE : 0;
+}
+
+/* Immutable arrays allow fault and BIO lookup without the control mutex. */
+static const struct idax_extent *lookup(struct idax_view *v, u64 offset)
+{
+    unsigned int lo = 0, hi = v->count;
+    while (lo < hi) {
+        unsigned int mid = lo + (hi - lo) / 2;
+        const struct idax_extent *e = &v->extents[mid];
+        if (offset < e->logical)
+            hi = mid;
+        else if (offset - e->logical >= e->length)
+            lo = mid + 1;
+        else
+            return e;
+    }
+    return NULL;
+}
+
+static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
+                              enum dax_access_mode mode, void **kaddr,
+                              unsigned long *pfn)
+{
+    struct idax_view *v = dax_get_private(dax);
+    const struct idax_extent *e;
+    u64 logical, off;
+    if (mode != DAX_ACCESS || page >= v->length >> PAGE_SHIFT || nr <= 0)
+        return -ERANGE;
+    logical = (u64)page << PAGE_SHIFT;
+    e = lookup(v, logical);
+    if (!e)
+        return -ENXIO;
+    off = e->offset + logical - e->logical;
+    if (kaddr)
+        *kaddr = v->dev->address + off;
+    if (pfn)
+        *pfn = PHYS_PFN(v->dev->physical + off);
+    atomic64_inc(&v->dax_calls);
+    /* A9 uses 4K PTEs only: aliases must never give one physical folio
+     * conflicting compound orders, even across differently aligned views. */
+    return 1;
+}
+
+static int idax_zero(struct dax_device *dax, pgoff_t page, size_t count)
+{
+    return -EROFS;
+}
+static const struct dax_operations idax_dax_ops = {
+    .direct_access = idax_direct_access,
+    .zero_page_range = idax_zero,
+    .shared = true,
+};
+
+static void idax_submit_bio(struct bio *bio)
+{
+    struct idax_view *v = bio->bi_bdev->bd_disk->private_data;
+    struct bio_vec bv;
+    struct bvec_iter iter;
+    u64 logical = (u64)bio->bi_iter.bi_sector << 9;
+    if (bio_op(bio) != REQ_OP_READ || logical > v->length ||
+        bio->bi_iter.bi_size > v->length - logical) {
+        bio_io_error(bio);
+        return;
+    }
+    bio_for_each_segment(bv, bio, iter) {
+        unsigned int done = 0;
+        void *dest = kmap_local_page(bv.bv_page);
+        while (done < bv.bv_len) {
+            const struct idax_extent *e = lookup(v, logical);
+            unsigned int n;
+            if (!e) {
+                kunmap_local(dest);
+                bio_io_error(bio);
+                return;
+            }
+            n = min_t(u64, bv.bv_len - done, e->length - (logical - e->logical));
+            memcpy(dest + bv.bv_offset + done,
+                   v->dev->address + e->offset + logical - e->logical, n);
+            logical += n;
+            done += n;
+            atomic64_add(n, &v->bio_bytes);
+        }
+        kunmap_local(dest);
+    }
+    bio_endio(bio);
+}
+
+static int idax_open(struct gendisk *disk, blk_mode_t mode)
+{
+    struct idax_view *v = disk->private_data;
+    int ret = 0;
+    mutex_lock(&v->dev->lock);
+    if (v->dying)
+        ret = -ENXIO;
+    else if (mode & BLK_OPEN_WRITE)
+        ret = -EROFS;
+    else
+        v->openers++;
+    mutex_unlock(&v->dev->lock);
+    return ret;
+}
+static void idax_release(struct gendisk *disk)
+{
+    struct idax_view *v = disk->private_data;
+    mutex_lock(&v->dev->lock);
+    v->openers--;
+    mutex_unlock(&v->dev->lock);
+}
+static const struct block_device_operations idax_fops = {
+    .owner = THIS_MODULE, .submit_bio = idax_submit_bio,
+    .open = idax_open, .release = idax_release,
+};
+
+static void release_bindings(struct idax_view *v, unsigned int count)
+{
+    while (count--)
+        WARN_ON(binding_ref(v->dev, &v->extents[count], false));
+}
+
+/* Called with lock held; each acquired range is undone on every failure. */
+static int create_view(struct idax_device *d, struct idax_create *arg)
+{
+    struct queue_limits lim = {
+        .logical_block_size = PAGE_SIZE, .physical_block_size = PAGE_SIZE,
+        .features = BLK_FEAT_DAX | BLK_FEAT_SYNCHRONOUS,
+    };
+    struct idax_view *v;
+    u64 end = 0;
+    unsigned int i, held = 0, id;
+    int ret;
+    if (!arg->generation || !arg->length || !PAGE_ALIGNED(arg->length) ||
+        arg->length > IDAX_CAPACITY || !arg->count || arg->count > IDAX_MAX_EXTENTS)
+        return -EINVAL;
+    for (id = 0; id < IDAX_MAX_VIEWS && d->views[id]; id++)
+        ;
+    if (id == IDAX_MAX_VIEWS)
+        return -ENOSPC;
+    v = kzalloc(sizeof(*v), GFP_KERNEL);
+    if (!v)
+        return -ENOMEM;
+    v->dev = d;
+    v->count = arg->count;
+    v->length = arg->length;
+    v->generation = arg->generation;
+    v->extents = memdup_array_user(u64_to_user_ptr(arg->extents), arg->count,
+                                   sizeof(*v->extents));
+    if (IS_ERR(v->extents)) {
+        ret = PTR_ERR(v->extents);
+        goto free_view;
+    }
+    for (i = 0; i < v->count; i++) {
+        struct idax_extent *e = &v->extents[i];
+        u64 start, length;
+        ret = -EINVAL;
+        if (e->logical != end || !e->length ||
+            !PAGE_ALIGNED(e->offset | e->length) ||
+            e->length > v->length - end || e->binding >= IDAX_MAX_BINDINGS)
+            goto undo;
+        ret = binding_ref(d, e, true);
+        if (ret)
+            goto undo;
+        held++;
+        start = binding_read(d, e->binding, IDAX_OFFSET);
+        length = binding_read(d, e->binding, IDAX_LENGTH);
+        ret = -ERANGE;
+        if (e->offset < start || e->offset - start >= length ||
+            e->length > length - (e->offset - start))
+            goto undo;
+        end += e->length;
+    }
+    ret = -EINVAL;
+    if (end != v->length)
+        goto undo;
+    v->disk = blk_alloc_disk(&lim, dev_to_node(&d->pci->dev));
+    if (IS_ERR(v->disk)) {
+        ret = PTR_ERR(v->disk);
+        goto undo;
+    }
+    v->disk->major = d->major;
+    v->disk->first_minor = id;
+    v->disk->minors = 1;
+    v->disk->flags |= GENHD_FL_NO_PART;
+    v->disk->fops = &idax_fops;
+    v->disk->private_data = v;
+    snprintf(v->disk->disk_name, DISK_NAME_LEN, "idax%u", id);
+    set_capacity(v->disk, v->length >> 9);
+    set_disk_ro(v->disk, true);
+    v->dax = alloc_dax(v, &idax_dax_ops);
+    if (IS_ERR(v->dax)) {
+        ret = PTR_ERR(v->dax);
+        goto put_disk;
+    }
+    set_dax_nocache(v->dax);
+    set_dax_nomc(v->dax);
+    ret = dax_add_host(v->dax, v->disk);
+    if (ret)
+        goto put_dax;
+    ret = device_add_disk(&d->pci->dev, v->disk, NULL);
+    if (ret)
+        goto remove_host;
+    d->views[id] = v;
+    arg->id = id;
+    return 0;
+remove_host:
+    dax_remove_host(v->disk);
+put_dax:
+    kill_dax(v->dax);
+    put_dax(v->dax);
+put_disk:
+    put_disk(v->disk);
+undo:
+    release_bindings(v, held);
+    kfree(v->extents);
+free_view:
+    kfree(v);
+    return ret;
+}
+
+static int destroy_view(struct idax_device *d, unsigned int id)
+{
+    struct idax_view *v;
+    if (id >= IDAX_MAX_VIEWS || !d->views[id])
+        return -ENOENT;
+    v = d->views[id];
+    if (v->openers || v->dying)
+        return -EBUSY;
+    v->dying = true;
+    /* Do not hold our lock over del_gendisk: an in-flight open can need it. */
+    mutex_unlock(&d->lock);
+    del_gendisk(v->disk);
+    dax_remove_host(v->disk);
+    kill_dax(v->dax); /* waits for kernel direct-access readers */
+    put_dax(v->dax);
+    put_disk(v->disk);
+    mutex_lock(&d->lock);
+    d->views[id] = NULL;
+    release_bindings(v, v->count);
+    kfree(v->extents);
+    kfree(v);
+    return 0;
+}
+
+static int inspect(struct idax_device *d, struct idax_inspect *arg)
+{
+    struct idax_view *v;
+    const struct idax_extent *e;
+    struct folio *folio;
+    struct fd f;
+    struct address_space *mapping;
+    void *entry;
+    unsigned long index;
+    if (arg->id >= IDAX_MAX_VIEWS || !(v = d->views[arg->id]))
+        return -ENOENT;
+    if (v->dying)
+        return -EBUSY;
+    e = lookup(v, arg->logical);
+    if (!e)
+        return -ERANGE;
+    f = fdget(arg->fd);
+    if (fd_empty(f))
+        return -EBADF;
+    if (file_inode(fd_file(f))->i_sb->s_bdev != v->disk->part0) {
+        fdput(f);
+        return -EXDEV;
+    }
+    mapping = fd_file(f)->f_mapping;
+    arg->dax_entries = arg->data_folios = 0;
+    xa_lock_irq(&mapping->i_pages);
+    xa_for_each(&mapping->i_pages, index, entry) {
+        if (xa_is_value(entry))
+            arg->dax_entries++;
+        else
+            arg->data_folios++;
+    }
+    xa_unlock_irq(&mapping->i_pages);
+    fdput(f);
+    arg->pfn = PHYS_PFN(d->physical + e->offset + arg->logical - e->logical);
+    folio = page_folio(pfn_to_page(arg->pfn));
+    arg->shares = folio->mapping ? 1 : folio->share;
+    arg->dax_calls = atomic64_read(&v->dax_calls);
+    arg->bio_bytes = atomic64_read(&v->bio_bytes);
+    arg->capacity = d->capacity;
+    arg->page_metadata_bytes = (d->capacity >> PAGE_SHIFT) * sizeof(struct page);
+    return 0;
+}
+
+static long control_ioctl(struct file *file, unsigned int cmd, unsigned long value)
+{
+    struct idax_device *d = container_of(file->private_data, struct idax_device, misc);
+    void __user *arg = (void __user *)value;
+    struct idax_create create;
+    struct idax_inspect stats;
+    u32 id;
+    int ret = -ENOTTY;
+    if (!capable(CAP_SYS_ADMIN))
+        return -EPERM;
+    mutex_lock(&d->lock);
+    switch (cmd) {
+    case IDAX_CREATE:
+        ret = -EFAULT;
+        if (copy_from_user(&create, arg, sizeof(create)))
+            break;
+        ret = create_view(d, &create);
+        if (!ret && copy_to_user(arg, &create, sizeof(create))) {
+            destroy_view(d, create.id);
+            ret = -EFAULT;
+        }
+        break;
+    case IDAX_DESTROY:
+        ret = copy_from_user(&id, arg, sizeof(id)) ? -EFAULT : destroy_view(d, id);
+        break;
+    case IDAX_INSPECT:
+        ret = -EFAULT;
+        if (copy_from_user(&stats, arg, sizeof(stats)))
+            break;
+        ret = inspect(d, &stats);
+        if (!ret && copy_to_user(arg, &stats, sizeof(stats)))
+            ret = -EFAULT;
+        break;
+    }
+    mutex_unlock(&d->lock);
+    return ret;
+}
+static const struct file_operations control_fops = {
+    .owner = THIS_MODULE, .unlocked_ioctl = control_ioctl, .llseek = noop_llseek,
+};
+
+static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
+{
+    struct idax_device *d;
+    int ret = pcim_enable_device(pci);
+    if (ret)
+        return ret;
+    ret = pci_request_regions(pci, "idax");
+    if (ret)
+        return ret;
+    d = devm_kzalloc(&pci->dev, sizeof(*d), GFP_KERNEL);
+    if (!d) {
+        ret = -ENOMEM;
+        goto release_regions;
+    }
+    d->pci = pci;
+    mutex_init(&d->lock);
+    d->control = pcim_iomap(pci, 0, 0);
+    if (!d->control || readq(d->control + IDAX_REG_VERSION) != IDAX_VERSION) {
+        ret = -ENODEV;
+        goto release_regions;
+    }
+    d->physical = pci_resource_start(pci, 2);
+    d->capacity = pci_resource_len(pci, 2);
+    if (d->capacity != readq(d->control + IDAX_REG_CAPACITY) ||
+        d->capacity != IDAX_CAPACITY) {
+        ret = -EINVAL;
+        goto release_regions;
+    }
+    d->pgmap.range.start = d->physical;
+    d->pgmap.range.end = d->physical + d->capacity - 1;
+    d->pgmap.nr_range = 1;
+    d->pgmap.type = MEMORY_DEVICE_FS_DAX;
+    d->pgmap.owner = d;
+    d->address = devm_memremap_pages(&pci->dev, &d->pgmap);
+    if (IS_ERR(d->address)) {
+        ret = PTR_ERR(d->address);
+        goto release_regions;
+    }
+    d->major = register_blkdev(0, "idax");
+    if (d->major < 0) {
+        ret = d->major;
+        goto release_regions;
+    }
+    d->misc = (struct miscdevice) {
+        .minor = MISC_DYNAMIC_MINOR, .name = "idax-control",
+        .fops = &control_fops, .mode = 0600,
+    };
+    ret = misc_register(&d->misc);
+    if (ret) {
+        unregister_blkdev(d->major, "idax");
+        goto release_regions;
+    }
+    pci_set_drvdata(pci, d);
+    dev_info(&pci->dev, "idax: %llu bytes at %#llx; immutable views ready\n",
+             d->capacity, d->physical);
+    return 0;
+release_regions:
+    pci_release_regions(pci);
+    return ret;
+}
+static const struct pci_device_id idax_ids[] = {
+    { PCI_DEVICE(IDAX_VENDOR, IDAX_DEVICE) }, { }
+};
+static struct pci_driver idax_driver = {
+    .name = "incremental-dax", .id_table = idax_ids, .probe = idax_probe,
+};
+builtin_pci_driver(idax_driver);
+MODULE_LICENSE("GPL");

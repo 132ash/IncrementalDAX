@@ -2,7 +2,8 @@
 
 依据 [实施计划](../docs/agentenv-incremental-dax/03-implementation-plan.md) 按 A1–A13 开发。
 `src/` 是独立 Rust 存储库；`steps/A*/` 各自保存目的、实现说明、测试入口和实际结果。
-没有完成内核挂载/DAX 验证之前，这个项目仅是文件系统的存储核心，不代表独立文件系统验收通过。
+当前已完成 A1–A8 存储核心和 [A9 只读分层 DAX](steps/A9/README.md)：真实 ext4 独立挂载、
+固定设备内追加独立文件绑定、跨挂载/跨 VM 共享。A10–A13 的可写混合路径和在线 checkpoint 尚未实现。
 
 所有编号属于同一个持久 store。镜像和 checkpoint 使用同一种只读层。
 模块通过层编号、字节范围和共享文件位置连接，不依赖 AgentENV 沙箱生命周期。
@@ -21,4 +22,5 @@ A9–A13 的环境与实现计划已经拆分：
 - [Linux 环境操作说明](linux/README.md)：构建、自动测试和交互 guest。
 - [环境验证结果](results/environment/README.md)：本次实际结果与原始记录。
 
-环境测试通过不代表 A9 分层文件系统验收通过。内核修改目标是 guest；宿主内核和引导配置保持原状。
+环境测试与 A9 功能验收分别记录；A9 结果见 [steps/A9/RESULTS.md](steps/A9/RESULTS.md)。
+内核修改目标是 guest；宿主内核和引导配置保持原状。

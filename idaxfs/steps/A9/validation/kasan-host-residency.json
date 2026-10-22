@@ -1,0 +1,134 @@
+{
+  "main": [
+    {
+      "mapping": "7936b8000000-7936b860f000 r--s 00000000 fc:00 47483156                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/1.data",
+      "Rss": 60,
+      "Pss": 30,
+      "Shared_Clean": 60,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7936b860f000-7936b8610000 r--s 00000000 fc:00 47483200                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/4.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7936b8610000-7936b8611000 r--s 00610000 fc:00 47483156                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/1.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7936b8611000-7936b8612000 r--s 00000000 fc:00 47483217                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/5.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7936b8612000-7936b8613000 r--s 00000000 fc:00 47483221                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/pages/3-0.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7936b8613000-7936b8614000 r--s 00000000 fc:00 47483222                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/6.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7936b8614000-7936b9fff000 r--s 00614000 fc:00 47483156                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/1.data",
+      "Rss": 16,
+      "Pss": 8,
+      "Shared_Clean": 16,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7936b9fff000-7936ba000000 r--s 00000000 fc:00 47483257                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/7.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    }
+  ],
+  "peer": [
+    {
+      "mapping": "7953b4000000-7953b460f000 r--s 00000000 fc:00 47483156                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/1.data",
+      "Rss": 60,
+      "Pss": 30,
+      "Shared_Clean": 60,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7953b460f000-7953b4610000 r--s 00000000 fc:00 47483200                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/4.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7953b4610000-7953b4611000 r--s 00610000 fc:00 47483156                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/1.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7953b4611000-7953b4612000 r--s 00000000 fc:00 47483217                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/5.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7953b4612000-7953b4613000 r--s 00000000 fc:00 47483221                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/pages/3-0.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7953b4613000-7953b4614000 r--s 00000000 fc:00 47483222                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/6.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7953b4614000-7953b5fff000 r--s 00614000 fc:00 47483156                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/1.data",
+      "Rss": 16,
+      "Pss": 8,
+      "Shared_Clean": 16,
+      "Private_Clean": 0,
+      "Locked": 0
+    },
+    {
+      "mapping": "7953b5fff000-7953b6000000 r--s 00000000 fc:00 47483257                   /home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kasan-1792674333043141681/store-fixture/store/layers/7.data",
+      "Rss": 4,
+      "Pss": 2,
+      "Shared_Clean": 4,
+      "Private_Clean": 0,
+      "Locked": 0
+    }
+  ]
+}

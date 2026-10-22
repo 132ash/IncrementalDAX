@@ -17,6 +17,11 @@ tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 [dev-dependencies]
 tempfile = "3"
 
+[[bin]]
+name = "a9-fixture"
+path = "src/bin/a9-fixture.rs"
+required-features = ["overlaybd"]
+
 [[test]]
 name = "a1"
 path = "steps/A1/test.rs"
@@ -53,3 +58,7 @@ path = "steps/A7/test.rs"
 [[test]]
 name = "a8"
 path = "steps/A8/test.rs"
+
+[[test]]
+name = "a9"
+path = "steps/A9/test.rs"

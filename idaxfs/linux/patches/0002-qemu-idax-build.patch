@@ -1,0 +1,32 @@
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index 36c20d5..b8e1999 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -154,3 +154,5 @@ system_ss.add(when: 'CONFIG_SBSA_REF', if_true: files('sbsa_ec.c'))
+ 
+ # HPPA devices
+ system_ss.add(when: 'CONFIG_LASI', if_true: files('lasi.c'))
++
++system_ss.add(when: 'CONFIG_PCI', if_true: files('idax.c'))
+diff --git a/qapi/meson.build b/qapi/meson.build
+index f81a375..6d5cc00 100644
+--- a/qapi/meson.build
++++ b/qapi/meson.build
+@@ -41,6 +41,7 @@ qapi_all_modules = [
+   'machine-target',
+   'migration',
+   'misc',
++  'idax',
+   'misc-target',
+   'net',
+   'pragma',
+diff --git a/qapi/qapi-schema.json b/qapi/qapi-schema.json
+index c01ec33..9fe73e4 100644
+--- a/qapi/qapi-schema.json
++++ b/qapi/qapi-schema.json
+@@ -80,3 +80,5 @@
+ { 'include': 'virtio.json' }
+ { 'include': 'cryptodev.json' }
+ { 'include': 'cxl.json' }
++
++{ 'include': 'idax.json' }

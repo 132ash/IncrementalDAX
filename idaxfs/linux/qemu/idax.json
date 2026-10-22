@@ -1,0 +1,67 @@
+# Experimental A9 control plane. QMP and passed descriptors are host privileged.
+##
+# @IdaxBinding:
+#
+# One live immutable mapping in the A9 PCI aperture.
+#
+# @index: Binding record number.
+# @generation: Monotonic record generation.
+# @layer: Catalog identity.
+# @offset: Aperture byte offset.
+# @length: Authorized byte length.
+# @file-offset: Actual backing-file byte offset.
+# @device: Host st_dev.
+# @inode: Host st_ino.
+# @refs: Guest view references.
+# @ready: True for a live mapping, false for a retired generation.
+#
+# Since: 8.2
+##
+{ 'struct': 'IdaxBinding',
+  'data': { 'index': 'uint64', 'generation': 'uint64', 'layer': 'uint64',
+            'offset': 'uint64', 'length': 'uint64', 'file-offset': 'uint64',
+            'device': 'uint64', 'inode': 'uint64', 'refs': 'uint64', 'ready': 'bool' } }
+##
+# @x-idax-bind:
+#
+# Bind an authorized immutable file range to unused aperture space.
+#
+# @index: Binding record number.
+# @generation: Monotonic record generation.
+# @layer: Catalog identity.
+# @offset: Aperture byte offset.
+# @length: Authorized byte length.
+# @file-offset: Actual backing-file byte offset.
+# @fdname: Read-only descriptor passed with getfd.
+# @lease-fdname: Shared catalog lease descriptor passed with getfd.
+#
+# Since: 8.2
+##
+{ 'command': 'x-idax-bind',
+  'data': { 'index': 'uint64', 'generation': 'uint64', 'layer': 'uint64',
+            'offset': 'uint64', 'length': 'uint64', 'file-offset': 'uint64',
+            'fdname': 'str', 'lease-fdname': 'str' } }
+##
+# @x-idax-unbind:
+#
+# Unbind only after every guest view reference has been released.
+#
+# @index: Binding record number.
+# @generation: Generation to remove.
+#
+# Since: 8.2
+##
+{ 'command': 'x-idax-unbind',
+  'data': { 'index': 'uint64', 'generation': 'uint64' } }
+##
+# @x-query-idax:
+#
+# Return all live bindings and guest references.
+#
+# @include-retired: Include retired generations for controller reconnect.
+#
+# Returns: Current binding records.
+# Since: 8.2
+##
+{ 'command': 'x-query-idax', 'data': { '*include-retired': 'bool' },
+  'returns': ['IdaxBinding'] }
