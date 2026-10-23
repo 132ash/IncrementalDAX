@@ -16,6 +16,7 @@ struct idax_view {
     struct gendisk *disk;
     struct dax_device *dax;
     struct idax_extent *extents;
+    struct xarray ready_pages; /* immutable additions; freed only while quiesced */
     u64 length, generation;
     unsigned int count, openers;
     bool dying, configuring, paused;
@@ -41,6 +42,9 @@ struct idax_device {
 
 u64 idax_binding_read(struct idax_device *, u64, unsigned int);
 int idax_binding_ref(struct idax_device *, const struct idax_extent *, bool);
+const struct idax_extent *idax_base_lookup(struct idax_view *, u64);
 const struct idax_extent *idax_lookup(struct idax_view *, u64);
+void idax_release_ready(struct idax_view *);
+long idax_ready_ioctl(struct idax_device *, void __user *);
 long idax_checkpoint_ioctl(struct idax_device *, unsigned int, void __user *);
 #endif

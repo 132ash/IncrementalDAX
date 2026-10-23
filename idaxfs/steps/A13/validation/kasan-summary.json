@@ -1,0 +1,31 @@
+{
+  "result": "PASS",
+  "profile": "kasan",
+  "seconds": 11.12933960184455,
+  "source_reads": [
+    0,
+    4096,
+    12288
+  ],
+  "queue": {
+    "outstanding": 0,
+    "submitted": 3,
+    "completed": 3,
+    "canceled": 0
+  },
+  "bytes_and_vm_ready_separate": true,
+  "late_completion_preserves_private": true,
+  "same_host_objects_across_vms": true,
+  "one_vm_unbind_peer_survives": true,
+  "residency_before": [
+    true,
+    true
+  ],
+  "residency_after_pressure": [
+    true,
+    true
+  ],
+  "natural_reclaim": false,
+  "gc_after_last_lease": true,
+  "checkpoint_after_ready_and_late_generation_rejected": true
+}

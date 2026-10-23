@@ -25,7 +25,9 @@ results/environment/    配置、构建日志、串口日志与验证摘要
 今后内核功能修改应通过项目内补丁或明确的源码提交保存，不能只依赖被忽略目录。
 A9 的 guest 驱动、ext4/DAX 补丁和定制 QEMU 已保存在 `idax/`、`patches/`、`qemu/`。
 功能构建及验证见 [A9 操作说明](../steps/A9/README.md) 和
-[A10 私有写入](../steps/A10/README.md)；A10 的 upper 模块及 0004 补丁也在这些受版本管理的目录中。
+[A10 私有写入](../steps/A10/README.md)、[A11 混合 mmap](../steps/A11/README.md)、
+[A12 checkpoint](../steps/A12/README.md) 和 [A13 后台准备](../steps/A13/README.md)。
+upper、checkpoint、ready 模块和 0004–0006 补丁均在这些受版本管理的目录中。
 下文仍描述原有环境测试入口。
 
 ## 构建与验证
@@ -44,6 +46,10 @@ python3 linux/env/run-guest.py --profile kcsan
 python3 linux/env/run-guest.py --suite a9 --profile basic
 # 已按 A10 文档构建后，验证按页写入与文件操作
 python3 linux/env/run-guest.py --suite a10 --profile basic
+python3 linux/env/run-guest.py --suite a11 --profile basic
+python3 linux/env/run-guest.py --suite a12 --profile basic
+python3 linux/env/run-guest.py --suite a13 --profile basic
+# A13 的自然回收验收通过 steps/A13/test.sh basic 运行
 ```
 
 额外的严格 KCSAN 模式使用 `build-kernel.sh kcsan-strict` 和

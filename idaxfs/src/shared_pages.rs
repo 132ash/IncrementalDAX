@@ -20,29 +20,26 @@ impl SharedPageStore {
         &self.preparer
     }
     pub fn acquire(&self, page: PageId) -> Result<PageHandle> {
-        let _transaction =
-            crate::durable::Lock::shared(&self.preparer.catalog().root().join("lifecycle.lock"))?;
-        let lease = self.preparer.catalog().open_layer(page.layer)?;
         let region = self.preparer.prepare_page(page)?;
+        let lease = region.lease.clone().expect("prepared region owns lease");
         Ok(PageHandle {
             region,
             _lease: lease,
         })
     }
     pub fn acquire_view(&self, view: &ViewIndex, offset: u64) -> Result<PageHandle> {
-        let _transaction =
-            crate::durable::Lock::shared(&self.preparer.catalog().root().join("lifecycle.lock"))?;
         let region = self.preparer.prepare_view_page(view, offset)?;
-        let lease = self.preparer.catalog().open_layer(region.page.layer)?;
+        let lease = region.lease.clone().expect("prepared region owns lease");
         Ok(PageHandle {
             region,
             _lease: lease,
         })
     }
 }
+
 pub struct PageHandle {
     region: FileRegion,
-    _lease: Layer,
+    _lease: Arc<Layer>,
 }
 impl PageHandle {
     pub fn region(&self) -> &FileRegion {

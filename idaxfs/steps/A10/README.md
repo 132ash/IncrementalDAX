@@ -1,5 +1,8 @@
 # A10：挂载后的私有写入与文件操作
 
+本说明记录 A10 提交时的边界。当前分支已由 [A11](../A11/README.md) 实现带 upper 的 mmap，
+由 [A12](../A12/README.md) 实现封层交接；下文“尚未实现”是该历史步骤的状态。
+
 本步按 [DAX 实现计划](../../../docs/agentenv-incremental-dax/05-dax-implementation-plan.md)
 5.1.5 和 [A10 验收范围](../../../docs/agentenv-incremental-dax/03-implementation-plan.md#a10-挂载后的写入和文件操作)
 实现普通文件 I/O。**同一挂载、inode 和 fd 中，未修改页保持共享 DAX，修改页进入实例独立的 upper。**

@@ -55,6 +55,14 @@ struct idax_checkpoint {
 #define IDAX_FINISH _IOWR('I', 10, struct idax_checkpoint)
 #define IDAX_ABORT _IOWR('I', 11, struct idax_checkpoint)
 #define IDAX_CHECKPOINT_STATUS _IOWR('I', 12, struct idax_checkpoint)
+/* Pending extents are exactly one page: offset=0, binding=U64_MAX,
+ * generation=request token. They never expose the aperture placeholder. */
+struct idax_ready {
+    __u32 id, reserved;
+    __u64 view_generation, token;
+    struct idax_extent extent;
+};
+#define IDAX_READY_PAGE _IOW('I', 13, struct idax_ready)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS 65536
 #endif

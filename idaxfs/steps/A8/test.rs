@@ -244,12 +244,12 @@ fn preparing_page_is_owned_until_handle_publication() -> anyhow::Result<()> {
     let gc = std::thread::spawn(move || {
         done.send(collector.collect().unwrap()).unwrap();
     });
-    assert!(wait_done.recv_timeout(Duration::from_millis(30)).is_err());
-    release.wait();
-    let handle = task.join().unwrap();
+    // A13 keeps an object lease across the slow read, not the global GC lock.
     assert!(!wait_done
         .recv_timeout(Duration::from_secs(5))?
         .contains(&id));
+    release.wait();
+    let handle = task.join().unwrap();
     gc.join().unwrap();
     let mapping = handle.map()?;
     assert_eq!(mapping.bytes(), &[23; 4096]);

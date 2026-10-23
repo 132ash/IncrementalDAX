@@ -1,4 +1,5 @@
 //! Incremental block-addressed storage. Linux filesystem integration is separate.
+pub mod background;
 pub mod branch;
 pub mod catalog;
 pub mod checkpoint;

@@ -25,6 +25,8 @@ u64 idax_binding_read(struct idax_device *d, u64 index, unsigned int field)
 
 int idax_binding_ref(struct idax_device *d, const struct idax_extent *e, bool hold)
 {
+    if (e->binding == U64_MAX)
+        return 0; /* a pending page owns no aperture range */
     writeq(e->binding, d->control + IDAX_REG_SELECT);
     writeq(e->generation, d->control + IDAX_REG_GENERATION);
     writeq(hold ? IDAX_ACQUIRE : IDAX_RELEASE, d->control + IDAX_REG_HOLD);
@@ -32,7 +34,7 @@ int idax_binding_ref(struct idax_device *d, const struct idax_extent *e, bool ho
 }
 
 /* Immutable arrays allow fault and BIO lookup without the control mutex. */
-const struct idax_extent *idax_lookup(struct idax_view *v, u64 offset)
+const struct idax_extent *idax_base_lookup(struct idax_view *v, u64 offset)
 {
     unsigned int lo = 0, hi = v->count;
     while (lo < hi) {
@@ -48,6 +50,12 @@ const struct idax_extent *idax_lookup(struct idax_view *v, u64 offset)
     return NULL;
 }
 
+const struct idax_extent *idax_lookup(struct idax_view *v, u64 offset)
+{
+    const struct idax_extent *ready = xa_load(&v->ready_pages, offset >> PAGE_SHIFT);
+    return ready ?: idax_base_lookup(v, offset);
+}
+
 /* Lower reads are immutable and never consult the private index. */
 static int read_lower(void *context, u64 logical, void *buffer, size_t size)
 {
@@ -57,6 +65,8 @@ static int read_lower(void *context, u64 logical, void *buffer, size_t size)
         size_t n;
         if (!e)
             return -ENXIO;
+        if (e->binding == U64_MAX)
+            return -EAGAIN;
         n = min_t(u64, size, e->length - (logical - e->logical));
         memcpy(buffer, v->dev->address + e->offset + logical - e->logical, n);
         buffer += n;
@@ -129,6 +139,8 @@ static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
     e = idax_lookup(v, logical);
     if (!e)
         return -ENXIO;
+    if (e->binding == U64_MAX)
+        return -EAGAIN;
     off = e->offset + logical - e->logical;
     if (kaddr)
         *kaddr = v->dev->address + off;
@@ -311,6 +323,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     if (!v)
         return -ENOMEM;
     v->dev = d;
+    xa_init(&v->ready_pages);
     v->io_queue = alloc_ordered_workqueue("idax%u", WQ_MEM_RECLAIM, id);
     if (!v->io_queue) {
         ret = -ENOMEM;
@@ -331,8 +344,16 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
         ret = -EINVAL;
         if (e->logical != end || !e->length ||
             !PAGE_ALIGNED(e->offset | e->length) ||
-            e->length > v->length - end || e->binding >= IDAX_MAX_BINDINGS)
+            e->length > v->length - end ||
+            (e->binding != U64_MAX && e->binding >= IDAX_MAX_BINDINGS))
             goto undo;
+        if (e->binding == U64_MAX) {
+            if (e->length != PAGE_SIZE || e->offset || !e->generation)
+                goto undo;
+            held++;
+            end += e->length;
+            continue;
+        }
         ret = idax_binding_ref(d, e, true);
         if (ret)
             goto undo;
@@ -416,6 +437,7 @@ static int destroy_view(struct idax_device *d, unsigned int id)
     mutex_lock(&d->lock);
     d->views[id] = NULL;
     release_bindings(v, v->count);
+    idax_release_ready(v);
     kvfree(v->extents);
     kfree(v);
     return 0;
@@ -455,9 +477,12 @@ static int inspect(struct idax_device *d, struct idax_inspect *arg)
     }
     xa_unlock_irq(&mapping->i_pages);
     fdput(f);
-    arg->pfn = PHYS_PFN(d->physical + e->offset + arg->logical - e->logical);
-    folio = page_folio(pfn_to_page(arg->pfn));
-    arg->shares = folio->mapping ? 1 : folio->share;
+    arg->pfn = arg->shares = 0;
+    if (e->binding != U64_MAX) {
+        arg->pfn = PHYS_PFN(d->physical + e->offset + arg->logical - e->logical);
+        folio = page_folio(pfn_to_page(arg->pfn));
+        arg->shares = folio->mapping ? 1 : folio->share;
+    }
     if (v->upper) {
         struct idax_page_status status = { .logical = arg->logical };
         idax_upper_status(v->upper, &status);
@@ -539,6 +564,8 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
         return -EPERM;
+    if (cmd == IDAX_READY_PAGE)
+        return idax_ready_ioctl(d, arg);
     if (_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12)
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);

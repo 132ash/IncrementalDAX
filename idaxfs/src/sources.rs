@@ -1,6 +1,6 @@
 //! Format adaptation. All higher layers consume complete 4 KiB pages.
 use crate::{
-    catalog::{LayerCatalog, LayerId},
+    catalog::{Layer, LayerCatalog, LayerId},
     durable::{range, read_json, sync_dir, write_json, Lock},
     view::{Address, ViewIndex},
     PAGE_SIZE,
@@ -21,11 +21,23 @@ pub struct PageId {
     pub layer: LayerId,
     pub offset: u64,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct FileRegion {
     pub page: PageId,
     pub path: PathBuf,
     pub offset: u64,
+    #[serde(skip)]
+    pub(crate) lease: Option<Arc<Layer>>,
+}
+
+impl std::fmt::Debug for FileRegion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileRegion")
+            .field("page", &self.page)
+            .field("path", &self.path)
+            .field("offset", &self.offset)
+            .finish()
+    }
 }
 
 pub trait LayerSource: Send + Sync {
@@ -91,6 +103,8 @@ impl PagePreparer {
         let _transaction = Lock::shared(&self.catalog.root().join("lifecycle.lock"))?;
         ensure!(page.offset % PAGE_SIZE == 0, "unaligned page");
         let layer = self.catalog.open_layer(page.layer)?;
+        drop(_transaction); // the object lease, not a global lock, spans slow I/O
+        let layer = Arc::new(layer);
         let record = layer.record();
         ensure!(page.offset < record.length, "page outside layer");
         if record.encoding == "raw" && record.length - page.offset >= PAGE_SIZE {
@@ -98,6 +112,7 @@ impl PagePreparer {
                 page,
                 path: record.path.clone(),
                 offset: page.offset,
+                lease: Some(layer.clone()),
             });
         }
         let base = self
@@ -121,42 +136,77 @@ impl PagePreparer {
             page,
             path: target,
             offset: 0,
+            lease: Some(layer),
         })
     }
-    /// A recipe contains every contributing identity AND source offset. Equal
-    /// delta bytes over different parents therefore cannot alias a composite.
-    pub fn prepare_view_page(&self, view: &ViewIndex, offset: u64) -> Result<FileRegion> {
-        let _transaction = Lock::shared(&self.catalog.root().join("lifecycle.lock"))?;
+    /// Normalize all contributors to page-relative coordinates. The key is
+    /// identity/offset metadata, never a content digest or an instance ID.
+    pub fn request_page(view: &ViewIndex, offset: u64) -> Result<(String, ViewIndex)> {
         ensure!(
             offset % PAGE_SIZE == 0 && offset < view.len(),
             "invalid view page"
         );
         let length = PAGE_SIZE.min(view.len() - offset);
-        let mut spans = view.lookup(offset, length)?;
-        if length == PAGE_SIZE && spans.len() == 1 {
+        let spans = view.lookup(offset, length)?;
+        let mut page = ViewIndex::empty(length);
+        for span in spans {
+            page = page.apply(span.offset - offset, span.length, span.address)?;
+        }
+        let key = serde_json::to_string(&(length, page.lookup(0, length)?))?;
+        Ok((key, page))
+    }
+
+    /// A recipe contains every contributing identity AND source offset. Equal
+    /// delta bytes over different parents therefore cannot alias a composite.
+    pub fn prepare_view_page(&self, view: &ViewIndex, offset: u64) -> Result<FileRegion> {
+        let (recipe, page) = Self::request_page(view, offset)?;
+        let spans = page.lookup(0, page.len())?;
+        if page.len() == PAGE_SIZE && spans.len() == 1 {
             if let Address::Layer { id, offset } = spans[0].address {
                 if offset % PAGE_SIZE == 0 {
                     return self.prepare_page(PageId { layer: id, offset });
                 }
             }
         }
-        for span in &mut spans {
-            span.offset -= offset;
-        }
-        let recipe = serde_json::to_string(&(length, &spans))?;
-        let _lock = Lock::exclusive(&self.catalog.root().join("recipes.lock"))?;
-        let table_path = self.catalog.root().join("recipes.json");
-        let mut table: BTreeMap<String, LayerId> = if table_path.exists() {
-            read_json(&table_path)?
-        } else {
-            BTreeMap::new()
+        let transaction = Lock::shared(&self.catalog.root().join("lifecycle.lock"))?;
+        let parents = page
+            .layer_ids()
+            .into_iter()
+            .map(|id| self.catalog.open_layer(id))
+            .collect::<Result<Vec<_>>>()?;
+        drop(transaction);
+        // Allocate a stable recipe work number briefly under the registry lock.
+        // No network/decompression is performed with this global lock held.
+        let work = {
+            let _lock = Lock::exclusive(&self.catalog.root().join("recipes.lock"))?;
+            let path = self.catalog.root().join("recipe-work.json");
+            let mut table: BTreeMap<String, u64> = if path.exists() {
+                read_json(&path)?
+            } else {
+                BTreeMap::new()
+            };
+            if let Some(id) = table.get(&recipe) {
+                *id
+            } else {
+                let id = table.len() as u64 + 1;
+                table.insert(recipe.clone(), id);
+                write_json(&path, &table)?;
+                id
+            }
         };
-        let existing = table
-            .get(&recipe)
-            .copied()
-            .filter(|id| self.catalog.open_layer(*id).is_ok());
-        let id = if let Some(id) = existing {
-            id
+        let base = self
+            .catalog
+            .root()
+            .join("pages")
+            .join(format!("recipe-{work}"));
+        let _recipe_lock = Lock::exclusive(&base.with_extension("lock"))?;
+        let source_ref = format!("composite:{recipe}");
+        let existing = self
+            .catalog
+            .find_source(&source_ref)?
+            .and_then(|id| self.catalog.open_layer(id).ok());
+        let layer = if let Some(layer) = existing {
+            layer
         } else {
             let mut data = vec![0; PAGE_SIZE as usize];
             for span in &spans {
@@ -166,19 +216,23 @@ impl PagePreparer {
                         .copy_from_slice(&bytes);
                 }
             }
-            let path = self.catalog.root().join("composite.data");
+            let path = base.with_extension("data");
             publish_page(&path, &data)?;
-            let id = self
-                .catalog
-                .register_layer(&format!("composite:{recipe}"), &path)?;
-            table.insert(recipe, id);
-            write_json(&table_path, &table)?;
+            let _transaction = Lock::shared(&self.catalog.root().join("lifecycle.lock"))?;
+            let id = self.catalog.register_layer(&source_ref, &path)?;
+            let layer = self.catalog.open_layer(id)?;
             fs::remove_file(path)?;
-            id
+            layer
         };
-        self.prepare_page(PageId {
-            layer: id,
+        drop(parents);
+        Ok(FileRegion {
+            page: PageId {
+                layer: layer.record().id,
+                offset: 0,
+            },
+            path: layer.record().path.clone(),
             offset: 0,
+            lease: Some(Arc::new(layer)),
         })
     }
 }

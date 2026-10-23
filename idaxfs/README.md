@@ -8,7 +8,7 @@
 元数据 BIO COW 和独立 upper 写回。[A11 混合 mmap](steps/A11/README.md) 已完成
 共享 DAX/私有 folio fault 分流和 PTE 生命周期。
 [A12 暂停窗口 checkpoint](steps/A12/README.md) 已完成原文件封层、增量绑定、fd/VMA 交接和增量索引。
-A13 后台准备尚未实现。
+[A13 后台准备](steps/A13/README.md) 已实现有界队列、按身份合并请求、代际校验和逐 VM 就绪发布。
 
 所有编号属于同一个持久 store。镜像和 checkpoint 使用同一种只读层。
 模块通过层编号、字节范围和共享文件位置连接，不依赖 AgentENV 沙箱生命周期。

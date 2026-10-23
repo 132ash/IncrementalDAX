@@ -187,6 +187,7 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
     v->upper = fresh;
     v->generation = a->generation;
     v->checkpoint_state = 3;
+    idax_release_ready(v);
     next = NULL;
     for (i = 0; i < old_count; i++)
         idax_binding_ref(v->dev, &old[i], false);

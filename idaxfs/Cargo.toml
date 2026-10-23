@@ -66,3 +66,7 @@ path = "steps/A9/test.rs"
 [[test]]
 name = "a12"
 path = "steps/A12/test.rs"
+
+[[test]]
+name = "a13"
+path = "steps/A13/test.rs"
