@@ -1,7 +1,7 @@
 # 4. 已准备的环境
 
-本页记录 2026-10-21 实际准备的开发环境。DAX 文件系统尚待实现的协议与验收要求已经移到
-[05：DAX 实现计划](05-dax-implementation-plan.md)，不再与环境安装步骤混在一起。
+本页保留 2026-10-21 的环境准备记录；当前功能和验证结论见 [当前实现](../current/implementation.md)。DAX 文件系统的设计协议与验收要求见
+[05：DAX 实现计划](../design/05-dax-implementation-plan.md)，不再与环境安装步骤混在一起。
 
 工作目录固定为 **`/home/shao/IncrementalDAX_moti/incremental-dax`**。
 修改和运行的是 **guest 内核**。本次没有更换宿主内核、修改 `/boot` 或 GRUB，
@@ -39,7 +39,7 @@ source env.sh
 | `target/` | Cargo 构建缓存 | 否 |
 | `results/environment/` | 环境验证摘要、配置和日志 | 摘要及验收串口记录纳入；大构建日志/完整生成配置忽略 |
 
-详细命令说明见 [`linux/README.md`](../../incremental-dax/linux/README.md)。
+详细命令说明见 [`linux/README.md`](../../../incremental-dax/linux/README.md)。
 环境验证只放在 `results/environment/`；以后 A9–A13 的功能测试仍分别放入对应
 `steps/A*/`，避免把原生 ext4 的环境测试当成新文件系统验收。
 
@@ -68,7 +68,7 @@ source env.sh
 ## 4.4 实际验证结果
 
 本次检查的结果、失败修正和原始输出入口见
-[`results/environment/README.md`](../../incremental-dax/results/environment/README.md)。
+[`results/environment/README.md`](../../../incremental-dax/results/environment/README.md)。
 
 环境验收检查的内容如下：
 
@@ -176,7 +176,7 @@ sudo apt-get install -y build-essential git rsync flex bison bc libssl-dev \
 
 需要当前用户可访问 `/dev/kvm`，以及构建根盘所需的 sudo 权限。仅编译和运行 guest
 不需要宿主 DAX/pmem 内核配置。Rust 使用项目内 1.94 工具链，位置和迁移说明见
-[`toolchains/README.md`](../../incremental-dax/toolchains/README.md)。
+[`toolchains/README.md`](../../../incremental-dax/toolchains/README.md)。
 
 目录约定：
 
@@ -197,4 +197,4 @@ git clone --depth 1 https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git linux
 不应混进源码目录。测试时的磁盘/内存占用与剩余空间见环境结果摘要。
 
 后续仍需开发的设备 slot 协议、跨挂载共享、混合页路径和内核故障点都列在
-[DAX 实现计划](05-dax-implementation-plan.md)。它们不是尚未安装的环境依赖。
+[DAX 实现计划](../design/05-dax-implementation-plan.md)。它们不是尚未安装的环境依赖。

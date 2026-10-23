@@ -27,12 +27,16 @@ static int prepare(struct idax_view *v, struct idax_checkpoint *a)
     ret = dax_private_quiesce(sb, &v->scanned_inodes);
     if (ret)
         goto put;
+    idax_upper_quiesce(v->upper, true);
     ret = freeze_super(sb, FREEZE_HOLDER_USERSPACE, NULL);
-    if (ret)
+    if (ret) {
+        idax_upper_quiesce(v->upper, false);
         goto put;
+    }
     flush_workqueue(v->io_queue);
     ret = idax_upper_flush(v->upper);
     if (ret) {
+        idax_upper_quiesce(v->upper, false);
         thaw_super(sb, FREEZE_HOLDER_USERSPACE, NULL);
         goto put;
     }
@@ -67,29 +71,17 @@ static int dump(struct idax_view *v, struct idax_checkpoint *a)
     return ret;
 }
 
-/* Merge only changed 4K pages into a compact runtime extent array. Persisted
- * storage indices live on the host; runtime GPA records never become identity. */
-static void append(struct idax_extent *out, u32 *count, struct idax_extent e)
-{
-    struct idax_extent *last = *count ? &out[*count - 1] : NULL;
-    if (last && last->logical + last->length == e.logical &&
-        last->offset + last->length == e.offset &&
-        last->binding == e.binding && last->generation == e.generation)
-        last->length += e.length;
-    else
-        out[(*count)++] = e;
-}
-
+/* Sparse transactional replacement: allocate/validate only the changed pages.
+ * Untouched base/READY mappings and their references never move. */
 static int install(struct idax_view *v, struct idax_checkpoint *a)
 {
-    struct idax_extent *delta = NULL, *next = NULL, *old;
+    struct idax_extent *delta, **updates = NULL;
     struct idax_change *changes = NULL;
     struct idax_upper *fresh, *previous;
     struct file *file;
-    u32 count = 0, i, n = 0, held = 0, old_count;
+    u32 i, held = 0;
     dev_t dev;
     int ret = -EINVAL;
-    u64 logical;
     if (v->checkpoint_state == 3)
         return 0;
     if (v->checkpoint_state != 2 || a->count != v->upper->count ||
@@ -99,54 +91,39 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
     if (IS_ERR(delta))
         return PTR_ERR(delta);
     changes = kvmalloc_array(a->count, sizeof(*changes), GFP_KERNEL);
-    /* A fixed view-size cap bounds this temporary runtime compilation. */
-    next = kvmalloc_array(v->length >> PAGE_SHIFT, sizeof(*next), GFP_KERNEL);
-    if (!changes || !next) {
+    updates = kvcalloc(a->count, sizeof(*updates), GFP_KERNEL);
+    if (!changes || !updates) {
         ret = -ENOMEM;
         goto out;
     }
     idax_upper_dump(v->upper, changes, a->count);
     for (i = 0; i < a->count; i++) {
         struct idax_extent *e = &delta[i];
-        u64 start, length, layer, file_offset;
+        struct idax_binding_usage *b;
+        ret = -EINVAL;
         if (e->logical != changes[i].logical || e->length != PAGE_SIZE ||
             !PAGE_ALIGNED(e->offset) || e->binding >= IDAX_MAX_BINDINGS)
             goto out;
-        /* Acquire under device lock because the MMIO select registers are
-         * shared with ordinary view creation and teardown. */
+        updates[i] = kmemdup(e, sizeof(*e), GFP_KERNEL);
+        if (!updates[i]) {
+            ret = -ENOMEM;
+            goto out;
+        }
+        ret = xa_reserve(&v->ready_pages, e->logical >> PAGE_SHIFT, GFP_KERNEL);
+        if (ret)
+            goto out;
         mutex_lock(&v->dev->lock);
-        ret = idax_binding_ref(v->dev, e, true);
-        start = idax_binding_read(v->dev, e->binding, IDAX_OFFSET);
-        length = idax_binding_read(v->dev, e->binding, IDAX_LENGTH);
-        layer = idax_binding_read(v->dev, e->binding, IDAX_LAYER);
-        file_offset = idax_binding_read(v->dev, e->binding, IDAX_FILE_OFFSET);
+        ret = idax_view_get(v, e, 1);
         mutex_unlock(&v->dev->lock);
         if (ret)
             goto out;
         held++;
+        b = &v->bindings[e->binding];
         ret = -ERANGE;
-        if (e->offset < start || e->offset - start >= length ||
-            PAGE_SIZE > length - (e->offset - start) ||
-            layer != a->sealed_layer ||
-            file_offset + e->offset - start != changes[i].offset)
+        if (b->layer != a->sealed_layer ||
+            b->file_offset + e->offset - b->start != changes[i].offset)
             goto out;
     }
-    for (logical = 0; logical < v->length; logical += PAGE_SIZE) {
-        struct idax_extent e;
-        if (n < a->count && delta[n].logical == logical)
-            e = delta[n++];
-        else {
-            const struct idax_extent *source = idax_lookup(v, logical);
-            e = *source;
-            e.offset += logical - e.logical;
-            e.logical = logical;
-            e.length = PAGE_SIZE;
-        }
-        append(next, &count, e);
-    }
-    ret = -ENOSPC;
-    if (count > IDAX_MAX_EXTENTS)
-        goto out;
     file = fget(a->fd);
     ret = -EBADF;
     if (!file)
@@ -165,42 +142,41 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
         ret = PTR_ERR(fresh);
         goto out;
     }
-    /* Acquire the merged view before releasing either old or temporary refs. */
+    /* No fallible work remains. PREPARE revoked file PTEs, drained I/O and
+     * froze the filesystem; configuring excludes other control operations. */
     mutex_lock(&v->dev->lock);
-    for (i = 0; i < count; i++) {
-        ret = idax_binding_ref(v->dev, &next[i], true);
-        if (ret)
-            break;
+    for (i = 0; i < a->count; i++) {
+        const struct idax_extent *old = idax_lookup(v, delta[i].logical);
+        struct idax_extent *replaced;
+        idax_view_put(v, old, 1);
+        replaced = xa_store(&v->ready_pages, delta[i].logical >> PAGE_SHIFT,
+                            updates[i], GFP_NOWAIT); /* xa_reserve above */
+        BUG_ON(xa_is_err(replaced));
+        kfree(replaced);
+        updates[i] = NULL;
     }
-    if (ret) {
-        while (i--)
-            idax_binding_ref(v->dev, &next[i], false);
-        mutex_unlock(&v->dev->lock);
-        idax_upper_close(fresh);
-        goto out;
-    }
-    old = v->extents;
-    old_count = v->count;
+    held = 0; /* temporary page holds now belong to the live sparse view */
     previous = v->upper;
-    v->extents = next;
-    v->count = count;
     v->upper = fresh;
     v->generation = a->generation;
     v->checkpoint_state = 3;
-    idax_release_ready(v);
-    next = NULL;
-    for (i = 0; i < old_count; i++)
-        idax_binding_ref(v->dev, &old[i], false);
     mutex_unlock(&v->dev->lock);
-    kvfree(old);
-    idax_upper_close(previous); /* all file PTEs were revoked by PREPARE */
+    idax_upper_close(previous);
     ret = 0;
 out:
     mutex_lock(&v->dev->lock);
-    while (held--)
-        idax_binding_ref(v->dev, &delta[held], false);
+    while (held)
+        idax_view_put(v, &delta[--held], 1);
     mutex_unlock(&v->dev->lock);
-    kvfree(next);
+    if (updates) {
+        for (i = 0; i < a->count; i++) {
+            if (updates[i]) {
+                xa_release(&v->ready_pages, updates[i]->logical >> PAGE_SHIFT);
+                kfree(updates[i]);
+            }
+        }
+    }
+    kvfree(updates);
     kvfree(changes);
     kfree(delta);
     return ret;
@@ -215,6 +191,7 @@ static int resume(struct idax_view *v, bool abort)
     if (v->checkpoint_state != (abort ? 1 : 3))
         return -EPERM;
     sb = file_inode(v->checkpoint_mount)->i_sb;
+    idax_upper_quiesce(v->upper, false);
     WRITE_ONCE(v->paused, false); /* thaw's metadata writes use the fresh upper */
     ret = thaw_super(sb, FREEZE_HOLDER_USERSPACE, NULL);
     if (ret) {

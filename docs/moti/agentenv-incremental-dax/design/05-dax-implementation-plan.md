@@ -1,9 +1,11 @@
 # 5. DAX 实现计划（A9–A13）
 
+> 设计与验收规格，保留实施前的表述；实际进度请看 [当前实现](../current/implementation.md) 和 [审查结果](../current/validation.md)。
+
 基础概念与逐步示例见 [DAX 与增量封层路线入门](06-dax-concepts.md)，包括 pmem、独立层文件、DAX 地址范围、后端绑定与 checkpoint 的关系。
 
 本文只描述尚待实现的文件系统和设备协议；已经完成的环境、启动命令和结果见
-[已准备的环境](04-prepared-environment.md)。工作目录统一为
+[已准备的环境](../reference/04-prepared-environment.md)。工作目录统一为
 `/home/shao/IncrementalDAX_moti/incremental-dax`。
 
 修改目标包括 **guest 文件系统与 DAX 设备适配，以及宿主 VMM 的后端映射管理**。
@@ -37,7 +39,7 @@ upper-3.data                    暂不绑定，继续走私有 block 写层
 
 这项能力需要从 A9 开始开发设备/VMM 适配，不能推迟到接入 AgentENV 后才做。stock virtio-pmem 提供静态冒烟基线，不直接提供“一个设备内部追加多个独立文件绑定”的完整协议，细节见 5.1.4。
 
-当前 core 的 `WritableLayer` 已采用独立文件和完整页布局，`LayerCatalog` 已按不可变文件管理身份，可保留这一模型。AgentENV 的 [`close_seal()`](../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs) 追加索引和尾部信息、重命名原文件，可复用原位封层思路；但 OverlayBD 的基本寻址粒度是 [512B](../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/types.rs)，不能由此推断所有现有层都满足直接 DAX 的 4KiB 条件。
+当前 core 的 `WritableLayer` 已采用独立文件和完整页布局，`LayerCatalog` 已按不可变文件管理身份，可保留这一模型。AgentENV 的 [`close_seal()`](../../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs) 追加索引和尾部信息、重命名原文件，可复用原位封层思路；但 OverlayBD 的基本寻址粒度是 [512B](../../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/types.rs)，不能由此推断所有现有层都满足直接 DAX 的 4KiB 条件。
 
 写入端必须补齐完整页并确保实际文件偏移对齐，封层时不移动正文。初始压缩层、跨来源页和不适合直接映射的尾页，经 A3/A4 准备成共享的独立完整页对象，再走相同设备绑定接口；不按实例重复准备。保留 OverlayBD 后端组织方式，不等于任意现有格式都能只改 metadata 后直接映射。
 
@@ -90,7 +92,7 @@ checkpoint：写回 p1；upper-1.data 原位封为 delta-1.layer（L1）
 
 **保留 AgentENV 的 OverlayBD 输入语义和 ext4 的目录/inode/块分配，在独立 Linux 实验分支实现按页分流的文件数据路径：不可变页走 DAX，共享同一宿主对象；修改页使用实例私有 folio 和 block 写层。** 这是本项目需要开发的文件系统能力。
 
-普通文件路径上的 mmap 并不等于 fsdax。当前 [`shared_pages.rs`](../../incremental-dax/src/shared_pages.rs) 调用的是用户态 `mmap`，证明同一宿主文件页可共享，但不能把返回指针直接交给 guest 内核，也不能给普通文件设置一个标志就变成 DAX 设备。
+普通文件路径上的 mmap 并不等于 fsdax。当前 [`shared_pages.rs`](../../../incremental-dax/src/shared_pages.rs) 调用的是用户态 `mmap`，证明同一宿主文件页可共享，但不能把返回指针直接交给 guest 内核，也不能给普通文件设置一个标志就变成 DAX 设备。
 
 在测试 VM 中，virtio-pmem 把宿主文件映射成 guest 可直接寻址的内存区域，文件系统借助设备的 DAX 地址转换，将文件数据映射到用户页表。该方案省去 guest 文件数据缓存；宿主文件缓存仍然存在，是共同的数据载体。QEMU 的官方说明也明确区分 virtio-pmem 与真实 NVDIMM，并说明它需要相应的刷新协议且不支持 MAP_SYNC。[QEMU virtio-pmem 文档](https://raw.githubusercontent.com/qemu/qemu/v8.2.2/docs/system/devices/virtio-pmem.rst)
 

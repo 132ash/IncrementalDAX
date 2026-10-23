@@ -74,7 +74,18 @@ impl Instance {
             crate::repository::ViewRepository::new(self.store.preparer().catalog().clone())?;
         let _transaction = repository.transaction()?;
         ensure!(!self.pending, "checkpoint recovery required");
+        self.upper.check_health()?;
         if self.upper.page_count() == 0 {
+            // A no-op seal reuses the data view, but still publishes the
+            // instance's recovery root (including its empty writable file).
+            repository.track_instance(&self.directory)?;
+            write_json(
+                &self.directory.join("published.json"),
+                &Published {
+                    view: self.view.persist(self.store.preparer().catalog().root())?,
+                    fresh_path: self.upper.path.clone(),
+                },
+            )?;
             return Ok(self.view.clone());
         }
         self.upper.flush()?;
@@ -86,7 +97,7 @@ impl Instance {
             pages: self.upper.pages.clone(),
             sealed_path: fs::canonicalize(&self.upper.path)?,
             fresh_path: next.path.clone(),
-            source_ref: format!("sealed:{}", fs::canonicalize(&self.upper.path)?.display()),
+            source_ref: self.store.preparer().catalog().allocate_source_ref()?,
         };
         // Set pending before writing the journal: an fsync error after rename
         // is ambiguous, and must never permit continued writes to this inode.

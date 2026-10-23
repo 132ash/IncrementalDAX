@@ -67,3 +67,42 @@ fn incremental_nodes_survive_reopen_and_publish_failure() -> Result<()> {
     println!("A12_INDEX initial_bytes={before} one_page_append_bytes={delta}");
     Ok(())
 }
+
+#[test]
+fn mapped_index_rejects_truncated_and_out_of_bounds_records() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(tmp.path().join("store"))?;
+    let file = tmp.path().join("base");
+    fs::write(&file, [3; 4096])?;
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o444))?;
+    let id = catalog.register_layer("base", &file)?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let view = ViewIndex::empty(4096).apply(0, 4096, Address::Layer { id, offset: 0 })?;
+    repo.save_view("base", &view)?;
+    let nodes = catalog.root().join("nodes.data");
+    let bytes = fs::read(&nodes)?;
+    let root_path = catalog.root().join("views/base.json");
+    let root: serde_json::Value = serde_json::from_slice(&fs::read(&root_path)?)?;
+    for offset in [0, u64::MAX, bytes.len() as u64 + 1] {
+        let mut bad = root.clone();
+        bad["root"] = offset.into();
+        fs::write(
+            catalog.root().join("views/bad.json"),
+            serde_json::to_vec(&bad)?,
+        )?;
+        assert!(repo.load_view("bad").is_err());
+    }
+    fs::write(&nodes, &bytes[..bytes.len() - 1])?;
+    assert!(repo.load_view("base").is_err());
+    let mut corrupt = bytes.clone();
+    let offset = root["root"].as_u64().unwrap() as usize - 1;
+    corrupt[offset..offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    fs::write(&nodes, corrupt)?;
+    assert!(repo.load_view("base").is_err());
+    fs::write(&nodes, bytes)?;
+    assert_eq!(
+        repo.load_view("base")?.view().lookup(0, 4096)?,
+        view.lookup(0, 4096)?
+    );
+    Ok(())
+}

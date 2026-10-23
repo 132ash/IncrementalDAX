@@ -12,7 +12,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'steps/A9'))
 from run import VM, fixture, initrd, save
-from checkpoint import Checkpoint, merge
+from checkpoint import Checkpoint
+from runtime_table import RuntimeTable
 from bindings import BindingManager
 from qmp import QMPError
 
@@ -46,6 +47,7 @@ def main():
             vm = VM(work, args.profile, initrd(work, 'A12'), suite='A12', drives=drives)
             table = vm.manager.publish(manifest)
             save(work / 'table1.json', table)
+            runtime_table = RuntimeTable(table)
             original_bindings = vm.qmp.execute('x-query-idax')
             vm.qmp.execute('cont')
             upper, base = drives[0], 'view1'
@@ -58,7 +60,7 @@ def main():
                 txn = controller.begin(generation, base, upper, prep['changes'])
                 # Address/record capacity is checked before irreversibly detaching.
                 try:
-                    controller.reserve([{}] * 1025)
+                    controller.reserve([{}] * 65537)
                 except ValueError:
                     pass
                 else:
@@ -81,8 +83,10 @@ def main():
                 if generation == 2:
                     class RejectBind:
                         def execute(self, name, args=None, fd=None):
-                            if name == 'x-idax-bind':
-                                args = dict(args, offset=args['offset'] + 1)
+                            if name == 'x-idax-bind-ranges':
+                                ranges = [dict(r) for r in args['ranges']]
+                                ranges[0]['offset'] += 1
+                                args = dict(args, ranges=ranges)
                             return vm.qmp.execute(name, args, fd)
                     partial = json.loads((work / 'checkpoint/delta-2.json').read_text())
                     # Use a released temporary record to force a real bind call.
@@ -104,9 +108,12 @@ def main():
                     current = next(b for b in now if b['index'] == old['index'])
                     for key in ('offset', 'file-offset', 'device', 'inode', 'generation', 'layer'):
                         assert current[key] == old[key]
-                table = merge(table, delta)
-                save(work / f'child-{generation}.json', table)
+                runtime_table.apply(delta)
                 save(work / f'install-{generation}.json', delta)
+                assert report(vm, 'A12_INSTALLED') == generation
+                # Full child serialization is outside the parent's pause.
+                table = runtime_table.export()
+                save(work / f'child-{generation}.json', table)
                 assert report(vm, 'A12_FINISHED') == generation
                 controller.finish(generation)
                 controller.finish(generation)

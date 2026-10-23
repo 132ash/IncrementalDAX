@@ -49,6 +49,37 @@ fn release(gate: &Arc<(Mutex<bool>, Condvar)>) {
 }
 
 #[test]
+fn failed_preparation_can_retry_while_old_ticket_is_retained() -> Result<()> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Transient(Arc<AtomicUsize>);
+    impl LayerSource for Transient {
+        fn read(&self, _: u64, length: usize) -> Result<Vec<u8>> {
+            if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                bail!("temporary source error");
+            }
+            Ok(vec![71; length])
+        }
+    }
+    let tmp = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(tmp.path().join("store"))?;
+    let id = encoded(&catalog, &tmp.path().join("source"))?;
+    let prep = Arc::new(PagePreparer::new(catalog)?);
+    let calls = Arc::new(AtomicUsize::new(0));
+    prep.attach(id, Arc::new(Transient(calls.clone())))?;
+    let queue = PreparationQueue::new(SharedPageStore::new(prep), 1, 1)?;
+    let view = ViewIndex::empty(4096).apply(0, 4096, Address::Layer { id, offset: 0 })?;
+    let failed = queue.submit(&view, 0, 1)?;
+    assert!(failed.wait(Duration::from_secs(2)).is_err());
+    let retried = queue.submit(&view, 0, 1)?;
+    let ready = retried.wait(Duration::from_secs(2))?;
+    assert_eq!(fs::read(&ready.region().path)?, vec![71; 4096]);
+    assert!(failed.wait(Duration::from_secs(2)).is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(queue.stats().outstanding, 0);
+    Ok(())
+}
+
+#[test]
 fn bounded_single_flight_cancellation_and_gc_leases() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let catalog = LayerCatalog::new(tmp.path().join("store"))?;

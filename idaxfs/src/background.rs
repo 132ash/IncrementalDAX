@@ -205,12 +205,18 @@ fn worker(queue: Arc<Queue>) {
             .acquire_view(&job.view, 0)
             .map(Arc::new)
             .map_err(|e| format!("{e:#}"));
-        *job.result.lock().unwrap() = Some(result);
         job.sources.lock().unwrap().take();
         {
             let mut state = queue.state.lock().unwrap();
+            // Keep successful single-flight results, but never cache a
+            // transient failure under the source identity. Old consumers
+            // retain their own error while a new request can retry.
+            if result.is_err() {
+                state.jobs.remove(&job.key);
+            }
             state.outstanding -= 1;
             state.completed += 1;
+            *job.result.lock().unwrap() = Some(result);
         }
         job.done.notify_all();
     }

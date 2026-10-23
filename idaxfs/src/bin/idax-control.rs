@@ -5,7 +5,7 @@ use incremental_dax::{
     catalog::LayerCatalog, repository::ViewRepository, view::Address, PAGE_SIZE,
 };
 use serde::Deserialize;
-use std::{fs, os::unix::fs::MetadataExt, path::Path};
+use std::{fs, os::unix::fs::MetadataExt, path::Path, time::Instant};
 
 #[derive(Deserialize)]
 struct Change {
@@ -18,9 +18,12 @@ fn main() -> Result<()> {
         args.len() == 8,
         "usage: idax-control CATALOG BASE_NAME NEXT_NAME UPPER CHANGES GENERATION OUTPUT"
     );
+    let started = Instant::now();
     let catalog = LayerCatalog::new(&args[1])?;
     let repo = ViewRepository::new(catalog.clone())?;
     let base = repo.load_view(&args[2])?;
+    let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let register_start = Instant::now();
     let path = fs::canonicalize(&args[4])?;
     let meta = fs::metadata(&path)?;
     ensure!(
@@ -48,8 +51,13 @@ fn main() -> Result<()> {
         );
         previous = Some(c.logical);
     }
-    let id = catalog.register_layer(&format!("guest-seal:{}:{}", meta.dev(), meta.ino()), &path)?;
-    let layer = catalog.open_layer(id)?;
+    // No manifest can reach the VMM until this tool has published it. A retry
+    // before that point may reserve a new ID; pathname/inode reuse must never
+    // select an earlier object, and GC must not race registration with pinning.
+    let layer = catalog.register_owned_layer(&path)?;
+    let id = layer.record().id;
+    let register_ms = register_start.elapsed().as_secs_f64() * 1000.0;
+    let apply_start = Instant::now();
     let mut view = base.view().clone();
     let before = fs::metadata(catalog.root().join("nodes.data"))
         .map(|m| m.len())
@@ -70,11 +78,15 @@ fn main() -> Result<()> {
             "file_offset": c.offset, "device": meta.dev(), "inode": meta.ino()}),
         );
     }
+    let apply_ms = apply_start.elapsed().as_secs_f64() * 1000.0;
+    let save_start = Instant::now();
     repo.save_view(&args[3], &view)?;
+    let save_ms = save_start.elapsed().as_secs_f64() * 1000.0;
     let index_bytes = fs::metadata(catalog.root().join("nodes.data"))?.len() - before;
     let result = serde_json::json!({"version": 1, "delta": true, "catalog": catalog.root(),
         "generation": generation, "length": view.len(), "extents": extents,
-        "sealed_layer": id.0, "index_append_bytes": index_bytes, "body_copy_bytes": 0});
+        "sealed_layer": id.0, "index_append_bytes": index_bytes, "body_copy_bytes": 0,
+        "storage_ms": {"load": load_ms, "register": register_ms, "apply": apply_ms, "save": save_ms}});
     let output = Path::new(&args[7]);
     let pending = output.with_extension("pending");
     let mut file = fs::File::create(&pending)?;

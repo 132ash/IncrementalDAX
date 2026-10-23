@@ -40,28 +40,13 @@ static IDaxState *device(Error **errp)
     return obj ? IDAX(obj) : NULL;
 }
 
-void qmp_x_idax_bind(uint64_t index, uint64_t generation, uint64_t layer,
-                    uint64_t offset, uint64_t length, uint64_t file_offset,
-                    const char *fdname, const char *lease_fdname, Error **errp)
+static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
+                      uint64_t layer, uint64_t offset, uint64_t length,
+                      uint64_t file_offset, int fd, int lease, Error **errp)
 {
-    IDaxState *s = device(errp);
     Binding *b;
     struct stat st;
-    int fd, lease;
     unsigned i;
-
-    if (!s) {
-        return;
-    }
-    fd = monitor_get_fd(monitor_cur(), fdname, errp);
-    if (fd < 0) {
-        return;
-    }
-    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
-    if (lease < 0) {
-        close(fd);
-        return;
-    }
     if (index >= IDAX_MAX_BINDINGS || !generation || !layer || !length ||
         ((offset | length | file_offset) & 4095) ||
         offset >= IDAX_CAPACITY || length > IDAX_CAPACITY - offset ||
@@ -76,7 +61,9 @@ void qmp_x_idax_bind(uint64_t index, uint64_t generation, uint64_t layer,
         b->offset == offset && b->length == length &&
         b->file_offset == file_offset && b->device == st.st_dev &&
         b->inode == st.st_ino) {
-        goto out; /* retry of an acknowledged transaction */
+        close(fd);
+        close(lease);
+        return 0; /* exact retry */
     }
     if (b->ready || generation <= b->generation) {
         error_setg(errp, "binding occupied or stale generation");
@@ -108,10 +95,34 @@ void qmp_x_idax_bind(uint64_t index, uint64_t generation, uint64_t layer,
     *b = (Binding) { .ready = true, .generation = generation, .layer = layer,
         .offset = offset, .length = length, .file_offset = file_offset,
         .device = st.st_dev, .inode = st.st_ino, .fd = fd, .lease = lease };
-    return;
+    return 1;
 out:
     close(fd);
     close(lease);
+    return -1;
+}
+
+
+void qmp_x_idax_bind(uint64_t index, uint64_t generation, uint64_t layer,
+                    uint64_t offset, uint64_t length, uint64_t file_offset,
+                    const char *fdname, const char *lease_fdname, Error **errp)
+{
+    IDaxState *s = device(errp);
+    int fd, lease;
+    if (!s) {
+        return;
+    }
+    fd = monitor_get_fd(monitor_cur(), fdname, errp);
+    if (fd < 0) {
+        return;
+    }
+    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
+    if (lease < 0) {
+        close(fd);
+        return;
+    }
+    bind_owned(s, index, generation, layer, offset, length, file_offset,
+               fd, lease, errp);
 }
 
 void qmp_x_idax_unbind(uint64_t index, uint64_t generation, Error **errp)
@@ -172,6 +183,91 @@ IdaxBindingList *qmp_x_query_idax(bool has_include_retired, bool include_retired
         QAPI_LIST_APPEND(tail, out);
     }
     return head;
+}
+
+/* One descriptor pair and one command per source object. A failed batch
+ * rolls back only newly installed records; exact retries remain untouched.
+ * Retired generations stay monotonic, including rollback generations. */
+IdaxBindingList *qmp_x_idax_bind_ranges(uint64_t layer, const char *fdname,
+                                      const char *lease_fdname,
+                                      IdaxBindRangeList *ranges, Error **errp)
+{
+    IDaxState *s = device(errp);
+    IdaxBindRangeList *r;
+    IdaxBindingList *head = NULL, **tail = &head;
+    uint64_t created[IDAX_MAX_BINDINGS];
+    bool seen[IDAX_MAX_BINDINGS] = { false };
+    unsigned n = 0, count = 0;
+    int fd, lease, copy_fd, copy_lease, ret;
+    if (!s) {
+        return NULL;
+    }
+    fd = monitor_get_fd(monitor_cur(), fdname, errp);
+    if (fd < 0) {
+        return NULL;
+    }
+    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
+    if (lease < 0) {
+        close(fd);
+        return NULL;
+    }
+    for (r = ranges; r; r = r->next) {
+        IdaxBindRange *e = r->value;
+        if (++count > IDAX_MAX_BINDINGS || e->index >= IDAX_MAX_BINDINGS || seen[e->index]) {
+            error_setg(errp, "invalid or duplicate batch index");
+            goto rollback;
+        }
+        seen[e->index] = true;
+    }
+    if (!count) {
+        error_setg(errp, "empty binding batch");
+        goto rollback;
+    }
+    for (r = ranges; r; r = r->next) {
+        IdaxBindRange *e = r->value;
+        copy_fd = dup(fd);
+        copy_lease = dup(lease);
+        if (copy_fd < 0 || copy_lease < 0) {
+            if (copy_fd >= 0) { close(copy_fd); }
+            if (copy_lease >= 0) { close(copy_lease); }
+            error_setg(errp, "duplicate batch descriptors");
+            goto rollback;
+        }
+        ret = bind_owned(s, e->index, e->generation, layer, e->offset,
+                         e->length, e->file_offset, copy_fd, copy_lease, errp);
+        if (ret < 0) {
+            goto rollback;
+        }
+        if (ret) {
+            created[n++] = e->index;
+        }
+    }
+    for (r = ranges; r; r = r->next) {
+        uint64_t i = r->value->index;
+        Binding *b = &s->bindings[i];
+        IdaxBinding *out = g_new0(IdaxBinding, 1);
+        *out = (IdaxBinding) { .index = i, .generation = b->generation,
+            .layer = b->layer, .offset = b->offset, .length = b->length,
+            .file_offset = b->file_offset, .device = b->device,
+            .inode = b->inode, .refs = b->refs, .ready = b->ready };
+        QAPI_LIST_APPEND(tail, out);
+    }
+    close(fd);
+    close(lease);
+    return head;
+rollback:
+    while (n) {
+        uint64_t i = created[--n];
+        Error *local_err = NULL;
+        qmp_x_idax_unbind(i, s->bindings[i].generation, &local_err);
+        if (local_err) {
+            /* State remains queryable for controller recovery. */
+            error_report_err(local_err);
+        }
+    }
+    close(fd);
+    close(lease);
+    return NULL;
 }
 
 static uint64_t control_read(void *opaque, hwaddr addr, unsigned size)

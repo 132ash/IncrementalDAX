@@ -1,5 +1,7 @@
 # 2. 统一只读层的文件系统设计与修改位置
 
+> 设计与验收规格，保留实施前的表述；实际进度请看 [当前实现](../current/implementation.md) 和 [审查结果](../current/validation.md)。
+
 本篇先说明要做出的文件系统，再说明 AgentENV 如何使用它。文中的模块和接口属于建议设计；现有源码可复用的位置列在最后。
 
 ## 2.1 最终效果：所有只读层是同一种对象
@@ -228,7 +230,7 @@ incremental-dax/
 
 文件系统输出“需要映射的共享对象、偏移、长度”。VMM 适配器负责把这些页提供给 guest，映射必须只读，多个 VM 最终引用同一宿主对象。不同 VM 内的地址可以不同，只要解析到的只读数据身份一致。
 
-现有 [firecracker.yaml](../../baselines/AgentENV/thirdparty/firecracker-client/firecracker.yaml) 的 `/pmem/{id}` 只声明启动前配置。后续新增只读层怎样进入已经运行的 VM，需要设备适配器处理，例如预留可管理的映射区域，并维护当前映射关系；不能假定它已经支持热加 pmem。这里的“映射区域”只是 guest 能直接访问共享页的一段地址范围，不是一类新的文件层。
+现有 [firecracker.yaml](../../../baselines/AgentENV/thirdparty/firecracker-client/firecracker.yaml) 的 `/pmem/{id}` 只声明启动前配置。后续新增只读层怎样进入已经运行的 VM，需要设备适配器处理，例如预留可管理的映射区域，并维护当前映射关系；不能假定它已经支持热加 pmem。这里的“映射区域”只是 guest 能直接访问共享页的一段地址范围，不是一类新的文件层。
 
 如果需要改 Firecracker，改动属于设备适配，不应反过来把初始层和新增层分成不同的文件系统实现。文件系统在独立测试中已经提供映射建立、失效和写保护规则，VMM 适配器实现这些规则。
 
@@ -248,15 +250,15 @@ AgentENV 的 snapshot 描述保存独立文件系统返回的视图引用；恢�
 
 | 阶段 | 文件与重点函数 | 需要理解 / 修改什么 |
 | --- | --- | --- |
-| 文件系统：地址查询 | [lsmt/index.rs](../../baselines/AgentENV/storage/overlaybd/src/lsmt/index.rs)：`SegmentMapping`、`ReadOnlyIndex`、`lookup` | 如何表示连续区间、覆盖旧数据、表达零区间；当前单位是 512 B |
-| 文件系统：共享旧层索引 | [lsmt/file/stack.rs](../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/stack.rs)：`open_files_ro_with_premerged_cache`、`stack_files` | 复用已有 lower 合并索引；层栈内部的 `tag` 要解析为长期使用的层编号 |
-| 文件系统：输入读取 | [readonly.rs](../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/readonly.rs)、[VirtualFile](../../baselines/AgentENV/storage/overlaybd/src/io/virtual_file.rs)、[zfile.rs](../../baselines/AgentENV/storage/overlaybd/src/compression/zfile.rs) | 字节读取作为参考和输入适配；它本身不返回 DAX 映射 |
-| 文件系统：私有写层与封层 | [readwrite.rs](../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/readwrite.rs)：`close_seal`；[image_file.rs](../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs)：`create_snapshot_and_restack` | 原地封存后接新 upper；新增完整页处理、共享对象登记和旧写引用失效 |
-| 文件系统：测试参考 | [image_file.rs](../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs) 内测试 | 复用封层不复制整层、封层后继续写、旧快照保持不变等用例 |
-| 集成：输入与设备 | [image/oci_image.rs](../../baselines/AgentENV/src/image/oci_image.rs)、[sandbox/ublk/device.rs](../../baselines/AgentENV/src/sandbox/ublk/device.rs)、[ublk-daemon/server.rs](../../baselines/AgentENV/storage/ublk-daemon/src/server.rs) | 把镜像和写层交给独立模块，复用 block 写入与设备管理 |
-| 集成：VM 映射与 guest 启动 | [instance.rs](../../baselines/AgentENV/src/sandbox/firecracker/instance.rs)、[firecracker.yaml](../../baselines/AgentENV/thirdparty/firecracker-client/firecracker.yaml)、[tools-image/init](../../baselines/AgentENV/tools-image/init) | 共享页传输、只读保护、挂载新 FS；VMM 与 kernel 实现源码目前不在子模块内 |
-| 集成：checkpoint | [sandbox.rs](../../baselines/AgentENV/src/sandbox/firecracker/sandbox.rs)：`pause_to_dir`、`snapshot_to_dir`、`fork`、`start_resume`；[overlaybd_snapshot.rs](../../baselines/AgentENV/src/sandbox/firecracker/overlaybd_snapshot.rs) | 将独立 FS checkpoint 与 VM/RAM 状态配对，父继续和子恢复都使用同一接口 |
-| 集成：保存与恢复 | [manifest.rs](../../baselines/AgentENV/src/sandbox/firecracker/manifest.rs)、[snapshot/types/snapshot.rs](../../baselines/AgentENV/src/snapshot/types/snapshot.rs)、[POSIX runtime.rs](../../baselines/AgentENV/src/snapshot/repository/backends/posixfs/runtime.rs) | 保存视图和层引用，恢复共享对象，衔接引用释放 |
-| 集成：生命周期与测试 | [orchestrator/service.rs](../../baselines/AgentENV/src/orchestrator/service.rs)、[backend.rs](../../baselines/AgentENV/src/sandbox/backend.rs)、[fc.rs](../../baselines/AgentENV/tests/integration/fc.rs)、[snapshot.rs](../../baselines/AgentENV/tests/integration/snapshot.rs) | 成功/失败时父子状态正确，进程与文件状态都可恢复 |
+| 文件系统：地址查询 | [lsmt/index.rs](../../../baselines/AgentENV/storage/overlaybd/src/lsmt/index.rs)：`SegmentMapping`、`ReadOnlyIndex`、`lookup` | 如何表示连续区间、覆盖旧数据、表达零区间；当前单位是 512 B |
+| 文件系统：共享旧层索引 | [lsmt/file/stack.rs](../../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/stack.rs)：`open_files_ro_with_premerged_cache`、`stack_files` | 复用已有 lower 合并索引；层栈内部的 `tag` 要解析为长期使用的层编号 |
+| 文件系统：输入读取 | [readonly.rs](../../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/readonly.rs)、[VirtualFile](../../../baselines/AgentENV/storage/overlaybd/src/io/virtual_file.rs)、[zfile.rs](../../../baselines/AgentENV/storage/overlaybd/src/compression/zfile.rs) | 字节读取作为参考和输入适配；它本身不返回 DAX 映射 |
+| 文件系统：私有写层与封层 | [readwrite.rs](../../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/readwrite.rs)：`close_seal`；[image_file.rs](../../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs)：`create_snapshot_and_restack` | 原地封存后接新 upper；新增完整页处理、共享对象登记和旧写引用失效 |
+| 文件系统：测试参考 | [image_file.rs](../../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs) 内测试 | 复用封层不复制整层、封层后继续写、旧快照保持不变等用例 |
+| 集成：输入与设备 | [image/oci_image.rs](../../../baselines/AgentENV/src/image/oci_image.rs)、[sandbox/ublk/device.rs](../../../baselines/AgentENV/src/sandbox/ublk/device.rs)、[ublk-daemon/server.rs](../../../baselines/AgentENV/storage/ublk-daemon/src/server.rs) | 把镜像和写层交给独立模块，复用 block 写入与设备管理 |
+| 集成：VM 映射与 guest 启动 | [instance.rs](../../../baselines/AgentENV/src/sandbox/firecracker/instance.rs)、[firecracker.yaml](../../../baselines/AgentENV/thirdparty/firecracker-client/firecracker.yaml)、[tools-image/init](../../../baselines/AgentENV/tools-image/init) | 共享页传输、只读保护、挂载新 FS；VMM 与 kernel 实现源码目前不在子模块内 |
+| 集成：checkpoint | [sandbox.rs](../../../baselines/AgentENV/src/sandbox/firecracker/sandbox.rs)：`pause_to_dir`、`snapshot_to_dir`、`fork`、`start_resume`；[overlaybd_snapshot.rs](../../../baselines/AgentENV/src/sandbox/firecracker/overlaybd_snapshot.rs) | 将独立 FS checkpoint 与 VM/RAM 状态配对，父继续和子恢复都使用同一接口 |
+| 集成：保存与恢复 | [manifest.rs](../../../baselines/AgentENV/src/sandbox/firecracker/manifest.rs)、[snapshot/types/snapshot.rs](../../../baselines/AgentENV/src/snapshot/types/snapshot.rs)、[POSIX runtime.rs](../../../baselines/AgentENV/src/snapshot/repository/backends/posixfs/runtime.rs) | 保存视图和层引用，恢复共享对象，衔接引用释放 |
+| 集成：生命周期与测试 | [orchestrator/service.rs](../../../baselines/AgentENV/src/orchestrator/service.rs)、[backend.rs](../../../baselines/AgentENV/src/sandbox/backend.rs)、[fc.rs](../../../baselines/AgentENV/tests/integration/fc.rs)、[snapshot.rs](../../../baselines/AgentENV/tests/integration/snapshot.rs) | 成功/失败时父子状态正确，进程与文件状态都可恢复 |
 
 Linux 侧需要阅读并扩展文件读写、DAX fault、写回和截断相关代码。它是独立文件系统阶段的工作，不应推迟到 AgentENV 集成时才发现普通 block 设备无法提供所需 DAX 行为。具体拆分和每步测试见 [实现计划](03-implementation-plan.md)。

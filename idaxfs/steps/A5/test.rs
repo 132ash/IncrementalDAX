@@ -17,6 +17,56 @@ fn setup(root: &std::path::Path) -> anyhow::Result<(ViewIndex, SharedPageStore)>
         SharedPageStore::new(Arc::new(PagePreparer::new(catalog)?)),
     ))
 }
+
+#[test]
+fn partial_backing_write_error_blocks_read_and_seal() -> anyhow::Result<()> {
+    if std::env::var_os("IDAX_SHORT_WRITE_CHILD").is_none() {
+        let status = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "partial_backing_write_error_blocks_read_and_seal",
+                "--nocapture",
+            ])
+            .env("IDAX_SHORT_WRITE_CHILD", "1")
+            .status()?;
+        assert!(status.success(), "short-write child failed: {status}");
+        return Ok(());
+    }
+    // RLIMIT_FSIZE is process-wide; isolate it from the parallel test runner.
+    let tmp = tempfile::tempdir()?;
+    let (view, store) = setup(tmp.path())?;
+    let mut instance = Instance::create(tmp.path().join("writer"), view, store)?;
+    instance.write(0, &[1; 4096])?;
+    let mut old = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    let result;
+    unsafe {
+        assert_eq!(libc::getrlimit(libc::RLIMIT_FSIZE, &mut old), 0);
+        let handler = libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+        let limited = libc::rlimit {
+            rlim_cur: 2048,
+            rlim_max: old.rlim_max,
+        };
+        assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &limited), 0);
+        result = instance.write(0, &[2; 4096]);
+        assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &old), 0);
+        libc::signal(libc::SIGXFSZ, handler);
+    }
+    assert!(result.is_err());
+    let backing = fs::read(instance.writable().path())?;
+    assert_eq!(&backing[..2048], &[2; 2048]);
+    assert_eq!(&backing[2048..], &[1; 2048]);
+    assert!(
+        instance.read(0, 4096).is_err(),
+        "torn private page was exposed"
+    );
+    assert!(instance.write(0, &[3; 4096]).is_err());
+    assert!(instance.flush().is_err());
+    assert!(instance.seal().is_err(), "torn private page was published");
+    Ok(())
+}
 #[test]
 fn page_cow_full_overwrite_and_isolation() -> anyhow::Result<()> {
     let tmp = tempfile::tempdir()?;

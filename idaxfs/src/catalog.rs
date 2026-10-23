@@ -25,6 +25,8 @@ fn raw_encoding() -> String {
 #[derive(Default, Serialize, Deserialize)]
 struct Registry {
     next: u64,
+    #[serde(default)]
+    next_source: u64,
     objects: BTreeMap<String, LayerRecord>,
 }
 
@@ -42,6 +44,28 @@ impl LayerCatalog {
     }
     pub fn root(&self) -> &Path {
         &self.root
+    }
+    /// Reserve an identity for a newly owned upper, independent of reusable
+    /// directory names or filesystem inode numbers. Persist before publishing
+    /// a seal intent; a failed attempt may leave a harmless unused number.
+    pub fn allocate_source_ref(&self) -> Result<String> {
+        let _lock = self.lock()?;
+        let mut registry = self.registry()?;
+        registry.next_source = registry
+            .next_source
+            .checked_add(1)
+            .context("source IDs exhausted")?;
+        write_json(&self.root.join("catalog.json"), &registry)?;
+        Ok(format!("owned-upper:{}", registry.next_source))
+    }
+    /// Transfer a new immutable upper and retain it across registration/GC.
+    /// Callers that replay a persisted intent should use its reserved source
+    /// reference instead; this operation always creates a new identity.
+    pub fn register_owned_layer(&self, path: &Path) -> Result<Layer> {
+        let _transaction = Lock::shared(&self.root.join("lifecycle.lock"))?;
+        let source_ref = self.allocate_source_ref()?;
+        let id = self.register_layer(&source_ref, path)?;
+        self.open_layer(id)
     }
     /// The caller transfers immutable ownership: no writable fd/mapping or external
     /// writer may remain. Mode bits are a misuse check, not a security boundary.

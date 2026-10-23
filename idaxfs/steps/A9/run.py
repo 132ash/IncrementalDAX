@@ -30,7 +30,7 @@ def save(path, data):
     pending.replace(path)
 
 
-def initrd(work, suite="A9"):
+def initrd(work, suite="A9", guest_init=None):
     root = work / "initramfs"
     for name in ("bin", "proc", "sys", "dev", "newroot"):
         (root / name).mkdir(parents=True, exist_ok=True)
@@ -47,6 +47,10 @@ mkdir -p /newroot/host
 mount -t 9p -o trans=virtio,version=9p2000.L,ro host /newroot/host || fail
 exec switch_root /newroot /bin/bash /host/steps/A9/guest_init.sh
 """.replace("A9", suite))
+    if guest_init is not None:
+        path = root / 'init'
+        path.write_text(path.read_text().replace(f'/host/steps/{suite}/guest_init.sh',
+                                                f'/host/{guest_init}'))
     (root / "init").chmod(0o755)
     entries = ["."] + [str(p.relative_to(root)) for p in sorted(root.rglob("*"))]
     path = work / "initrd.cpio"
@@ -56,7 +60,7 @@ exec switch_root /newroot /bin/bash /host/steps/A9/guest_init.sh
     return path
 
 
-def fixture(work):
+def fixture(work, image_mib=32, bench_pages=0):
     tree = work / "tree"
     (tree / "dir").mkdir(parents=True)
     (tree / "dir/payload").write_bytes(b"A" * 4096 + b"B" * (7 * 4096))
@@ -68,12 +72,14 @@ def fixture(work):
         f.write(b"S" * 4096)
         f.seek(15 * 4096)
         f.write(b"E" * 4096)
+    if bench_pages:
+        (tree / "bench").write_bytes(b"Q" * (bench_pages * 4096))
     image = work / "base.ext4"
     with image.open("wb") as f:
-        f.truncate(32 << 20)
+        f.truncate(image_mib << 20)
     run("mkfs.ext4", "-q", "-F", "-b", "4096", "-d", tree, image)
     run("e2fsck", "-fn", image, stdout=subprocess.DEVNULL)
-    free = run("debugfs", "-R", "testb 8191", image,
+    free = run("debugfs", "-R", f"testb {(image_mib << 20) // 4096 - 1}", image,
                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     assert "not in use" in free.stdout, free.stdout
     blocks = []
@@ -88,7 +94,7 @@ def fixture(work):
 
 
 class VM:
-    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=()):
+    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None):
         self.work = work
         self.suite = suite
         name = "peer" if peer else "main"
@@ -99,13 +105,13 @@ class VM:
         run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b",
             ROOT / "runtime/images/guest-root.ext4", root)
         self.socket = work / f"{name}.qmp"
-        command = [str(ROOT / "build/qemu/qemu-system-x86_64"),
+        command = [str(qemu_path or ROOT / "build/qemu/qemu-system-x86_64"),
             "-machine", "q35,accel=kvm", "-cpu", "host", "-m", "1024", "-smp", "4",
             "-L", "/usr/share/qemu", "-bios", "/usr/share/seabios/bios-256k.bin",
-            "-kernel", str(ROOT / f"build/kernel-{profile}/arch/x86/boot/bzImage"),
+            "-kernel", str(kernel_path or ROOT / f"build/kernel-{profile}/arch/x86/boot/bzImage"),
             "-initrd", str(ramdisk), "-append",
             f"console=ttyS0 panic=-1 nokaslr quiet idax.run={work.relative_to(ROOT)}" +
-            (" idax.peer=1" if peer else ""),
+            (" idax.peer=1" if peer else "") + (" " + kernel_append if kernel_append else ""),
             "-nographic", "-no-reboot", "-nodefaults", "-serial", "stdio", "-monitor", "none",
             "-qmp", f"unix:{self.socket},server=on,wait=off", "-S",
             "-trace", f"enable=kvm_set_user_memory,file={work / (name + '-kvm.log')}",

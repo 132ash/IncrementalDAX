@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
     io::Write,
-    os::unix::fs::FileExt,
+    os::fd::AsRawFd,
     path::Path,
     sync::Arc,
 };
@@ -82,23 +82,29 @@ impl StoredView {
         ensure!(root.format == 2, "unsupported index format");
         let path = directory.join("nodes.data");
         let file = File::open(&path)?;
+        let mapping = NodeMapping::new(&file)?;
         Ok(ViewIndex {
             length: root.length,
-            root: load_node(root.root, &file, &path, 52)?,
+            root: load_node(root.root, mapping.bytes(), &path, 52)?,
         })
     }
 }
 
-fn load_node(id: Option<u64>, file: &File, path: &Path, depth: u32) -> Result<Option<Arc<Node>>> {
+fn load_node(id: Option<u64>, data: &[u8], path: &Path, depth: u32) -> Result<Option<Arc<Node>>> {
     let Some(id) = id else { return Ok(None) };
     ensure!(id > 0, "invalid node ID");
-    let mut prefix = [0; 4];
-    file.read_exact_at(&mut prefix, id - 1)?;
-    let length = u32::from_le_bytes(prefix) as usize;
+    let offset = usize::try_from(id - 1).context("node offset overflow")?;
+    let prefix_end = offset.checked_add(4).context("node prefix overflow")?;
+    let prefix = data
+        .get(offset..prefix_end)
+        .context("truncated node prefix")?;
+    let length = u32::from_le_bytes(prefix.try_into().unwrap()) as usize;
     ensure!(length <= 1 << 20, "oversized index node");
-    let mut bytes = vec![0; length];
-    file.read_exact_at(&mut bytes, id + 3)?;
-    let record: StoredNode = serde_json::from_slice(&bytes)?;
+    let end = prefix_end
+        .checked_add(length)
+        .context("node length overflow")?;
+    let bytes = data.get(prefix_end..end).context("truncated index node")?;
+    let record: StoredNode = serde_json::from_slice(bytes)?;
     ensure!(
         record.left.is_none_or(|n| n < id) && record.right.is_none_or(|n| n < id),
         "cyclic index node"
@@ -115,16 +121,65 @@ fn load_node(id: Option<u64>, file: &File, path: &Path, depth: u32) -> Result<Op
         left: if depth == 0 {
             None
         } else {
-            load_node(record.left, file, path, depth - 1)?
+            load_node(record.left, data, path, depth - 1)?
         },
         right: if depth == 0 {
             None
         } else {
-            load_node(record.right, file, path, depth - 1)?
+            load_node(record.right, data, path, depth - 1)?
         },
         spans: record.spans,
         saved: Default::default(),
     };
     node.saved.lock().unwrap().insert(path.into(), id);
     Ok(Some(Arc::new(node)))
+}
+
+// nodes.data is append-only, including during GC. Map its current length once:
+// old records cannot change or disappear, concurrent appends are outside this
+// snapshot. This removes two pread syscalls per node without reading orphaned
+// historical records. All offsets and lengths are checked before slicing.
+struct NodeMapping {
+    address: *mut libc::c_void,
+    length: usize,
+}
+impl NodeMapping {
+    fn new(file: &File) -> Result<Self> {
+        let length = usize::try_from(file.metadata()?.len())?;
+        let address = if length == 0 {
+            std::ptr::null_mut()
+        } else {
+            let address = unsafe {
+                libc::mmap(
+                    std::ptr::null_mut(),
+                    length,
+                    libc::PROT_READ,
+                    libc::MAP_PRIVATE,
+                    file.as_raw_fd(),
+                    0,
+                )
+            };
+            if address == libc::MAP_FAILED {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            address
+        };
+        Ok(Self { address, length })
+    }
+    fn bytes(&self) -> &[u8] {
+        if self.length == 0 {
+            return &[];
+        }
+        // The immutable mapping outlives this slice and every parser call.
+        unsafe { std::slice::from_raw_parts(self.address.cast(), self.length) }
+    }
+}
+impl Drop for NodeMapping {
+    fn drop(&mut self) {
+        if self.length != 0 {
+            unsafe {
+                libc::munmap(self.address, self.length);
+            }
+        }
+    }
 }

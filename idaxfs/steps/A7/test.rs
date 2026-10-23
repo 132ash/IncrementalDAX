@@ -11,6 +11,68 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     sync::Arc,
 };
+
+#[test]
+fn repeated_checkpoint_reopen_fork_and_gc_match_bytes() -> anyhow::Result<()> {
+    use incremental_dax::repository::ViewRepository;
+    let tmp = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(tmp.path().join("store"))?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let store = SharedPageStore::new(Arc::new(PagePreparer::new(catalog)?));
+    let dir = tmp.path().join("parent");
+    let mut model = vec![0; 8 * 4096 + 73];
+    let mut parent = Instance::create(&dir, ViewIndex::empty(model.len() as u64), store.clone())?;
+    let mut branches = Vec::new();
+    let mut random = 321u64;
+    for generation in 0..32 {
+        let before = parent.view().clone();
+        let mut touched = [false; 9];
+        // Include empty seals as well as overlapping writes/zeroes and tail I/O.
+        for op in 0..(generation % 4) {
+            random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let offset = (random >> 32) as usize % model.len();
+            let length = (4097 + generation).min(model.len() - offset);
+            let bytes = vec![(generation * 3 + op) as u8; length];
+            if op == 1 {
+                parent.zero(offset as u64, length as u64)?;
+                model[offset..offset + length].fill(0);
+            } else {
+                parent.write(offset as u64, &bytes)?;
+                model[offset..offset + length].copy_from_slice(&bytes);
+            }
+            touched[offset / 4096..=(offset + length - 1) / 4096].fill(true);
+        }
+        let view = parent.seal()?;
+        for (page, changed) in touched.iter().enumerate() {
+            if !changed {
+                let offset = page as u64 * 4096;
+                let length = 4096.min(view.len() - offset);
+                assert_eq!(before.lookup(offset, length)?, view.lookup(offset, length)?);
+            }
+        }
+        assert_eq!(parent.read(0, model.len())?, model);
+        drop(parent);
+        repo.collect()?;
+        parent = Instance::recover(&dir, store.clone())?;
+        assert_eq!(parent.read(0, model.len())?, model);
+        if generation % 8 == 0 {
+            let mut child = fork(
+                &view,
+                store.clone(),
+                tmp.path().join(format!("branch-{generation}")),
+            )?;
+            let mut expected = model.clone();
+            expected[7] = 255;
+            child.write(7, &[255])?;
+            branches.push((child, expected));
+        }
+        for (child, expected) in &branches {
+            assert_eq!(&child.read(0, expected.len())?, expected);
+        }
+        assert_eq!(parent.read(0, model.len())?, model);
+    }
+    Ok(())
+}
 #[test]
 fn concurrent_branches_grandchild_and_delayed_start() -> anyhow::Result<()> {
     let tmp = tempfile::tempdir()?;

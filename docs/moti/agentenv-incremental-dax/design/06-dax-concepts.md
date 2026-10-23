@@ -120,7 +120,7 @@ DAX 是 Direct Access，直接访问。本项目使用的是文件系统 DAX，�
 
 “DAX 后端”在计划中是一个便于讨论的统称。只给出宿主文件路径还不完整，还必须确定映射哪一段、guest 如何寻址、谁可以写、何时刷新，以及多久可以回收。
 
-现有 [guest 启动脚本](../../incremental-dax/linux/env/run-guest.py) 用以下配置验证单文件后端，省略了其他启动参数。这是静态环境测试，后文的多文件增量绑定还需要开发：
+现有 [guest 启动脚本](../../../incremental-dax/linux/env/run-guest.py) 用以下配置验证单文件后端，省略了其他启动参数。这是静态环境测试，后文的多文件增量绑定还需要开发：
 
 ```text
 -object memory-backend-file,id=pmem0,share=on,mem-path=.../pmem.raw,size=128M
@@ -174,7 +174,7 @@ Q/upper.data      Q 的当前写层 WQ
 
 P 和 Q 若引用 L1，就使用同一个 `delta-1.layer` 的相同位置；它们不需要各自复制一份。当前 upper 只属于各自实例，通过受控 block 写入。共享对象是一份只读层文件，不是一个允许所有实例共同写入的文件。
 
-[`WritableLayer`](../../incremental-dax/src/writable.rs) 已经采用每层一个文件的完整页布局，可以保留。OverlayBD 的 [`close_seal()`](../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs) 也提供原位封层的基础：给原文件追加索引和尾部信息，再重命名。重命名改变的是文件名，正文仍属于原文件对象，不必复制到另一个数据文件。
+[`WritableLayer`](../../../incremental-dax/src/writable.rs) 已经采用每层一个文件的完整页布局，可以保留。OverlayBD 的 [`close_seal()`](../../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs) 也提供原位封层的基础：给原文件追加索引和尾部信息，再重命名。重命名改变的是文件名，正文仍属于原文件对象，不必复制到另一个数据文件。
 
 ### 预留的是地址 不是跨层数据文件
 
@@ -241,7 +241,7 @@ P/upper-2.data                        尚可写，不在共享 DAX 范围中
 
 本项目的准备模块会把这类数据整理成完整、对齐的共享页文件或受管理的共享对象，再绑定和发布其位置。这个准备结果由所有引用者共用。初始 raw 完整页可直接复用；新写层从一开始就保存完整页，从而避免封层时重新拼页。
 
-OverlayBD 的基本寻址单位是 512B，任意旧层中的一个 4KiB 逻辑页可能包含多个来源。为了让新增封层无需整理正文，写入端必须做完整页 COW，并保证实际文件偏移也按页对齐。仅保留原来的小块写法、到 checkpoint 再修改 metadata，不能保证直接 DAX。[OverlayBD 布局常量](../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/types.rs)
+OverlayBD 的基本寻址单位是 512B，任意旧层中的一个 4KiB 逻辑页可能包含多个来源。为了让新增封层无需整理正文，写入端必须做完整页 COW，并保证实际文件偏移也按页对齐。仅保留原来的小块写法、到 checkpoint 再修改 metadata，不能保证直接 DAX。[OverlayBD 布局常量](../../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/types.rs)
 
 这是“页准备”和“DAX 映射”的分工：前者把正确字节放在可用位置，后者让 guest 和应用访问该位置。DAX 本身不负责解压，也不负责推导哪一层更新。
 
@@ -394,7 +394,7 @@ ext4 已有目录、inode、块分配和 DAX 支持。项目复用这些能力�
 
 如果文件已封层，但设备绑定失败，不能重新打开旧 W1 继续写。需要保持暂停，查询本轮是否存在已完成的部分绑定，再补全或清理未发布状态。如果 host 已提交而 guest 安装失败，则重试同一轮安装；无法完成就停止实例，不能让应用使用半切换状态。
 
-当前 [`checkpoint.rs`](../../incremental-dax/src/checkpoint.rs) 已在用户态 core 中实现复用原写层文件封层，并更新视图；[`shared_pages.rs`](../../incremental-dax/src/shared_pages.rs) 已提供宿主用户态共享 mmap。还需要增加独立文件的设备绑定，并接入 guest 文件系统访问路径。用户态 mmap 返回的指针不能直接作为 guest 应用的指针使用。
+当前 [`checkpoint.rs`](../../../incremental-dax/src/checkpoint.rs) 已在用户态 core 中实现复用原写层文件封层，并更新视图；[`shared_pages.rs`](../../../incremental-dax/src/shared_pages.rs) 已提供宿主用户态共享 mmap。还需要增加独立文件的设备绑定，并接入 guest 文件系统访问路径。用户态 mmap 返回的指针不能直接作为 guest 应用的指针使用。
 
 ## 11 增量成本和共享数据的生命周期
 

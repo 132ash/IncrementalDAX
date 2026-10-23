@@ -65,26 +65,22 @@ def check(qmp, manifest, work):
                         for i in range(MAX_BINDINGS)]
     rejected(lambda: manager._allocate(4096), ValueError)
 
-    # Fail after one new range was bound. publish() must unbind that range and
-    # leave all previously published bindings intact.
-    manager = BindingManager(qmp)
-    created = []
-
-    def fail_second(m, extent, *args, **kwargs):
-        if created:
-            raise ValueError("injected second-range failure")
-        # Use an authorized subset but place it independently of old ranges.
-        try:
-            index = MAX_BINDINGS - 1
-            offset = max(v["offset"] + v["length"] for v in before)
-            request({"index": index, "generation": 1, "offset": offset, "length": 4096})
-        finally:
-            manager.bindings = qmp.execute("x-query-idax")
-        new = next(v for v in manager.bindings if v["index"] == index)
-        created.append(new)
-        return new, offset
-
-    manager.bind = fail_second
-    rejected(lambda: manager.publish(manifest), ValueError)
-    assert qmp.execute("x-query-idax") == before
+    # Fail the second range of a real batch: the first mapping must roll back.
+    # Live references and unrelated records survive; retired generations advance.
+    offset = max(v['offset'] + v['length'] for v in before)
+    with open(e['path'], 'rb') as source:
+        with (Path(manifest['catalog']) / 'leases' / str(e['page']['layer'])).open('a+') as lease:
+            fcntl.flock(lease, fcntl.LOCK_SH)
+            qmp.execute('getfd', {'fdname': 'batch-source'}, source.fileno())
+            qmp.execute('getfd', {'fdname': 'batch-lease'}, lease.fileno())
+            ranges = [dict(index=MAX_BINDINGS - 1 - n, generation=1,
+                           offset=offset + n * 4096, length=4096, **{'file-offset': 0}) for n in range(2)]
+            ranges[1]['offset'] += 1
+            rejected(lambda: qmp.execute('x-idax-bind-ranges', dict(
+                layer=e['page']['layer'], fdname='batch-source',
+                **{'lease-fdname': 'batch-lease'}, ranges=ranges)), QMPError)
+    assert qmp.execute('x-query-idax') == before
+    retired = next(b for b in qmp.execute('x-query-idax', {'include-retired': True})
+                   if b['index'] == MAX_BINDINGS - 1)
+    assert not retired['ready'] and retired['generation'] == 1
     print(f"A9_HOST_NEGATIVE_PASS cases={len(cases) + 5}", flush=True)

@@ -200,8 +200,10 @@ def main():
             # A failed VMM bind leaves bytes ready but not address-ready.
             original_execute = vm.qmp.execute
             def reject(name, args=None, fd=None):
-                if name == 'x-idax-bind':
-                    args = dict(args, offset=args['offset'] + 1)
+                if name == 'x-idax-bind-ranges':
+                    ranges = [dict(r) for r in args['ranges']]
+                    ranges[0]['offset'] += 1
+                    args = dict(args, ranges=ranges)
                 return original_execute(name, args, fd)
             vm.qmp.execute = reject
             try:

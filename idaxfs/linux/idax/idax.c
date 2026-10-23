@@ -33,7 +33,64 @@ int idax_binding_ref(struct idax_device *d, const struct idax_extent *e, bool ho
     return readq(d->control + IDAX_REG_RESULT) ? -ESTALE : 0;
 }
 
-/* Immutable arrays allow fault and BIO lookup without the control mutex. */
+/* Caller serializes control operations. The device record is immutable while
+ * held. Local page counts include sparse replacements, not historical extents. */
+int idax_view_get(struct idax_view *v, const struct idax_extent *e, u64 pages)
+{
+    struct idax_binding_usage *b;
+    int ret;
+    if (e->binding == U64_MAX)
+        return 0;
+    if (e->binding >= IDAX_MAX_BINDINGS)
+        return -EINVAL;
+    b = &v->bindings[e->binding];
+    if (b->pages && b->generation != e->generation)
+        return -ESTALE;
+    if (!b->pages) {
+        ret = idax_binding_ref(v->dev, e, true);
+        if (ret)
+            return ret;
+        b->generation = e->generation;
+        b->start = idax_binding_read(v->dev, e->binding, IDAX_OFFSET);
+        b->length = idax_binding_read(v->dev, e->binding, IDAX_LENGTH);
+        b->layer = idax_binding_read(v->dev, e->binding, IDAX_LAYER);
+        b->file_offset = idax_binding_read(v->dev, e->binding, IDAX_FILE_OFFSET);
+    }
+    if (e->offset < b->start || e->offset - b->start >= b->length ||
+        e->length > b->length - (e->offset - b->start)) {
+        if (!b->pages)
+            WARN_ON(idax_binding_ref(v->dev, e, false));
+        return -ERANGE;
+    }
+    b->pages += pages;
+    return 0;
+}
+
+void idax_view_put(struct idax_view *v, const struct idax_extent *e, u64 pages)
+{
+    struct idax_binding_usage *b;
+    if (e->binding == U64_MAX)
+        return;
+    b = &v->bindings[e->binding];
+    if (WARN_ON(b->pages < pages || b->generation != e->generation))
+        return;
+    b->pages -= pages;
+    if (!b->pages)
+        WARN_ON(idax_binding_ref(v->dev, e, false));
+}
+
+void idax_view_release(struct idax_view *v)
+{
+    unsigned int i;
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        struct idax_binding_usage *b = &v->bindings[i];
+        struct idax_extent e = { .binding = i, .generation = b->generation };
+        if (b->pages)
+            idax_view_put(v, &e, b->pages);
+    }
+}
+
+/* Initial extents stay immutable; the sparse overlay takes precedence. */
 const struct idax_extent *idax_base_lookup(struct idax_view *v, u64 offset)
 {
     unsigned int lo = 0, hi = v->count;
@@ -67,7 +124,8 @@ static int read_lower(void *context, u64 logical, void *buffer, size_t size)
             return -ENXIO;
         if (e->binding == U64_MAX)
             return -EAGAIN;
-        n = min_t(u64, size, e->length - (logical - e->logical));
+        /* An override may begin on the next page inside a base extent. */
+        n = min_t(u64, size, PAGE_SIZE - offset_in_page(logical));
         memcpy(buffer, v->dev->address + e->offset + logical - e->logical, n);
         buffer += n;
         logical += n;
@@ -295,12 +353,6 @@ static const struct block_device_operations idax_fops = {
     .open = idax_open, .release = idax_release,
 };
 
-static void release_bindings(struct idax_view *v, unsigned int count)
-{
-    while (count--)
-        WARN_ON(idax_binding_ref(v->dev, &v->extents[count], false));
-}
-
 /* Called with lock held; each acquired range is undone on every failure. */
 static int create_view(struct idax_device *d, struct idax_create *arg)
 {
@@ -310,7 +362,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     };
     struct idax_view *v;
     u64 end = 0;
-    unsigned int i, held = 0, id;
+    unsigned int i, id;
     int ret;
     if (!arg->generation || !arg->length || !PAGE_ALIGNED(arg->length) ||
         arg->length > IDAX_CAPACITY || !arg->count || arg->count > IDAX_MAX_EXTENTS)
@@ -323,6 +375,11 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     if (!v)
         return -ENOMEM;
     v->dev = d;
+    v->bindings = kvcalloc(IDAX_MAX_BINDINGS, sizeof(*v->bindings), GFP_KERNEL);
+    if (!v->bindings) {
+        kfree(v);
+        return -ENOMEM;
+    }
     xa_init(&v->ready_pages);
     v->io_queue = alloc_ordered_workqueue("idax%u", WQ_MEM_RECLAIM, id);
     if (!v->io_queue) {
@@ -340,7 +397,6 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     }
     for (i = 0; i < v->count; i++) {
         struct idax_extent *e = &v->extents[i];
-        u64 start, length;
         ret = -EINVAL;
         if (e->logical != end || !e->length ||
             !PAGE_ALIGNED(e->offset | e->length) ||
@@ -350,19 +406,11 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
         if (e->binding == U64_MAX) {
             if (e->length != PAGE_SIZE || e->offset || !e->generation)
                 goto undo;
-            held++;
             end += e->length;
             continue;
         }
-        ret = idax_binding_ref(d, e, true);
+        ret = idax_view_get(v, e, e->length >> PAGE_SHIFT);
         if (ret)
-            goto undo;
-        held++;
-        start = idax_binding_read(d, e->binding, IDAX_OFFSET);
-        length = idax_binding_read(d, e->binding, IDAX_LENGTH);
-        ret = -ERANGE;
-        if (e->offset < start || e->offset - start >= length ||
-            e->length > length - (e->offset - start))
             goto undo;
         end += e->length;
     }
@@ -407,11 +455,12 @@ put_dax:
 put_disk:
     put_disk(v->disk);
 undo:
-    release_bindings(v, held);
+    idax_view_release(v);
     kvfree(v->extents);
 free_view:
     if (v->io_queue)
         destroy_workqueue(v->io_queue);
+    kvfree(v->bindings);
     kfree(v);
     return ret;
 }
@@ -436,9 +485,10 @@ static int destroy_view(struct idax_device *d, unsigned int id)
     idax_upper_close(v->upper);
     mutex_lock(&d->lock);
     d->views[id] = NULL;
-    release_bindings(v, v->count);
+    idax_view_release(v);
     idax_release_ready(v);
     kvfree(v->extents);
+    kvfree(v->bindings);
     kfree(v);
     return 0;
 }

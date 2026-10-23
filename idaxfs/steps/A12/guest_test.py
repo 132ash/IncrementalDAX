@@ -135,6 +135,13 @@ def main():
         entries[0].generation += 999
         expect_error(lambda: command(control, 9, view, generation, **args), {errno.ESTALE})
         entries[0].generation = old_generation
+        # A late validation failure must undo earlier holds and reservations.
+        old_offset = entries[-1].offset
+        entries[-1].offset += PAGE
+        expect_error(lambda: command(control, 9, view, generation, **args), {errno.ERANGE})
+        entries[-1].offset = old_offset
+        bad_fd = dict(args, fd=-1)
+        expect_error(lambda: command(control, 9, view, generation, **bad_fd), {errno.EBADF})
         assert command(control, 12, view, generation).state == 2
         assert command(control, 9, view, generation, **args).state == 3
         assert command(control, 9, view, generation, **args).state == 3
@@ -144,6 +151,7 @@ def main():
         assert a10.status(control, view, blocks[1] * PAGE)['state'] == 0
         os.kill(child.pid, signal.SIGCONT)
         assert parent.recv() == {'resumed': generation}
+        print('A12_INSTALLED', generation, flush=True)
         # Fresh child mounts use a separate upper so orphan recovery cannot
         # alter the frozen view or the parent's still-open unlinked inode.
         child_table = wait_file(work / f'child-{generation}.json')

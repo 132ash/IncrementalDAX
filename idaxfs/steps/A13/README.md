@@ -112,3 +112,5 @@ A1–A12 Rust/OverlayBD 回归。额外 A12 basic 回归覆盖两轮封层及 VM
 完整 overlaybd 网络服务。压缩输入继续由现有 OverlayBD adapter 解析，队列不重写解压器。
 未就绪页采用明确错误模式；4KiB PTE、固定 DAX 容量、bounded binding records 的约束继续有效。
 自然回收验证的是共享宿主页重新驻留；A10 upper 私有 folio 的逐页压力驱逐没有在此步实现。
+
+2026-10-24 审查补充：失败任务完成后立即释放合并键，保留旧失败 ticket 不会阻止同来源重试。成功结果仍可由多个消费者共享；新增临时源错误回归见 `test.rs`。

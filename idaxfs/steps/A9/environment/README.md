@@ -17,4 +17,4 @@ ftrace 显示 1 次 dax_iomap_rw 和 2 次 dax_iomap_fault。
 因此 A9 状态仍为未完成。没有修改宿主内核、加载宿主模块或格式化任何宿主块设备。
 脚本只生成/格式化新临时文件，VM 退出后清理临时产物，保留指定的日志。
 
-详细环境缺项和实现设计见 [准备指导](../../../../docs/agentenv-incremental-dax/04-environment-and-dax-design.md)。
+详细环境缺项和实现设计见 [准备指导](../../../../docs/agentenv-incremental-dax/archive/04-environment-and-dax-design.md)。

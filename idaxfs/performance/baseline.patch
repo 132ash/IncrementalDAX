@@ -1,0 +1,864 @@
+--- a/incremental-dax/linux/idax/checkpoint.c
++++ b/incremental-dax/linux/idax/checkpoint.c
+@@ -30 +29,0 @@
+-    idax_upper_quiesce(v->upper, true);
+@@ -32,4 +31,2 @@
+-    if (ret) {
+-        idax_upper_quiesce(v->upper, false);
+-        goto put;
+-    }
++    if (ret)
++        goto put;
+@@ -39 +35,0 @@
+-        idax_upper_quiesce(v->upper, false);
+@@ -74,2 +70,13 @@
+-/* Sparse transactional replacement: allocate/validate only the changed pages.
+- * Untouched base/READY mappings and their references never move. */
++/* Merge only changed 4K pages into a compact runtime extent array. Persisted
++ * storage indices live on the host; runtime GPA records never become identity. */
++static void append(struct idax_extent *out, u32 *count, struct idax_extent e)
++{
++    struct idax_extent *last = *count ? &out[*count - 1] : NULL;
++    if (last && last->logical + last->length == e.logical &&
++        last->offset + last->length == e.offset &&
++        last->binding == e.binding && last->generation == e.generation)
++        last->length += e.length;
++    else
++        out[(*count)++] = e;
++}
++
+@@ -78 +85 @@
+-    struct idax_extent *delta, **updates = NULL;
++    struct idax_extent *delta = NULL, *next = NULL, *old;
+@@ -82 +89 @@
+-    u32 i, held = 0;
++    u32 count = 0, i, n = 0, held = 0, old_count;
+@@ -84,0 +92 @@
++    u64 logical;
+@@ -94,2 +102,3 @@
+-    updates = kvcalloc(a->count, sizeof(*updates), GFP_KERNEL);
+-    if (!changes || !updates) {
++    /* A fixed view-size cap bounds this temporary runtime compilation. */
++    next = kvmalloc_array(v->length >> PAGE_SHIFT, sizeof(*next), GFP_KERNEL);
++    if (!changes || !next) {
+@@ -102,2 +111 @@
+-        struct idax_binding_usage *b;
+-        ret = -EINVAL;
++        u64 start, length, layer, file_offset;
+@@ -107,8 +115,2 @@
+-        updates[i] = kmemdup(e, sizeof(*e), GFP_KERNEL);
+-        if (!updates[i]) {
+-            ret = -ENOMEM;
+-            goto out;
+-        }
+-        ret = xa_reserve(&v->ready_pages, e->logical >> PAGE_SHIFT, GFP_KERNEL);
+-        if (ret)
+-            goto out;
++        /* Acquire under device lock because the MMIO select registers are
++         * shared with ordinary view creation and teardown. */
+@@ -116 +118,5 @@
+-        ret = idax_view_get(v, e, 1);
++        ret = idax_binding_ref(v->dev, e, true);
++        start = idax_binding_read(v->dev, e->binding, IDAX_OFFSET);
++        length = idax_binding_read(v->dev, e->binding, IDAX_LENGTH);
++        layer = idax_binding_read(v->dev, e->binding, IDAX_LAYER);
++        file_offset = idax_binding_read(v->dev, e->binding, IDAX_FILE_OFFSET);
+@@ -121 +126,0 @@
+-        b = &v->bindings[e->binding];
+@@ -123,2 +128,4 @@
+-        if (b->layer != a->sealed_layer ||
+-            b->file_offset + e->offset - b->start != changes[i].offset)
++        if (e->offset < start || e->offset - start >= length ||
++            PAGE_SIZE > length - (e->offset - start) ||
++            layer != a->sealed_layer ||
++            file_offset + e->offset - start != changes[i].offset)
+@@ -126,0 +134,16 @@
++    for (logical = 0; logical < v->length; logical += PAGE_SIZE) {
++        struct idax_extent e;
++        if (n < a->count && delta[n].logical == logical)
++            e = delta[n++];
++        else {
++            const struct idax_extent *source = idax_lookup(v, logical);
++            e = *source;
++            e.offset += logical - e.logical;
++            e.logical = logical;
++            e.length = PAGE_SIZE;
++        }
++        append(next, &count, e);
++    }
++    ret = -ENOSPC;
++    if (count > IDAX_MAX_EXTENTS)
++        goto out;
+@@ -145,2 +168 @@
+-    /* No fallible work remains. PREPARE revoked file PTEs, drained I/O and
+-     * froze the filesystem; configuring excludes other control operations. */
++    /* Acquire the merged view before releasing either old or temporary refs. */
+@@ -148,11 +170,14 @@
+-    for (i = 0; i < a->count; i++) {
+-        const struct idax_extent *old = idax_lookup(v, delta[i].logical);
+-        struct idax_extent *replaced;
+-        idax_view_put(v, old, 1);
+-        replaced = xa_store(&v->ready_pages, delta[i].logical >> PAGE_SHIFT,
+-                            updates[i], GFP_NOWAIT); /* xa_reserve above */
+-        BUG_ON(xa_is_err(replaced));
+-        kfree(replaced);
+-        updates[i] = NULL;
+-    }
+-    held = 0; /* temporary page holds now belong to the live sparse view */
++    for (i = 0; i < count; i++) {
++        ret = idax_binding_ref(v->dev, &next[i], true);
++        if (ret)
++            break;
++    }
++    if (ret) {
++        while (i--)
++            idax_binding_ref(v->dev, &next[i], false);
++        mutex_unlock(&v->dev->lock);
++        idax_upper_close(fresh);
++        goto out;
++    }
++    old = v->extents;
++    old_count = v->count;
+@@ -159,0 +185,2 @@
++    v->extents = next;
++    v->count = count;
+@@ -162,0 +190,4 @@
++    idax_release_ready(v);
++    next = NULL;
++    for (i = 0; i < old_count; i++)
++        idax_binding_ref(v->dev, &old[i], false);
+@@ -164 +195,2 @@
+-    idax_upper_close(previous);
++    kvfree(old);
++    idax_upper_close(previous); /* all file PTEs were revoked by PREPARE */
+@@ -168,2 +200,2 @@
+-    while (held)
+-        idax_view_put(v, &delta[--held], 1);
++    while (held--)
++        idax_binding_ref(v->dev, &delta[held], false);
+@@ -171,9 +203 @@
+-    if (updates) {
+-        for (i = 0; i < a->count; i++) {
+-            if (updates[i]) {
+-                xa_release(&v->ready_pages, updates[i]->logical >> PAGE_SHIFT);
+-                kfree(updates[i]);
+-            }
+-        }
+-    }
+-    kvfree(updates);
++    kvfree(next);
+@@ -194 +217,0 @@
+-    idax_upper_quiesce(v->upper, false);
+--- a/incremental-dax/linux/idax/idax.c
++++ b/incremental-dax/linux/idax/idax.c
+@@ -36,58 +36 @@
+-/* Caller serializes control operations. The device record is immutable while
+- * held. Local page counts include sparse replacements, not historical extents. */
+-int idax_view_get(struct idax_view *v, const struct idax_extent *e, u64 pages)
+-{
+-    struct idax_binding_usage *b;
+-    int ret;
+-    if (e->binding == U64_MAX)
+-        return 0;
+-    if (e->binding >= IDAX_MAX_BINDINGS)
+-        return -EINVAL;
+-    b = &v->bindings[e->binding];
+-    if (b->pages && b->generation != e->generation)
+-        return -ESTALE;
+-    if (!b->pages) {
+-        ret = idax_binding_ref(v->dev, e, true);
+-        if (ret)
+-            return ret;
+-        b->generation = e->generation;
+-        b->start = idax_binding_read(v->dev, e->binding, IDAX_OFFSET);
+-        b->length = idax_binding_read(v->dev, e->binding, IDAX_LENGTH);
+-        b->layer = idax_binding_read(v->dev, e->binding, IDAX_LAYER);
+-        b->file_offset = idax_binding_read(v->dev, e->binding, IDAX_FILE_OFFSET);
+-    }
+-    if (e->offset < b->start || e->offset - b->start >= b->length ||
+-        e->length > b->length - (e->offset - b->start)) {
+-        if (!b->pages)
+-            WARN_ON(idax_binding_ref(v->dev, e, false));
+-        return -ERANGE;
+-    }
+-    b->pages += pages;
+-    return 0;
+-}
+-
+-void idax_view_put(struct idax_view *v, const struct idax_extent *e, u64 pages)
+-{
+-    struct idax_binding_usage *b;
+-    if (e->binding == U64_MAX)
+-        return;
+-    b = &v->bindings[e->binding];
+-    if (WARN_ON(b->pages < pages || b->generation != e->generation))
+-        return;
+-    b->pages -= pages;
+-    if (!b->pages)
+-        WARN_ON(idax_binding_ref(v->dev, e, false));
+-}
+-
+-void idax_view_release(struct idax_view *v)
+-{
+-    unsigned int i;
+-    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+-        struct idax_binding_usage *b = &v->bindings[i];
+-        struct idax_extent e = { .binding = i, .generation = b->generation };
+-        if (b->pages)
+-            idax_view_put(v, &e, b->pages);
+-    }
+-}
+-
+-/* Initial extents stay immutable; the sparse overlay takes precedence. */
++/* Immutable arrays allow fault and BIO lookup without the control mutex. */
+@@ -127,2 +70 @@
+-        /* An override may begin on the next page inside a base extent. */
+-        n = min_t(u64, size, PAGE_SIZE - offset_in_page(logical));
++        n = min_t(u64, size, e->length - (logical - e->logical));
+@@ -355,0 +298,6 @@
++static void release_bindings(struct idax_view *v, unsigned int count)
++{
++    while (count--)
++        WARN_ON(idax_binding_ref(v->dev, &v->extents[count], false));
++}
++
+@@ -365 +313 @@
+-    unsigned int i, id;
++    unsigned int i, held = 0, id;
+@@ -378,5 +325,0 @@
+-    v->bindings = kvcalloc(IDAX_MAX_BINDINGS, sizeof(*v->bindings), GFP_KERNEL);
+-    if (!v->bindings) {
+-        kfree(v);
+-        return -ENOMEM;
+-    }
+@@ -399,0 +343 @@
++        u64 start, length;
+@@ -408,0 +353 @@
++            held++;
+@@ -412 +357 @@
+-        ret = idax_view_get(v, e, e->length >> PAGE_SHIFT);
++        ret = idax_binding_ref(d, e, true);
+@@ -413,0 +359,7 @@
++            goto undo;
++        held++;
++        start = idax_binding_read(d, e->binding, IDAX_OFFSET);
++        length = idax_binding_read(d, e->binding, IDAX_LENGTH);
++        ret = -ERANGE;
++        if (e->offset < start || e->offset - start >= length ||
++            e->length > length - (e->offset - start))
+@@ -458 +410 @@
+-    idax_view_release(v);
++    release_bindings(v, held);
+@@ -463 +414,0 @@
+-    kvfree(v->bindings);
+@@ -488 +439 @@
+-    idax_view_release(v);
++    release_bindings(v, v->count);
+@@ -491 +441,0 @@
+-    kvfree(v->bindings);
+--- a/incremental-dax/linux/idax/ready.c
++++ b/incremental-dax/linux/idax/ready.c
+@@ -12,0 +13 @@
++        idax_binding_ref(v->dev, e, false);
+@@ -54 +55 @@
+-    ret = idax_view_get(v, &a.extent, 1);
++    ret = idax_binding_ref(d, &a.extent, true);
+@@ -58,2 +59,2 @@
+-    start = v->bindings[a.extent.binding].start;
+-    length = v->bindings[a.extent.binding].length;
++    start = idax_binding_read(d, a.extent.binding, IDAX_OFFSET);
++    length = idax_binding_read(d, a.extent.binding, IDAX_LENGTH);
+@@ -77 +78 @@
+-        idax_view_put(v, &a.extent, 1);
++        idax_binding_ref(d, &a.extent, false);
+--- a/incremental-dax/linux/idax/upper.c
++++ b/incremental-dax/linux/idax/upper.c
+@@ -7 +6,0 @@
+-#include <linux/sort.h>
+@@ -96,20 +95,3 @@
+-void idax_upper_quiesce(struct idax_upper *u, bool quiesced)
+-{
+-    mutex_lock(&u->lock);
+-    u->quiesced = quiesced;
+-    mutex_unlock(&u->lock);
+-}
+-
+-static int by_offset(const void *a, const void *b)
+-{
+-    const struct private_page *x = *(const struct private_page **)a;
+-    const struct private_page *y = *(const struct private_page **)b;
+-    return (x->offset > y->offset) - (x->offset < y->offset);
+-}
+-
+-/* Only after PTE revocation: canonical pages cannot change behind our lock.
+- * Submit contiguous physical runs together and clear the mmap write marker
+- * after success. A later mmap write fault will set it again after an abort. */
+-static int flush_quiesced(struct idax_upper *u)
+-{
+-    struct private_page **pages, *p;
++int idax_upper_flush(struct idax_upper *u)
++{
++    struct private_page *p;
+@@ -117,39 +98,0 @@
+-    unsigned int count = 0, i = 0;
+-    int ret = 0;
+-    pages = kvmalloc_array(u->count, sizeof(*pages), GFP_NOIO);
+-    if (!pages)
+-        return -ENOMEM;
+-    xa_for_each(&u->pages, index, p)
+-        if (p->mapped_writable)
+-            pages[count++] = p;
+-    sort(pages, count, sizeof(*pages), by_offset, NULL);
+-    while (i < count) {
+-        unsigned int first = i, j;
+-        struct bio *bio = bio_alloc(u->bdev, min_t(unsigned int, count - i, 64),
+-                                    REQ_OP_WRITE | REQ_SYNC, GFP_NOIO);
+-        bio->bi_iter.bi_sector = pages[i]->offset >> 9;
+-        do {
+-            if (bio_add_page(bio, folio_page(pages[i]->folio, 0), PAGE_SIZE, 0)
+-                    != PAGE_SIZE)
+-                break;
+-            i++;
+-        } while (i < count && i - first < 64 &&
+-                 pages[i]->offset == pages[i - 1]->offset + PAGE_SIZE);
+-        ret = submit_bio_wait(bio);
+-        bio_put(bio);
+-        if (ret) {
+-            u->error = ret;
+-            break;
+-        }
+-        u->write_bytes += (i - first) * PAGE_SIZE;
+-        for (j = first; j < i; j++)
+-            pages[j]->mapped_writable = false;
+-    }
+-    kvfree(pages);
+-    return ret;
+-}
+-
+-int idax_upper_flush(struct idax_upper *u)
+-{
+-    struct private_page *p;
+-    unsigned long index;
+@@ -159,4 +101,0 @@
+-    if (!ret && u->quiesced) {
+-        ret = flush_quiesced(u);
+-        goto flush;
+-    }
+@@ -179 +117,0 @@
+-flush:
+--- a/incremental-dax/linux/idax/upper.h
++++ b/incremental-dax/linux/idax/upper.h
+@@ -17 +16,0 @@
+-    bool quiesced; /* all file PTEs revoked, application writers stopped */
+@@ -27 +25,0 @@
+-void idax_upper_quiesce(struct idax_upper *upper, bool quiesced);
+--- a/incremental-dax/linux/idax/view.h
++++ b/incremental-dax/linux/idax/view.h
+@@ -14,5 +13,0 @@
+-/* One device reference per live binding, counted locally in logical pages.
+- * Cached immutable metadata avoids MMIO for every page in a sealed layer. */
+-struct idax_binding_usage {
+-    u64 pages, generation, start, length, layer, file_offset;
+-};
+@@ -24,4 +19 @@
+-    /* Sparse replacements over the immutable initial extent array. Replaced
+-     * only while quiesced; READY may add a previously unavailable page. */
+-    struct xarray ready_pages;
+-    struct idax_binding_usage *bindings;
++    struct xarray ready_pages; /* immutable additions; freed only while quiesced */
+@@ -53,3 +44,0 @@
+-int idax_view_get(struct idax_view *, const struct idax_extent *, u64 pages);
+-void idax_view_put(struct idax_view *, const struct idax_extent *, u64 pages);
+-void idax_view_release(struct idax_view *);
+--- a/incremental-dax/linux/qemu/bindings.py
++++ b/incremental-dax/linux/qemu/bindings.py
+@@ -6,2 +5,0 @@
+-from bisect import bisect_right
+-from collections import defaultdict
+@@ -37,22 +34,0 @@
+-def source_key(e):
+-    return e['device'], e['inode'], e['page']['layer']
+-
+-
+-def authorized_ranges(manifest):
+-    """Union only overlapping/adjacent authorized bytes, never bridge holes."""
+-    groups = defaultdict(list)
+-    for e in manifest['extents']:
+-        groups[source_key(e)].append(e)
+-    result = []
+-    for entries in groups.values():
+-        runs = []
+-        for e in sorted(entries, key=lambda e: e['file_offset']):
+-            start, end = e['file_offset'], e['file_offset'] + e['length']
+-            if runs and start <= runs[-1]['file_offset'] + runs[-1]['length']:
+-                runs[-1]['length'] = max(end, runs[-1]['file_offset'] + runs[-1]['length']) - runs[-1]['file_offset']
+-            else:
+-                runs.append(dict(e))
+-        result.extend(runs)
+-    return result
+-
+-
+@@ -66,2 +42 @@
+-    def _allocate(self, length, records=None):
+-        records = self.bindings if records is None else records
++    def _allocate(self, length):
+@@ -69 +44 @@
+-        for b in sorted(records, key=lambda b: b["offset"]):
++        for b in sorted(self.bindings, key=lambda b: b["offset"]):
+@@ -74 +49 @@
+-        used = {b["index"] for b in records}
++        used = {b["index"] for b in self.bindings}
+@@ -122,28 +96,0 @@
+-    def _batch(self, manifest, extent, ranges):
+-        """Ranges already checked against the union of this manifest's extents."""
+-        root = Path(manifest['catalog'])
+-        with (root / 'lifecycle.lock').open('a+') as lock:
+-            fcntl.flock(lock, fcntl.LOCK_SH)
+-            with (root / 'leases' / str(extent['page']['layer'])).open('a+') as lease:
+-                fcntl.flock(lease, fcntl.LOCK_SH)
+-                with open(extent['path'], 'rb') as source:
+-                    st = os.fstat(source.fileno())
+-                    require(stat.S_ISREG(st.st_mode) and st.st_mode & 0o222 == 0, 'mutable file')
+-                    require((st.st_dev, st.st_ino) == source_key(extent)[:2], 'backing object replaced')
+-                    require(all(r['file-offset'] + r['length'] <= st.st_size for r in ranges),
+-                            'binding exceeds file')
+-                    self.qmp.execute('getfd', {'fdname': 'idax-source'}, source.fileno())
+-                    try:
+-                        self.qmp.execute('getfd', {'fdname': 'idax-lease'}, lease.fileno())
+-                    except Exception:
+-                        self.qmp.execute('closefd', {'fdname': 'idax-source'})
+-                        raise
+-                    return self.qmp.execute('x-idax-bind-ranges', {
+-                        'layer': extent['page']['layer'], 'fdname': 'idax-source',
+-                        'lease-fdname': 'idax-lease', 'ranges': ranges})
+-
+-    def _refresh(self):
+-        records = self.qmp.execute('x-query-idax', {'include-retired': True})
+-        self.bindings = [b for b in records if b['ready']]
+-        self.generations = {b['index']: b['generation'] for b in records}
+-
+@@ -151,31 +98,3 @@
+-        validate(manifest)  # once, not once per changed page
+-        before = {b['index'] for b in self.bindings}
+-        groups = defaultdict(list)
+-        sources = {}
+-        planned = list(self.bindings)
+-        # Subtract acknowledged ranges: retries neither duplicate nor move them.
+-        for e in authorized_ranges(manifest):
+-            key = source_key(e)
+-            sources[key] = e
+-            pos, end = e['file_offset'], e['file_offset'] + e['length']
+-            covered = sorted((b for b in self.bindings if
+-                (b['device'], b['inode'], b['layer']) == key), key=lambda b: b['file-offset'])
+-            gaps = []
+-            for b in covered:
+-                start, stop = b['file-offset'], b['file-offset'] + b['length']
+-                if start >= end:
+-                    break
+-                if stop <= pos:
+-                    continue
+-                if pos < start:
+-                    gaps.append((pos, start - pos))
+-                pos = min(end, max(pos, stop))
+-            if pos < end:
+-                gaps.append((pos, end - pos))
+-            for off, length in gaps:
+-                index, offset = self._allocate(length, planned)
+-                record = dict(index=index, generation=self.generations.get(index, 0) + 1,
+-                              offset=offset, length=length)
+-                record['file-offset'] = off
+-                groups[key].append(record)
+-                planned.append(record)
++        validate(manifest)
++        before = {b["index"] for b in self.bindings}
++        extents = []
+@@ -183,4 +102,5 @@
+-            for key, ranges in groups.items():
+-                acknowledged = self._batch(manifest, sources[key], ranges)
+-                self.bindings.extend(acknowledged)
+-                self.generations.update({b['index']: b['generation'] for b in acknowledged})
++            for e in manifest["extents"]:
++                b, offset = self.bind(manifest, e)
++                extents.append({"logical": e["logical"], "offset": offset,
++                                "length": e["length"], "binding": b["index"],
++                                "generation": b["generation"]})
+@@ -188,3 +108 @@
+-            # Even a lost acknowledgement may have installed a batch. Query the
+-            # VMM before rollback; a disconnected controller replays on restart.
+-            self._refresh()
++            # No guest view has received these addresses yet.
+@@ -192 +110 @@
+-                if b['index'] not in before:
++                if b["index"] not in before:
+@@ -195,28 +113,2 @@
+-        by_source = defaultdict(list)
+-        for b in self.bindings:
+-            by_source[b['device'], b['inode'], b['layer']].append(b)
+-        coverage = {}
+-        for key, records in by_source.items():
+-            spans = []
+-            for b in sorted(records, key=lambda b: b['file-offset']):
+-                start, end = b['file-offset'], b['file-offset'] + b['length']
+-                if spans:
+-                    start = max(start, spans[-1][1])
+-                if start < end:
+-                    spans.append((start, end, b))
+-            coverage[key] = spans
+-        starts = {key: [s[0] for s in spans] for key, spans in coverage.items()}
+-        extents = []
+-        for e in manifest['extents']:
+-            key = source_key(e)
+-            off, end = e['file_offset'], e['file_offset'] + e['length']
+-            while off < end:
+-                first, stop, b = coverage[key][bisect_right(starts[key], off) - 1]
+-                require(first <= off, 'binding coverage gap')
+-                length = min(end, stop) - off
+-                require(length > 0, 'binding coverage gap')
+-                extents.append(dict(logical=e['logical'] + off - e['file_offset'],
+-                    offset=b['offset'] + off - b['file-offset'], length=length,
+-                    binding=b['index'], generation=b['generation']))
+-                off += length
+-        return dict(length=manifest['length'], generation=manifest['generation'], extents=extents)
++        return {"length": manifest["length"], "generation": manifest["generation"],
++                "extents": extents}
+@@ -238 +130 @@
+-            candidates = [(m, e) for m in manifests for e in authorized_ranges(m)
++            candidates = [(m, e) for m in manifests for e in m['extents']
+--- a/incremental-dax/linux/qemu/checkpoint.py
++++ b/incremental-dax/linux/qemu/checkpoint.py
+@@ -13 +13 @@
+-from bindings import BindingManager, require
++from bindings import BindingManager, MAX_BINDINGS, require
+@@ -29,0 +30,22 @@
++def merge(table, delta):
++    """Compile a runtime table; historical on-disk roots remain shared nodes."""
++    pages = {}
++    for e in table['extents']:
++        for off in range(0, e['length'], 4096):
++            pages[e['logical'] + off] = dict(e, logical=e['logical'] + off,
++                                            offset=e['offset'] + off, length=4096)
++    for e in delta['extents']:
++        pages[e['logical']] = e
++    extents = []
++    for e in sorted(pages.values(), key=lambda e: e['logical']):
++        if extents:
++            last = extents[-1]
++            if (last['logical'] + last['length'] == e['logical'] and
++                last['offset'] + last['length'] == e['offset'] and
++                (last['binding'], last['generation']) == (e['binding'], e['generation'])):
++                last['length'] += e['length']
++                continue
++        extents.append(dict(e))
++    return dict(table, generation=delta['generation'], extents=extents)
++
++
+@@ -39,15 +61,4 @@
+-        # Upper slots are dense even when logical dirty pages are scattered.
+-        require(len(changes) <= (256 << 20) // 4096, 'too many changed pages')
+-        offsets = sorted(c['offset'] for c in changes)
+-        require(all(o >= 0 and o % 4096 == 0 for o in offsets), 'invalid upper offset')
+-        require(len(set(offsets)) == len(offsets), 'duplicate upper offset')
+-        runs = []
+-        for off in offsets:
+-            if runs and runs[-1][0] + runs[-1][1] == off:
+-                runs[-1][1] += 4096
+-            else:
+-                runs.append([off, 4096])
+-        planned = list(manager.bindings)
+-        for _, length in runs:
+-            index, offset = manager._allocate(length, planned)
+-            planned.append(dict(index=index, offset=offset, length=length))
++        # Conservative: one mapping record per changed page. BindingManager
++        # can reuse existing ranges on retry, but reservation precedes detach.
++        require(len(manager.bindings) + len(changes) <= MAX_BINDINGS, 'binding record capacity exhausted')
++        manager._allocate(len(changes) * 4096)
+--- a/incremental-dax/linux/qemu/idax.c
++++ b/incremental-dax/linux/qemu/idax.c
+@@ -43,4 +43,5 @@
+-static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
+-                      uint64_t layer, uint64_t offset, uint64_t length,
+-                      uint64_t file_offset, int fd, int lease, Error **errp)
+-{
++void qmp_x_idax_bind(uint64_t index, uint64_t generation, uint64_t layer,
++                    uint64_t offset, uint64_t length, uint64_t file_offset,
++                    const char *fdname, const char *lease_fdname, Error **errp)
++{
++    IDaxState *s = device(errp);
+@@ -48,0 +50 @@
++    int fd, lease;
+@@ -49,0 +52,13 @@
++
++    if (!s) {
++        return;
++    }
++    fd = monitor_get_fd(monitor_cur(), fdname, errp);
++    if (fd < 0) {
++        return;
++    }
++    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
++    if (lease < 0) {
++        close(fd);
++        return;
++    }
+@@ -64,3 +79 @@
+-        close(fd);
+-        close(lease);
+-        return 0; /* exact retry */
++        goto out; /* retry of an acknowledged transaction */
+@@ -98 +111 @@
+-    return 1;
++    return;
+@@ -102,24 +114,0 @@
+-    return -1;
+-}
+-
+-
+-void qmp_x_idax_bind(uint64_t index, uint64_t generation, uint64_t layer,
+-                    uint64_t offset, uint64_t length, uint64_t file_offset,
+-                    const char *fdname, const char *lease_fdname, Error **errp)
+-{
+-    IDaxState *s = device(errp);
+-    int fd, lease;
+-    if (!s) {
+-        return;
+-    }
+-    fd = monitor_get_fd(monitor_cur(), fdname, errp);
+-    if (fd < 0) {
+-        return;
+-    }
+-    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
+-    if (lease < 0) {
+-        close(fd);
+-        return;
+-    }
+-    bind_owned(s, index, generation, layer, offset, length, file_offset,
+-               fd, lease, errp);
+@@ -186,85 +174,0 @@
+-}
+-
+-/* One descriptor pair and one command per source object. A failed batch
+- * rolls back only newly installed records; exact retries remain untouched.
+- * Retired generations stay monotonic, including rollback generations. */
+-IdaxBindingList *qmp_x_idax_bind_ranges(uint64_t layer, const char *fdname,
+-                                      const char *lease_fdname,
+-                                      IdaxBindRangeList *ranges, Error **errp)
+-{
+-    IDaxState *s = device(errp);
+-    IdaxBindRangeList *r;
+-    IdaxBindingList *head = NULL, **tail = &head;
+-    uint64_t created[IDAX_MAX_BINDINGS];
+-    bool seen[IDAX_MAX_BINDINGS] = { false };
+-    unsigned n = 0, count = 0;
+-    int fd, lease, copy_fd, copy_lease, ret;
+-    if (!s) {
+-        return NULL;
+-    }
+-    fd = monitor_get_fd(monitor_cur(), fdname, errp);
+-    if (fd < 0) {
+-        return NULL;
+-    }
+-    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
+-    if (lease < 0) {
+-        close(fd);
+-        return NULL;
+-    }
+-    for (r = ranges; r; r = r->next) {
+-        IdaxBindRange *e = r->value;
+-        if (++count > IDAX_MAX_BINDINGS || e->index >= IDAX_MAX_BINDINGS || seen[e->index]) {
+-            error_setg(errp, "invalid or duplicate batch index");
+-            goto rollback;
+-        }
+-        seen[e->index] = true;
+-    }
+-    if (!count) {
+-        error_setg(errp, "empty binding batch");
+-        goto rollback;
+-    }
+-    for (r = ranges; r; r = r->next) {
+-        IdaxBindRange *e = r->value;
+-        copy_fd = dup(fd);
+-        copy_lease = dup(lease);
+-        if (copy_fd < 0 || copy_lease < 0) {
+-            if (copy_fd >= 0) { close(copy_fd); }
+-            if (copy_lease >= 0) { close(copy_lease); }
+-            error_setg(errp, "duplicate batch descriptors");
+-            goto rollback;
+-        }
+-        ret = bind_owned(s, e->index, e->generation, layer, e->offset,
+-                         e->length, e->file_offset, copy_fd, copy_lease, errp);
+-        if (ret < 0) {
+-            goto rollback;
+-        }
+-        if (ret) {
+-            created[n++] = e->index;
+-        }
+-    }
+-    for (r = ranges; r; r = r->next) {
+-        uint64_t i = r->value->index;
+-        Binding *b = &s->bindings[i];
+-        IdaxBinding *out = g_new0(IdaxBinding, 1);
+-        *out = (IdaxBinding) { .index = i, .generation = b->generation,
+-            .layer = b->layer, .offset = b->offset, .length = b->length,
+-            .file_offset = b->file_offset, .device = b->device,
+-            .inode = b->inode, .refs = b->refs, .ready = b->ready };
+-        QAPI_LIST_APPEND(tail, out);
+-    }
+-    close(fd);
+-    close(lease);
+-    return head;
+-rollback:
+-    while (n) {
+-        uint64_t i = created[--n];
+-        Error *local_err = NULL;
+-        qmp_x_idax_unbind(i, s->bindings[i].generation, &local_err);
+-        if (local_err) {
+-            /* State remains queryable for controller recovery. */
+-            error_report_err(local_err);
+-        }
+-    }
+-    close(fd);
+-    close(lease);
+-    return NULL;
+--- a/incremental-dax/linux/qemu/idax.json
++++ b/incremental-dax/linux/qemu/idax.json
+@@ -68,30 +67,0 @@
+-
+-##
+-# @IdaxBindRange:
+-#
+-# One page-aligned range in a batch for a single immutable source.
+-# @index: Binding record number.
+-# @generation: Monotonic record generation.
+-# @offset: Aperture byte offset.
+-# @length: Authorized byte length.
+-# @file-offset: Source byte offset.
+-# Since: 8.2
+-##
+-{ 'struct': 'IdaxBindRange',
+-  'data': { 'index': 'uint64', 'generation': 'uint64', 'offset': 'uint64',
+-            'length': 'uint64', 'file-offset': 'uint64' } }
+-##
+-# @x-idax-bind-ranges:
+-#
+-# Bind multiple ranges with one descriptor pair; roll back new binds on error.
+-# @layer: Catalog identity.
+-# @fdname: Read-only descriptor passed with getfd.
+-# @lease-fdname: Shared catalog lease passed with getfd.
+-# @ranges: Authorized ranges; record indices must be unique.
+-# Returns: Acknowledged records, including exact retries.
+-# Since: 8.2
+-##
+-{ 'command': 'x-idax-bind-ranges',
+-  'data': { 'layer': 'uint64', 'fdname': 'str', 'lease-fdname': 'str',
+-            'ranges': ['IdaxBindRange'] },
+-  'returns': ['IdaxBinding'] }
+--- a/incremental-dax/src/index_store.rs
++++ b/incremental-dax/src/index_store.rs
+@@ -13 +13 @@
+-    os::fd::AsRawFd,
++    os::unix::fs::FileExt,
+@@ -85 +84,0 @@
+-        let mapping = NodeMapping::new(&file)?;
+@@ -88 +87 @@
+-            root: load_node(root.root, mapping.bytes(), &path, 52)?,
++            root: load_node(root.root, &file, &path, 52)?,
+@@ -93 +92 @@
+-fn load_node(id: Option<u64>, data: &[u8], path: &Path, depth: u32) -> Result<Option<Arc<Node>>> {
++fn load_node(id: Option<u64>, file: &File, path: &Path, depth: u32) -> Result<Option<Arc<Node>>> {
+@@ -96,6 +95,3 @@
+-    let offset = usize::try_from(id - 1).context("node offset overflow")?;
+-    let prefix_end = offset.checked_add(4).context("node prefix overflow")?;
+-    let prefix = data
+-        .get(offset..prefix_end)
+-        .context("truncated node prefix")?;
+-    let length = u32::from_le_bytes(prefix.try_into().unwrap()) as usize;
++    let mut prefix = [0; 4];
++    file.read_exact_at(&mut prefix, id - 1)?;
++    let length = u32::from_le_bytes(prefix) as usize;
+@@ -103,5 +99,3 @@
+-    let end = prefix_end
+-        .checked_add(length)
+-        .context("node length overflow")?;
+-    let bytes = data.get(prefix_end..end).context("truncated index node")?;
+-    let record: StoredNode = serde_json::from_slice(bytes)?;
++    let mut bytes = vec![0; length];
++    file.read_exact_at(&mut bytes, id + 3)?;
++    let record: StoredNode = serde_json::from_slice(&bytes)?;
+@@ -124 +118 @@
+-            load_node(record.left, data, path, depth - 1)?
++            load_node(record.left, file, path, depth - 1)?
+@@ -129 +123 @@
+-            load_node(record.right, data, path, depth - 1)?
++            load_node(record.right, file, path, depth - 1)?
+@@ -137,49 +130,0 @@
+-
+-// nodes.data is append-only, including during GC. Map its current length once:
+-// old records cannot change or disappear, concurrent appends are outside this
+-// snapshot. This removes two pread syscalls per node without reading orphaned
+-// historical records. All offsets and lengths are checked before slicing.
+-struct NodeMapping {
+-    address: *mut libc::c_void,
+-    length: usize,
+-}
+-impl NodeMapping {
+-    fn new(file: &File) -> Result<Self> {
+-        let length = usize::try_from(file.metadata()?.len())?;
+-        let address = if length == 0 {
+-            std::ptr::null_mut()
+-        } else {
+-            let address = unsafe {
+-                libc::mmap(
+-                    std::ptr::null_mut(),
+-                    length,
+-                    libc::PROT_READ,
+-                    libc::MAP_PRIVATE,
+-                    file.as_raw_fd(),
+-                    0,
+-                )
+-            };
+-            if address == libc::MAP_FAILED {
+-                return Err(std::io::Error::last_os_error().into());
+-            }
+-            address
+-        };
+-        Ok(Self { address, length })
+-    }
+-    fn bytes(&self) -> &[u8] {
+-        if self.length == 0 {
+-            return &[];
+-        }
+-        // The immutable mapping outlives this slice and every parser call.
+-        unsafe { std::slice::from_raw_parts(self.address.cast(), self.length) }
+-    }
+-}
+-impl Drop for NodeMapping {
+-    fn drop(&mut self) {
+-        if self.length != 0 {
+-            unsafe {
+-                libc::munmap(self.address, self.length);
+-            }
+-        }
+-    }
+-}
+--- a/incremental-dax/src/bin/idax-control.rs
++++ b/incremental-dax/src/bin/idax-control.rs
+@@ -8 +8 @@
+-use std::{fs, os::unix::fs::MetadataExt, path::Path, time::Instant};
++use std::{fs, os::unix::fs::MetadataExt, path::Path};
+@@ -21 +20,0 @@
+-    let started = Instant::now();
+@@ -25,2 +23,0 @@
+-    let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+-    let register_start = Instant::now();
+@@ -59,2 +55,0 @@
+-    let register_ms = register_start.elapsed().as_secs_f64() * 1000.0;
+-    let apply_start = Instant::now();
+@@ -81,2 +75,0 @@
+-    let apply_ms = apply_start.elapsed().as_secs_f64() * 1000.0;
+-    let save_start = Instant::now();
+@@ -84 +76,0 @@
+-    let save_ms = save_start.elapsed().as_secs_f64() * 1000.0;
+@@ -88,2 +80 @@
+-        "sealed_layer": id.0, "index_append_bytes": index_bytes, "body_copy_bytes": 0,
+-        "storage_ms": {"load": load_ms, "register": register_ms, "apply": apply_ms, "save": save_ms}});
++        "sealed_layer": id.0, "index_append_bytes": index_bytes, "body_copy_bytes": 0});

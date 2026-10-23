@@ -50,3 +50,43 @@ fn concurrent_registration() -> anyhow::Result<()> {
     assert!(ids.iter().all(|id| *id == ids[0]));
     Ok(())
 }
+
+#[test]
+fn owned_layer_registration_pins_against_concurrent_gc() -> anyhow::Result<()> {
+    use incremental_dax::repository::ViewRepository;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(dir.path().join("store"))?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let path = dir.path().join("upper");
+    fs::write(&path, [17; 4096])?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| -> anyhow::Result<()> {
+        let stop = &stop;
+        let collector = scope.spawn(|| {
+            while !stop.load(Ordering::Acquire) {
+                repo.collect().unwrap();
+                // flock does not promise fairness; leave a scheduling window
+                // instead of starving registration with an artificial GC loop.
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        });
+        let result = (|| -> anyhow::Result<()> {
+            let mut previous = None;
+            for _ in 0..64 {
+                let layer = catalog.register_owned_layer(&path)?;
+                assert!(previous.is_none_or(|id| layer.record().id > id));
+                previous = Some(layer.record().id);
+                assert_eq!(
+                    catalog.open_layer(layer.record().id)?.read(0, 4096)?,
+                    vec![17; 4096]
+                );
+            }
+            Ok(())
+        })();
+        stop.store(true, Ordering::Release);
+        collector.join().unwrap();
+        result
+    })
+}

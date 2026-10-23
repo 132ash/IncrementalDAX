@@ -1,6 +1,6 @@
 # A9：独立层文件的只读 DAX 视图
 
-本步落实 [DAX 计划 5.1.3–5.1.4](../../../docs/agentenv-incremental-dax/05-dax-implementation-plan.md)：
+本步落实 [DAX 计划 5.1.3–5.1.4](../../../docs/agentenv-incremental-dax/design/05-dax-implementation-plan.md)：
 将 A1–A8 的逻辑块视图连接到真正的 guest ext4 read/mmap，并在 VM 启动后追加独立文件绑定。
 验收结果和原始记录入口见 [RESULTS.md](RESULTS.md)。
 

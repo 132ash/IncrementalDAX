@@ -11,12 +11,20 @@
 #include "uapi.h"
 
 struct idax_device;
+/* One device reference per live binding, counted locally in logical pages.
+ * Cached immutable metadata avoids MMIO for every page in a sealed layer. */
+struct idax_binding_usage {
+    u64 pages, generation, start, length, layer, file_offset;
+};
 struct idax_view {
     struct idax_device *dev;
     struct gendisk *disk;
     struct dax_device *dax;
     struct idax_extent *extents;
-    struct xarray ready_pages; /* immutable additions; freed only while quiesced */
+    /* Sparse replacements over the immutable initial extent array. Replaced
+     * only while quiesced; READY may add a previously unavailable page. */
+    struct xarray ready_pages;
+    struct idax_binding_usage *bindings;
     u64 length, generation;
     unsigned int count, openers;
     bool dying, configuring, paused;
@@ -42,6 +50,9 @@ struct idax_device {
 
 u64 idax_binding_read(struct idax_device *, u64, unsigned int);
 int idax_binding_ref(struct idax_device *, const struct idax_extent *, bool);
+int idax_view_get(struct idax_view *, const struct idax_extent *, u64 pages);
+void idax_view_put(struct idax_view *, const struct idax_extent *, u64 pages);
+void idax_view_release(struct idax_view *);
 const struct idax_extent *idax_base_lookup(struct idax_view *, u64);
 const struct idax_extent *idax_lookup(struct idax_view *, u64);
 void idax_release_ready(struct idax_view *);

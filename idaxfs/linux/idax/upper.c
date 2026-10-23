@@ -4,6 +4,7 @@
 #include <linux/file.h>
 #include <linux/pagemap.h>
 #include <linux/uio.h>
+#include <linux/sort.h>
 #include "upper.h"
 
 struct private_page {
@@ -92,6 +93,62 @@ int idax_upper_dump(struct idax_upper *u, struct idax_change *out, u32 count)
     return n;
 }
 
+void idax_upper_quiesce(struct idax_upper *u, bool quiesced)
+{
+    mutex_lock(&u->lock);
+    u->quiesced = quiesced;
+    mutex_unlock(&u->lock);
+}
+
+static int by_offset(const void *a, const void *b)
+{
+    const struct private_page *x = *(const struct private_page **)a;
+    const struct private_page *y = *(const struct private_page **)b;
+    return (x->offset > y->offset) - (x->offset < y->offset);
+}
+
+/* Only after PTE revocation: canonical pages cannot change behind our lock.
+ * Submit contiguous physical runs together and clear the mmap write marker
+ * after success. A later mmap write fault will set it again after an abort. */
+static int flush_quiesced(struct idax_upper *u)
+{
+    struct private_page **pages, *p;
+    unsigned long index;
+    unsigned int count = 0, i = 0;
+    int ret = 0;
+    pages = kvmalloc_array(u->count, sizeof(*pages), GFP_NOIO);
+    if (!pages)
+        return -ENOMEM;
+    xa_for_each(&u->pages, index, p)
+        if (p->mapped_writable)
+            pages[count++] = p;
+    sort(pages, count, sizeof(*pages), by_offset, NULL);
+    while (i < count) {
+        unsigned int first = i, j;
+        struct bio *bio = bio_alloc(u->bdev, min_t(unsigned int, count - i, 64),
+                                    REQ_OP_WRITE | REQ_SYNC, GFP_NOIO);
+        bio->bi_iter.bi_sector = pages[i]->offset >> 9;
+        do {
+            if (bio_add_page(bio, folio_page(pages[i]->folio, 0), PAGE_SIZE, 0)
+                    != PAGE_SIZE)
+                break;
+            i++;
+        } while (i < count && i - first < 64 &&
+                 pages[i]->offset == pages[i - 1]->offset + PAGE_SIZE);
+        ret = submit_bio_wait(bio);
+        bio_put(bio);
+        if (ret) {
+            u->error = ret;
+            break;
+        }
+        u->write_bytes += (i - first) * PAGE_SIZE;
+        for (j = first; j < i; j++)
+            pages[j]->mapped_writable = false;
+    }
+    kvfree(pages);
+    return ret;
+}
+
 int idax_upper_flush(struct idax_upper *u)
 {
     struct private_page *p;
@@ -99,6 +156,10 @@ int idax_upper_flush(struct idax_upper *u)
     int ret;
     mutex_lock(&u->lock);
     ret = u->error;
+    if (!ret && u->quiesced) {
+        ret = flush_quiesced(u);
+        goto flush;
+    }
     /* Writable PTEs can dirty again without another fault. Keep this bit
      * until the page is retired; every flush snapshots these pages again.
      * Checkpoint revokes PTEs before calling flush, giving a fixed set. */
@@ -115,6 +176,7 @@ int idax_upper_flush(struct idax_upper *u)
         ret = write_page(u, p, scratch);
         folio_put(scratch);
     }
+flush:
     if (!ret) {
         ret = blkdev_issue_flush(u->bdev);
         u->flushes++;

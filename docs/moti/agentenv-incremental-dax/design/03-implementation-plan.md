@@ -1,5 +1,7 @@
 # 3. 先实现独立文件系统，再集成 AgentENV
 
+> 设计与验收规格，保留实施前的表述；实际进度请看 [当前实现](../current/implementation.md) 和 [审查结果](../current/validation.md)。
+
 本计划分为 A、B 两个阶段：A 阶段完成统一只读层文件系统，B 阶段把它接入 AgentENV。初始镜像层和 checkpoint 封存层从 A1 开始就使用同一个层接口；不设置先实现“初始镜像 pmem”、再追加另一套历史层机制的路线。
 
 每步围绕一个模块或一项清晰能力展开，注明输入、交付、测试和完成条件。可以依赖前面已经完成的模块，但不需要未来模块才能证明本步正确。下文的接口与测试都是待实现的建议，不是现有功能或已运行记录。
@@ -222,7 +224,7 @@ A3 的页准备可先同步完成，A13 再引入后台执行。因此 A9 的 DA
 
 ### B5. 运行 motivation 的成对实验
 
-**输入与范围。** 扩展现有 [Exp3 controller](../../motivation/experiments/exp3-RL-fork/controller.py)、[compare.py](../../motivation/experiments/exp3-RL-fork/compare.py) 与 [physical_cache.py](../../motivation/experiments/exp3-RL-fork/physical_cache.py)，比较原 block AgentENV 和集成后的统一只读层 DAX。
+**输入与范围。** 扩展现有 [Exp3 controller](../../../motivation/experiments/exp3-RL-fork/controller.py)、[compare.py](../../../motivation/experiments/exp3-RL-fork/compare.py) 与 [physical_cache.py](../../../motivation/experiments/exp3-RL-fork/physical_cache.py)，比较原 block AgentENV 和集成后的统一只读层 DAX。
 
 **交付。** 相同工具动作下的正确性与成本报告。先跑小型机制实验，再跑 Prettier、Xarray、Sphinx 的已有回放。需要观察初始数据与后续产物的差异时，按层的创建时点分类采样，数据路径本身保持统一。
 
@@ -243,6 +245,6 @@ A3 的页准备可先同步完成，A13 再引入后台执行。因此 A9 的 DA
 
 前面的模拟测试用于验证规则，后面的实际挂载和映射测试用于证明 DAX 确实发生；两者都需要，不能互相替代。失败测试围绕本步新引入的状态变化设置，不为每个字段增加重复测试。
 
-现有可复用入口包括 [OverlayBD 层测试](../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs)、[VM 文件状态测试](../../baselines/AgentENV/tests/integration/fc.rs)、[持久 snapshot 测试](../../baselines/AgentENV/tests/integration/snapshot.rs) 和 [orchestrator 状态机测试](../../baselines/AgentENV/src/orchestrator/tests.rs)。A 阶段新增的独立测试不应放到必须启动 AgentENV server 才能执行的 suite 中。
+现有可复用入口包括 [OverlayBD 层测试](../../../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs)、[VM 文件状态测试](../../../baselines/AgentENV/tests/integration/fc.rs)、[持久 snapshot 测试](../../../baselines/AgentENV/tests/integration/snapshot.rs) 和 [orchestrator 状态机测试](../../../baselines/AgentENV/src/orchestrator/tests.rs)。A 阶段新增的独立测试不应放到必须启动 AgentENV server 才能执行的 suite 中。
 
-存储适配修改后可运行 `cargo test -p overlaybd --lib`；B 阶段按需要运行 `cargo test -p agentenv --lib` 和真实 VM 集成测试。具体独立 FS 的构建/测试命令在模块建立时确定，不预先写不存在的命令。最终执行 [Makefile](../../baselines/AgentENV/Makefile) 中受影响的完整测试；其中真实设备、VM 和远程后端测试有相应环境要求，不把跳过记为通过。
+存储适配修改后可运行 `cargo test -p overlaybd --lib`；B 阶段按需要运行 `cargo test -p agentenv --lib` 和真实 VM 集成测试。具体独立 FS 的构建/测试命令在模块建立时确定，不预先写不存在的命令。最终执行 [Makefile](../../../baselines/AgentENV/Makefile) 中受影响的完整测试；其中真实设备、VM 和远程后端测试有相应环境要求，不把跳过记为通过。

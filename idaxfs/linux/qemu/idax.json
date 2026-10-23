@@ -65,3 +65,33 @@
 ##
 { 'command': 'x-query-idax', 'data': { '*include-retired': 'bool' },
   'returns': ['IdaxBinding'] }
+
+##
+# @IdaxBindRange:
+#
+# One page-aligned range in a batch for a single immutable source.
+# @index: Binding record number.
+# @generation: Monotonic record generation.
+# @offset: Aperture byte offset.
+# @length: Authorized byte length.
+# @file-offset: Source byte offset.
+# Since: 8.2
+##
+{ 'struct': 'IdaxBindRange',
+  'data': { 'index': 'uint64', 'generation': 'uint64', 'offset': 'uint64',
+            'length': 'uint64', 'file-offset': 'uint64' } }
+##
+# @x-idax-bind-ranges:
+#
+# Bind multiple ranges with one descriptor pair; roll back new binds on error.
+# @layer: Catalog identity.
+# @fdname: Read-only descriptor passed with getfd.
+# @lease-fdname: Shared catalog lease passed with getfd.
+# @ranges: Authorized ranges; record indices must be unique.
+# Returns: Acknowledged records, including exact retries.
+# Since: 8.2
+##
+{ 'command': 'x-idax-bind-ranges',
+  'data': { 'layer': 'uint64', 'fdname': 'str', 'lease-fdname': 'str',
+            'ranges': ['IdaxBindRange'] },
+  'returns': ['IdaxBinding'] }

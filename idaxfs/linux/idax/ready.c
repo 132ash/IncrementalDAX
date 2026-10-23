@@ -10,7 +10,6 @@ void idax_release_ready(struct idax_view *v)
     struct idax_extent *e;
     unsigned long index;
     xa_for_each(&v->ready_pages, index, e) {
-        idax_binding_ref(v->dev, e, false);
         kfree(e);
     }
     xa_destroy(&v->ready_pages);
@@ -52,12 +51,12 @@ long idax_ready_ioctl(struct idax_device *d, void __user *arg)
     }
     if (old->generation != a.token)
         goto unlock_upper;
-    ret = idax_binding_ref(d, &a.extent, true);
+    ret = idax_view_get(v, &a.extent, 1);
     if (ret)
         goto unlock_upper;
     held = true;
-    start = idax_binding_read(d, a.extent.binding, IDAX_OFFSET);
-    length = idax_binding_read(d, a.extent.binding, IDAX_LENGTH);
+    start = v->bindings[a.extent.binding].start;
+    length = v->bindings[a.extent.binding].length;
     ret = -ERANGE;
     if (a.extent.offset < start || a.extent.offset - start >= length ||
         PAGE_SIZE > length - (a.extent.offset - start))
@@ -75,7 +74,7 @@ unlock_upper:
     if (v->upper)
         mutex_unlock(&v->upper->lock);
     if (held)
-        idax_binding_ref(d, &a.extent, false);
+        idax_view_put(v, &a.extent, 1);
     kfree(ready);
 out:
     mutex_unlock(&d->lock);

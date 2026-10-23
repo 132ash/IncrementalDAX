@@ -70,3 +70,8 @@ path = "steps/A12/test.rs"
 [[test]]
 name = "a13"
 path = "steps/A13/test.rs"
+
+[[bin]]
+name = "checkpoint-storage-bench"
+path = "performance/storage_bench.rs"
+required-features = ["overlaybd"]

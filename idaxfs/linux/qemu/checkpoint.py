@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from bindings import BindingManager, MAX_BINDINGS, require
+from bindings import BindingManager, require
 
 
 def durable(path, value):
@@ -27,28 +27,6 @@ def durable(path, value):
         os.close(fd)
 
 
-def merge(table, delta):
-    """Compile a runtime table; historical on-disk roots remain shared nodes."""
-    pages = {}
-    for e in table['extents']:
-        for off in range(0, e['length'], 4096):
-            pages[e['logical'] + off] = dict(e, logical=e['logical'] + off,
-                                            offset=e['offset'] + off, length=4096)
-    for e in delta['extents']:
-        pages[e['logical']] = e
-    extents = []
-    for e in sorted(pages.values(), key=lambda e: e['logical']):
-        if extents:
-            last = extents[-1]
-            if (last['logical'] + last['length'] == e['logical'] and
-                last['offset'] + last['length'] == e['offset'] and
-                (last['binding'], last['generation']) == (e['binding'], e['generation'])):
-                last['length'] += e['length']
-                continue
-        extents.append(dict(e))
-    return dict(table, generation=delta['generation'], extents=extents)
-
-
 class Checkpoint:
     def __init__(self, directory, qmp, catalog, storage_tool, pid):
         self.directory = Path(directory)
@@ -58,10 +36,21 @@ class Checkpoint:
 
     def reserve(self, changes):
         manager = BindingManager(self.qmp)
-        # Conservative: one mapping record per changed page. BindingManager
-        # can reuse existing ranges on retry, but reservation precedes detach.
-        require(len(manager.bindings) + len(changes) <= MAX_BINDINGS, 'binding record capacity exhausted')
-        manager._allocate(len(changes) * 4096)
+        # Upper slots are dense even when logical dirty pages are scattered.
+        require(len(changes) <= (256 << 20) // 4096, 'too many changed pages')
+        offsets = sorted(c['offset'] for c in changes)
+        require(all(o >= 0 and o % 4096 == 0 for o in offsets), 'invalid upper offset')
+        require(len(set(offsets)) == len(offsets), 'duplicate upper offset')
+        runs = []
+        for off in offsets:
+            if runs and runs[-1][0] + runs[-1][1] == off:
+                runs[-1][1] += 4096
+            else:
+                runs.append([off, 4096])
+        planned = list(manager.bindings)
+        for _, length in runs:
+            index, offset = manager._allocate(length, planned)
+            planned.append(dict(index=index, offset=offset, length=length))
 
     def begin(self, generation, base, old_upper, changes, node='upper0'):
         path = self.directory / f'txn-{generation}.json'

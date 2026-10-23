@@ -12,6 +12,43 @@ fn store(root: &std::path::Path) -> anyhow::Result<SharedPageStore> {
         LayerCatalog::new(root.join("store"))?,
     )?)))
 }
+
+#[test]
+fn reused_instance_directory_cannot_reuse_sealed_identity() -> anyhow::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let store = store(tmp.path())?;
+    let repo =
+        incremental_dax::repository::ViewRepository::new(store.preparer().catalog().clone())?;
+    let dir = tmp.path().join("reused");
+    let mut first = Instance::create(&dir, ViewIndex::empty(4096), store.clone())?;
+    first.write(0, &[1; 4096])?;
+    let old = first.seal()?;
+    repo.save_view("old", &old)?;
+    drop(first);
+    repo.forget_instance(&dir)?;
+    fs::remove_dir_all(&dir)?;
+    let mut second = Instance::create(&dir, ViewIndex::empty(4096), store.clone())?;
+    second.write(0, &[2; 4096])?;
+    let new = second.seal()?;
+    assert_eq!(second.read(0, 4096)?, vec![2; 4096]);
+    assert_eq!(store.acquire_view(&old, 0)?.map()?.bytes(), &[1; 4096]);
+    assert_ne!(old.lookup(0, 4096)?, new.lookup(0, 4096)?);
+    Ok(())
+}
+
+#[test]
+fn empty_checkpoint_can_be_reopened() -> anyhow::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let store = store(tmp.path())?;
+    let dir = tmp.path().join("empty");
+    let mut instance = Instance::create(&dir, ViewIndex::empty(8192), store.clone())?;
+    let view = instance.seal()?;
+    assert!(view.layer_ids().is_empty());
+    drop(instance);
+    let reopened = Instance::recover(&dir, store)?;
+    assert_eq!(reopened.read(0, 8192)?, vec![0; 8192]);
+    Ok(())
+}
 #[test]
 fn seal_reuses_inode_and_preserves_old_views() -> anyhow::Result<()> {
     let tmp = tempfile::tempdir()?;

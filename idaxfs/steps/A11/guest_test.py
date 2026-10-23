@@ -8,6 +8,7 @@ import multiprocessing as mp
 import os
 from pathlib import Path
 import signal
+import subprocess
 import sys
 
 spec = importlib.util.spec_from_file_location('a10_helpers', '/host/steps/A10/guest_test.py')
@@ -62,11 +63,31 @@ def sigbus(fd, offset):
     assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGBUS, status
 
 
+def filesystem_stress(root):
+    """Exercise upstream syscall combinations on the actual hybrid mount."""
+    for seed in (321, 1024, 2026):
+        print(f'A11_FSX seed={seed}', flush=True)
+        subprocess.run(['/opt/xfstests/ltp/fsx', '-N', '2000', '-S', str(seed),
+                        str(root / f'fsx-{seed}')], check=True, timeout=120)
+    stress = root / 'fsstress'
+    stress.mkdir()
+    print('A11_FSSTRESS', flush=True)
+    subprocess.run(['/opt/xfstests/ltp/fsstress', '-d', str(stress), '-n', '500',
+                    '-p', '4', '-s', '321'], check=True, timeout=120)
+
+
 def main():
     params = dict(s.split('=', 1) for s in Path('/proc/cmdline').read_text().split() if '=' in s)
     work = Path('/host') / params['idax.run']
     fixture = json.loads((work / 'fixture.json').read_text())
     table = wait_file(work / 'table1.json')
+    if table.get('stress_reference'):
+        root = a10.mount('/dev/vdd', 'a11-reference', reference=True)
+        filesystem_stress(root)
+        run('umount', str(root))
+        run('e2fsck', '-fn', '/dev/vdd')
+        print('A11_REPORT', json.dumps({'block_reference': True, 'e2fsck_clean': True}), flush=True)
+        return
     control = os.open('/dev/idax-control', os.O_RDWR)
     views = [create(control, table) for _ in range(2)]
     for view, device in zip(views, ('/dev/vdb', '/dev/vdc')):
@@ -172,7 +193,9 @@ def main():
     for mapped in (ma, ro, anon, private2):
         mapped.close()
     os.close(fa)
+    filesystem_stress(roots[0])
     run('umount', str(roots[0]))
+    run('e2fsck', '-fn', f'/dev/idax{a}')
     destroy(control, a)
     assert mb.read() == a10.EXPECTED
     mb.close()
@@ -185,7 +208,10 @@ def main():
     assert all(paths.values()), paths
     print('A11_REPORT', json.dumps({'trace_calls': paths, 'initial_data_states': [p['state'] for p in pages],
           'data_folios': observed['data_folios'], 'race_writes': 64, 'truncate_cycles': 24,
-          'same_inode': True, 'peer_survived': True, 'anonymous_cow_preserved': True}), flush=True)
+          'same_inode': True, 'peer_survived': True, 'anonymous_cow_preserved': True,
+          'fsx_seeds': [321, 1024, 2026], 'fsx_operations_per_seed': 2000,
+          'fsstress_workers': 4, 'fsstress_operations_per_worker': 500,
+          'e2fsck_clean': True}), flush=True)
     os.close(control)
 
 

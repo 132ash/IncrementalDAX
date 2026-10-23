@@ -68,3 +68,9 @@ python3 linux/env/run-guest.py --suite a11 --profile basic
 A10 测试去除了“mmap 必须失败”的旧断言，普通 I/O 断言继续保留并回归。
 内核准备脚本从固定 upstream 和有序补丁重建目标文件，支持重叠补丁和重复运行；遇到不属于
 已知补丁版本的本地编辑会拒绝覆盖。全部判断直接比较字节。
+
+## 2026-10-24 扩展审查
+
+当前入口在实际混合挂载中额外运行 3 个种子各 2,000 次 fsx、4 进程各 500 次 fsstress，并在卸载后执行 e2fsck。basic 与 KASAN/lockdep 通过；扩展 KCSAN 有未解决内核诊断，详见 [本次审查](../../../docs/agentenv-incremental-dax/current/validation.md)。历史 RESULTS 不代表这项新增压力检查全部通过。
+
+`run.py --reference` 对普通 block ext4 执行相同压力工具，`--kernel-append` 用于记录额外 guest 启动参数的诊断运行。功能断言完成但有内核诊断时，摘要写入 FAIL，命令返回失败，不吞掉错误。
