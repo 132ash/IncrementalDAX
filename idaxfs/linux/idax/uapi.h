@@ -23,6 +23,20 @@ struct idax_inspect {
 #define IDAX_CREATE _IOWR('I', 1, struct idax_create)
 #define IDAX_DESTROY _IOW('I', 2, __u32)
 #define IDAX_INSPECT _IOWR('I', 3, struct idax_inspect)
+/* Attach a fresh, exclusive block file before any view opens. No reattach. */
+struct idax_attach_upper {
+    __u32 id;
+    __s32 fd;
+};
+struct idax_page_status {
+    __u32 id, state; /* 0: shared, 1: private */
+    __u64 logical, upper_offset, private_pages, capacity_pages;
+    __u64 cow_bytes, write_bytes, read_bytes, flushes;
+    __s32 error;
+    __u32 reserved;
+};
+#define IDAX_ATTACH_UPPER _IOW('I', 4, struct idax_attach_upper)
+#define IDAX_PAGE_STATUS _IOWR('I', 5, struct idax_page_status)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS 65536
 #endif

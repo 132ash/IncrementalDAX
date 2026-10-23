@@ -1,0 +1,6 @@
+0001-idax-shared-read-only.patch: applies to clean source
+0003-mm-folio-nid-read-once.patch: applies to clean source
+0004-idax-private-block-cow.patch: applies to clean source
+Patched files match the working guest kernel source byte for byte.
+prepare.py is idempotent on the installed source.
+Tracked driver files match the installed driver source.

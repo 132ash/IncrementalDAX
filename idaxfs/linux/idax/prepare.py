@@ -21,10 +21,11 @@ def main():
     qemu = ROOT / "linux/vendor/qemu"
     patch(kernel, ROOT / "linux/patches/0001-idax-shared-read-only.patch")
     patch(kernel, ROOT / "linux/patches/0003-mm-folio-nid-read-once.patch")
+    patch(kernel, ROOT / "linux/patches/0004-idax-private-block-cow.patch")
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
-    for name in ("idax.c", "protocol.h", "uapi.h", "Makefile"):
+    for name in ("idax.c", "upper.c", "upper.h", "protocol.h", "uapi.h", "Makefile"):
         shutil.copy2(ROOT / "linux/idax" / name, target / name)
     shutil.copy2(ROOT / "linux/qemu/idax.c", qemu / "hw/misc/idax.c")
     shutil.copy2(ROOT / "linux/idax/protocol.h", qemu / "hw/misc/idax-protocol.h")

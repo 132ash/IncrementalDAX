@@ -30,7 +30,7 @@ def save(path, data):
     pending.replace(path)
 
 
-def initrd(work):
+def initrd(work, suite="A9"):
     root = work / "initramfs"
     for name in ("bin", "proc", "sys", "dev", "newroot"):
         (root / name).mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,7 @@ mount -t ext4 /dev/vda /newroot || fail
 mkdir -p /newroot/host
 mount -t 9p -o trans=virtio,version=9p2000.L,ro host /newroot/host || fail
 exec switch_root /newroot /bin/bash /host/steps/A9/guest_init.sh
-""")
+""".replace("A9", suite))
     (root / "init").chmod(0o755)
     entries = ["."] + [str(p.relative_to(root)) for p in sorted(root.rglob("*"))]
     path = work / "initrd.cpio"
@@ -88,8 +88,9 @@ def fixture(work):
 
 
 class VM:
-    def __init__(self, work, profile, ramdisk, peer=False):
+    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=()):
         self.work = work
+        self.suite = suite
         name = "peer" if peer else "main"
         self.log = work / f"{name}.log"
         self.lines = queue.Queue()
@@ -111,6 +112,8 @@ class VM:
             "-drive", f"file={root},format=qcow2,if=virtio", "-device", "incremental-dax",
             "-fsdev", f"local,id=host,path={ROOT},security_model=none,readonly=on",
             "-device", "virtio-9p-pci,fsdev=host,mount_tag=host"]
+        for drive in drives:
+            command += ["-drive", f"file={drive},format=raw,if=virtio,cache=writeback"]
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1)
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -140,10 +143,10 @@ class VM:
                 line = self.lines.get(timeout=1)
             except queue.Empty:
                 continue
-            if line is None or "A9_GUEST_FAIL" in line:
+            if line is None or f"{self.suite}_GUEST_FAIL" in line:
                 raise RuntimeError(f"guest failed waiting for {marker}: {self.log.read_text()[-10000:]}")
             self.seen.append(line)
-            if "A9_" in line:
+            if f"{self.suite}_" in line:
                 print(line.strip(), flush=True)
             if marker in line:
                 return

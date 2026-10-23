@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Fixed PCI DAX aperture and immutable logical views. No filesystem parsing. */
+/* Fixed shared DAX aperture plus per-view block COW. No filesystem parsing. */
 #include <linux/pci.h>
 #include <linux/module.h>
 #include <linux/blkdev.h>
@@ -10,6 +10,9 @@
 #include <linux/file.h>
 #include <linux/uaccess.h>
 #include <linux/highmem.h>
+#include <linux/workqueue.h>
+#include <linux/uio.h>
+#include "upper.h"
 #include "protocol.h"
 #include "uapi.h"
 
@@ -21,7 +24,9 @@ struct idax_view {
     struct idax_extent *extents;
     u64 length, generation;
     unsigned int count, openers;
-    bool dying;
+    bool dying, configuring;
+    struct idax_upper *upper;
+    struct workqueue_struct *io_queue;
     atomic64_t dax_calls, bio_bytes;
 };
 struct idax_device {
@@ -66,6 +71,60 @@ static const struct idax_extent *lookup(struct idax_view *v, u64 offset)
     return NULL;
 }
 
+/* Lower reads are immutable and never consult the private index. */
+static int read_lower(void *context, u64 logical, void *buffer, size_t size)
+{
+    struct idax_view *v = context;
+    while (size) {
+        const struct idax_extent *e = lookup(v, logical);
+        size_t n;
+        if (!e)
+            return -ENXIO;
+        n = min_t(u64, size, e->length - (logical - e->logical));
+        memcpy(buffer, v->dev->address + e->offset + logical - e->logical, n);
+        buffer += n;
+        logical += n;
+        size -= n;
+    }
+    return 0;
+}
+
+static bool idax_has_private(struct dax_device *dax)
+{
+    struct idax_view *v = dax_get_private(dax);
+    return v->upper != NULL;
+}
+
+static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
+                               struct iov_iter *iter)
+{
+    struct idax_view *v = dax_get_private(dax);
+    if (pos >= v->length || len > v->length - pos ||
+        len > PAGE_SIZE - offset_in_page(pos))
+        return -ERANGE;
+    if (!v->upper)
+        return iov_iter_rw(iter) == WRITE ? -EROFS : -ENODATA;
+    return idax_upper_rw(v->upper, pos, len, iter, read_lower, v);
+}
+
+static int idax_private_zero(struct dax_device *dax, u64 pos, size_t len)
+{
+    struct idax_view *v = dax_get_private(dax);
+    if (!v->upper)
+        return -EROFS;
+    if (pos >= v->length || len > v->length - pos)
+        return -ERANGE;
+    while (len) {
+        size_t n = min_t(size_t, len, PAGE_SIZE - offset_in_page(pos));
+        int ret = idax_upper_zero(v->upper, pos, n, read_lower, v);
+        if (ret)
+            return ret;
+        pos += n;
+        len -= n;
+    }
+    return 0;
+}
+
 static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
                               enum dax_access_mode mode, void **kaddr,
                               unsigned long *pfn)
@@ -76,6 +135,14 @@ static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
     if (mode != DAX_ACCESS || page >= v->length >> PAGE_SHIFT || nr <= 0)
         return -ERANGE;
     logical = (u64)page << PAGE_SHIFT;
+    if (v->upper) {
+        struct idax_page_status status = { .logical = logical };
+        idax_upper_status(v->upper, &status);
+        if (status.error)
+            return status.error;
+        if (status.state)
+            return -EOPNOTSUPP; /* RAM folios are not DAX PFNs. */
+    }
     e = lookup(v, logical);
     if (!e)
         return -ENXIO;
@@ -92,46 +159,95 @@ static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
 
 static int idax_zero(struct dax_device *dax, pgoff_t page, size_t count)
 {
-    return -EROFS;
+    if (count != 1)
+        return -EINVAL;
+    return idax_private_zero(dax, (u64)page << PAGE_SHIFT, PAGE_SIZE);
 }
 static const struct dax_operations idax_dax_ops = {
     .direct_access = idax_direct_access,
     .zero_page_range = idax_zero,
     .shared = true,
+    .has_private = idax_has_private,
+    .private_rw = idax_private_rw,
+    .private_zero = idax_private_zero,
 };
 
-static void idax_submit_bio(struct bio *bio)
+struct idax_io {
+    struct work_struct work;
+    struct bio *bio;
+};
+
+/* Nested submit_bio_wait must run outside submit_bio's recursion context.
+ * One ordered queue per view also orders journal writes and flush requests. */
+static void idax_bio_work(struct work_struct *work)
 {
+    struct idax_io *io = container_of(work, struct idax_io, work);
+    struct bio *bio = io->bio;
     struct idax_view *v = bio->bi_bdev->bd_disk->private_data;
     struct bio_vec bv;
     struct bvec_iter iter;
     u64 logical = (u64)bio->bi_iter.bi_sector << 9;
-    if (bio_op(bio) != REQ_OP_READ || logical > v->length ||
-        bio->bi_iter.bi_size > v->length - logical) {
-        bio_io_error(bio);
-        return;
+    bool write = bio_op(bio) == REQ_OP_WRITE;
+    int ret = 0;
+
+    if ((bio_op(bio) != REQ_OP_READ && !write && bio_op(bio) != REQ_OP_FLUSH) ||
+        logical > v->length || bio->bi_iter.bi_size > v->length - logical) {
+        ret = -EOPNOTSUPP;
+        goto done;
+    }
+    if ((write || bio_op(bio) == REQ_OP_FLUSH) && !v->upper) {
+        ret = -EROFS;
+        goto done;
+    }
+    if (bio->bi_opf & REQ_PREFLUSH || bio_op(bio) == REQ_OP_FLUSH) {
+        ret = idax_upper_flush(v->upper);
+        if (ret || bio_op(bio) == REQ_OP_FLUSH)
+            goto done;
     }
     bio_for_each_segment(bv, bio, iter) {
         unsigned int done = 0;
-        void *dest = kmap_local_page(bv.bv_page);
+        void *buffer = kmap_local_page(bv.bv_page);
         while (done < bv.bv_len) {
-            const struct idax_extent *e = lookup(v, logical);
-            unsigned int n;
-            if (!e) {
-                kunmap_local(dest);
-                bio_io_error(bio);
-                return;
+            size_t n = min_t(size_t, bv.bv_len - done,
+                             PAGE_SIZE - offset_in_page(logical));
+            void *bytes = buffer + bv.bv_offset + done;
+            if (write)
+                ret = idax_upper_write(v->upper, logical, bytes, n, read_lower, v);
+            else {
+                ret = v->upper ? idax_upper_read(v->upper, logical, bytes, n) : -ENODATA;
+                if (ret == -ENODATA)
+                    ret = read_lower(v, logical, bytes, n);
             }
-            n = min_t(u64, bv.bv_len - done, e->length - (logical - e->logical));
-            memcpy(dest + bv.bv_offset + done,
-                   v->dev->address + e->offset + logical - e->logical, n);
+            if (ret)
+                break;
             logical += n;
             done += n;
             atomic64_add(n, &v->bio_bytes);
         }
-        kunmap_local(dest);
+        kunmap_local(buffer);
+        if (ret)
+            goto done;
     }
+    if (bio->bi_opf & REQ_FUA)
+        ret = idax_upper_flush(v->upper);
+ done:
+    bio->bi_status = errno_to_blk_status(ret);
     bio_endio(bio);
+    kfree(io);
+}
+
+static void idax_submit_bio(struct bio *bio)
+{
+    struct idax_view *v = bio->bi_bdev->bd_disk->private_data;
+    struct idax_io *io = kmalloc(sizeof(*io), GFP_NOIO);
+    if (!io) {
+        bio->bi_status = BLK_STS_RESOURCE;
+        bio_endio(bio);
+        return;
+    }
+    io->bio = bio;
+    INIT_WORK(&io->work, idax_bio_work);
+    queue_work(v->io_queue, &io->work);
 }
 
 static int idax_open(struct gendisk *disk, blk_mode_t mode)
@@ -139,9 +255,9 @@ static int idax_open(struct gendisk *disk, blk_mode_t mode)
     struct idax_view *v = disk->private_data;
     int ret = 0;
     mutex_lock(&v->dev->lock);
-    if (v->dying)
+    if (v->dying || v->configuring)
         ret = -ENXIO;
-    else if (mode & BLK_OPEN_WRITE)
+    else if ((mode & BLK_OPEN_WRITE) && !v->upper)
         ret = -EROFS;
     else
         v->openers++;
@@ -171,7 +287,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
 {
     struct queue_limits lim = {
         .logical_block_size = PAGE_SIZE, .physical_block_size = PAGE_SIZE,
-        .features = BLK_FEAT_DAX | BLK_FEAT_SYNCHRONOUS,
+        .features = BLK_FEAT_DAX | BLK_FEAT_WRITE_CACHE | BLK_FEAT_FUA,
     };
     struct idax_view *v;
     u64 end = 0;
@@ -188,6 +304,11 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     if (!v)
         return -ENOMEM;
     v->dev = d;
+    v->io_queue = alloc_ordered_workqueue("idax%u", WQ_MEM_RECLAIM, id);
+    if (!v->io_queue) {
+        ret = -ENOMEM;
+        goto free_view;
+    }
     v->count = arg->count;
     v->length = arg->length;
     v->generation = arg->generation;
@@ -261,6 +382,8 @@ undo:
     release_bindings(v, held);
     kfree(v->extents);
 free_view:
+    if (v->io_queue)
+        destroy_workqueue(v->io_queue);
     kfree(v);
     return ret;
 }
@@ -271,16 +394,18 @@ static int destroy_view(struct idax_device *d, unsigned int id)
     if (id >= IDAX_MAX_VIEWS || !d->views[id])
         return -ENOENT;
     v = d->views[id];
-    if (v->openers || v->dying)
+    if (v->openers || v->dying || v->configuring)
         return -EBUSY;
     v->dying = true;
     /* Do not hold our lock over del_gendisk: an in-flight open can need it. */
     mutex_unlock(&d->lock);
     del_gendisk(v->disk);
+    destroy_workqueue(v->io_queue);
     dax_remove_host(v->disk);
     kill_dax(v->dax); /* waits for kernel direct-access readers */
     put_dax(v->dax);
     put_disk(v->disk);
+    idax_upper_close(v->upper);
     mutex_lock(&d->lock);
     d->views[id] = NULL;
     release_bindings(v, v->count);
@@ -300,7 +425,7 @@ static int inspect(struct idax_device *d, struct idax_inspect *arg)
     unsigned long index;
     if (arg->id >= IDAX_MAX_VIEWS || !(v = d->views[arg->id]))
         return -ENOENT;
-    if (v->dying)
+    if (v->dying || v->configuring)
         return -EBUSY;
     e = lookup(v, arg->logical);
     if (!e)
@@ -326,10 +451,72 @@ static int inspect(struct idax_device *d, struct idax_inspect *arg)
     arg->pfn = PHYS_PFN(d->physical + e->offset + arg->logical - e->logical);
     folio = page_folio(pfn_to_page(arg->pfn));
     arg->shares = folio->mapping ? 1 : folio->share;
+    if (v->upper) {
+        struct idax_page_status status = { .logical = arg->logical };
+        idax_upper_status(v->upper, &status);
+        if (status.state || status.error)
+            arg->pfn = arg->shares = 0; /* No current shared PFN for this page. */
+    }
     arg->dax_calls = atomic64_read(&v->dax_calls);
     arg->bio_bytes = atomic64_read(&v->bio_bytes);
     arg->capacity = d->capacity;
     arg->page_metadata_bytes = (d->capacity >> PAGE_SHIFT) * sizeof(struct page);
+    return 0;
+}
+
+/* The guest controller supplies only an already opened block device.
+ * The VMM chooses its independent host upper file, never a shared binding. */
+static int attach_upper(struct idax_device *d, const struct idax_attach_upper *arg)
+{
+    struct idax_view *v;
+    struct idax_upper *upper;
+    struct fd f;
+    dev_t dev;
+    if (arg->id >= IDAX_MAX_VIEWS || !(v = d->views[arg->id]))
+        return -ENOENT;
+    if (v->dying || v->configuring || v->openers || v->upper)
+        return -EBUSY;
+    f = fdget(arg->fd);
+    if (fd_empty(f))
+        return -EBADF;
+    if (!S_ISBLK(file_inode(fd_file(f))->i_mode) ||
+        !(fd_file(f)->f_mode & FMODE_WRITE)) {
+        fdput(f);
+        return -EINVAL;
+    }
+    dev = file_inode(fd_file(f))->i_rdev;
+    fdput(f);
+    /* Forbid loops through any logical idax view. */
+    if (MAJOR(dev) == d->major)
+        return -EINVAL;
+    /* bdev open takes disk->open_mutex; our own open callback takes d->lock.
+     * Pin the view state, then drop the control lock before opening backing. */
+    v->configuring = true;
+    mutex_unlock(&d->lock);
+    upper = idax_upper_open(dev, v->length >> PAGE_SHIFT);
+    mutex_lock(&d->lock);
+    v->configuring = false;
+    if (IS_ERR(upper))
+        return PTR_ERR(upper);
+    v->upper = upper;
+    set_disk_ro(v->disk, false);
+    return 0;
+}
+
+static int page_status(struct idax_device *d, struct idax_page_status *arg)
+{
+    struct idax_view *v;
+    if (arg->id >= IDAX_MAX_VIEWS || !(v = d->views[arg->id]))
+        return -ENOENT;
+    if (v->dying || v->configuring)
+        return -EBUSY;
+    if (arg->logical >= v->length || !PAGE_ALIGNED(arg->logical))
+        return -ERANGE;
+    *arg = (struct idax_page_status) {
+        .id = arg->id, .logical = arg->logical, .upper_offset = U64_MAX,
+    };
+    if (v->upper)
+        idax_upper_status(v->upper, arg);
     return 0;
 }
 
@@ -339,12 +526,25 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     void __user *arg = (void __user *)value;
     struct idax_create create;
     struct idax_inspect stats;
+    struct idax_attach_upper upper;
+    struct idax_page_status page;
     u32 id;
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
         return -EPERM;
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_ATTACH_UPPER:
+        ret = copy_from_user(&upper, arg, sizeof(upper)) ? -EFAULT : attach_upper(d, &upper);
+        break;
+    case IDAX_PAGE_STATUS:
+        ret = -EFAULT;
+        if (copy_from_user(&page, arg, sizeof(page)))
+            break;
+        ret = page_status(d, &page);
+        if (!ret && copy_to_user(arg, &page, sizeof(page)))
+            ret = -EFAULT;
+        break;
     case IDAX_CREATE:
         ret = -EFAULT;
         if (copy_from_user(&create, arg, sizeof(create)))

@@ -1,1 +1,1 @@
-obj-y += idax.o
+obj-y += idax.o upper.o
