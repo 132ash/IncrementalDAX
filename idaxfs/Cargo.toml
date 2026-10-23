@@ -22,6 +22,11 @@ name = "a9-fixture"
 path = "src/bin/a9-fixture.rs"
 required-features = ["overlaybd"]
 
+[[bin]]
+name = "comparison-overlaybd-fixture"
+path = "performance/comparison/overlaybd_fixture.rs"
+required-features = ["overlaybd"]
+
 [[test]]
 name = "a1"
 path = "steps/A1/test.rs"
@@ -73,5 +78,5 @@ path = "steps/A13/test.rs"
 
 [[bin]]
 name = "checkpoint-storage-bench"
-path = "performance/storage_bench.rs"
+path = "performance/optimization/storage_bench.rs"
 required-features = ["overlaybd"]

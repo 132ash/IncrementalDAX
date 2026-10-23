@@ -94,7 +94,7 @@ def fixture(work, image_mib=32, bench_pages=0):
 
 
 class VM:
-    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None):
+    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None, drive_cache="writeback", extra_args=()):
         self.work = work
         self.suite = suite
         name = "peer" if peer else "main"
@@ -119,7 +119,8 @@ class VM:
             "-fsdev", f"local,id=host,path={ROOT},security_model=none,readonly=on",
             "-device", "virtio-9p-pci,fsdev=host,mount_tag=host"]
         for index, drive in enumerate(drives):
-            command += ["-drive", f"file={drive},format=raw,if=virtio,cache=writeback,node-name=upper{index}"]
+            command += ["-drive", f"file={drive},format=raw,if=virtio,cache={drive_cache},node-name=upper{index}"]
+        command.extend(extra_args)
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1)
         self.reader = threading.Thread(target=self._read, daemon=True)

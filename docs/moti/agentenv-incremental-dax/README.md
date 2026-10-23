@@ -22,7 +22,8 @@
 | 设计与计划 `design/` | [02 文件系统设计与模块](design/02-change-points.md)、[03 A/B 阶段实施计划](design/03-implementation-plan.md)、[05 guest DAX 实现计划](design/05-dax-implementation-plan.md)、[06 DAX 概念入门](design/06-dax-concepts.md) |
 | 环境与源码参考 `reference/` | [01 AgentENV 调用链](reference/01-code-structure.md)、[04 开发环境](reference/04-prepared-environment.md) |
 | 历史记录 `archive/` | [初始导航与实验依据](archive/initial-index.md)、[旧环境/设计拆分导航](archive/04-environment-and-dax-design.md) |
-| 性能优化与测量 | [实现、复现与测量口径](../../incremental-dax/performance/README.md)、[实测开销分解](../../incremental-dax/performance/RESULTS.md)、[优化后验证](../../incremental-dax/performance/VALIDATION.md) |
+| 当前性能与共享性 | [OverlayBD 对照结论](../../incremental-dax/performance/comparison/README.md)、[实测开销分解](../../incremental-dax/performance/comparison/RESULTS.md)、[方法与复现](../../incremental-dax/performance/comparison/METHODOLOGY.md) |
+| 此前性能优化 | [增量映射与批量绑定](../../incremental-dax/performance/optimization/README.md)、[优化后验证](../../incremental-dax/performance/optimization/VALIDATION.md) |
 | 原始验收证据 | [A1～A13 分步记录](../../incremental-dax/steps)、[本次审查结果](../../incremental-dax/results/audit/README.md) |
 
 原始目标见 [moti](../moti/moti.md)。构建、guest 操作和单项测试入口见 [Linux 环境说明](../../incremental-dax/linux/README.md)。

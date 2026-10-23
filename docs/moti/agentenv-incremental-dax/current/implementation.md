@@ -88,6 +88,8 @@ flowchart LR
 
 当前结果仍是实验性独立文件系统的结果：测试重启 QEMU 后恢复的是文件系统视图；还不能等同于保存并恢复任意应用的完整 VM 状态，也没有运行 moti 工作负载的端到端性能比较。结合容量、私有页驻留和 KCSAN 诊断，现阶段适合继续做受控机制实验，不能宣称完整生产系统或“无 bug”。验证细节见 [审查与测试](validation.md)。
 
+后续已补上 [真实 OverlayBD 对照与物理页验证](../../../incremental-dax/performance/comparison/README.md)：四台不同 checkpoint 视图的 VM 确认共同来源页只有一个宿主物理副本；同口径文件系统 checkpoint 主配置每轮额外约 81.5 ms。guest 冷缓存读取更快，热 `pread` 与 COW 写入仍有额外成本，完整 VM checkpoint 的净差值仍未测得。
+
 ## 代码入口
 
 | 位置 | 阅读用途 |
