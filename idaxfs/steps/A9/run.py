@@ -112,8 +112,8 @@ class VM:
             "-drive", f"file={root},format=qcow2,if=virtio", "-device", "incremental-dax",
             "-fsdev", f"local,id=host,path={ROOT},security_model=none,readonly=on",
             "-device", "virtio-9p-pci,fsdev=host,mount_tag=host"]
-        for drive in drives:
-            command += ["-drive", f"file={drive},format=raw,if=virtio,cache=writeback"]
+        for index, drive in enumerate(drives):
+            command += ["-drive", f"file={drive},format=raw,if=virtio,cache=writeback,node-name=upper{index}"]
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1)
         self.reader = threading.Thread(target=self._read, daemon=True)

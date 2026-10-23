@@ -16,37 +16,14 @@
 #include "protocol.h"
 #include "uapi.h"
 
-struct idax_device;
-struct idax_view {
-    struct idax_device *dev;
-    struct gendisk *disk;
-    struct dax_device *dax;
-    struct idax_extent *extents;
-    u64 length, generation;
-    unsigned int count, openers;
-    bool dying, configuring;
-    struct idax_upper *upper;
-    struct workqueue_struct *io_queue;
-    atomic64_t dax_calls, bio_bytes;
-};
-struct idax_device {
-    struct pci_dev *pci;
-    void __iomem *control;
-    void *address;
-    u64 physical, capacity;
-    struct dev_pagemap pgmap;
-    struct mutex lock; /* control transactions and view lifetime */
-    struct idax_view *views[IDAX_MAX_VIEWS];
-    struct miscdevice misc;
-    int major;
-};
+#include "view.h"
 
-static u64 binding_read(struct idax_device *d, u64 index, unsigned int field)
+u64 idax_binding_read(struct idax_device *d, u64 index, unsigned int field)
 {
     return readq(d->control + IDAX_TABLE + index * IDAX_RECORD_SIZE + field);
 }
 
-static int binding_ref(struct idax_device *d, const struct idax_extent *e, bool hold)
+int idax_binding_ref(struct idax_device *d, const struct idax_extent *e, bool hold)
 {
     writeq(e->binding, d->control + IDAX_REG_SELECT);
     writeq(e->generation, d->control + IDAX_REG_GENERATION);
@@ -55,7 +32,7 @@ static int binding_ref(struct idax_device *d, const struct idax_extent *e, bool 
 }
 
 /* Immutable arrays allow fault and BIO lookup without the control mutex. */
-static const struct idax_extent *lookup(struct idax_view *v, u64 offset)
+const struct idax_extent *idax_lookup(struct idax_view *v, u64 offset)
 {
     unsigned int lo = 0, hi = v->count;
     while (lo < hi) {
@@ -76,7 +53,7 @@ static int read_lower(void *context, u64 logical, void *buffer, size_t size)
 {
     struct idax_view *v = context;
     while (size) {
-        const struct idax_extent *e = lookup(v, logical);
+        const struct idax_extent *e = idax_lookup(v, logical);
         size_t n;
         if (!e)
             return -ENXIO;
@@ -99,6 +76,8 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
                                struct iov_iter *iter)
 {
     struct idax_view *v = dax_get_private(dax);
+    if (READ_ONCE(v->paused))
+        return -EBUSY;
     if (pos >= v->length || len > v->length - pos ||
         len > PAGE_SIZE - offset_in_page(pos))
         return -ERANGE;
@@ -110,6 +89,8 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
 static int idax_private_zero(struct dax_device *dax, u64 pos, size_t len)
 {
     struct idax_view *v = dax_get_private(dax);
+    if (READ_ONCE(v->paused))
+        return -EBUSY;
     if (!v->upper)
         return -EROFS;
     if (pos >= v->length || len > v->length - pos)
@@ -132,6 +113,8 @@ static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
     struct idax_view *v = dax_get_private(dax);
     const struct idax_extent *e;
     u64 logical, off;
+    if (READ_ONCE(v->paused))
+        return -EBUSY;
     if (mode != DAX_ACCESS || page >= v->length >> PAGE_SHIFT || nr <= 0)
         return -ERANGE;
     logical = (u64)page << PAGE_SHIFT;
@@ -143,7 +126,7 @@ static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
         if (status.state)
             return -EOPNOTSUPP; /* RAM folios are not DAX PFNs. */
     }
-    e = lookup(v, logical);
+    e = idax_lookup(v, logical);
     if (!e)
         return -ENXIO;
     off = e->offset + logical - e->logical;
@@ -167,6 +150,8 @@ static int idax_private_page(struct dax_device *dax, u64 pos, bool write,
                             struct page **page)
 {
     struct idax_view *v = dax_get_private(dax);
+    if (READ_ONCE(v->paused))
+        return -EBUSY;
     if (!v->upper || !PAGE_ALIGNED(pos) || pos >= v->length)
         return -EINVAL;
     return idax_upper_page(v->upper, pos, write, page, read_lower, v);
@@ -175,6 +160,8 @@ static int idax_private_page(struct dax_device *dax, u64 pos, bool write,
 static int idax_private_flush(struct dax_device *dax)
 {
     struct idax_view *v = dax_get_private(dax);
+    if (READ_ONCE(v->paused))
+        return -EBUSY;
     return v->upper ? idax_upper_flush(v->upper) : 0;
 }
 static const struct dax_operations idax_dax_ops = {
@@ -206,6 +193,10 @@ static void idax_bio_work(struct work_struct *work)
     bool write = bio_op(bio) == REQ_OP_WRITE;
     int ret = 0;
 
+    if (READ_ONCE(v->paused)) {
+        ret = -EBUSY;
+        goto done;
+    }
     if ((bio_op(bio) != REQ_OP_READ && !write && bio_op(bio) != REQ_OP_FLUSH) ||
         logical > v->length || bio->bi_iter.bi_size > v->length - logical) {
         ret = -EOPNOTSUPP;
@@ -295,7 +286,7 @@ static const struct block_device_operations idax_fops = {
 static void release_bindings(struct idax_view *v, unsigned int count)
 {
     while (count--)
-        WARN_ON(binding_ref(v->dev, &v->extents[count], false));
+        WARN_ON(idax_binding_ref(v->dev, &v->extents[count], false));
 }
 
 /* Called with lock held; each acquired range is undone on every failure. */
@@ -342,12 +333,12 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
             !PAGE_ALIGNED(e->offset | e->length) ||
             e->length > v->length - end || e->binding >= IDAX_MAX_BINDINGS)
             goto undo;
-        ret = binding_ref(d, e, true);
+        ret = idax_binding_ref(d, e, true);
         if (ret)
             goto undo;
         held++;
-        start = binding_read(d, e->binding, IDAX_OFFSET);
-        length = binding_read(d, e->binding, IDAX_LENGTH);
+        start = idax_binding_read(d, e->binding, IDAX_OFFSET);
+        length = idax_binding_read(d, e->binding, IDAX_LENGTH);
         ret = -ERANGE;
         if (e->offset < start || e->offset - start >= length ||
             e->length > length - (e->offset - start))
@@ -396,7 +387,7 @@ put_disk:
     put_disk(v->disk);
 undo:
     release_bindings(v, held);
-    kfree(v->extents);
+    kvfree(v->extents);
 free_view:
     if (v->io_queue)
         destroy_workqueue(v->io_queue);
@@ -410,7 +401,7 @@ static int destroy_view(struct idax_device *d, unsigned int id)
     if (id >= IDAX_MAX_VIEWS || !d->views[id])
         return -ENOENT;
     v = d->views[id];
-    if (v->openers || v->dying || v->configuring)
+    if (v->openers || v->dying || v->configuring || v->checkpoint_mount)
         return -EBUSY;
     v->dying = true;
     /* Do not hold our lock over del_gendisk: an in-flight open can need it. */
@@ -425,7 +416,7 @@ static int destroy_view(struct idax_device *d, unsigned int id)
     mutex_lock(&d->lock);
     d->views[id] = NULL;
     release_bindings(v, v->count);
-    kfree(v->extents);
+    kvfree(v->extents);
     kfree(v);
     return 0;
 }
@@ -443,7 +434,7 @@ static int inspect(struct idax_device *d, struct idax_inspect *arg)
         return -ENOENT;
     if (v->dying || v->configuring)
         return -EBUSY;
-    e = lookup(v, arg->logical);
+    e = idax_lookup(v, arg->logical);
     if (!e)
         return -ERANGE;
     f = fdget(arg->fd);
@@ -548,6 +539,8 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
         return -EPERM;
+    if (_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12)
+        return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
     case IDAX_ATTACH_UPPER:

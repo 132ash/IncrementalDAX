@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef IDAX_VIEW_H
+#define IDAX_VIEW_H
+#include <linux/blkdev.h>
+#include <linux/dax.h>
+#include <linux/memremap.h>
+#include <linux/miscdevice.h>
+#include <linux/pci.h>
+#include <linux/workqueue.h>
+#include "upper.h"
+#include "uapi.h"
+
+struct idax_device;
+struct idax_view {
+    struct idax_device *dev;
+    struct gendisk *disk;
+    struct dax_device *dax;
+    struct idax_extent *extents;
+    u64 length, generation;
+    unsigned int count, openers;
+    bool dying, configuring, paused;
+    unsigned int checkpoint_state;
+    u64 checkpoint_generation, scanned_inodes;
+    struct file *checkpoint_mount;
+    struct idax_upper *upper;
+    struct workqueue_struct *io_queue;
+    atomic64_t dax_calls, bio_bytes;
+};
+struct idax_device {
+    struct pci_dev *pci;
+    void __iomem *control;
+    void *address;
+    u64 physical, capacity;
+    struct dev_pagemap pgmap;
+    struct mutex lock; /* control transactions and view lifetime */
+    struct idax_view *views[IDAX_MAX_VIEWS];
+    struct miscdevice misc;
+    int major;
+};
+
+
+u64 idax_binding_read(struct idax_device *, u64, unsigned int);
+int idax_binding_ref(struct idax_device *, const struct idax_extent *, bool);
+const struct idax_extent *idax_lookup(struct idax_view *, u64);
+long idax_checkpoint_ioctl(struct idax_device *, unsigned int, void __user *);
+#endif

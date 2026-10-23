@@ -66,8 +66,30 @@ void idax_upper_close(struct idax_upper *u)
         kfree(p);
     }
     xa_destroy(&u->pages);
-    fput(u->file);
+    if (u->file)
+        fput(u->file);
     kfree(u);
+}
+
+/* Quiesced controller only: no data path can use the old block writer again. */
+void idax_upper_detach(struct idax_upper *u)
+{
+    if (u->file)
+        fput(u->file);
+    u->file = NULL;
+    u->bdev = NULL;
+}
+
+int idax_upper_dump(struct idax_upper *u, struct idax_change *out, u32 count)
+{
+    struct private_page *p;
+    unsigned long index;
+    u32 n = 0;
+    if (count < u->count)
+        return -ENOSPC;
+    xa_for_each(&u->pages, index, p)
+        out[n++] = (struct idax_change) { index << PAGE_SHIFT, p->offset };
+    return n;
 }
 
 int idax_upper_flush(struct idax_upper *u)

@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod checkpoint;
 mod durable;
 pub mod export;
+mod index_store;
 pub mod instance;
 pub mod repository;
 pub mod shared_pages;

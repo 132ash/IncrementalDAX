@@ -23,12 +23,13 @@ def validate(manifest):
     require(0 < manifest["length"] <= CAPACITY and manifest["length"] % PAGE == 0, "view size")
     end = 0
     for e in manifest["extents"]:
-        require(e["logical"] == end and e["length"] > 0, "view coverage")
+        require((e["logical"] >= end if manifest.get("delta") else e["logical"] == end)
+                and e["logical"] % PAGE == 0 and e["length"] > 0, "view coverage")
         require((e["file_offset"] | e["length"] | e["page"]["offset"]) % PAGE == 0, "alignment")
         require(e["page"]["layer"] > 0 and e["file_offset"] >= 0, "layer/range")
-        end += e["length"]
+        end = e["logical"] + e["length"]
         require(end <= manifest["length"], "view overflow")
-    require(end == manifest["length"], "incomplete view")
+    require(manifest.get("delta") or end == manifest["length"], "incomplete view")
 
 
 class BindingManager:
@@ -116,3 +117,46 @@ class BindingManager:
         self.qmp.execute("x-idax-unbind", {"index": binding["index"],
                                           "generation": binding["generation"]})
         self.bindings = self.qmp.execute("x-query-idax")
+
+    def restore(self, layout, manifests):
+        """Rebuild a stopped new VMM's recorded addresses before guest execution.
+
+        Every record must be covered by an authorized immutable extent. JSON
+        readiness alone is insufficient: query and acknowledge each real bind.
+        """
+        for manifest in manifests:
+            validate(manifest)
+        for b in layout:
+            candidates = [(m, e) for m in manifests for e in m['extents']
+                          if (e['device'], e['inode'], e['page']['layer']) ==
+                             (b['device'], b['inode'], b['layer']) and
+                          e['file_offset'] <= b['file-offset'] and
+                          b['file-offset'] + b['length'] <= e['file_offset'] + e['length']]
+            require(candidates, 'restore layout has no authorized object/range')
+            manifest, extent = candidates[0]
+            root = Path(manifest['catalog'])
+            with (root / 'lifecycle.lock').open('a+') as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH)
+                with (root / 'leases' / str(b['layer'])).open('a+') as lease:
+                    fcntl.flock(lease, fcntl.LOCK_SH)
+                    with open(extent['path'], 'rb') as source:
+                        st = os.fstat(source.fileno())
+                        require((st.st_dev, st.st_ino) == (b['device'], b['inode']) and
+                                st.st_mode & 0o222 == 0, 'restore object changed')
+                        self.qmp.execute('getfd', {'fdname': 'restore-source'}, source.fileno())
+                        try:
+                            self.qmp.execute('getfd', {'fdname': 'restore-lease'}, lease.fileno())
+                        except Exception:
+                            self.qmp.execute('closefd', {'fdname': 'restore-source'})
+                            raise
+                        self.qmp.execute('x-idax-bind', {'index': b['index'], 'generation': b['generation'],
+                            'layer': b['layer'], 'offset': b['offset'], 'length': b['length'],
+                            'file-offset': b['file-offset'], 'fdname': 'restore-source',
+                            'lease-fdname': 'restore-lease'})
+        self.bindings = self.qmp.execute('x-query-idax')
+        self.generations = {b['index']: b['generation'] for b in self.bindings}
+        for b in layout:
+            actual = next(a for a in self.bindings if a['index'] == b['index'])
+            require(actual['ready'] and all(actual[k] == b[k] for k in
+                    ('generation', 'layer', 'device', 'inode', 'file-offset', 'offset', 'length')),
+                    'restore binding not acknowledged')

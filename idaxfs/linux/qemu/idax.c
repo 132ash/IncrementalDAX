@@ -199,6 +199,7 @@ static uint64_t control_read(void *opaque, hwaddr addr, unsigned size)
     case IDAX_GENERATION: return b->generation;
     case IDAX_LAYER: return b->layer;
     case IDAX_REFS: return b->refs;
+    case IDAX_FILE_OFFSET: return b->file_offset;
     default: return 0;
     }
 }

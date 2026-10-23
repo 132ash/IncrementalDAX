@@ -22,6 +22,7 @@
 #define IDAX_GENERATION 24
 #define IDAX_LAYER 32
 #define IDAX_REFS 40
+#define IDAX_FILE_OFFSET 48
 #define IDAX_ACQUIRE 1
 #define IDAX_RELEASE 2
 #endif

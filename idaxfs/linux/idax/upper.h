@@ -20,6 +20,8 @@ typedef int (*idax_lower_read)(void *context, u64 offset, void *buffer, size_t s
 
 struct idax_upper *idax_upper_open(dev_t dev, u64 max_pages);
 void idax_upper_close(struct idax_upper *upper);
+void idax_upper_detach(struct idax_upper *upper);
+int idax_upper_dump(struct idax_upper *, struct idax_change *, u32 count);
 int idax_upper_flush(struct idax_upper *upper);
 /* Returns a referenced canonical RAM page, never a DAX entry. */
 int idax_upper_page(struct idax_upper *upper, u64 offset, bool write,

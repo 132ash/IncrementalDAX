@@ -1,0 +1,61 @@
+{
+  "result": "PASS",
+  "profile": "kcsan",
+  "seconds": 19.15817651897669,
+  "guest": {
+    "checkpoints": [
+      {
+        "generation": 2,
+        "private_pages_sealed": 17,
+        "scanned_inodes": 3,
+        "shared_pfn": 925711
+      },
+      {
+        "generation": 3,
+        "private_pages_sealed": 8,
+        "scanned_inodes": 3,
+        "shared_pfn": 925719
+      }
+    ],
+    "fd_vma_survived": true,
+    "anonymous_cow_preserved": true,
+    "orphan_parent_live_children_clean": true
+  },
+  "checkpoints": [
+    {
+      "generation": 2,
+      "sealed_inode": 48533972,
+      "private_pages": 17,
+      "index_append_bytes": 5853,
+      "body_copy_bytes": 0,
+      "bindings": 25,
+      "sealed_allocated_bytes": 69632,
+      "catalog_bytes": 2931,
+      "faults_recovered": [
+        "after-seal",
+        "after-bind",
+        "after-publish"
+      ]
+    },
+    {
+      "generation": 3,
+      "sealed_inode": 48533998,
+      "private_pages": 8,
+      "index_append_bytes": 4478,
+      "body_copy_bytes": 0,
+      "bindings": 33,
+      "sealed_allocated_bytes": 32768,
+      "catalog_bytes": 3177,
+      "faults_recovered": [
+        "after-seal",
+        "after-bind",
+        "after-publish"
+      ]
+    }
+  ],
+  "immutable_objects_unchanged": 8,
+  "fixed_dax_devices": 1,
+  "fixed_upper_devices": 3,
+  "vmm_restart_bindings_rebuilt_before_run": true,
+  "real_bind_rejection_recovered": true
+}

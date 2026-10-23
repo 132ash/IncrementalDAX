@@ -4,6 +4,7 @@ use crate::{
     catalog::{Layer, LayerCatalog, LayerId},
     checkpoint::recovery_layers,
     durable::{read_json, sync_dir, write_json, Lock},
+    index_store::StoredView,
     view::ViewIndex,
 };
 use anyhow::{bail, ensure, Context, Result};
@@ -64,11 +65,11 @@ impl ViewRepository {
             write_json(&path.with_extension("interrupted"), view)?;
             bail!("injected view save failure before publication");
         }
-        write_json(&path, view)
+        write_json(&path, &view.persist(self.catalog.root())?)
     }
     pub fn load_view(&self, name: &str) -> Result<ViewHandle> {
         let _transaction = self.transaction()?;
-        let view = read_json(&self.path(name)?)?;
+        let view = self.read_view_path(&self.path(name)?)?;
         self.pin(&view)
     }
     pub fn delete_view(&self, name: &str) -> Result<()> {
@@ -115,7 +116,7 @@ impl ViewRepository {
         for entry in fs::read_dir(self.catalog.root().join("views"))? {
             let path = entry?.path();
             if path.extension().is_some_and(|e| e == "json") {
-                let view: ViewIndex = read_json(&path)?;
+                let view = self.read_view_path(&path)?;
                 retained.extend(view.layer_ids());
             }
         }
@@ -127,6 +128,16 @@ impl ViewRepository {
             }
         }
         self.catalog.collect_unreferenced(&retained)
+    }
+    fn read_view_path(&self, path: &Path) -> Result<ViewIndex> {
+        let value: serde_json::Value = read_json(path)?;
+        if value.get("format").is_some() {
+            let stored: StoredView = serde_json::from_value(value)?;
+            stored.load(self.catalog.root())
+        } else {
+            // Existing A1-A10 publications remain readable.
+            Ok(serde_json::from_value(value)?)
+        }
     }
     fn path(&self, name: &str) -> Result<PathBuf> {
         ensure!(

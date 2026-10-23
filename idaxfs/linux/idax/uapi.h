@@ -37,6 +37,24 @@ struct idax_page_status {
 };
 #define IDAX_ATTACH_UPPER _IOW('I', 4, struct idax_attach_upper)
 #define IDAX_PAGE_STATUS _IOWR('I', 5, struct idax_page_status)
+struct idax_change { __u64 logical, offset; };
+/* count is caller capacity on DUMP/INSTALL, actual private count on PREPARE.
+ * fd is a file on the mounted filesystem for PREPARE, fresh upper for INSTALL.
+ * states: 0 running, 1 prepared (abortable), 2 detached, 3 installed. */
+struct idax_checkpoint {
+    __u32 id;
+    __s32 fd;
+    __u64 generation, entries;
+    __u32 count, state;
+    __u64 scanned_inodes, sealed_layer;
+};
+#define IDAX_PREPARE _IOWR('I', 6, struct idax_checkpoint)
+#define IDAX_DETACH _IOWR('I', 7, struct idax_checkpoint)
+#define IDAX_DUMP _IOWR('I', 8, struct idax_checkpoint)
+#define IDAX_INSTALL _IOWR('I', 9, struct idax_checkpoint)
+#define IDAX_FINISH _IOWR('I', 10, struct idax_checkpoint)
+#define IDAX_ABORT _IOWR('I', 11, struct idax_checkpoint)
+#define IDAX_CHECKPOINT_STATUS _IOWR('I', 12, struct idax_checkpoint)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS 65536
 #endif

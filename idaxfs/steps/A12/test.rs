@@ -1,0 +1,69 @@
+use anyhow::Result;
+use incremental_dax::{
+    catalog::LayerCatalog,
+    repository::ViewRepository,
+    view::{Address, ViewIndex},
+};
+use std::{fs, os::unix::fs::PermissionsExt};
+
+#[test]
+fn incremental_nodes_survive_reopen_and_publish_failure() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(tmp.path().join("store"))?;
+    let file = tmp.path().join("base");
+    fs::write(&file, vec![7; 4096 * 128])?;
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o444))?;
+    let id = catalog.register_layer("base", &file)?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let view =
+        ViewIndex::empty(4096 * 128).apply(0, 4096 * 128, Address::Layer { id, offset: 0 })?;
+    repo.save_view("base", &view)?;
+    let nodes = catalog.root().join("nodes.data");
+    let before = fs::metadata(&nodes)?.len();
+    let changed = view.apply(13 * 4096, 4096, Address::Zero)?;
+    assert!(repo.save_with_fault("base", &changed, true).is_err());
+    assert_eq!(
+        repo.load_view("base")?.view().lookup(0, view.len())?,
+        view.lookup(0, view.len())?
+    );
+    repo.save_view("child", &changed)?;
+    let delta = fs::metadata(&nodes)?.len() - before;
+    assert!(
+        delta < 8192 && delta < before / 2,
+        "delta {delta}, initial {before}"
+    );
+    assert!(fs::metadata(catalog.root().join("views/child.json"))?.len() < 128);
+    repo.save_view("same", &changed)?;
+    assert_eq!(fs::metadata(&nodes)?.len(), before + delta);
+    drop(repo);
+    let repo = ViewRepository::new(catalog.clone())?;
+    let loaded = repo.load_view("child")?;
+    assert_eq!(
+        loaded.view().lookup(0, view.len())?,
+        changed.lookup(0, view.len())?
+    );
+    let next = loaded.view().apply(14 * 4096, 4096, Address::Zero)?;
+    repo.save_view("next", &next)?;
+    assert!(fs::metadata(&nodes)?.len() - before - delta < 8192);
+    // An incomplete unpublished append is never traversed by a durable root.
+    use std::io::Write;
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&nodes)?
+        .write_all(b"orphan")?;
+    assert_eq!(
+        repo.load_view("next")?.view().lookup(0, view.len())?,
+        next.lookup(0, view.len())?
+    );
+    // Existing full JSON view roots remain readable.
+    fs::write(
+        catalog.root().join("views/legacy.json"),
+        serde_json::to_vec(&view)?,
+    )?;
+    assert_eq!(
+        repo.load_view("legacy")?.view().lookup(0, view.len())?,
+        view.lookup(0, view.len())?
+    );
+    println!("A12_INDEX initial_bytes={before} one_page_append_bytes={delta}");
+    Ok(())
+}

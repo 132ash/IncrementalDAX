@@ -2,6 +2,7 @@
 //! the immutable inode, then atomically publish the new view.
 use crate::{
     durable::{read_json, sync_dir, write_json, Lock},
+    index_store::StoredView,
     instance::Instance,
     shared_pages::SharedPageStore,
     view::{Address, ViewIndex},
@@ -28,7 +29,7 @@ pub enum SealFault {
 }
 #[derive(Serialize, Deserialize)]
 struct Intent {
-    base: ViewIndex,
+    base: StoredView,
     pages: BTreeMap<u64, u64>,
     sealed_path: PathBuf,
     fresh_path: PathBuf,
@@ -36,7 +37,7 @@ struct Intent {
 }
 #[derive(Serialize, Deserialize)]
 struct Published {
-    view: ViewIndex,
+    view: StoredView,
     fresh_path: PathBuf,
 }
 fn inject(requested: Option<SealFault>, point: SealFault) -> Result<()> {
@@ -81,7 +82,7 @@ impl Instance {
         let next = fresh(&self.directory)?;
         repository.track_instance(&self.directory)?;
         let intent = Intent {
-            base: self.view.clone(),
+            base: self.view.persist(self.store.preparer().catalog().root())?,
             pages: self.upper.pages.clone(),
             sealed_path: fs::canonicalize(&self.upper.path)?,
             fresh_path: next.path.clone(),
@@ -103,7 +104,7 @@ impl Instance {
         let catalog = self.store.preparer().catalog();
         let id = catalog.register_layer(&intent.source_ref, &intent.sealed_path)?;
         inject(fault, SealFault::AfterRegister)?;
-        let mut view = intent.base.clone();
+        let mut view = intent.base.load(catalog.root())?;
         for (&page, &offset) in &intent.pages {
             let length = PAGE_SIZE.min(view.len() - page * PAGE_SIZE);
             view = view.apply(page * PAGE_SIZE, length, Address::Layer { id, offset })?;
@@ -113,7 +114,7 @@ impl Instance {
         write_json(
             &self.directory.join("published.json"),
             &Published {
-                view: view.clone(),
+                view: view.persist(catalog.root())?,
                 fresh_path: intent.fresh_path.clone(),
             },
         )?;
@@ -182,9 +183,10 @@ impl Instance {
         if intent_path.exists() {
             let intent: Intent = read_json(&intent_path)?;
             let upper = WritableLayer::open_empty(&intent.fresh_path)?;
-            let lease = repository.pin(&intent.base)?;
+            let base = intent.base.load(store.preparer().catalog().root())?;
+            let lease = repository.pin(&base)?;
             let mut instance = Self {
-                view: intent.base.clone(),
+                view: base,
                 store,
                 upper,
                 directory,
@@ -197,9 +199,10 @@ impl Instance {
         } else {
             let published: Published = read_json(&directory.join("published.json"))?;
             let upper = WritableLayer::open_empty(&published.fresh_path)?;
-            let lease = repository.pin(&published.view)?;
+            let view = published.view.load(store.preparer().catalog().root())?;
+            let lease = repository.pin(&view)?;
             Ok(Self {
-                view: published.view,
+                view,
                 store,
                 upper,
                 directory,
@@ -219,12 +222,12 @@ pub(crate) fn recovery_layers(
     let published = directory.join("published.json");
     if published.try_exists()? {
         let state: Published = read_json(&published)?;
-        ids.extend(state.view.layer_ids());
+        ids.extend(state.view.load(catalog.root())?.layer_ids());
     }
     let pending = directory.join("seal.json");
     if pending.try_exists()? {
         let state: Intent = read_json(&pending)?;
-        ids.extend(state.base.layer_ids());
+        ids.extend(state.base.load(catalog.root())?.layer_ids());
         if let Some(id) = catalog.find_source(&state.source_ref)? {
             ids.insert(id);
         }

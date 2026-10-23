@@ -2,7 +2,11 @@
 use crate::{catalog::LayerId, durable::range, PAGE_SIZE};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
 // u64 byte addresses contain 52 page-number bits.
 const BITS: u32 = 52;
@@ -30,16 +34,18 @@ pub struct Extent {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-struct Node {
-    left: Option<Arc<Node>>,
-    right: Option<Arc<Node>>,
+pub(crate) struct Node {
+    pub(crate) left: Option<Arc<Node>>,
+    pub(crate) right: Option<Arc<Node>>,
     // Only leaves contain spans; coordinates are page-relative.
-    spans: Vec<Extent>,
+    pub(crate) spans: Vec<Extent>,
+    #[serde(skip)]
+    pub(crate) saved: Arc<Mutex<BTreeMap<PathBuf, u64>>>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ViewIndex {
-    length: u64,
-    root: Option<Arc<Node>>,
+    pub(crate) length: u64,
+    pub(crate) root: Option<Arc<Node>>,
 }
 impl ViewIndex {
     pub fn empty(length: u64) -> Self {
@@ -224,6 +230,7 @@ fn replace(
         };
     }
     let mut next = root.as_deref().cloned().unwrap_or_default();
+    next.saved = Default::default();
     if (page >> (bits - 1)) & 1 == 0 {
         next.left = replace(&next.left, page, bits - 1, spans);
     } else {
