@@ -277,8 +277,7 @@ def main():
     assert mapped.read() == EXPECTED
     assert os.fstat(fa).st_dev != os.fstat(fb).st_dev
     ino = os.fstat(fa).st_ino
-    expect_error(lambda: Mapping(fa, PAGE), {errno.EOPNOTSUPP})
-    expect_error(lambda: Mapping(fa, PAGE, private=True), {errno.EOPNOTSUPP})
+    # A11 now covers hybrid mmap; A10 retains the ordinary-I/O regression.
     expect_error(lambda: attach(control, a, "/dev/vdf"), {errno.EBUSY})
     before = status(control, a)
     assert os.pwrite(fa, b"p" * 31, PAGE + 37) == 31

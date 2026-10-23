@@ -1,0 +1,359 @@
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -253,6 +253,18 @@
+ }
+ EXPORT_SYMBOL_GPL(dax_private_zero);
+ 
++int dax_private_page(struct dax_device *dev, u64 pos, bool write, struct page **page)
++{
++	return dev->ops->private_page(dev, pos, write, page);
++}
++EXPORT_SYMBOL_GPL(dax_private_page);
++
++int dax_private_flush(struct dax_device *dev)
++{
++	return dax_has_private(dev) ? dev->ops->private_flush(dev) : 0;
++}
++EXPORT_SYMBOL_GPL(dax_private_flush);
++
+ int dax_holder_notify_failure(struct dax_device *dax_dev, u64 off,
+ 			      u64 len, int mf_flags)
+ {
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -1060,11 +1060,15 @@
+ 	bool write = iter->flags & IOMAP_WRITE;
+ 	bool dirty = write && !dax_fault_is_synchronous(iter, vmf->vma);
+ 	bool shared = iter->iomap.flags & IOMAP_F_SHARED;
++	/* Immutable idax aliases of the same entry need no PTE replacement.
++	 * A new VMA fault must not evict every previous VMA of this inode. */
++	bool replace_shared = shared && (write || entry != new_entry ||
++			!dax_device_is_shared(iter->iomap.dax_dev));
+ 
+ 	if (dirty)
+ 		__mark_inode_dirty(mapping->host, I_DIRTY_PAGES);
+ 
+-	if (shared || (dax_is_zero_entry(entry) && !(flags & DAX_ZERO_PAGE))) {
++	if (replace_shared || (dax_is_zero_entry(entry) && !(flags & DAX_ZERO_PAGE))) {
+ 		unsigned long index = xas->xa_index;
+ 		/* we are replacing a zero page with block mapping */
+ 		if (dax_is_pmd_entry(entry))
+@@ -1076,7 +1080,7 @@
+ 
+ 	xas_reset(xas);
+ 	xas_lock_irq(xas);
+-	if (shared || dax_is_zero_entry(entry) || dax_is_empty_entry(entry)) {
++	if (replace_shared || dax_is_zero_entry(entry) || dax_is_empty_entry(entry)) {
+ 		void *old;
+ 
+ 		dax_disassociate_entry(entry, mapping, false);
+@@ -1510,6 +1514,8 @@
+ 	return ret;
+ }
+ 
++static int dax_private_invalidate(struct address_space *, loff_t, u64);
++
+ static int dax_zero_iter(struct iomap_iter *iter, bool *did_zero)
+ {
+ 	const struct iomap *iomap = &iter->iomap;
+@@ -1522,6 +1528,9 @@
+ 		return iomap_iter_advance(iter, length);
+ 
+ 	if (dax_has_private(iomap->dax_dev)) {
++		ret = dax_private_invalidate(iter->inode->i_mapping, iter->pos, length);
++		if (ret)
++			return ret;
+ 		ret = dax_private_zero(iomap->dax_dev,
+ 				iomap->addr + iter->pos - iomap->offset, length);
+ 		if (ret)
+@@ -1597,6 +1606,50 @@
+ 	return dax_zero_range(inode, pos, blocksize - off, did_zero, ops);
+ }
+ EXPORT_SYMBOL_GPL(dax_truncate_page);
++
++/* Caller serializes faults with invalidate_lock. Anonymous MAP_PRIVATE COW
++ * pages survive; only file-supported PTEs and DAX entries are removed. */
++static int dax_private_invalidate(struct address_space *mapping, loff_t pos,
++		u64 length)
++{
++	unmap_mapping_range(mapping, round_down(pos, PAGE_SIZE),
++			ALIGN(offset_in_page(pos) + length, PAGE_SIZE), 0);
++	return invalidate_inode_pages2_range(mapping, pos >> PAGE_SHIFT,
++			(pos + length - 1) >> PAGE_SHIFT);
++}
++
++/* Stage user input before invalidate_lock: the source may itself mmap this
++ * inode. Kernel-only I/O below cannot fault recursively into this lock. */
++static ssize_t dax_private_write_iter(struct iomap_iter *iomi,
++		struct iov_iter *from, u64 device_pos, size_t length)
++{
++	struct address_space *mapping = iomi->inode->i_mapping;
++	struct iov_iter staged;
++	struct kvec vec;
++	ssize_t ret;
++	size_t copied;
++	vec.iov_base = kmalloc(length, GFP_NOFS);
++	if (!vec.iov_base)
++		return -ENOMEM;
++	copied = copy_from_iter(vec.iov_base, length, from);
++	if (!copied) {
++		kfree(vec.iov_base);
++		return -EFAULT;
++	}
++	vec.iov_len = copied;
++	iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, copied);
++	filemap_invalidate_lock(mapping);
++	ret = dax_private_invalidate(mapping, iomi->pos, copied);
++	if (!ret)
++		ret = dax_private_rw(iomi->iomap.dax_dev, device_pos, copied, &staged);
++	filemap_invalidate_unlock(mapping);
++	if (ret < 0)
++		iov_iter_revert(from, copied);
++	else if (ret < copied)
++		iov_iter_revert(from, copied - ret);
++	kfree(vec.iov_base);
++	return ret;
++}
+ 
+ static int dax_iomap_iter(struct iomap_iter *iomi, struct iov_iter *iter)
+ {
+@@ -1636,7 +1689,7 @@
+ 	 * into page tables. We have to tear down these mappings so that data
+ 	 * written by write(2) is visible in mmap.
+ 	 */
+-	if (iomap->flags & IOMAP_F_NEW || cow) {
++	if (!dax_has_private(dax_dev) && (iomap->flags & IOMAP_F_NEW || cow)) {
+ 		/*
+ 		 * Filesystem allows CoW on non-shared extents. The src extents
+ 		 * may have been mmapped with dirty mark before. To be able to
+@@ -1666,13 +1719,15 @@
+ 			break;
+ 		}
+ 
+-		/* Per-page dispatch, before ever obtaining a shared write address.
+-		 * The filesystem keeps i_rwsem held. Writable hybrid views reject
+-		 * mmap until their separate private-folio fault path is available. */
++		/* Private RAM pages and shared device pages have separate owners. */
+ 		map_len = min_t(loff_t, PAGE_SIZE - offset, end - pos);
+ 		xfer = 0;
+-		ret = dax_private_rw(dax_dev, PFN_PHYS(pgoff) + offset,
+-				map_len, iter);
++		if (write && dax_has_private(dax_dev))
++			ret = dax_private_write_iter(iomi, iter,
++					PFN_PHYS(pgoff) + offset, map_len);
++		else
++			ret = dax_private_rw(dax_dev, PFN_PHYS(pgoff) + offset,
++					map_len, iter);
+ 		if (ret != -ENODATA) {
+ 			if (ret < 0)
+ 				break;
+@@ -2110,6 +2165,64 @@
+  * has done all the necessary locking for page fault to proceed
+  * successfully.
+  */
++vm_fault_t dax_hybrid_fault(struct vm_fault *vmf,
++		unsigned long *pfnp, int *iomap_errp, const struct iomap_ops *ops)
++{
++	struct address_space *mapping = vmf->vma->vm_file->f_mapping;
++	struct iomap_iter iter = {
++		.inode = mapping->host,
++		.pos = (loff_t)vmf->pgoff << PAGE_SHIFT,
++		.len = PAGE_SIZE,
++		.flags = IOMAP_DAX | IOMAP_FAULT,
++	};
++	bool write = (vmf->flags & FAULT_FLAG_WRITE) && !vmf->cow_page;
++	bool shared = false;
++	vm_fault_t result = VM_FAULT_SIGBUS;
++	int error;
++	if (iter.pos >= i_size_read(iter.inode))
++		return VM_FAULT_SIGBUS;
++	if (write) {
++		iter.flags |= IOMAP_WRITE;
++		error = dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
++		if (error)
++			return dax_fault_return(error);
++	}
++	while ((error = iomap_iter(&iter, ops)) > 0) {
++		struct page *page = NULL;
++		int ret = -ENODATA;
++		if (iter.iomap.type == IOMAP_MAPPED)
++			ret = dax_private_page(iter.iomap.dax_dev,
++				PFN_PHYS(dax_iomap_pgoff(&iter.iomap, iter.pos)), write, &page);
++		if (ret == -ENODATA && !write) {
++			shared = true;
++		} else if (ret) {
++			iter.status = ret;
++			continue;
++		} else {
++			if (vmf->cow_page) {
++				copy_user_highpage(vmf->cow_page, page, vmf->address, vmf->vma);
++				__SetPageUptodate(vmf->cow_page);
++				result = finish_fault(vmf);
++				if (!result)
++					result = VM_FAULT_DONE_COW;
++			} else {
++				result = vmf_insert_page_mkwrite(vmf, page, write);
++			}
++			put_page(page);
++		}
++		iter.status = iomap_iter_advance(&iter, PAGE_SIZE);
++	}
++	if (iomap_errp)
++		*iomap_errp = error;
++	if (error)
++		return dax_fault_return(error);
++	if (shared)
++		return dax_iomap_pte_fault(vmf, pfnp, iomap_errp, ops);
++	return result;
++}
++
++EXPORT_SYMBOL_GPL(dax_hybrid_fault);
++
+ vm_fault_t dax_iomap_fault(struct vm_fault *vmf, unsigned int order,
+ 			unsigned long *pfnp, int *iomap_errp,
+ 			const struct iomap_ops *ops)
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -757,23 +757,38 @@
+ 		(vmf->vma->vm_flags & VM_SHARED);
+ 	struct address_space *mapping = vmf->vma->vm_file->f_mapping;
+ 	unsigned long pfn;
+-
++	bool hybrid = dax_has_private(EXT4_SB(sb)->s_daxdev);
++
++	if (hybrid && order)
++		return VM_FAULT_FALLBACK;
+ 	if (write) {
+ 		sb_start_pagefault(sb);
+ 		file_update_time(vmf->vma->vm_file);
+-		filemap_invalidate_lock_shared(mapping);
++		if (hybrid)
++			filemap_invalidate_lock(mapping);
++		else
++			filemap_invalidate_lock_shared(mapping);
+ retry:
+ 		handle = ext4_journal_start_sb(sb, EXT4_HT_WRITE_PAGE,
+ 					       EXT4_DATA_TRANS_BLOCKS(sb));
+ 		if (IS_ERR(handle)) {
+-			filemap_invalidate_unlock_shared(mapping);
++			if (hybrid)
++				filemap_invalidate_unlock(mapping);
++			else
++				filemap_invalidate_unlock_shared(mapping);
+ 			sb_end_pagefault(sb);
+ 			return VM_FAULT_SIGBUS;
+ 		}
+ 	} else {
+-		filemap_invalidate_lock_shared(mapping);
+-	}
+-	result = dax_iomap_fault(vmf, order, &pfn, &error, &ext4_iomap_ops);
++		if (hybrid)
++			filemap_invalidate_lock(mapping);
++		else
++			filemap_invalidate_lock_shared(mapping);
++	}
++	if (hybrid)
++		result = dax_hybrid_fault(vmf, &pfn, &error, &ext4_iomap_ops);
++	else
++		result = dax_iomap_fault(vmf, order, &pfn, &error, &ext4_iomap_ops);
+ 	if (write) {
+ 		ext4_journal_stop(handle);
+ 
+@@ -783,10 +798,16 @@
+ 		/* Handling synchronous page fault? */
+ 		if (result & VM_FAULT_NEEDDSYNC)
+ 			result = dax_finish_sync_fault(vmf, order, pfn);
+-		filemap_invalidate_unlock_shared(mapping);
++		if (hybrid)
++			filemap_invalidate_unlock(mapping);
++		else
++			filemap_invalidate_unlock_shared(mapping);
+ 		sb_end_pagefault(sb);
+ 	} else {
+-		filemap_invalidate_unlock_shared(mapping);
++		if (hybrid)
++			filemap_invalidate_unlock(mapping);
++		else
++			filemap_invalidate_unlock_shared(mapping);
+ 	}
+ 
+ 	return result;
+@@ -819,11 +840,6 @@
+ 	struct file *file = desc->file;
+ 	struct inode *inode = file->f_mapping->host;
+ 	struct dax_device *dax_dev = EXT4_SB(inode->i_sb)->s_daxdev;
+-
+-	/* A10 supports ordinary I/O on hybrid views. A11 owns mixed faults.
+-	 * Even a read-only mmap on a read-only mount could outlive a remount. */
+-	if (dax_has_private(dax_dev))
+-		return -EOPNOTSUPP;
+ 
+ 	if (file->f_mode & FMODE_WRITE)
+ 		ret = ext4_emergency_state(inode->i_sb);
+--- a/fs/ext4/fsync.c
++++ b/fs/ext4/fsync.c
+@@ -23,6 +23,7 @@
+  * we can depend on generic_block_fdatasync() to sync the data blocks.
+  */
+ 
++#include <linux/dax.h>
+ #include <linux/time.h>
+ #include <linux/fs.h>
+ #include <linux/sched.h>
+@@ -143,6 +144,11 @@
+ 	if (sb_rdonly(inode->i_sb))
+ 		goto out;
+ 
++	/* Mapped private RAM pages live outside the DAX entry array. */
++	ret = dax_private_flush(EXT4_SB(inode->i_sb)->s_daxdev);
++	if (ret)
++		goto out;
++
+ 	if (!EXT4_SB(inode->i_sb)->s_journal) {
+ 		ret = ext4_fsync_nojournal(file, start, end, datasync,
+ 					   &needs_barrier);
+--- a/fs/ext4/inode.c
++++ b/fs/ext4/inode.c
+@@ -3504,7 +3504,8 @@
+ 		iomap->dax_dev = EXT4_SB(inode->i_sb)->s_daxdev;
+ 		/* A9 exports only immutable views. Writes remain rejected by the
+ 		 * block device; writable shared iomaps require A10 COW handling. */
+-		if (sb_rdonly(inode->i_sb) && dax_device_is_shared(iomap->dax_dev))
++		if (dax_device_is_shared(iomap->dax_dev) &&
++		    (sb_rdonly(inode->i_sb) || !(flags & IOMAP_WRITE)))
+ 			iomap->flags |= IOMAP_F_SHARED;
+ 	} else
+ 		iomap->bdev = inode->i_sb->s_bdev;
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -42,6 +42,8 @@
+ 	ssize_t (*private_rw)(struct dax_device *, u64, size_t, struct iov_iter *);
+ 	int (*private_zero)(struct dax_device *, u64, size_t);
+ 	bool (*has_private)(struct dax_device *);
++	int (*private_page)(struct dax_device *, u64, bool, struct page **);
++	int (*private_flush)(struct dax_device *);
+ };
+ 
+ struct dax_holder_operations {
+@@ -72,6 +74,10 @@
+ ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
+ 		struct iov_iter *iter);
+ int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len);
++int dax_private_page(struct dax_device *, u64, bool, struct page **);
++int dax_private_flush(struct dax_device *);
++vm_fault_t dax_hybrid_fault(struct vm_fault *, unsigned long *, int *,
++		const struct iomap_ops *);
+ size_t dax_recovery_write(struct dax_device *dax_dev, pgoff_t pgoff,
+ 		void *addr, size_t bytes, struct iov_iter *i);
+ /*
+@@ -136,6 +142,10 @@
+ static inline bool dax_has_private(struct dax_device *dax_dev)
+ {
+ 	return false;
++}
++static inline int dax_private_flush(struct dax_device *dev)
++{
++	return 0;
+ }
+ static inline size_t dax_recovery_write(struct dax_device *dax_dev,
+ 		pgoff_t pgoff, void *addr, size_t bytes, struct iov_iter *i)

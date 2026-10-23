@@ -21,6 +21,9 @@ typedef int (*idax_lower_read)(void *context, u64 offset, void *buffer, size_t s
 struct idax_upper *idax_upper_open(dev_t dev, u64 max_pages);
 void idax_upper_close(struct idax_upper *upper);
 int idax_upper_flush(struct idax_upper *upper);
+/* Returns a referenced canonical RAM page, never a DAX entry. */
+int idax_upper_page(struct idax_upper *upper, u64 offset, bool write,
+                    struct page **page, idax_lower_read lower, void *context);
 /* All byte operations are limited to a single logical 4K page. */
 int idax_upper_read(struct idax_upper *upper, u64 offset, void *buffer, size_t size);
 ssize_t idax_upper_rw(struct idax_upper *upper, u64 offset, size_t size,

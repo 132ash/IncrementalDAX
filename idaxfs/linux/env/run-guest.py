@@ -20,9 +20,9 @@ def main():
     parser.add_argument("--profile", choices=("basic", "kasan", "kcsan", "kcsan-strict"), default="basic")
     parser.add_argument("--interactive", action="store_true")
     parser.add_argument("--log", type=Path)
-    parser.add_argument("--suite", choices=("environment", "a9", "a10"), default="environment")
+    parser.add_argument("--suite", choices=("environment", "a9", "a10", "a11"), default="environment")
     args = parser.parse_args()
-    if args.suite in ("a9", "a10"):
+    if args.suite != "environment":
         step = args.suite.upper()
         if args.interactive or args.log or args.profile == "kcsan-strict":
             parser.error(f"{step} uses steps/{step}/validation logs and basic/kasan/kcsan automatic tests")

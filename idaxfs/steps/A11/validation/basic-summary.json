@@ -1,0 +1,30 @@
+{
+  "result": "PASS",
+  "profile": "basic",
+  "seconds": 13.25574873574078,
+  "guest": {
+    "trace_calls": {
+      "dax_hybrid_fault": 90,
+      "dax_iomap_rw": 42,
+      "idax_private_page": 74
+    },
+    "initial_data_states": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "data_folios": 0,
+    "race_writes": 64,
+    "truncate_cycles": 24,
+    "same_inode": true,
+    "peer_survived": true,
+    "anonymous_cow_preserved": true
+  },
+  "host_msync_bytes_equal": true,
+  "immutable_objects_unchanged": 6
+}

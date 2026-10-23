@@ -9,7 +9,24 @@
 struct private_page {
     struct folio *folio;
     u64 offset;
+    bool mapped_writable;
 };
+
+static int write_page(struct idax_upper *u, struct private_page *p,
+                      struct folio *folio)
+{
+    struct bio *bio = bio_alloc(u->bdev, 1, REQ_OP_WRITE | REQ_SYNC, GFP_NOIO);
+    int ret;
+    bio->bi_iter.bi_sector = p->offset >> 9;
+    __bio_add_page(bio, folio_page(folio, 0), PAGE_SIZE, 0);
+    ret = submit_bio_wait(bio);
+    bio_put(bio);
+    if (ret)
+        u->error = ret;
+    else
+        u->write_bytes += PAGE_SIZE;
+    return ret;
+}
 
 struct idax_upper *idax_upper_open(dev_t dev, u64 max_pages)
 {
@@ -55,9 +72,27 @@ void idax_upper_close(struct idax_upper *u)
 
 int idax_upper_flush(struct idax_upper *u)
 {
+    struct private_page *p;
+    unsigned long index;
     int ret;
     mutex_lock(&u->lock);
     ret = u->error;
+    /* Writable PTEs can dirty again without another fault. Keep this bit
+     * until the page is retired; every flush snapshots these pages again.
+     * Checkpoint revokes PTEs before calling flush, giving a fixed set. */
+    xa_for_each(&u->pages, index, p) {
+        struct folio *scratch;
+        if (ret || !p->mapped_writable)
+            continue;
+        scratch = folio_alloc(GFP_NOIO, 0);
+        if (!scratch) {
+            ret = -ENOMEM;
+            break;
+        }
+        memcpy(folio_address(scratch), folio_address(p->folio), PAGE_SIZE);
+        ret = write_page(u, p, scratch);
+        folio_put(scratch);
+    }
     if (!ret) {
         ret = blkdev_issue_flush(u->bdev);
         u->flushes++;
@@ -78,7 +113,6 @@ static int update(struct idax_upper *u, u64 offset, size_t size,
     unsigned int within = offset_in_page(offset);
     struct private_page *p = xa_load(&u->pages, index);
     struct folio *scratch;
-    struct bio *bio;
     void *bytes;
     bool fresh = !p;
     int ret;
@@ -119,11 +153,7 @@ static int update(struct idax_upper *u, u64 offset, size_t size,
             goto free_scratch;
         }
     }
-    bio = bio_alloc(u->bdev, 1, REQ_OP_WRITE | REQ_SYNC, GFP_NOIO);
-    bio->bi_iter.bi_sector = p->offset >> 9;
-    __bio_add_page(bio, folio_page(scratch, 0), PAGE_SIZE, 0);
-    ret = submit_bio_wait(bio);
-    bio_put(bio);
+    ret = write_page(u, p, scratch);
     if (ret) {
         u->error = ret;
         if (fresh) {
@@ -139,10 +169,34 @@ static int update(struct idax_upper *u, u64 offset, size_t size,
         memcpy(folio_address(p->folio), bytes, PAGE_SIZE);
         folio_put(scratch);
     }
-    u->write_bytes += PAGE_SIZE;
     return 0;
 free_scratch:
     folio_put(scratch);
+    return ret;
+}
+
+int idax_upper_page(struct idax_upper *u, u64 offset, bool write,
+                    struct page **page, idax_lower_read lower, void *context)
+{
+    struct private_page *p;
+    int ret;
+    mutex_lock(&u->lock);
+    ret = u->error;
+    p = xa_load(&u->pages, offset >> PAGE_SHIFT);
+    if (!ret && !p && write) {
+        /* A zero-length update preserves and writes the entire old page. */
+        ret = update(u, offset, 0, NULL, lower, context);
+        p = xa_load(&u->pages, offset >> PAGE_SHIFT);
+    }
+    if (!ret && !p)
+        ret = -ENODATA;
+    if (!ret) {
+        if (write)
+            p->mapped_writable = true;
+        *page = folio_page(p->folio, 0);
+        get_page(*page);
+    }
+    mutex_unlock(&u->lock);
     return ret;
 }
 

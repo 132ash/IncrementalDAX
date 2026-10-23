@@ -163,6 +163,20 @@ static int idax_zero(struct dax_device *dax, pgoff_t page, size_t count)
         return -EINVAL;
     return idax_private_zero(dax, (u64)page << PAGE_SHIFT, PAGE_SIZE);
 }
+static int idax_private_page(struct dax_device *dax, u64 pos, bool write,
+                            struct page **page)
+{
+    struct idax_view *v = dax_get_private(dax);
+    if (!v->upper || !PAGE_ALIGNED(pos) || pos >= v->length)
+        return -EINVAL;
+    return idax_upper_page(v->upper, pos, write, page, read_lower, v);
+}
+
+static int idax_private_flush(struct dax_device *dax)
+{
+    struct idax_view *v = dax_get_private(dax);
+    return v->upper ? idax_upper_flush(v->upper) : 0;
+}
 static const struct dax_operations idax_dax_ops = {
     .direct_access = idax_direct_access,
     .zero_page_range = idax_zero,
@@ -170,6 +184,8 @@ static const struct dax_operations idax_dax_ops = {
     .has_private = idax_has_private,
     .private_rw = idax_private_rw,
     .private_zero = idax_private_zero,
+    .private_page = idax_private_page,
+    .private_flush = idax_private_flush,
 };
 
 struct idax_io {
