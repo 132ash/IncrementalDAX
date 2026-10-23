@@ -4,7 +4,7 @@
 
 **A9 的只读分层 DAX 功能已通过完整验收。** 最终 `bash steps/A9/test.sh` 返回 0：
 A1–A9/OverlayBD 回归通过；basic、KASAN、常规 KCSAN 各运行两台 KVM guest，全部通过。
-之后补充封层字节计量及控制器重连后的代际查询，三类双 VM 再次全部通过，basic 同时通过压力测试。另有一次 KCSAN 竞争报告尚未解决，失败日志保留，见下文；不能把最终复测通过解释为不存在数据竞争。
+之后补充封层字节计量及控制器重连后的代际查询，三类双 VM 再次全部通过，basic 同时通过压力测试。另有一次 KCSAN 工作集竞争报告，后续已针对定位到的 flags 读取加入本地修复，失败日志保留，见下文；不能把复测通过解释为不存在其他数据竞争。
 
 ## 验收与原始证据
 
@@ -96,11 +96,64 @@ sanitizer 性能。A9 导出仍遍历全视图，A6 仍写完整 JSON 索引，�
 测试直接观察到只有一个挂载却得到 share=2。[失败记录](validation/initial-stale-share.log) 已保留。
 补丁在最终释放时清零 share，并用跨 inode 的归属锁保护共享计数；最终三类内核的重复卸载测试均通过。
 
-**未解决：一次 KCSAN 工作集竞争报告。** 一次完整运行在子进程退出时报告
-`folio_mark_accessed / workingset_activation` 对页标志的竞争，[完整失败日志](validation/kcsan-workingset-initial.log)
-已保留。调用栈经过 `unmap_page_range → exit_mmap`，没有 `idax` 或 `fs/dax` 帧；这只是定位线索，
-不是与 A9 无关或已解决的证明。之后独立 KCSAN 复测、完整脚本及最终代际查询补充测试中的 KCSAN 均通过。
-没有过滤该诊断、关闭 KCSAN、降低并发或修改工作集代码来规避它；该次失败不计为 PASS。
+**后续修复：KCSAN 工作集竞争报告。** 原始完整运行在子进程退出时报告
+`folio_mark_accessed / workingset_activation` 对页标志的竞争，
+[完整失败日志](validation/kcsan-workingset-initial.log) 保留，仍计为失败。
+
+对照修复前构建的反汇编，写端 `folio_mark_accessed+0x71` 原子设置 `PG_referenced`
+（bit 2，对应报告中的 `0x828 → 0x82c`）；读端 `workingset_activation+0x49`
+来自内联的 `folio_nid()`：普通读取 flags 后右移 58 位取得 NUMA node id。
+节点编号位在持有 folio 引用期间稳定，但它与可并发修改的页状态位共享一个字。
+两端均经过 `unmap_page_range → exit_mmap`；这里不需要用全局锁串行化进程退出。
+
+新增 [0003 补丁](../../linux/patches/0003-mm-folio-nid-read-once.patch)，在 `folio_nid()`
+提取节点编号前使用 `READ_ONCE(folio->flags)`。它约束实际读取并保留 KCSAN 插桩，
+没有添加 `data_race()`、过滤诊断、关闭 KCSAN 或降低并发。此处不需要 acquire/release：
+读取的是稳定节点位，不是通过该标志发布其他数据。修复前后的对应插桩分别为
+`__tsan_read8` 和 `__tsan_volatile_read8`，见
+[修复前](validation/workingset-fix/workingset-before.txt)、
+[修复后](validation/workingset-fix/workingset-after.txt)、
+[写端](validation/workingset-fix/accessed-before.txt)。
+
+这处普通读取在未修改的 Linux 6.19.9 基线中已经存在；但没有证据表明 A1–A8
+触发过同一报告。早期环境记录的 `d_alloc_parallel / lockref_get_not_dead` 是另一条
+严格 KCSAN 诊断，本补丁没有修复它，仍按[环境记录](../../results/environment/README.md)保留。
+本次修复针对已定位的访问，不宣称整个内核或 A9 已不存在竞争。
+
+后续验证使用独立的 `validation/workingset-fix/` 目录，不覆盖上表的原始计量。
+
+修复后三类内核构建成功（[配置及构建尾部](validation/workingset-fix/build-summary.txt)、
+[内核校验和](validation/workingset-fix/kernel-sha256.txt)）；补丁重复应用检查、Python 语法、
+`cargo fmt --check` 和源码空白检查通过。
+
+| 修复后回归 | 结果与证据 |
+| --- | --- |
+| A1–A9 / OverlayBD 全量回归 | 通过：[日志](validation/workingset-fix/core-regression.log) |
+| basic 双 VM | 通过：[宿主日志](validation/workingset-fix/basic-host.log) |
+| KASAN 双 VM | 通过：[宿主日志](validation/workingset-fix/kasan-host.log) |
+| 常规 KCSAN 双 VM，连续五轮 | 全部通过，无内核竞争诊断：[1](validation/workingset-fix/kcsan-1-host.log)、[2](validation/workingset-fix/kcsan-2-host.log)、[3](validation/workingset-fix/kcsan-3-host.log)、[4](validation/workingset-fix/kcsan-4-host.log)、[5](validation/workingset-fix/kcsan-5-host.log) |
+| 原生 ext4 环境，修复后 KCSAN 内核 | DAX、fsx、fsstress、generic/001、HTTP 全部通过：[guest 日志](validation/workingset-fix/environment-kcsan.log) |
+
+五轮未复现是回归证据；修复判断还依赖上面的源码和反汇编定位，而非仅依赖采样未命中。
+复现命令（先 `source env.sh`）：
+
+```bash
+python3 linux/idax/prepare.py
+for profile in basic kasan kcsan; do
+    bash linux/env/build-kernel.sh "$profile"
+done
+cargo test --features overlaybd
+for round in 1 2 3 4 5; do
+    python3 steps/A9/run.py --profile kcsan \
+        --validation-dir "steps/A9/validation/workingset-fix/kcsan-$round"
+done
+for profile in basic kasan; do
+    python3 steps/A9/run.py --profile "$profile" \
+        --validation-dir "steps/A9/validation/workingset-fix/$profile"
+done
+python3 linux/env/run-guest.py --profile kcsan \
+    --log steps/A9/validation/workingset-fix/environment-kcsan.log
+```
 
 本步不宣称 A10–A13 已完成，不支持迁移/热移除/硬件 poison 恢复，也未实现同一挂载的在线视图切换。
-后续扩大负载或接入可写路径时，必须继续保留 KCSAN 的失败判定和上述未解决记录。
+后续扩大负载或接入可写路径时，必须继续保留 KCSAN 的失败判定和上述历史失败记录及仍未解决的 VFS/lockref 诊断。

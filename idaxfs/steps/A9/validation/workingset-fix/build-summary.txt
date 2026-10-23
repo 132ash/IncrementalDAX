@@ -1,0 +1,55 @@
+=== basic ===
+  OBJCOPY arch/x86/boot/setup.bin
+  BUILD   arch/x86/boot/bzImage
+Kernel: arch/x86/boot/bzImage is ready  (#6)
+make[1]: Leaving directory '/home/shao/IncrementalDAX_moti/incremental-dax/build/kernel-basic'
+make: Leaving directory '/home/shao/IncrementalDAX_moti/incremental-dax/linux/vendor/linux'
+Kernel ready: /home/shao/IncrementalDAX_moti/incremental-dax/build/kernel-basic/arch/x86/boot/bzImage
+CONFIG_IDAX=y
+CONFIG_FS_DAX=y
+# CONFIG_KCSAN is not set
+# CONFIG_KASAN is not set
+=== kasan ===
+  OBJCOPY arch/x86/boot/setup.bin
+  BUILD   arch/x86/boot/bzImage
+Kernel: arch/x86/boot/bzImage is ready  (#5)
+make[1]: Leaving directory '/home/shao/IncrementalDAX_moti/incremental-dax/build/kernel-kasan'
+make: Leaving directory '/home/shao/IncrementalDAX_moti/incremental-dax/linux/vendor/linux'
+Kernel ready: /home/shao/IncrementalDAX_moti/incremental-dax/build/kernel-kasan/arch/x86/boot/bzImage
+CONFIG_KASAN_SHADOW_OFFSET=0xdffffc0000000000
+CONFIG_IDAX=y
+CONFIG_FS_DAX=y
+CONFIG_KASAN=y
+CONFIG_KASAN_GENERIC=y
+# CONFIG_KASAN_OUTLINE is not set
+CONFIG_KASAN_INLINE=y
+CONFIG_KASAN_STACK=y
+# CONFIG_KASAN_VMALLOC is not set
+# CONFIG_KASAN_EXTRA_INFO is not set
+=== kcsan ===
+  OBJCOPY arch/x86/boot/setup.bin
+  BUILD   arch/x86/boot/bzImage
+Kernel: arch/x86/boot/bzImage is ready  (#6)
+make[1]: Leaving directory '/home/shao/IncrementalDAX_moti/incremental-dax/build/kernel-kcsan'
+make: Leaving directory '/home/shao/IncrementalDAX_moti/incremental-dax/linux/vendor/linux'
+Kernel ready: /home/shao/IncrementalDAX_moti/incremental-dax/build/kernel-kcsan/arch/x86/boot/bzImage
+CONFIG_IDAX=y
+CONFIG_FS_DAX=y
+CONFIG_KCSAN=y
+CONFIG_KCSAN_SELFTEST=y
+CONFIG_KCSAN_EARLY_ENABLE=y
+CONFIG_KCSAN_NUM_WATCHPOINTS=64
+CONFIG_KCSAN_UDELAY_TASK=80
+CONFIG_KCSAN_UDELAY_INTERRUPT=20
+CONFIG_KCSAN_DELAY_RANDOMIZE=y
+CONFIG_KCSAN_SKIP_WATCH=4000
+CONFIG_KCSAN_SKIP_WATCH_RANDOMIZE=y
+# CONFIG_KCSAN_INTERRUPT_WATCHER is not set
+CONFIG_KCSAN_REPORT_ONCE_IN_MS=3000
+CONFIG_KCSAN_REPORT_RACE_UNKNOWN_ORIGIN=y
+# CONFIG_KCSAN_STRICT is not set
+CONFIG_KCSAN_REPORT_VALUE_CHANGE_ONLY=y
+CONFIG_KCSAN_ASSUME_PLAIN_WRITES_ATOMIC=y
+# CONFIG_KCSAN_IGNORE_ATOMICS is not set
+# CONFIG_KCSAN_PERMISSIVE is not set
+# CONFIG_KASAN is not set

@@ -1,0 +1,48 @@
+{
+  "profile": "basic",
+  "result": "PASS",
+  "vms": 2,
+  "initial_bindings": 8,
+  "final_bindings": 9,
+  "capacity_bytes": 268435456,
+  "late_bind_bytes": 4096,
+  "kvm_aperture_slots": [
+    "2",
+    "65537"
+  ],
+  "live_file_vmas_before": 8,
+  "page_descriptors": 65536,
+  "dax_address_holes_after": 234876928,
+  "costs": {
+    "fixture_and_export_seconds": 11.231688391417265,
+    "initial_bind_seconds": 0.01861540786921978,
+    "late_seal_and_export_seconds": 14.54775420948863,
+    "late_bind_seconds": 0.005779599770903587,
+    "end_to_end_seconds": 28.243011064827442
+  },
+  "seal_costs": [
+    {
+      "sealed_inode": 47483394,
+      "upper_data_bytes": 4096,
+      "private_pages_before": 1,
+      "private_pages_after": 0,
+      "cow_read_bytes": 0,
+      "seal_body_copy_bytes": 0,
+      "published_index_bytes": 1137423,
+      "prepared_index_bytes": 1137224,
+      "manifest_bytes": 2926
+    },
+    {
+      "sealed_inode": 47483396,
+      "upper_data_bytes": 4096,
+      "private_pages_before": 1,
+      "private_pages_after": 0,
+      "cow_read_bytes": 0,
+      "seal_body_copy_bytes": 0,
+      "published_index_bytes": 1137417,
+      "prepared_index_bytes": 1137218,
+      "manifest_bytes": 2914
+    }
+  ],
+  "collected": "collected=[LayerId(7), LayerId(5), LayerId(6), LayerId(3), LayerId(1), LayerId(4), LayerId(8)]"
+}

@@ -1,0 +1,57 @@
+
+incremental-dax/build/kernel-kcsan/mm/workingset.o:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000000b20 <workingset_activation>:
+ b20:	f3 0f 1e fa          	endbr64
+ b24:	e8 00 00 00 00       	call   b29 <workingset_activation+0x9>
+			b25: R_X86_64_PLT32	__fentry__-0x4
+ b29:	55                   	push   %rbp
+ b2a:	ba 04 00 00 00       	mov    $0x4,%edx
+ b2f:	be 08 00 00 00       	mov    $0x8,%esi
+ b34:	bd 01 00 00 00       	mov    $0x1,%ebp
+ b39:	53                   	push   %rbx
+ b3a:	48 89 fb             	mov    %rdi,%rbx
+ b3d:	e8 00 00 00 00       	call   b42 <workingset_activation+0x22>
+			b3e: R_X86_64_PLT32	__kcsan_check_access-0x4
+ b42:	48 89 df             	mov    %rbx,%rdi
+ b45:	e8 00 00 00 00       	call   b4a <workingset_activation+0x2a>
+			b46: R_X86_64_PLT32	__tsan_volatile_read8-0x4
+ b4a:	48 8b 03             	mov    (%rbx),%rax
+ b4d:	a8 40                	test   $0x40,%al
+ b4f:	74 10                	je     b61 <workingset_activation+0x41>
+ b51:	48 8d 7b 40          	lea    0x40(%rbx),%rdi
+ b55:	e8 00 00 00 00       	call   b5a <workingset_activation+0x3a>
+			b56: R_X86_64_PLT32	__tsan_read8-0x4
+ b5a:	0f b6 4b 40          	movzbl 0x40(%rbx),%ecx
+ b5e:	48 d3 e5             	shl    %cl,%rbp
+ b61:	48 89 df             	mov    %rbx,%rdi
+ b64:	e8 00 00 00 00       	call   b69 <workingset_activation+0x49>
+			b65: R_X86_64_PLT32	__tsan_volatile_read8-0x4
+ b69:	48 8b 1b             	mov    (%rbx),%rbx
+ b6c:	48 c1 eb 3a          	shr    $0x3a,%rbx
+ b70:	48 8d 3c dd 00 00 00 	lea    0x0(,%rbx,8),%rdi
+ b77:	00 
+			b74: R_X86_64_32S	node_data
+ b78:	e8 00 00 00 00       	call   b7d <workingset_activation+0x5d>
+			b79: R_X86_64_PLT32	__tsan_read8-0x4
+ b7d:	ba 07 00 00 00       	mov    $0x7,%edx
+ b82:	be 08 00 00 00       	mov    $0x8,%esi
+ b87:	48 8b 1c dd 00 00 00 	mov    0x0(,%rbx,8),%rbx
+ b8e:	00 
+			b8b: R_X86_64_32S	node_data
+ b8f:	48 8d bb a8 46 00 00 	lea    0x46a8(%rbx),%rdi
+ b96:	e8 00 00 00 00       	call   b9b <workingset_activation+0x7b>
+			b97: R_X86_64_PLT32	__kcsan_check_access-0x4
+ b9b:	f0 48 01 ab a8 46 00 	lock add %rbp,0x46a8(%rbx)
+ ba2:	00 
+ ba3:	5b                   	pop    %rbx
+ ba4:	5d                   	pop    %rbp
+ ba5:	e9 00 00 00 00       	jmp    baa <workingset_activation+0x8a>
+			ba6: R_X86_64_PLT32	__x86_return_thunk-0x4
+
+Disassembly of section .init.text:
+
+Disassembly of section .text.startup:

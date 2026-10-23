@@ -1,0 +1,51 @@
+[
+  {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kcsan-1792675173721164140/store-fixture/store/layers/1.data",
+    "device": 64512,
+    "inode": 47483257,
+    "length": 33554432,
+    "allocated_bytes": 4366336
+  },
+  {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kcsan-1792675173721164140/store-fixture/store/layers/4.data",
+    "device": 64512,
+    "inode": 47483322,
+    "length": 4096,
+    "allocated_bytes": 4096
+  },
+  {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kcsan-1792675173721164140/store-fixture/store/layers/5.data",
+    "device": 64512,
+    "inode": 47483330,
+    "length": 4096,
+    "allocated_bytes": 4096
+  },
+  {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kcsan-1792675173721164140/store-fixture/store/layers/6.data",
+    "device": 64512,
+    "inode": 47483335,
+    "length": 4096,
+    "allocated_bytes": 4096
+  },
+  {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kcsan-1792675173721164140/store-fixture/store/layers/7.data",
+    "device": 64512,
+    "inode": 47483337,
+    "length": 4096,
+    "allocated_bytes": 4096
+  },
+  {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kcsan-1792675173721164140/store-fixture/store/layers/8.data",
+    "device": 64512,
+    "inode": 47483324,
+    "length": 4096,
+    "allocated_bytes": 4096
+  },
+  {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a9-kcsan-1792675173721164140/store-fixture/store/pages/3-0.data",
+    "device": 64512,
+    "inode": 47483334,
+    "length": 4096,
+    "allocated_bytes": 4096
+  }
+]

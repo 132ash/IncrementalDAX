@@ -190,6 +190,9 @@ def main():
     parser.add_argument("--profile", default="basic", choices=("basic", "kasan", "kcsan"))
     parser.add_argument("--single-vm", action="store_true")
     parser.add_argument("--pressure", action="store_true", help="use sudo for an isolated memory cgroup")
+    parser.add_argument("--validation-dir", type=Path,
+                        default=ROOT / "steps/A9/validation",
+                        help="destination for successful run artifacts")
     args = parser.parse_args()
     work = ROOT / "runtime/runs" / f"a9-{args.profile}-{time.time_ns()}"
     work.mkdir(parents=True)
@@ -334,7 +337,8 @@ def main():
                  "costs": costs,
                  "seal_costs": seal_costs,
                  "collected": result.stdout.strip()})
-            output = ROOT / "steps/A9/validation"
+            output = args.validation_dir
+            output.mkdir(parents=True, exist_ok=True)
             for name in ("main.log", "peer.log", "host-residency.json", "bindings-before.json",
                          "bindings-after.json", "summary.json", "pressure.json", "host-reclaimed.json",
                          "main-kvm.log", "peer-kvm.log", "host-refaulted.json", "backing-files.json"):

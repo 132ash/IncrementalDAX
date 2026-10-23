@@ -1,0 +1,3 @@
+01d20deaae5f2fd49b734814d3f03ac087bb393e812f92a359bb7023bcf3800a  build/kernel-kcsan/arch/x86/boot/bzImage
+787508b503caaac16fb64f9111ad61867495d4517c75b4694d5868668fafff6b  build/kernel-basic/arch/x86/boot/bzImage
+b137e1b1afac61470050016347fe632bb4bd94f7e11a4cc6cfdac238001a9118  build/kernel-kasan/arch/x86/boot/bzImage

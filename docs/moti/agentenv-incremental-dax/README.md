@@ -17,6 +17,11 @@
 | 3. 如何先独立完成文件系统，再集成沙箱？ | [分模块实现与测试计划](03-implementation-plan.md) |
 | 4. 已经准备了什么环境，如何构建和启动？ | [已准备的环境](04-prepared-environment.md) |
 | 5. guest 中的 DAX 文件系统应该怎样实现？ | [DAX 实现计划](05-dax-implementation-plan.md) |
+| 6. DAX、pmem、独立层文件和设备地址绑定是什么？ | [DAX 与增量封层路线入门](06-dax-concepts.md) |
+
+如果不熟悉文件系统与虚拟内存，建议先读第 6 篇，再读第 5 篇的实现路线。
+
+当前设备路线保留 OverlayBD 式独立层文件，预留 guest DAX 地址范围，并在 checkpoint 原位封层后增量绑定新文件；设备/VMM 适配在独立实验阶段开发和验证。
 
 ## 分析边界
 

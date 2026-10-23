@@ -36,6 +36,7 @@ PCI DAX 地址 offset
 | [`linux/qemu/idax.c`](../../linux/qemu/idax.c) | 固定 PCI 设备、只读 KVM backing、动态 bind/query/unbind、guest 引用计数 | 不读写层索引，不复制层正文 |
 | [`linux/idax/idax.c`](../../linux/idax/idax.c) | 注册 `dev_pagemap`，创建只读 block/DAX 逻辑设备，统一 BIO 与 direct_access 查询 | 不解析宿主路径或压缩格式 |
 | [`linux/patches/0001-idax-shared-read-only.patch`](../../linux/patches/0001-idax-shared-read-only.patch) | ext4 共享 iomap；DAX folio 归属同步和最终清理 | 不实现可写 COW |
+| [`linux/patches/0003-mm-folio-nid-read-once.patch`](../../linux/patches/0003-mm-folio-nid-read-once.patch) | NUMA 节点查询对并发变化的 folio flags 使用 READ_ONCE | 不修复早期 VFS/lockref 严格 KCSAN 诊断 |
 | [`src/bin/a9-fixture.rs`](../../src/bin/a9-fixture.rs) | 测试用真实层/视图构建器，复用 `Instance::write/seal` 和 OverlayBD zfile | 不是设备运行时依赖 |
 
 Linux 基线是 6.19.9，QEMU 基线是 8.2.2。受版本管理的代码在上表目录中；
@@ -106,6 +107,8 @@ python3 steps/A9/run.py --profile kcsan
 # 统一 guest 启动入口也支持 A9（不附带压力测试）
 python3 linux/env/run-guest.py --suite a9 --profile basic
 ```
+
+`--validation-dir <目录>` 可将成功结果保存到独立目录，避免覆盖原验收数据；失败现场始终保留在 `runtime/runs/`。
 
 `--single-vm` 仅用于排错，不能替代完整双 VM 验收。`run.py` 使用小型 initramfs 进入现有工具根盘，
 每次建立独立 qcow2 root overlay；不需要为了测试脚本修改重新制作基础根盘。

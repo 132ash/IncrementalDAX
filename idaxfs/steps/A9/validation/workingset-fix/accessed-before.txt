@@ -1,0 +1,146 @@
+
+incremental-dax/build/kernel-kcsan/mm/swap.o:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000004cb0 <folio_mark_accessed>:
+    4cb0:	f3 0f 1e fa          	endbr64
+    4cb4:	e8 00 00 00 00       	call   4cb9 <folio_mark_accessed+0x9>
+			4cb5: R_X86_64_PLT32	__fentry__-0x4
+    4cb9:	41 55                	push   %r13
+    4cbb:	ba 04 00 00 00       	mov    $0x4,%edx
+    4cc0:	be 08 00 00 00       	mov    $0x8,%esi
+    4cc5:	41 54                	push   %r12
+    4cc7:	55                   	push   %rbp
+    4cc8:	53                   	push   %rbx
+    4cc9:	48 89 fb             	mov    %rdi,%rbx
+    4ccc:	e8 00 00 00 00       	call   4cd1 <folio_mark_accessed+0x21>
+			4ccd: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4cd1:	48 89 df             	mov    %rbx,%rdi
+    4cd4:	e8 00 00 00 00       	call   4cd9 <folio_mark_accessed+0x29>
+			4cd5: R_X86_64_PLT32	__tsan_volatile_read8-0x4
+    4cd9:	48 8b 03             	mov    (%rbx),%rax
+    4cdc:	a9 00 00 08 00       	test   $0x80000,%eax
+    4ce1:	74 0b                	je     4cee <folio_mark_accessed+0x3e>
+    4ce3:	5b                   	pop    %rbx
+    4ce4:	5d                   	pop    %rbp
+    4ce5:	41 5c                	pop    %r12
+    4ce7:	41 5d                	pop    %r13
+    4ce9:	e9 00 00 00 00       	jmp    4cee <folio_mark_accessed+0x3e>
+			4cea: R_X86_64_PLT32	__x86_return_thunk-0x4
+    4cee:	ba 04 00 00 00       	mov    $0x4,%edx
+    4cf3:	be 08 00 00 00       	mov    $0x8,%esi
+    4cf8:	48 89 df             	mov    %rbx,%rdi
+    4cfb:	e8 00 00 00 00       	call   4d00 <folio_mark_accessed+0x50>
+			4cfc: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4d00:	48 89 df             	mov    %rbx,%rdi
+    4d03:	e8 00 00 00 00       	call   4d08 <folio_mark_accessed+0x58>
+			4d04: R_X86_64_PLT32	__tsan_volatile_read8-0x4
+    4d08:	48 8b 03             	mov    (%rbx),%rax
+    4d0b:	a8 04                	test   $0x4,%al
+    4d0d:	75 21                	jne    4d30 <folio_mark_accessed+0x80>
+    4d0f:	ba 05 00 00 00       	mov    $0x5,%edx
+    4d14:	be 08 00 00 00       	mov    $0x8,%esi
+    4d19:	48 89 df             	mov    %rbx,%rdi
+    4d1c:	e8 00 00 00 00       	call   4d21 <folio_mark_accessed+0x71>
+			4d1d: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4d21:	f0 80 0b 04          	lock orb $0x4,(%rbx)
+    4d25:	5b                   	pop    %rbx
+    4d26:	5d                   	pop    %rbp
+    4d27:	41 5c                	pop    %r12
+    4d29:	41 5d                	pop    %r13
+    4d2b:	e9 00 00 00 00       	jmp    4d30 <folio_mark_accessed+0x80>
+			4d2c: R_X86_64_PLT32	__x86_return_thunk-0x4
+    4d30:	ba 04 00 00 00       	mov    $0x4,%edx
+    4d35:	be 08 00 00 00       	mov    $0x8,%esi
+    4d3a:	48 89 df             	mov    %rbx,%rdi
+    4d3d:	e8 00 00 00 00       	call   4d42 <folio_mark_accessed+0x92>
+			4d3e: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4d42:	48 89 df             	mov    %rbx,%rdi
+    4d45:	e8 00 00 00 00       	call   4d4a <folio_mark_accessed+0x9a>
+			4d46: R_X86_64_PLT32	__tsan_volatile_read8-0x4
+    4d4a:	48 8b 03             	mov    (%rbx),%rax
+    4d4d:	a9 00 00 04 00       	test   $0x40000,%eax
+    4d52:	75 8f                	jne    4ce3 <folio_mark_accessed+0x33>
+    4d54:	ba 04 00 00 00       	mov    $0x4,%edx
+    4d59:	be 08 00 00 00       	mov    $0x8,%esi
+    4d5e:	48 89 df             	mov    %rbx,%rdi
+    4d61:	e8 00 00 00 00       	call   4d66 <folio_mark_accessed+0xb6>
+			4d62: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4d66:	48 89 df             	mov    %rbx,%rdi
+    4d69:	e8 00 00 00 00       	call   4d6e <folio_mark_accessed+0xbe>
+			4d6a: R_X86_64_PLT32	__tsan_volatile_read8-0x4
+    4d6e:	48 8b 03             	mov    (%rbx),%rax
+    4d71:	f6 c4 01             	test   $0x1,%ah
+    4d74:	0f 85 69 ff ff ff    	jne    4ce3 <folio_mark_accessed+0x33>
+    4d7a:	ba 04 00 00 00       	mov    $0x4,%edx
+    4d7f:	be 08 00 00 00       	mov    $0x8,%esi
+    4d84:	48 89 df             	mov    %rbx,%rdi
+    4d87:	e8 00 00 00 00       	call   4d8c <folio_mark_accessed+0xdc>
+			4d88: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4d8c:	48 89 df             	mov    %rbx,%rdi
+    4d8f:	e8 00 00 00 00       	call   4d94 <folio_mark_accessed+0xe4>
+			4d90: R_X86_64_PLT32	__tsan_volatile_read8-0x4
+    4d94:	48 8b 03             	mov    (%rbx),%rax
+    4d97:	a8 20                	test   $0x20,%al
+    4d99:	74 2b                	je     4dc6 <folio_mark_accessed+0x116>
+    4d9b:	48 89 df             	mov    %rbx,%rdi
+    4d9e:	e8 00 00 00 00       	call   4da3 <folio_mark_accessed+0xf3>
+			4d9f: R_X86_64_PLT32	folio_activate-0x4
+    4da3:	ba 05 00 00 00       	mov    $0x5,%edx
+    4da8:	be 08 00 00 00       	mov    $0x8,%esi
+    4dad:	48 89 df             	mov    %rbx,%rdi
+    4db0:	e8 00 00 00 00       	call   4db5 <folio_mark_accessed+0x105>
+			4db1: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4db5:	f0 80 23 fb          	lock andb $0xfb,(%rbx)
+    4db9:	48 89 df             	mov    %rbx,%rdi
+    4dbc:	e8 00 00 00 00       	call   4dc1 <folio_mark_accessed+0x111>
+			4dbd: R_X86_64_PLT32	workingset_activation-0x4
+    4dc1:	e9 1d ff ff ff       	jmp    4ce3 <folio_mark_accessed+0x33>
+    4dc6:	65 ff 05 00 00 00 00 	incl   %gs:0x0(%rip)        # 4dcd <folio_mark_accessed+0x11d>
+			4dc9: R_X86_64_PC32	__preempt_count-0x4
+    4dcd:	65 48 8b 2d 00 00 00 	mov    %gs:0x0(%rip),%rbp        # 4dd5 <folio_mark_accessed+0x125>
+    4dd4:	00 
+			4dd1: R_X86_64_PC32	this_cpu_off-0x4
+    4dd5:	4c 8d ad 00 00 00 00 	lea    0x0(%rbp),%r13
+			4dd8: R_X86_64_32S	.data..percpu+0x20
+    4ddc:	4c 89 ef             	mov    %r13,%rdi
+    4ddf:	e8 00 00 00 00       	call   4de4 <folio_mark_accessed+0x134>
+			4de0: R_X86_64_PLT32	__tsan_read1-0x4
+    4de4:	0f b6 85 00 00 00 00 	movzbl 0x0(%rbp),%eax
+			4de7: R_X86_64_32S	.data..percpu+0x20
+    4deb:	8d 68 ff             	lea    -0x1(%rax),%ebp
+    4dee:	85 c0                	test   %eax,%eax
+    4df0:	74 3e                	je     4e30 <folio_mark_accessed+0x180>
+    4df2:	89 e8                	mov    %ebp,%eax
+    4df4:	4d 8d 64 c5 08       	lea    0x8(%r13,%rax,8),%r12
+    4df9:	eb 0c                	jmp    4e07 <folio_mark_accessed+0x157>
+    4dfb:	83 ed 01             	sub    $0x1,%ebp
+    4dfe:	49 83 ec 08          	sub    $0x8,%r12
+    4e02:	83 fd ff             	cmp    $0xffffffff,%ebp
+    4e05:	74 29                	je     4e30 <folio_mark_accessed+0x180>
+    4e07:	4c 89 e7             	mov    %r12,%rdi
+    4e0a:	e8 00 00 00 00       	call   4e0f <folio_mark_accessed+0x15f>
+			4e0b: R_X86_64_PLT32	__tsan_read8-0x4
+    4e0f:	48 63 c5             	movslq %ebp,%rax
+    4e12:	49 3b 5c c5 08       	cmp    0x8(%r13,%rax,8),%rbx
+    4e17:	75 e2                	jne    4dfb <folio_mark_accessed+0x14b>
+    4e19:	ba 05 00 00 00       	mov    $0x5,%edx
+    4e1e:	be 08 00 00 00       	mov    $0x8,%esi
+    4e23:	48 89 df             	mov    %rbx,%rdi
+    4e26:	e8 00 00 00 00       	call   4e2b <folio_mark_accessed+0x17b>
+			4e27: R_X86_64_PLT32	__kcsan_check_access-0x4
+    4e2b:	f0 80 4b 01 01       	lock orb $0x1,0x1(%rbx)
+    4e30:	65 ff 0d 00 00 00 00 	decl   %gs:0x0(%rip)        # 4e37 <folio_mark_accessed+0x187>
+			4e33: R_X86_64_PC32	__preempt_count-0x4
+    4e37:	0f 85 66 ff ff ff    	jne    4da3 <folio_mark_accessed+0xf3>
+    4e3d:	e8 00 00 00 00       	call   4e42 <folio_mark_accessed+0x192>
+			4e3e: R_X86_64_PLT32	__SCT__preempt_schedule-0x4
+    4e42:	e9 5c ff ff ff       	jmp    4da3 <folio_mark_accessed+0xf3>
+
+Disassembly of section .static_call.text:
+
+Disassembly of section .init.text:
+
+Disassembly of section .text.startup:

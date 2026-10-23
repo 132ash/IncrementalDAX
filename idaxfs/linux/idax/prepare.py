@@ -20,6 +20,7 @@ def main():
     kernel = ROOT / "linux/vendor/linux"
     qemu = ROOT / "linux/vendor/qemu"
     patch(kernel, ROOT / "linux/patches/0001-idax-shared-read-only.patch")
+    patch(kernel, ROOT / "linux/patches/0003-mm-folio-nid-read-once.patch")
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
