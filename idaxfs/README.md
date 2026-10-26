@@ -10,6 +10,8 @@
 [A12 暂停窗口 checkpoint](steps/A12/README.md) 已完成原文件封层、增量绑定、fd/VMA 交接和增量索引。
 [A13 后台准备](steps/A13/README.md) 已实现有界队列、按身份合并请求、代际校验和逐 VM 就绪发布。
 
+下一步 [A14 驻留写缓存与原地共享封层](steps/A14/README.md) 已完成实现计划：本轮修改页全部驻留，写入使用宿主文件支持的私有缓存，封层后原页转为只读共享并保留父实例读取映射。开发流程为原型验证、文件系统接入和完整功能验收；当前处于待开发状态。
+
 易读说明：[当前实现](../docs/agentenv-incremental-dax/current/implementation.md)。本次审查修复五类问题，36 项 Rust 测试通过，真实挂载补充了 fsx/fsstress；扩展 KCSAN 仍有未解决诊断。统一复现入口为 `bash tests/audit.sh basic kasan kcsan`。
 
 checkpoint 已进一步实现运行时映射按修改页更新、物理区间合并与批量绑定，并优化冻结期间写回和索引读取。32 MiB / 64 页连续写的成对实验中，串行操作耗时中位数由 651.8 ms 降到 107.6 ms；详细口径、OverlayBD 后端参考和原始数据见 [performance/](performance/README.md)。

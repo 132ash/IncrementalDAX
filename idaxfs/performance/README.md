@@ -9,6 +9,8 @@
 
 想了解当前性能结论，先读 [02 轮结果总结与分析](02-overlaybd-comparison/docs/SUMMARY.md)；想了解已完成的优化，先读 [01 轮改动点](01-incremental-checkpoint/docs/CHANGES.md)。
 
+下一轮实现按 [A14 驻留写缓存与原地共享封层计划](../steps/A14/README.md) 开展。原型和功能验收保存在 `steps/A14/`，开发后的性能对照使用预定的 `03-resident-write-cache/`。
+
 ## 每轮目录结构
 
 ```text

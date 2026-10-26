@@ -24,6 +24,7 @@
 | 历史记录 `archive/` | [初始导航与实验依据](archive/initial-index.md)、[旧环境/设计拆分导航](archive/04-environment-and-dax-design.md) |
 | 当前性能与共享性 | [OverlayBD 对照结论](../../incremental-dax/performance/02-overlaybd-comparison/docs/SUMMARY.md)、[实测开销分解](../../incremental-dax/performance/02-overlaybd-comparison/docs/RESULTS.md)、[测量方法](../../incremental-dax/performance/02-overlaybd-comparison/docs/DETAILS.md)、[复现](../../incremental-dax/performance/02-overlaybd-comparison/docs/TESTING.md) |
 | 此前性能优化 | [增量映射与批量绑定](../../incremental-dax/performance/01-incremental-checkpoint/docs/SUMMARY.md)、[优化后验证](../../incremental-dax/performance/01-incremental-checkpoint/docs/VALIDATION.md) |
+| 下一步实现计划 | [A14 驻留写缓存与原地共享封层](../../incremental-dax/steps/A14/README.md)：原型验证、文件系统开发、功能测试与验收 |
 | 原始验收证据 | [A1～A13 分步记录](../../incremental-dax/steps)、[本次审查结果](../../incremental-dax/results/audit/README.md) |
 
 原始目标见 [moti](../moti/moti.md)。构建、guest 操作和单项测试入口见 [Linux 环境说明](../../incremental-dax/linux/README.md)。
