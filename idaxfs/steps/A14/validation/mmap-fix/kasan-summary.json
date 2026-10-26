@@ -1,0 +1,40 @@
+{
+  "result": "PASS",
+  "profile": "kasan",
+  "seconds": 17.643703743815422,
+  "checkpoints": [
+    {
+      "generation": 2,
+      "private_pages": 29,
+      "inode": 52326668,
+      "body_copy_bytes": 0,
+      "zero_pages": 1,
+      "overlaybd_tail_bytes": 8192,
+      "staging": {
+        "polls": 48,
+        "prepared_bytes": 196608,
+        "peak_locked_bytes": 114688,
+        "cpu_seconds": 0.023168103
+      }
+    },
+    {
+      "generation": 3,
+      "private_pages": 14,
+      "inode": 52326708,
+      "body_copy_bytes": 0,
+      "zero_pages": 0,
+      "overlaybd_tail_bytes": 8192,
+      "staging": {
+        "polls": 2,
+        "prepared_bytes": 110592,
+        "peak_locked_bytes": 57344,
+        "cpu_seconds": 0.002727095
+      }
+    }
+  ],
+  "independent_overlaybd_reader": true,
+  "independent_e2fsck": true,
+  "retained_private_fsync": true,
+  "fd_vma_survived": true,
+  "work": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-k-1793005443930183041"
+}

@@ -1,0 +1,28 @@
+{
+  "result": "PASS",
+  "profile": "kasan",
+  "seconds": 18.889178413897753,
+  "checkpoints": [
+    {
+      "generation": 2,
+      "private_pages": 26,
+      "inode": 52316271,
+      "body_copy_bytes": 0,
+      "zero_pages": 1,
+      "overlaybd_tail_bytes": 8192
+    },
+    {
+      "generation": 3,
+      "private_pages": 11,
+      "inode": 52316310,
+      "body_copy_bytes": 0,
+      "zero_pages": 0,
+      "overlaybd_tail_bytes": 8192
+    }
+  ],
+  "independent_overlaybd_reader": true,
+  "independent_e2fsck": true,
+  "retained_private_fsync": true,
+  "fd_vma_survived": true,
+  "work": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-k-1793003831621192791"
+}

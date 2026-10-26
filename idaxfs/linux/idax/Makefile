@@ -1,1 +1,1 @@
-obj-y += idax.o upper.o checkpoint.o ready.o
+obj-y += idax.o upper.o checkpoint.o ready.o handoff.o

@@ -17,7 +17,7 @@ cargo test --features overlaybd > "$output/core.log" 2>&1
 failed=0
 for profile in "${profiles[@]}"; do
     bash linux/env/build-kernel.sh "$profile" > "$output/kernel-$profile.log" 2>&1
-    for suite in A9 A10 A11 A12 A13; do
+    for suite in A9 A10 A11 A12 A13 A14; do
         extra=()
         if [[ ${IDAX_AUDIT_PRESSURE:-0} == 1 && "$profile" == basic && ( "$suite" == A9 || "$suite" == A13 ) ]]; then
             extra=(--pressure)

@@ -1,0 +1,10 @@
+{
+  "result": "PASS",
+  "vm_sigkill": true,
+  "service_sigkill": true,
+  "active_fsync_recovered": true,
+  "independent_overlaybd_reader": true,
+  "e2fsck_clean": true,
+  "recovered_pages": 24,
+  "work": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-cr-1793006036558680442"
+}

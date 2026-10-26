@@ -6,6 +6,7 @@
 #include <linux/uaccess.h>
 #include "view.h"
 #include "protocol.h"
+#include "handoff.h"
 
 static int prepare(struct idax_view *v, struct idax_checkpoint *a)
 {
@@ -24,7 +25,8 @@ static int prepare(struct idax_view *v, struct idax_checkpoint *a)
         ret = -EINVAL;
         goto put;
     }
-    ret = dax_private_quiesce(sb, &v->scanned_inodes);
+    ret = v->upper->resident ? idax_capture(v->upper, &v->scanned_inodes) :
+        dax_private_quiesce(sb, &v->scanned_inodes);
     if (ret)
         goto put;
     idax_upper_quiesce(v->upper, true);
@@ -73,6 +75,20 @@ static int dump(struct idax_view *v, struct idax_checkpoint *a)
 
 /* Sparse transactional replacement: allocate/validate only the changed pages.
  * Untouched base/READY mappings and their references never move. */
+static int restore_aliases(struct idax_view *v)
+{
+    int ret;
+    WRITE_ONCE(v->installer, current);
+    ret = idax_restore(v->retired_upper);
+    WRITE_ONCE(v->installer, NULL);
+    if (ret)
+        return ret; /* state 4 stays paused and the next INSTALL retries */
+    idax_upper_close(v->retired_upper);
+    v->retired_upper = NULL;
+    v->checkpoint_state = 3;
+    return 0;
+}
+
 static int install(struct idax_view *v, struct idax_checkpoint *a)
 {
     struct idax_extent *delta, **updates = NULL;
@@ -84,6 +100,8 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
     int ret = -EINVAL;
     if (v->checkpoint_state == 3)
         return 0;
+    if (v->checkpoint_state == 4)
+        return restore_aliases(v);
     if (v->checkpoint_state != 2 || a->count != v->upper->count ||
         a->count > IDAX_MAX_EXTENTS)
         return -EINVAL;
@@ -120,8 +138,8 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
         held++;
         b = &v->bindings[e->binding];
         ret = -ERANGE;
-        if (b->layer != a->sealed_layer ||
-            b->file_offset + e->offset - b->start != changes[i].offset)
+        if (changes[i].offset != U64_MAX && (b->layer != a->sealed_layer ||
+            b->file_offset + e->offset - b->start != changes[i].offset))
             goto out;
     }
     file = fget(a->fd);
@@ -142,8 +160,16 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
         ret = PTR_ERR(fresh);
         goto out;
     }
-    /* No fallible work remains. PREPARE revoked file PTEs, drained I/O and
-     * froze the filesystem; configuring excludes other control operations. */
+    if (v->upper->resident) {
+        fresh->fault_gate = &v->fault_gate;
+        ret = idax_upper_resident(fresh, v->upper->capacity);
+        if (ret) {
+            idax_upper_close(fresh);
+            goto out;
+        }
+    }
+    /* View replacement is fully reserved. Alias restoration may still fail;
+     * state 4 retains the retired upper and keeps the guest paused for retry. */
     mutex_lock(&v->dev->lock);
     for (i = 0; i < a->count; i++) {
         const struct idax_extent *old = idax_lookup(v, delta[i].logical);
@@ -159,10 +185,10 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
     previous = v->upper;
     v->upper = fresh;
     v->generation = a->generation;
-    v->checkpoint_state = 3;
+    v->checkpoint_state = 4;
+    v->retired_upper = previous;
     mutex_unlock(&v->dev->lock);
-    idax_upper_close(previous);
-    ret = 0;
+    ret = restore_aliases(v);
 out:
     mutex_lock(&v->dev->lock);
     while (held)
@@ -190,6 +216,13 @@ static int resume(struct idax_view *v, bool abort)
         return abort ? -EINVAL : 0; /* repeated finish */
     if (v->checkpoint_state != (abort ? 1 : 3))
         return -EPERM;
+    if (abort && v->upper->resident) {
+        WRITE_ONCE(v->installer, current);
+        ret = idax_restore(v->upper);
+        WRITE_ONCE(v->installer, NULL);
+        if (ret)
+            return ret;
+    }
     sb = file_inode(v->checkpoint_mount)->i_sb;
     idax_upper_quiesce(v->upper, false);
     WRITE_ONCE(v->paused, false); /* thaw's metadata writes use the fresh upper */
@@ -228,6 +261,20 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
     v->configuring = true;
     mutex_unlock(&d->lock);
     switch (cmd) {
+    case IDAX_RECEIPTS: {
+        struct idax_change *entries;
+        ret = -EINVAL;
+        if (v->checkpoint_state != 2 || a.count != v->upper->count)
+            break;
+        entries = memdup_array_user(u64_to_user_ptr(a.entries), a.count, sizeof(*entries));
+        if (IS_ERR(entries))
+            ret = PTR_ERR(entries);
+        else {
+            ret = idax_upper_receipts(v->upper, entries, a.count);
+            kfree(entries);
+        }
+        break;
+    }
     case IDAX_PREPARE: ret = prepare(v, &a); break;
     case IDAX_DETACH:
         if (v->checkpoint_state == 1) {

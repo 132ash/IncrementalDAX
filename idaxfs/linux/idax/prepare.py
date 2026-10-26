@@ -53,11 +53,12 @@ def main():
     kernel_series(kernel, [ROOT / 'linux/patches' / name for name in (
         '0001-idax-shared-read-only.patch', '0003-mm-folio-nid-read-once.patch',
         '0004-idax-private-block-cow.patch', '0005-idax-hybrid-mmap.patch',
-        '0006-idax-checkpoint.patch')])
+        '0006-idax-checkpoint.patch', '0007-idax-resident-handoff.patch',
+        '0008-idax-mmap-writeback-gate.patch')])
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
-    for name in ("idax.c", "upper.c", "upper.h", "view.h", "checkpoint.c", "ready.c", "protocol.h", "uapi.h", "Makefile"):
+    for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "ready.c", "protocol.h", "uapi.h", "Makefile"):
         shutil.copy2(ROOT / "linux/idax" / name, target / name)
     shutil.copy2(ROOT / "linux/qemu/idax.c", qemu / "hw/misc/idax.c")
     shutil.copy2(ROOT / "linux/idax/protocol.h", qemu / "hw/misc/idax-protocol.h")

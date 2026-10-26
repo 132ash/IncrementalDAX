@@ -17,6 +17,7 @@
 #include "uapi.h"
 
 #include "view.h"
+#include "handoff.h"
 
 u64 idax_binding_read(struct idax_device *d, u64 index, unsigned int field)
 {
@@ -144,7 +145,7 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
                                struct iov_iter *iter)
 {
     struct idax_view *v = dax_get_private(dax);
-    if (READ_ONCE(v->paused))
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
         return -EBUSY;
     if (pos >= v->length || len > v->length - pos ||
         len > PAGE_SIZE - offset_in_page(pos))
@@ -157,7 +158,7 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
 static int idax_private_zero(struct dax_device *dax, u64 pos, size_t len)
 {
     struct idax_view *v = dax_get_private(dax);
-    if (READ_ONCE(v->paused))
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
         return -EBUSY;
     if (!v->upper)
         return -EROFS;
@@ -181,7 +182,7 @@ static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
     struct idax_view *v = dax_get_private(dax);
     const struct idax_extent *e;
     u64 logical, off;
-    if (READ_ONCE(v->paused))
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
         return -EBUSY;
     if (mode != DAX_ACCESS || page >= v->length >> PAGE_SHIFT || nr <= 0)
         return -ERANGE;
@@ -220,7 +221,7 @@ static int idax_private_page(struct dax_device *dax, u64 pos, bool write,
                             struct page **page)
 {
     struct idax_view *v = dax_get_private(dax);
-    if (READ_ONCE(v->paused))
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
         return -EBUSY;
     if (!v->upper || !PAGE_ALIGNED(pos) || pos >= v->length)
         return -EINVAL;
@@ -230,9 +231,31 @@ static int idax_private_page(struct dax_device *dax, u64 pos, bool write,
 static int idax_private_flush(struct dax_device *dax)
 {
     struct idax_view *v = dax_get_private(dax);
-    if (READ_ONCE(v->paused))
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
         return -EBUSY;
     return v->upper ? idax_upper_flush(v->upper) : 0;
+}
+
+static int idax_private_track(struct dax_device *dax, struct address_space *mapping,
+                               pgoff_t index, struct page *page)
+{
+    struct idax_view *v = dax_get_private(dax);
+    return v->upper ? idax_track(v->upper, mapping, index, page) : 0;
+}
+
+static void idax_private_release(struct dax_device *dax)
+{
+    struct idax_view *v = dax_get_private(dax);
+    idax_forget(v->upper);
+}
+
+static void idax_private_fault(struct dax_device *dax, bool enter)
+{
+    struct idax_view *v = dax_get_private(dax);
+    if (enter)
+        down_read(&v->fault_gate);
+    else
+        up_read(&v->fault_gate);
 }
 static const struct dax_operations idax_dax_ops = {
     .direct_access = idax_direct_access,
@@ -243,6 +266,9 @@ static const struct dax_operations idax_dax_ops = {
     .private_zero = idax_private_zero,
     .private_page = idax_private_page,
     .private_flush = idax_private_flush,
+    .private_track = idax_private_track,
+    .private_release = idax_private_release,
+    .private_fault = idax_private_fault,
 };
 
 struct idax_io {
@@ -263,7 +289,7 @@ static void idax_bio_work(struct work_struct *work)
     bool write = bio_op(bio) == REQ_OP_WRITE;
     int ret = 0;
 
-    if (READ_ONCE(v->paused)) {
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current) {
         ret = -EBUSY;
         goto done;
     }
@@ -381,6 +407,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
         return -ENOMEM;
     }
     xa_init(&v->ready_pages);
+    init_rwsem(&v->fault_gate);
     v->io_queue = alloc_ordered_workqueue("idax%u", WQ_MEM_RECLAIM, id);
     if (!v->io_queue) {
         ret = -ENOMEM;
@@ -581,6 +608,7 @@ static int attach_upper(struct idax_device *d, const struct idax_attach_upper *a
     if (IS_ERR(upper))
         return PTR_ERR(upper);
     v->upper = upper;
+    upper->fault_gate = &v->fault_gate;
     set_disk_ro(v->disk, false);
     return 0;
 }
@@ -610,16 +638,28 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     struct idax_inspect stats;
     struct idax_attach_upper upper;
     struct idax_page_status page;
+    struct idax_resident resident;
     u32 id;
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
         return -EPERM;
     if (cmd == IDAX_READY_PAGE)
         return idax_ready_ioctl(d, arg);
-    if (_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12)
+    if ((_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12) || cmd == IDAX_RECEIPTS)
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_RESIDENT:
+        ret = -EFAULT;
+        if (copy_from_user(&resident, arg, sizeof(resident)))
+            break;
+        ret = -EINVAL;
+        if (resident.id < IDAX_MAX_VIEWS && d->views[resident.id]) {
+            struct idax_view *v = d->views[resident.id];
+            if (!v->openers && !v->configuring && v->upper)
+                ret = idax_upper_resident(v->upper, resident.capacity);
+        }
+        break;
     case IDAX_ATTACH_UPPER:
         ret = copy_from_user(&upper, arg, sizeof(upper)) ? -EFAULT : attach_upper(d, &upper);
         break;

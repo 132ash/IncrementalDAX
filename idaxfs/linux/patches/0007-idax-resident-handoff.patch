@@ -1,0 +1,71 @@
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -44,6 +44,8 @@
+ 	bool (*has_private)(struct dax_device *);
+ 	int (*private_page)(struct dax_device *, u64, bool, struct page **);
+ 	int (*private_flush)(struct dax_device *);
++	int (*private_track)(struct dax_device *, struct address_space *, pgoff_t, struct page *);
++	void (*private_release)(struct dax_device *);
+ };
+ 
+ struct dax_holder_operations {
+@@ -76,6 +78,8 @@
+ int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len);
+ int dax_private_page(struct dax_device *, u64, bool, struct page **);
+ int dax_private_flush(struct dax_device *);
++int dax_private_track(struct dax_device *, struct address_space *, pgoff_t, struct page *);
++void dax_private_release(struct dax_device *);
+ int dax_private_quiesce(struct super_block *, u64 *);
+ vm_fault_t dax_hybrid_fault(struct vm_fault *, unsigned long *, int *,
+ 		const struct iomap_ops *);
+@@ -144,6 +148,7 @@
+ {
+ 	return false;
+ }
++static inline void dax_private_release(struct dax_device *dev) { }
+ static inline int dax_private_flush(struct dax_device *dev)
+ {
+ 	return 0;
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -651,3 +651,17 @@
+ MODULE_LICENSE("GPL v2");
+ subsys_initcall(dax_core_init);
+ module_exit(dax_core_exit);
++
++int dax_private_track(struct dax_device *dev, struct address_space *mapping,
++                      pgoff_t index, struct page *page)
++{
++    return dev && dev->ops->private_track ? dev->ops->private_track(dev, mapping, index, page) : 0;
++}
++EXPORT_SYMBOL_GPL(dax_private_track);
++
++void dax_private_release(struct dax_device *dev)
++{
++    if (dev && dev->ops->private_release)
++        dev->ops->private_release(dev);
++}
++EXPORT_SYMBOL_GPL(dax_private_release);
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -2206,7 +2206,8 @@
+ 				if (!result)
+ 					result = VM_FAULT_DONE_COW;
+ 			} else {
+-				result = vmf_insert_page_mkwrite(vmf, page, write);
++				ret = dax_private_track(iter.iomap.dax_dev, mapping, vmf->pgoff, page);
++				result = ret ? dax_fault_return(ret) : vmf_insert_page_mkwrite(vmf, page, write);
+ 			}
+ 			put_page(page);
+ 		}
+--- a/fs/ext4/super.c
++++ b/fs/ext4/super.c
+@@ -1278,6 +1278,8 @@
+ 	struct ext4_super_block *es = sbi->s_es;
+ 	int aborted = 0;
+ 	int err;
++
++	dax_private_release(sbi->s_daxdev);
+ 
+ 	/*
+ 	 * Unregister sysfs before destroying jbd2 journal.

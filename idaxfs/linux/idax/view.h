@@ -32,6 +32,9 @@ struct idax_view {
     u64 checkpoint_generation, scanned_inodes;
     struct file *checkpoint_mount;
     struct idax_upper *upper;
+    struct idax_upper *retired_upper;
+    struct rw_semaphore fault_gate;
+    struct task_struct *installer;
     struct workqueue_struct *io_queue;
     atomic64_t dax_calls, bio_bytes;
 };

@@ -1,0 +1,634 @@
+{
+  "result": "PASS",
+  "generations": [
+    2,
+    3,
+    3,
+    3
+  ],
+  "unique_sources": 9,
+  "unique_cow_pfns": 4,
+  "before": [
+    {
+      "pid": 1361296,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 65299547,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327133,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/3.data"
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    },
+    {
+      "pid": 1361460,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 93964760,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327166,
+          "file_offset": 8192,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/4.data"
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    },
+    {
+      "pid": 1361612,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 93964760,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327166,
+          "file_offset": 8192,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/4.data"
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    },
+    {
+      "pid": 1361778,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 93964760,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327166,
+          "file_offset": 8192,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/4.data"
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    }
+  ],
+  "after": [
+    {
+      "pid": 1361296,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 5963252,
+          "ksm": true,
+          "device": "00:00",
+          "inode": 0,
+          "file_offset": 83836928,
+          "permissions": "rw-p",
+          "path": ""
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    },
+    {
+      "pid": 1361460,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 5459836,
+          "ksm": true,
+          "device": "00:00",
+          "inode": 0,
+          "file_offset": 85442560,
+          "permissions": "rw-p",
+          "path": ""
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    },
+    {
+      "pid": 1361612,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 4484876,
+          "ksm": true,
+          "device": "00:00",
+          "inode": 0,
+          "file_offset": 89178112,
+          "permissions": "rw-p",
+          "path": ""
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    },
+    {
+      "pid": 1361778,
+      "pages": [
+        {
+          "pfn": 16464525,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 57344,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 4049857,
+          "ksm": true,
+          "device": "00:00",
+          "inode": 0,
+          "file_offset": 81530880,
+          "permissions": "rw-p",
+          "path": ""
+        },
+        {
+          "pfn": 52952434,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 65536,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 25054088,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 69632,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702413,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 73728,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 60702414,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 77824,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089342,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 81920,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        },
+        {
+          "pfn": 14089257,
+          "ksm": false,
+          "device": "fc:00",
+          "inode": 52327106,
+          "file_offset": 86016,
+          "permissions": "r--s",
+          "path": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-b-1793005777049810580/normalized/store/layers/1.data"
+        }
+      ]
+    }
+  ],
+  "distinct_gpa_same_host_pfn": true,
+  "ksm": false,
+  "work": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/s14-1793006106979583179"
+}

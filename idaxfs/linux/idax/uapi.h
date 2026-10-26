@@ -40,7 +40,8 @@ struct idax_page_status {
 struct idax_change { __u64 logical, offset; };
 /* count is caller capacity on DUMP/INSTALL, actual private count on PREPARE.
  * fd is a file on the mounted filesystem for PREPARE, fresh upper for INSTALL.
- * states: 0 running, 1 prepared (abortable), 2 detached, 3 installed. */
+ * states: 0 running, 1 prepared (abortable), 2 detached, 3 installed,
+ * 4 installing aliases (paused, retry INSTALL; ABORT forbidden). */
 struct idax_checkpoint {
     __u32 id;
     __s32 fd;
@@ -63,6 +64,9 @@ struct idax_ready {
     struct idax_extent extent;
 };
 #define IDAX_READY_PAGE _IOW('I', 13, struct idax_ready)
+struct idax_resident { __u32 id, reserved; __u64 capacity; };
+#define IDAX_RESIDENT _IOW('I', 14, struct idax_resident)
+#define IDAX_RECEIPTS _IOWR('I', 15, struct idax_checkpoint)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS 65536
 #endif

@@ -1,44 +1,104 @@
-# A14：OverlayBD 原文件封层与增量 DAX 映射
+# A14：OverlayBD 原文件封层与驻留私有缓存
 
-**状态：实现计划，待开发。** 修订日期：2026-10-26。前置工作为 A1～A13，以及 [01 轮 checkpoint 优化](../../performance/01-incremental-checkpoint/README.md)和 [02 轮 OverlayBD 对照](../../performance/02-overlaybd-comparison/README.md)。
+**状态：核心路径及本轮正确性修复已完成轻量验证；原计划的完整 G1～G4 验收尚未全部完成。**
+更新日期：2026-10-26。未完成项逐项列在 [RESULTS.md](RESULTS.md#尚未完成的验收与实现)，不将原计划中的目标当成实测结果。
 
-本步实现：**本轮修改页在 guest 私有缓存中全部驻留，按写回语义写入 OverlayBD upper；checkpoint 将 upper 原文件封层，随后直接映射其中的数据页。** 基础镜像和后续层使用统一的只读来源接口。运行期提前准备层内位置与映射，暂停窗口完成最后的增量和交接。
+本步解决两个问题：A12 的 upper 是自行排布的裸文件，普通写入会同步提交 BIO；checkpoint 还会撤销整个文件的映射。
+现在可以启用 A14 模式，让 guest 留住本轮私有页，经逻辑块地址向真实 OverlayBD 写回，封层后直接映射原 upper 中的数据。
+原有 A9～A13 接口继续用于历史回归；A14 通过单独 ioctl 启用。
 
-| 文档 | 内容 |
+| 文档 | 用途 |
 | --- | --- |
-| [完整实现计划](PLAN.md) | 运行层格式、异步准备、批量交接、原型与文件系统开发 |
-| [测试与验收计划](TESTING.md) | 正确性、异步竞争、格式约束、故障恢复与开销测量 |
-| [进度与结果](RESULTS.md) | 各阶段状态；开发时填入实际结果与日志 |
+| [PLAN.md](PLAN.md) | 完整目标、事务顺序与尚待完成的优化 |
+| [TESTING.md](TESTING.md) | 可执行命令、当前测试与最终验收目标 |
+| [RESULTS.md](RESULTS.md) | 实测结果、失败修复、证据与未完成项 |
 
-## 已确定的约束
+## 一页如何从私有变成共享
 
-- **本轮修改页全部驻留在 guest。** fsync、后台写回和内存压力均保留这些私有页，直到封层交接或实例销毁。容量不足时明确拒绝新分配。
-- **OverlayBD 管理存储层。** 复用其 upper、索引、写回和原文件封层；DAX 管理只读文件范围、共享身份及 guest 映射。活动层写入经块路径，不暴露 guest 可写宿主文件窗口。
-- **运行层全部未压缩、按 4 KiB 完整页布局。** 每个非零逻辑页由一个层内对齐的完整页提供。读取和 checkpoint 的解压、跨段拼页及另建 DAX 正文副本均为零。
-- **旧镜像在进入运行环境前完成一次格式准备。** 压缩、远端或扇区碎片来源在需要时转换为可直接映射的 OverlayBD 层，准备结果由实例共用。转换时间、I/O 与空间单独报告。
-- **普通写入先更新内存。** 后台合并写回，fsync/msync、O_SYNC/O_DSYNC 和 FLUSH/FUA 等待必要持久化。宿主采用 buffered I/O，直接复用 upper 文件缓存。
-- **原文件封层，修改页批量切换。** upper 封层前后的宿主 inode 和数据偏移保持。guest 修改页从私有 folio 切到宿主文件页；未修改共享页的 PTE/GPA 保持，原 fd/VMA 继续使用。
-- **位置随写回返回，映射提前准备。** 有界异步队列、按范围传输、代际校验和批量 TLB 同步降低暂停成本；发布以最终持久化和全部安装完成为准。
-- 开发修改位于 guest 内核、QEMU、控制器和仓库内 OverlayBD 模块；复用 ext4，宿主内核与引导配置保持原状。
+```text
+应用修改逻辑页 L
+  → guest 私有 folio P（本轮保留，fsync 不释放）
+  → 整页写回逻辑设备地址 L
+  → NBD 服务 → OverlayBD Hybrid upper 的 payload 槽位 H
+  → flush 同时持久化数据、OverlayBD 索引和 fence
+  → 原 upper 追加索引/trailer，关闭所有自有写句柄
+  → 原 inode、原 payload 偏移经只读绑定提供给 DAX
+  → INSTALL 恢复原有修改页映射；释放 P；父实例和子实例共享 H
+```
 
-“本轮修改页”包含文件数据和块路径产生的 ext4 元数据/journal 修改。guest 常规 inode/dentry/元数据缓存照常管理；私有写缓存只保存本轮修改内容。INSTALL 完成、thaw 前私有集合为空，thaw 后的新元数据修改属于新轮。
+P 和 H 是两个物理页。正常 guest→upper 写回会传输数据；“封层正文复制为 0”指封层和 DAX 接入没有另建正文副本。
+OverlayBD 的容器头占 4 KiB，回执偏移已经包含该头部，不能把逻辑地址直接当成宿主文件偏移。
 
-本修订取代此前的“guest 直接写宿主页、同一物理页转只读”计划。当前路线计量正常 guest→upper 写回的数据传输；“原文件封层正文复制为零”专指 upper 成为只读层时不另造数据文件。
+## 模块与边界
 
-## 开发顺序
+| 模块 | 负责什么 |
+| --- | --- |
+| [overlay_upper.rs](../../src/overlay_upper.rs) | Hybrid 整页写入、DATA/ZERO、稳定槽位、位置回执、背压、flush fence、封层意图和尾部恢复 |
+| [runtime_layers.rs](../../src/runtime_layers.rs) | 本地 raw/zfile 层准入；只转换不合格层覆盖的页；缓存身份包含父视图，不按实例重新导出整盘 |
+| [idax-overlaybd.rs](../../src/bin/idax-overlaybd.rs) | 有界 NBD 请求、独立控制 socket、active/sealed 服务重开和 epoch 轮换；不依赖 ext4 或 KVM 地址 |
+| [upper.c](../../linux/idax/upper.c) | 私有 folio、容量上限、dirty 序号、普通写延迟写回及同步屏障 |
+| [handoff.c](../../linux/idax/handoff.c) | 登记私有文件偏移，捕获已有映射别名，只撤销这些偏移，在 INSTALL 内恢复原来存在的映射 |
+| [checkpoint.c](../../linux/idax/checkpoint.c) | freeze、detach、最终位置安装、代际切换及暂停状态下重试 |
+| [overlaybd.py](../../linux/qemu/overlaybd.py) / [staging.py](../../linux/qemu/staging.py) | 服务生命周期、事务、宿主范围预热、最终回执核对和只读绑定 |
+| [OverlayBD close_seal](../../../baselines/AgentENV/storage/overlaybd/src/lsmt/file/readwrite.rs) | 直接查询 upper 索引，保留 ZERO，并保持缩容后的边界裁剪，不再遍历历史合并索引 |
 
-| 阶段 | 工作 | 进入下一阶段的条件 |
-| --- | --- | --- |
-| P0 | 保存旧实现、OverlayBD 基线与观测口径 | 能区分正常写回、额外复制、暂停时间和后台成本 |
-| P1～P3 | 原型：整页层、位置回执、原文件封层、批量映射交接 | G1：真实 OverlayBD 与 KVM 的字节、持久化、共享及竞争检查通过 |
-| F1～F3 | 接入驻留缓存、OverlayBD 设备、统一读取与异步准备 | G2：真实 ext4 读写、mmap、元数据与持久化通过 |
-| F4～F5 | 增量 checkpoint、恢复、引用与资源回收 | G3：父继续、子共享、故障重放和资源回收通过 |
-| T1～T3 | 定向回归、压力/sanitizer、性能对照 | G4：完成 [验收清单](TESTING.md)，归档全部结果 |
+A14 的服务只管理当前 upper。只读历史由已有持久视图索引和 DAX 来源表解析；轮换不会重开全部 lower。
+没有修改原版 `ImageFile::create_snapshot_and_restack` 的通用实现，因此不能把 A14 的行为推广成该原版接口已经消除了历史重开。
 
-沿用 A12/A13：先完成确定性原型，再扩展真实挂载与多 VM 测试；每阶段提交可独立验证的代码和证据。
+## 写回与资源限制
 
-## 交付位置
+启用 `IDAX_RESIDENT` 后，普通写和首次 mmap COW 先更新私有页。dirty 页由一个后台 worker 每 100 ms 处理，单轮最多 64 页，使用一个 4 KiB 快照缓冲。xarray 标记单独维护 dirty 集合，游标在批次之间前进，避免热点页一直占据第一批。
+`writeback_lock` 串行化后台写与同步写，I/O 期间释放页数据锁；再次写脏会增加序号，旧完成不能清除新 dirty。
+FLUSH/FUA 和 fsync 仍等待实际数据及索引持久化。超过私有页预算返回 ENOSPC，不驱逐当前轮的私有页。
 
-开发时在本目录补齐 `test.rs`、`prototype.py`、`run.py`、`guest_test.py`、`guest_init.sh`、`test.sh`；命令约定见 [TESTING.md](TESTING.md)。实际代码放入既有 `linux/idax/`、`linux/qemu/`、`linux/patches/`、`src/` 和仓库内 OverlayBD 模块。
+mmap 页同样参与后台写回。每个视图有一个 fault gate：fault 在已取得 iomap 后，持读锁直到私有 PTE 安装完毕；写回短暂持写锁，通过内核 `mapping_wrprotect_range` 保护该私有页的全部共享别名，再在页锁下复制稳定字节。释放 gate 和页锁后才等待 BIO。后续 mmap 写 fault 增加 dirty 序号；旧完成仅在序号未变时清脏。gate 不覆盖文件系统的 iomap/journal 分配与结束，也不在持有 gate 时等待存储完成。
 
-功能日志保存到 `steps/A14/validation/<run-id>/`，大镜像和工作盘放在忽略目录 `runtime/runs/a14-*`。开发后的性能对照使用预定的 `performance/03-resident-write-cache/`，沿用 `scripts/docs/results` 结构。
+已用实际 NBD 写回验证“旧完成延迟期间再次写脏”，直接 I/O 得到新内容；连续三次 fsync 不增加该干净 mmap 页的位置回执序号。文件系统元数据仍可能写回，因此断言检查目标页，而非整个设备的写字节数。
+
+宿主预热默认每 50 ms 获取位置状态、合并连续 payload 范围；最多临时锁定 8 MiB。暂存 mmap 只属于宿主协调器，封层前不发布到 guest。
+最终准备或预算检查失败发生在 seal 前。ACK 后释放临时映射和锁页。测试没有修改宿主内核、引导项或全局缓存设置。
+
+## 映射交接为什么不影响旧共享页
+
+mmap fault 时登记 `(inode, 文件页号, 私有 page)`。PREPARE 只沿这些文件偏移的映射区间树查找已经存在的 PTE，包含 fork 出来的别名。
+匿名 MAP_PRIVATE 页的物理身份不同，因此保留；从未 fault 的区域不会被记录，也不会在 INSTALL 时填充。
+
+INSTALL 使用原生 `handle_mm_fault` 在暂停窗口内重建记录过的映射，复用内核的页表、rmap 和缺页处理规则。
+这不是直接移植自制 PFN/PTE 更新代码，也尚未实现 PLAN 要求的跨别名批量 TLB 同步。应用恢复前，修改页 PTE 已经指向 DAX；未修改页不被撤销。
+
+状态 4 表示已经替换解析视图、但别名恢复尚未全部完成；此时保留旧 upper 和暂停状态，重试 INSTALL，不允许 ABORT/thaw。KASAN/KCSAN 配置下通过仅用于测试的 `handoff.restore_fail_after` 参数，在恢复一个别名后主动中断，验证此状态和重放。
+ABORT 在不可逆封层之前恢复旧私有映射；这也覆盖“PREPARE→ABORT→PREPARE”场景。
+
+## 空增量、预留与进程恢复
+
+非空增量在 seal 前检查 DAX 范围/slot 与预热预算，并通过服务 `prepare` 预创建下一轮 upper；`activate_next` 核对其身份后切换。真正空的 delta 返回空安装表、复用原持久根和空 writer，不追加数据层、不轮换 epoch。ext4 的 thaw/journal 写入仍据实计为非空，不能只因应用没有写文件就判断为空。
+
+服务可以重开 active upper，也能按 seal intent 的正文 EOF 重做未完成尾部；旧 epoch 一旦进入 seal 只能向前恢复。控制器在新 epoch 已激活后重试旧发布，会重新验证终态旧层，不重开旧 writer。VM 丢失时先从活动层持久索引恢复并封层，将其增量加到最后持久根，再创建新的 VM/upper，让 ext4 执行 journal/orphan 恢复。[recovery.py](recovery.py) 对 VM 和服务同时使用 SIGKILL，验证 fsync 成功后的数据。
+
+## 如何复现
+
+以 `incremental-dax` 为工作目录：
+
+```bash
+source /home/shao/IncrementalDAX_moti/incremental-dax/env.sh
+bash steps/A14/test.sh basic      # 构建、存储回归、basic + 小盘压力 + 四 VM 共享
+bash steps/A14/test.sh            # 再加 KASAN/lockdep、KCSAN 定向测试
+```
+
+已有构建产物时：
+
+```bash
+cargo test --features overlaybd --test a14
+python3 steps/A14/prototype.py --validation-dir steps/A14/validation/my-storage
+python3 steps/A14/run.py --profile basic --validation-dir steps/A14/validation/my-fs
+python3 steps/A14/run.py --profile basic --stress --validation-dir steps/A14/validation/my-stress
+# SOURCE 是 my-fs/basic-summary.json 中的 work 路径：
+python3 steps/A14/sharing.py SOURCE --validation-dir steps/A14/validation/my-sharing
+python3 steps/A14/recovery.py SOURCE --validation-dir steps/A14/validation/my-recovery
+```
+
+`prototype.py` 是宿主存储验证，不运行 KVM；真实 KVM 由 `run.py`、`sharing.py` 和 `recovery.py` 验证。`nbd_fault.py` 仅是测试中的延迟完成转发器，存储 I/O 仍由真实 OverlayBD 执行。
+默认文件系统为 32 MiB，单 VM 为 1 GiB / 4 vCPU；四 VM 测试仅用于跨实例物理共享，关闭 QEMU KSM。
+仅 PFN 观测复用已有 `sudo -n` 只读 helper。大盘、工作盘、socket 和临时目录都与本次运行隔离。
+
+文件系统快照可能包含父实例尚未关闭的 orphan inode。独立 OverlayBD reader 的导出文件先在另一台 guest 中挂载恢复，卸载后再执行 `e2fsck -fn`；不能把未恢复快照直接 fsck 的 orphan 报告当作已卸载文件系统损坏。

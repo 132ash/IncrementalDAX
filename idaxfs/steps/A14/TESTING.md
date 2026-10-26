@@ -1,20 +1,23 @@
 # A14 测试与验收计划
 
-**状态：待实现、待执行。** 测试对应最新的“guest 驻留写缓存 → OverlayBD 原文件封层 → 只读层增量 DAX”方案。实际执行记录填入 [RESULTS.md](RESULTS.md)。
+**状态：已提供可执行入口并完成定向测试；下列 G1～G4 表格仍是最终验收目标，不代表逐项通过。** 测试对应最新的“guest 驻留写缓存 → OverlayBD 原文件封层 → 只读层增量 DAX”方案。实际执行记录及未覆盖项见 [RESULTS.md](RESULTS.md)。
 
 ## 1. 入口与环境
 
 沿用 A12/A13：test.sh 增量准备 guest 补丁、构建 QEMU 和 basic/kasan/kcsan 内核、运行 Rust 回归，再串行运行真实 guest。另运行本次修改涉及的 OverlayBD 模块回归。每次使用独立工作盘和 validation 目录，保留成功与失败记录。
 
-| 拟交付文件 | 职责 |
+| 当前文件 | 职责 |
 | --- | --- |
 | test.rs | 导入布局、来源/回执模型、代际、引用和持久化事务；注册 Cargo a14 test target |
-| prototype.py | 真实 OverlayBD 完整页层、回执/flush、KVM 批量映射交接 |
-| run.py | 真实 ext4、多子实例、异步竞争、服务/控制器/QEMU 重建 |
+| prototype.py | 真实 OverlayBD/NBD 完整页层、回执/flush、直接 I/O 和服务重开（宿主侧） |
+| run.py | 真实 ext4、两轮 checkpoint、控制器中断重放、原 PTE 恢复、独立读取与 fsck |
+| sharing.py | 四个历史视图子 VM、宿主 PFN 共享、独立 COW |
+| recovery.py | fsync 后 SIGKILL VM/服务、活动层恢复封层、全新 VM 与独立 OverlayBD reader 重挂载 |
+| nbd_fault.py | 测试专用 NBD 转发器，扣住一笔已完成写的响应，让 guest 确定性地再次写脏 |
 | guest_test.py / guest_init.sh | 文件操作、dirty 竞争、已有 PTE、checkpoint 和逐字节校验 |
-| test.sh | 构建、三个 profile、依赖回归；开发完成后接入 tests/audit.sh |
+| test.sh | 构建、三个 profile、依赖回归；已接入 tests/audit.sh |
 
-拟交付命令接口（以 incremental-dax 为工作目录）：
+可执行命令接口（以 incremental-dax 为工作目录）：
 
 ~~~bash
 source /home/shao/IncrementalDAX_moti/incremental-dax/env.sh
@@ -23,12 +26,21 @@ python3 steps/A14/prototype.py --profile basic --validation-dir steps/A14/valida
 python3 steps/A14/run.py --profile basic --validation-dir steps/A14/validation/my-filesystem
 bash steps/A14/test.sh basic
 bash steps/A14/test.sh                  # basic、KASAN/lockdep、KCSAN
-bash tests/audit.sh basic kasan kcsan   # A14 接入后覆盖 A9～A14
+bash tests/audit.sh basic kasan kcsan   # 覆盖 A9～A14；四 VM 共享与压力由 A14/test.sh 单独运行
 ~~~
 
-默认使用 32 MiB ext4、1 GiB/4 vCPU guest。原型两台 VM，完整共享检查四个不同视图子实例，全部使用真实 KVM。性能与编译/sanitizer/压力分时执行。
+默认使用 32 MiB ext4、1 GiB/4 vCPU guest。宿主原型不启动 VM；文件系统流程先运行主 VM，再运行独立读取 VM。完整共享检查四个不同视图子实例，全部使用真实 KVM。当前日志中的整个测试耗时含启动和故障注入，不能作为性能样本。
 
-压力通过本次进程专属 cgroup 控制。验证 guest 私有页驻留、宿主 upper 临时驻留、历史只读页回收各自的行为；记录 guest RAM 的宿主锁定/预留政策及预算，所有压力限定在本次测试范围。
+本次实际压力是测试盘内的 fsx/fsstress；尚未执行 A14 专属 cgroup 回收压力。后续内存压力应使用本次进程专属 cgroup，分别验证私有页驻留、upper 临时驻留和历史只读页回收，不能把 fsx/fsstress 当成内存压力结果。
+
+当前新增的确定性闭环：
+
+- 同页 mmap A 写回响应被扣住 → 应用写 B → 放行旧完成 → fsync → 对齐直接 I/O 读到 B。
+- 三次无修改 fsync 不增加目标数据页的写入序号；fork 的只读共享别名跨两轮 INSTALL 已有 PTE 恢复，匿名 COW 保留。
+- sanitizer 内核在恢复一个别名后返回 EINTR；状态为 4，FINISH/ABORT 被拒绝，重试 INSTALL 成功。
+- 空 delta 不增加数据层；容量和预热预算不足在 seal 前拒绝；新 upper 提前创建；轮换后重放旧发布成功。
+- 宿主执行固定一页增量的 20 次轮换，独立 OverlayBD reader 合并结果正确；这不替代 20 轮 guest/slot 回收测试。
+- fsync 后强杀 VM 和服务，重开活动层并发布恢复根；新 VM 与独立原版 reader 均读到已确认的数据，卸载后 fsck 通过。
 
 ## 2. G1：原型验收
 

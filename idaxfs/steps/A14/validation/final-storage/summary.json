@@ -1,0 +1,19 @@
+{
+  "result": "PASS",
+  "direct_io_persistence": true,
+  "active_service_restart": true,
+  "sealed_service_restart": true,
+  "old_writer_rejected": true,
+  "epoch_rotation_idempotent": true,
+  "next_upper_reserved_before_seal": true,
+  "replay_after_rotate": true,
+  "empty_delta_reuses_root": true,
+  "capacity_rejected_before_seal": true,
+  "fixed_delta_rotations": 20,
+  "fixed_delta_index_trailer_bytes": 8192,
+  "same_inode": true,
+  "same_payload_offset": true,
+  "body_copy_bytes": 0,
+  "independent_overlaybd_reader": true,
+  "work": "/home/shao/IncrementalDAX_moti/incremental-dax/runtime/runs/a14-proto-1793006549052118491"
+}
