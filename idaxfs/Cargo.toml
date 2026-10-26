@@ -24,7 +24,7 @@ required-features = ["overlaybd"]
 
 [[bin]]
 name = "comparison-overlaybd-fixture"
-path = "performance/comparison/overlaybd_fixture.rs"
+path = "performance/02-overlaybd-comparison/scripts/overlaybd_fixture.rs"
 required-features = ["overlaybd"]
 
 [[test]]
@@ -78,5 +78,5 @@ path = "steps/A13/test.rs"
 
 [[bin]]
 name = "checkpoint-storage-bench"
-path = "performance/optimization/storage_bench.rs"
+path = "performance/01-incremental-checkpoint/scripts/storage_bench.rs"
 required-features = ["overlaybd"]

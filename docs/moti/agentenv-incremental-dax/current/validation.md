@@ -50,15 +50,15 @@
 
 已验证的关键性质是：初始层与新封层统一 DAX；一页修改只私有化相关页；未修改数据保留身份；父子写隔离；父实例原挂载继续；后台迟到结果不覆盖新写入；保存、重开与引用回收正确配合。
 
-审查时两轮 checkpoint 的正文额外复制都是 **0 B**。随后已将运行时映射改为按修改页更新、将新层物理范围合并批量绑定，并优化 checkpoint 写回和持久索引读取。[性能矩阵](../../../incremental-dax/performance/optimization/RESULTS.md)覆盖 32/128 MiB 设备、8/64/256 个应用修改页和分散写入。设备提供 1,024 条绑定记录和 256 MiB 地址窗口；每条绑定可以覆盖连续物理区间。
+审查时两轮 checkpoint 的正文额外复制都是 **0 B**。随后已将运行时映射改为按修改页更新、将新层物理范围合并批量绑定，并优化 checkpoint 写回和持久索引读取。[性能矩阵](../../../incremental-dax/performance/01-incremental-checkpoint/docs/RESULTS.md)覆盖 32/128 MiB 设备、8/64/256 个应用修改页和分散写入。设备提供 1,024 条绑定记录和 256 MiB 地址窗口；每条绑定可以覆盖连续物理区间。
 
 当前测试覆盖独立文件系统的文件操作、mmap、视图分叉、checkpoint、故障重放与资源回收。后台页未就绪时，read 返回 `EAGAIN`，mmap 访问触发 `SIGBUS`，应用在准备完成后重试。
 
 ## 后续性能优化验证
 
-上表和 KCSAN 段落记录原审查结果。增量映射、批量绑定、合并写回和索引读取改动的新增回归、真实 guest 验证及原始日志见 [独立验证记录](../../../incremental-dax/performance/optimization/VALIDATION.md)。
+上表和 KCSAN 段落记录原审查结果。增量映射、批量绑定、合并写回和索引读取改动的新增回归、真实 guest 验证及原始日志见 [独立验证记录](../../../incremental-dax/performance/01-incremental-checkpoint/docs/VALIDATION.md)。
 
-另已完成 14 对真实 DAX/OverlayBD guest 实验，共 84 次文件系统 checkpoint，以及四台不同层视图 VM 的全部文件页宿主 PFN/COW 检查；结果和原因分析见 [对照报告](../../../incremental-dax/performance/comparison/README.md)。
+另已完成 14 对真实 DAX/OverlayBD guest 实验，共 84 次文件系统 checkpoint，以及四台不同层视图 VM 的全部文件页宿主 PFN/COW 检查；结果和原因分析见 [对照报告](../../../incremental-dax/performance/02-overlaybd-comparison/docs/SUMMARY.md)。
 
 ## 如何复现
 

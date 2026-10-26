@@ -88,7 +88,7 @@ flowchart LR
 
 当前实现以独立文件系统形式运行，支持在新 QEMU 中恢复文件系统视图。验证覆盖文件操作、共享/COW、checkpoint 交接与故障重放；A11 KCSAN 的内核竞争报告仍待定位。验证细节见 [审查与测试](validation.md)。
 
-后续已补上 [真实 OverlayBD 对照与物理页验证](../../../incremental-dax/performance/comparison/README.md)：四台不同 checkpoint 视图的 VM 确认共同来源页只有一个宿主物理副本；文件系统 checkpoint 主配置每轮额外约 81.5 ms，主要来自宿主索引和事务。guest 冷缓存读取更快，热 `pread` 与 COW 写入更慢。
+后续已补上 [真实 OverlayBD 对照与物理页验证](../../../incremental-dax/performance/02-overlaybd-comparison/docs/SUMMARY.md)：四台不同 checkpoint 视图的 VM 确认共同来源页只有一个宿主物理副本；文件系统 checkpoint 主配置每轮额外约 81.5 ms，主要来自宿主索引和事务。guest 冷缓存读取更快，热 `pread` 与 COW 写入更慢。
 
 ## 代码入口
 
