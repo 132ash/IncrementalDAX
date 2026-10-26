@@ -17,6 +17,16 @@ tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 [dev-dependencies]
 tempfile = "3"
 
+[[test]]
+name = "a14"
+path = "steps/A14/test.rs"
+required-features = ["overlaybd"]
+
+[[bin]]
+name = "idax-overlaybd"
+path = "src/bin/idax-overlaybd.rs"
+required-features = ["overlaybd"]
+
 [[bin]]
 name = "a9-fixture"
 path = "src/bin/a9-fixture.rs"
@@ -79,4 +89,9 @@ path = "steps/A13/test.rs"
 [[bin]]
 name = "checkpoint-storage-bench"
 path = "performance/01-incremental-checkpoint/scripts/storage_bench.rs"
+required-features = ["overlaybd"]
+
+[[bin]]
+name = "a14-fixture"
+path = "steps/A14/fixture.rs"
 required-features = ["overlaybd"]

@@ -2,7 +2,11 @@
 //! before invoking seal; this tool never claims chmod can revoke a QEMU fd.
 use anyhow::{ensure, Result};
 use incremental_dax::{
-    catalog::LayerCatalog, repository::ViewRepository, view::Address, PAGE_SIZE,
+    catalog::LayerCatalog,
+    repository::ViewRepository,
+    sources::PagePreparer,
+    view::{Address, ViewIndex},
+    PAGE_SIZE,
 };
 use serde::Deserialize;
 use std::{fs, os::unix::fs::MetadataExt, path::Path, time::Instant};
@@ -10,7 +14,7 @@ use std::{fs, os::unix::fs::MetadataExt, path::Path, time::Instant};
 #[derive(Deserialize)]
 struct Change {
     logical: u64,
-    offset: u64,
+    offset: Option<u64>,
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
@@ -40,13 +44,14 @@ fn main() -> Result<()> {
     let mut slots = std::collections::BTreeSet::new();
     for c in &changes {
         ensure!(
-            (c.logical | c.offset) % PAGE_SIZE == 0
+            c.logical % PAGE_SIZE == 0
                 && c.logical < base.view().len()
-                && c.offset
-                    .checked_add(PAGE_SIZE)
-                    .is_some_and(|end| end <= meta.len())
-                && previous.is_none_or(|p| p < c.logical)
-                && slots.insert(c.offset),
+                && c.offset.is_none_or(|offset| offset % PAGE_SIZE == 0
+                    && offset
+                        .checked_add(PAGE_SIZE)
+                        .is_some_and(|end| end <= meta.len())
+                    && slots.insert(offset))
+                && previous.is_none_or(|p| p < c.logical),
             "invalid private page index"
         );
         previous = Some(c.logical);
@@ -63,19 +68,35 @@ fn main() -> Result<()> {
         .map(|m| m.len())
         .unwrap_or(0);
     let mut extents = Vec::new();
+    let zero = if changes.iter().any(|c| c.offset.is_none()) {
+        Some(
+            PagePreparer::new(catalog.clone())?
+                .prepare_view_page(&ViewIndex::empty(PAGE_SIZE), 0)?,
+        )
+    } else {
+        None
+    };
     for c in &changes {
+        let (source_id, offset, source_path) = match c.offset {
+            Some(offset) => (id, offset, layer.record().path.clone()),
+            None => {
+                let z = zero.as_ref().unwrap();
+                (z.page.layer, z.offset, z.path.clone())
+            }
+        };
+        let meta = fs::metadata(&source_path)?;
         view = view.apply(
             c.logical,
             PAGE_SIZE,
             Address::Layer {
-                id,
-                offset: c.offset,
+                id: source_id,
+                offset,
             },
         )?;
         extents.push(
             serde_json::json!({"logical": c.logical, "length": PAGE_SIZE,
-            "page": {"layer": id.0, "offset": c.offset}, "path": layer.record().path,
-            "file_offset": c.offset, "device": meta.dev(), "inode": meta.ino()}),
+            "page": {"layer": source_id.0, "offset": offset}, "path": source_path,
+            "file_offset": offset, "device": meta.dev(), "inode": meta.ino()}),
         );
     }
     let apply_ms = apply_start.elapsed().as_secs_f64() * 1000.0;

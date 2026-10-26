@@ -7,7 +7,11 @@ mod durable;
 pub mod export;
 mod index_store;
 pub mod instance;
+#[cfg(feature = "overlaybd")]
+pub mod overlay_upper;
 pub mod repository;
+#[cfg(feature = "overlaybd")]
+pub mod runtime_layers;
 pub mod shared_pages;
 pub mod sources;
 pub mod view;
