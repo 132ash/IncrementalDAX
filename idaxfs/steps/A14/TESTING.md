@@ -1,24 +1,22 @@
 # A14 测试与验收计划
 
-**状态：待实现、待执行。** 以下是原型和文件系统开发要交付的测试入口及通过条件；实际运行记录填入 [RESULTS.md](RESULTS.md)。
+**状态：待实现、待执行。** 测试对应最新的“guest 驻留写缓存 → OverlayBD 原文件封层 → 只读层增量 DAX”方案。实际执行记录填入 [RESULTS.md](RESULTS.md)。
 
 ## 1. 入口与环境
 
-沿用 A12/A13：`test.sh` 增量准备 guest 补丁、构建 QEMU 和 basic/kasan/kcsan 内核、运行 Rust 回归，再串行运行对应真实 guest。每次运行使用独立工作盘和 `validation/<run-id>/`，同时保存成功与失败日志。
+沿用 A12/A13：test.sh 增量准备 guest 补丁、构建 QEMU 和 basic/kasan/kcsan 内核、运行 Rust 回归，再串行运行真实 guest。另运行本次修改涉及的 OverlayBD 模块回归。每次使用独立工作盘和 validation 目录，保留成功与失败记录。
 
-开发时交付以下文件：
-
-| 文件 | 职责 |
+| 拟交付文件 | 职责 |
 | --- | --- |
-| `test.rs` | 分配/来源模型、持久记录、引用和事务故障的 Rust 回归；注册 Cargo 的 `a14` test target |
-| `prototype.py` | 原始设备的可写映射、驻留、flush、权限转换和跨 VM PFN 验证 |
-| `run.py` | 完整 ext4 场景、多个子实例、控制器重建和新 VMM 恢复 |
-| `guest_test.py` / `guest_init.sh` | read/write/mmap、fsync、checkpoint、文件系统检查和精确事件记录 |
-| `test.sh` | 构建与三个 profile 的统一入口；最后接入 `tests/audit.sh` |
+| test.rs | 导入布局、来源/回执模型、代际、引用和持久化事务；注册 Cargo a14 test target |
+| prototype.py | 真实 OverlayBD 完整页层、回执/flush、KVM 批量映射交接 |
+| run.py | 真实 ext4、多子实例、异步竞争、服务/控制器/QEMU 重建 |
+| guest_test.py / guest_init.sh | 文件操作、dirty 竞争、已有 PTE、checkpoint 和逐字节校验 |
+| test.sh | 构建、三个 profile、依赖回归；开发完成后接入 tests/audit.sh |
 
-拟交付的命令接口：
+拟交付命令接口（以 incremental-dax 为工作目录）：
 
-```bash
+~~~bash
 source /home/shao/IncrementalDAX_moti/incremental-dax/env.sh
 cargo test --features overlaybd --test a14 -- --nocapture
 python3 steps/A14/prototype.py --profile basic --validation-dir steps/A14/validation/my-prototype
@@ -26,94 +24,109 @@ python3 steps/A14/run.py --profile basic --validation-dir steps/A14/validation/m
 bash steps/A14/test.sh basic
 bash steps/A14/test.sh                  # basic、KASAN/lockdep、KCSAN
 bash tests/audit.sh basic kasan kcsan   # A14 接入后覆盖 A9～A14
-```
+~~~
 
-默认使用现有 32 MiB ext4、1 GiB/4 vCPU guest，原型两台 VM。完整共享检查使用四个不同代际的子实例。全部使用真实 KVM；性能测试与编译、sanitizer、压力测试分时执行。
+默认使用 32 MiB ext4、1 GiB/4 vCPU guest。原型两台 VM，完整共享检查四个不同视图子实例，全部使用真实 KVM。性能与编译/sanitizer/压力分时执行。
 
-basic 可通过 `--pressure` 对本次进程使用专属 cgroup 施加短时受控压力，复用 A9 的压力工具。当前轮驻留页和封层后可回收页分开验证。只处理本次实验文件、映射和进程。
+压力通过本次进程专属 cgroup 控制。验证 guest 私有页驻留、宿主 upper 临时驻留、历史只读页回收各自的行为；记录 guest RAM 的宿主锁定/预留政策及预算，所有压力限定在本次测试范围。
 
 ## 2. G1：原型验收
 
+用例采用 P-xx 编号，与 PLAN 的 P0～P3 开发阶段区分。
+
 | 编号 | 场景 | 通过条件与证据 |
 | --- | --- | --- |
-| P1 | owner 写宿主文件后备页 | guest 字节、host 映射字节一致；GFN→HVA→PFN 与 inode/offset 全链路记录 |
-| P2 | 分配、完整/部分写、零初始化 | 新槽位无旧字节暴露；同轮重复修改复用槽位；部分写其余字节正确 |
-| P3 | 全量驻留与资源失败 | 局部压力下当前轮已分配页均驻留；锁页/slot/地址/文件容量失败不破坏旧数据 |
-| P4 | 写 A→fsync→写 B→fsync | 第二次写使用原映射，独立持久化检查得到 B；dirty 序号和 host flush 完成相符 |
-| P5 | FLUSH/FUA、写回延迟与错误 | 数据及槽位记录按 barrier 顺序完成；失败返回错误，不确认未完成水位 |
-| P6 | 原地封层 | 受控驻留交接前后 inode/offset、host PFN 和父 GPA 相同；封层向另一数据页或后备对象复制的正文为 0 B |
-| P7 | 全写入口撤销 | 原可写 mmap、另一个进程别名、设备直接写、旧 fd/控制请求均不能改变已封层字节 |
-| P8 | 第二台 VM 共享与 COW | 相同来源同 host PFN；不同 GPA 仍共享；写者获得新页，非写者保持旧值 |
-| P9 | 权限转换与首次读 | 原父读取 PTE 保留，旧共享 chunk 地址不变；记录首次读取及 KVM/TLB 事件，先测量后预热 |
-| P10 | 转换中断与重复命令 | 转换一半仍不发布，重试收敛；精确重复幂等，旧 owner/epoch 请求被拒绝 |
+| P-01 | 直接使用合格基础层 | 持有原文件身份，payload offset 正确；独立 OverlayBD reader 与直接映射字节一致 |
+| P-02 | 压缩、远端、512 B 碎片输入 | 导入后为未压缩整页层；逐字节一致；首次转换单列，重复导入复用结果 |
+| P-03 | 共享祖先与不同父视图 | 不按实例复制整盘；共用祖先身份相同；同一部分 delta 在不同父内容上生成正确且不混淆的准备对象 |
+| P-04 | upper 分配、覆盖、ZERO 与重用 | 完整 4 KiB 对齐；回执与独立索引解析一致；同槽覆盖稳定，失效/重分配代际变化 |
+| P-05 | 写 A→fsync→写 B→fsync | 独立持久化检查得到 B，数据与索引水位一致；私有 folio 保留且再次写脏被捕获 |
+| P-06 | 异步乱序与队列溢出 | 延迟旧同页 I/O、回执乱序/重复/缺口均不覆盖新版；背压/增量补取正确，无静默丢记录 |
+| P-07 | 原文件封层与恢复读取 | upper→sealed 的 inode/payload offset 不变；封层额外正文复制为 0 B；原版 OverlayBD reader 可重开 |
+| P-08 | 暂存绑定与写隔离 | seal 前 guest 无法访问暂存范围；seal 后旧 fd、请求、设备写均不能改变层内容 |
+| P-09 | KVM 私有页切换 | 父的虚拟地址不变，原私有 PFN 切到文件 PFN；未修改共享 PTE/GPA 不变；已有修改页映射恢复后可直接读取 |
+| P-10 | 两 VM 共享与 COW | 相同层文件位置对应同一 host PFN；写者产生独立私有页，另一实例读值不变 |
+| P-11 | 上层增量 seal/restack | seal 只读取 upper 有效记录；正常交接不遍历历史全索引或重开全部 lower；ZERO 和重叠更新正确 |
+| P-12 | 准备/封层失败 | I/O、文件空间、地址/slot、临时驻留失败不提前发布；seal 中断重放可恢复，未完成层不进入可用视图 |
 
-P4/P5 的持久化检查读实际后备数据与活动映射记录，使用独立直接 I/O 或测试对象范围的驱逐/重读。普通 mmap 互读用于共享性验证，单独列出。
+P-05 的落盘验证使用独立对齐直接 I/O，或关闭测试对象的全部映射后进行对象范围驱逐/重读；文件数据与 OverlayBD 索引一起检查。共享性检查使用受控驻留的宿主 PFN 记录，保存 GFN→HVA→PFN 和 inode/offset。
 
 ## 3. G2：真实文件系统功能
 
-每类用例逐字节对照独立参考模型，并在测试结束后正常卸载、执行 e2fsck。
+每类用例逐字节对照参考模型，并验证正常卸载后的 e2fsck。独立读取器使用真实 OverlayBD，避免驱动和回执表共享同一种错误。
 
 | 编号 | 场景 | 必须检查的行为 |
 | --- | --- | --- |
-| F1 | read/pread/write/pwrite | 对齐、未对齐、跨页、短写、文件尾和稀疏空洞；完整覆盖无需 lower 读取 |
-| F2 | 同轮修改集合 | 第一次修改增加一个私有项，重复写不增加；fsync 后仍驻留；读未修改数据不分配私有数据槽位 |
-| F3 | 写回语义 | 普通 write/首次 mmap COW 无同步持久化 BIO；O_SYNC/O_DSYNC、fsync/msync、FLUSH/FUA 等待对应完成 |
-| F4 | 同文件混合访问 | 多 fd、多进程 MAP_SHARED、read/write/mmap 相互立即可见，write 的输入也可以是同文件 mmap |
-| F5 | MAP_PRIVATE 与映射生命周期 | 匿名修改不入层；关闭 fd 后 mmap 可用；匿名 COW 跨 checkpoint 保留；可执行映射可读 |
-| F6 | 文件结构操作 | 创建、扩展、truncate、hole punch、清零、重命名、目录操作、unlink 后 fd 继续使用；块重用无陈旧数据 |
-| F7 | ext4 元数据与 journal | BIO 与文件数据访问同一逻辑设备视图，barrier 顺序正确，正常恢复与 e2fsck 通过 |
-| F8 | 错误与并发 | ENOSPC/ENOMEM、坏用户地址、I/O 错误、并发写/fsync/fault/truncate；无半初始化页和锁死 |
-| F9 | 活动层持久化与重开 | 成功 fsync 的页及逻辑槽位记录可在独立设备重开后读出；多次 flush 后再次修改不丢写 |
+| F-01 | read/pread/write/pwrite | 对齐、未对齐、跨页、短写、文件尾与稀疏空洞；完整覆盖不读 lower |
+| F-02 | 驻留与 dirty 分离 | 同轮重复修改复用 folio，fsync/后台写回不移除私有项，未修改文件读不分配私有数据页 |
+| F-03 | 异步写回与同步语义 | 非同步 write/首次 mmap COW 不等待持久化；O_SYNC/O_DSYNC、fsync/msync、FLUSH/FUA 等待对应完成 |
+| F-04 | 元数据、journal、小 BIO | 整页合并正确，512 B 修改保留同页其他字节；barrier 不越序，运行层每页仅有一个完整来源 |
+| F-05 | 混合与别名访问 | 多 fd、进程、MAP_SHARED、read/write/mmap 一致；写入来源也可以是同文件 mmap |
+| F-06 | MAP_PRIVATE 与 VMA 生命周期 | 匿名 COW 不入层；关闭 fd 后 mmap 仍可用；fork/mprotect/munmap、可执行映射权限正确 |
+| F-07 | 文件结构操作 | truncate、hole punch、部分/整页清零、重命名、unlink 后 fd、块重用无旧内容重现 |
+| F-08 | 错误与并发 | ENOSPC/ENOMEM、坏用户地址、I/O 错误、同页 COW、写回/fault/truncate；无半页、丢写和锁死 |
+| F-09 | 活动层与挂载重开 | 成功 fsync 的数据/索引在独立服务重开后成立；异常退出按 ext4 journal 语义恢复 |
 
-使用测试文件身份区分应用数据与 ext4 元数据，分别统计私有页。清空本轮私有集合的断言放在 INSTALL 后、thaw 前，thaw 后的元数据修改另行计数。
+所有测试区分文件数据、元数据/journal、临时写回缓冲；分别统计驻留和传输字节。旧私有集合清空的断言放在 INSTALL 后、thaw 前。
 
 ## 4. G3：checkpoint、分叉和恢复
 
 | 编号 | 场景 | 必须检查的行为 |
 | --- | --- | --- |
-| C1 | 两轮封层与父继续 | 原挂载、inode、fd、VMA 保留；上一轮私有项转共享，同一 host PFN；新轮写入新 epoch |
-| C2 | 未修改工作集 | 已 fault 的旧共享页读取 PTE、GPA 和来源保持；checkpoint 不扫描并撤销其读取映射 |
-| C3 | 四子实例、不同层视图 | 共用来源只保留一份驻留数据；不同版本保留不同来源；四个写者 COW 后互不影响 |
-| C4 | 空增量、小增量、大增量 | 无变化时复用数据视图；1/64/256/1024 页修改正确；分散逻辑页按连续物理槽位批量管理 |
-| C5 | 20 轮重叠修改 | 私有集合每轮重置；当前映射无历史查找链；容量与 chunk 占用可解释，释放后可复用 |
-| C6 | ABORT 与再次写脏 | REVOKE 前 ABORT 恢复合法写入；原驻留页再次写入后下一次 fsync/checkpoint 得到新内容 |
-| C7 | 不可逆交接后的恢复 | PERSIST/REVOKE/REGISTER/PUBLISH/INSTALL/ACK 各点中断后按实际状态恢复，无旧层重新可写 |
-| C8 | 错误 delta / 重复控制 | 错误 LayerId、inode、offset、范围、未完成绑定及旧代际被拒绝；临时引用释放，正确请求可重试 |
-| C9 | 新 QEMU 恢复 | 空绑定表按持久布局重建；各历史视图字节、文件系统和层身份正确 |
-| C10 | orphan 与匿名内存 | 父的打开后 unlink 文件可用；子正常挂载处理 orphan；MAP_PRIVATE 匿名内容不进入快照文件 |
-| C11 | A13 READY 竞争 | 完整覆盖 PENDING 页不读 lower；迟到 READY 不覆盖私有或已封层版本；其他实例仍可使用准备结果 |
-| C12 | 引用和驻留释放 | 父退出/快照删除不影响存活子；交接后旧 epoch 锁页释放；全部引用释放后对象和 chunk 可回收 |
+| C-01 | 两轮 checkpoint 与父继续 | 原挂载、inode、fd、VMA 保留；修改页转为文件映射，私有集合清空，新写进入新 upper |
+| C-02 | 未修改共享工作集 | 已有共享 PTE/GPA 不变；不扫描并撤销整份文件的映射 |
+| C-03 | 多进程的修改页别名 | 已有修改页 PTE 批量切换；匿名页保留；TLB 同步后旧 folio 无残留访问；从未访问的区域不批量造 PTE |
+| C-04 | 四子实例、不同历史视图 | 同来源一个 host 数据页；不同版本独立；四写者 COW 后互不影响 |
+| C-05 | 空/连续/离散增量 | 真空增量不造层；1/64/256/1024 页结果正确；物理范围合并与逻辑 delta 分别校验 |
+| C-06 | 持续重写与末尾变化 | 后台准备后再次写、freeze 的最后 journal BIO、ZERO/重分配和晚回执，最终 fence 覆盖最新内容 |
+| C-07 | 20 轮、固定修改量扩展历史 | 查询不形成历史链；正常 seal/restack 不全量重建；地址/slot 与引用可回收 |
+| C-08 | ABORT 与 seal 失败 | seal 前 ABORT 可继续写；seal 开始后错误向前恢复，不重新开放旧 upper |
+| C-09 | 发布/安装中断 | INTENT/SEAL/BIND/PUBLISH/INSTALL/ACK 各点中断；未完成绑定不发布，部分安装不恢复应用 |
+| C-10 | 三类进程重启 | 控制器、OverlayBD 服务、QEMU 分别重启；事务、层、fence、根一致，历史快照独立重开正确 |
+| C-11 | 错误与过期请求 | LayerId、offset、inode、epoch、generation、fence 不符被拒绝；正确重试幂等且引用不泄漏 |
+| C-12 | mmap 竞争与 pin | staging 后 fork/mprotect/munmap/truncate 安全重验证；不支持的长期 pin 在 seal 前拒绝 |
+| C-13 | orphan、READY 与引用回收 | 父的 unlink 文件继续有效，子处理 orphan；迟到 READY 不覆盖新来源；父退出不破坏存活子 |
 
-故障测试同时检查事务文件、VMM 实际权限、guest 状态和最后发布根。恢复后通过旧可写别名再次尝试写入，确认封层内容完整。所有跳过、错误和失败日志在对应运行目录单独记录。
+故障测试同时检查存储文件、只读权限、最终变化集、VMM 实际绑定、guest 代际和最后发布根。中断后再次尝试旧写入口，检查历史层不可变。
 
 ## 5. G4：压力、sanitizer 与回归
 
-最终验收分三步：T1 汇总并重跑 G1～G3 定向用例，T2 完成下面的压力、sanitizer 和历史回归，T3 执行第 6 节性能对照。三步均保留独立结果。
+T1 汇总并重跑 G1～G3，T2 完成压力/sanitizer/历史回归，T3 完成第 6 节性能对照。
 
-- Rust 全量 `cargo test --features overlaybd`，包括新的 A14 独立字节/来源模型；Python 运行时表、绑定、事务及分配器回归。
-- A9～A13 的共享、文件操作、mmap、checkpoint 和后台准备语义在 A14 新后端重新运行。旧实现断言按新模型调整，原有字节和隔离断言保留。
-- A14 basic、KASAN＋lockdep、KCSAN 分别运行定向用例；真实挂载跑 fsx 至少 3 个固定种子、每种 2,000 次操作，fsstress 至少 4 个进程各 500 次操作。
-- 并发覆盖同页首次 COW、写回后再次写、fault 与截断、READY 与写入、checkpoint 与最后一笔 BIO。使用可控屏障构造顺序，再增加随机交错。
-- 任一文件字节/e2fsck 错误、WARNING、BUG、Oops、KASAN/KCSAN 或锁诊断均记录为失败。此前 [A11 KCSAN 报告](../../performance/01-incremental-checkpoint/docs/VALIDATION.md)保留独立状态，本轮报告列出实际调用栈与定位结果。
-- Rust 格式、Python 编译、shell 语法、文档链接和差异空白检查通过，测试进程与本次设备清理完成。
+- Rust 全量 cargo test --features overlaybd，以及 OverlayBD 的 upper、索引、seal/restack、flush、压缩导入和恢复回归；Python 控制、绑定、回执队列与事务回归。
+- A9～A13 的共享、mmap、文件操作、checkpoint 和 READY 代际语义覆盖新后端。旧压缩/PENDING 准备用例保留为导入/兼容回归，A14 正式运行视图准入后不进入解压或拼页路径。
+- basic、KASAN＋lockdep、KCSAN 各跑定向场景；fsx 至少 3 个固定种子、每种 2,000 次，fsstress 至少 4 个进程各 500 次。
+- 使用确定性屏障触发旧 I/O 晚完成、晚回执、写回快照后再脏、准备后截断、seal 尾部错误与部分 PTE 安装，再增加随机交错。
+- 任一字节/e2fsck 错误、WARNING、BUG、Oops、KASAN/KCSAN 或锁诊断记为失败。此前 [A11 KCSAN 报告](../../performance/01-incremental-checkpoint/docs/VALIDATION.md)保留独立状态，本轮列出实际调用栈和定位结果。
+- Rust 格式、Python 编译、shell 语法、文档链接与差异检查通过；测试进程和设备清理完成。
 
 ## 6. 性能与机制验收
 
-在 `performance/03-resident-write-cache/` 保存 A14-before、A14-after 和真实 OverlayBD 三方对照。沿用 02 轮的文件系统 checkpoint 计时方法，分开首次/重复、guest 冷/热缓存及恢复后访问；宿主数据状态和驻留预算同时记录。
+正式结果存入 performance/03-resident-write-cache，包含 scripts/docs/results。主对照为 A14-before、A14-after、原版 AgentENV OverlayBD；使用相同内容、未压缩运行层、buffered I/O、同步语义与内存预算，完整记录原版配置差异。补充“仅 OverlayBD 后端优化”和“关闭提前准备”消融，分离后端收益与 DAX 新增成本。
 
-| 指标 | A14 目标 / 检查方式 |
+| 指标 | 验收口径 |
 | --- | --- |
-| 普通写入同步持久化次数 | 非同步请求为 0；从驱动计数和事件确认 |
-| 本轮私有页驻留 | 所有已分配页驻留；数据/元数据分别计数，压力中保持 |
-| 封层额外正文搬移 | 向另一数据页或后备对象复制的正文为 0 B；应用复制、COW 复制、原值标脏触碰和存储 I/O 分开计量 |
-| 原地共享 | 原型与真实文件页均核对封层前后 host PFN，跨 VM 核对来源到 PFN 的唯一性 |
-| 父实例恢复后读取 | 无 checkpoint 导致的全文件 PTE 重建；受控驻留下已有文件读映射不发生数据 fault，EPT 权限同步成本单列 |
-| 运行时查询 | 连续范围批量读取；查找次数与历史层数无关，按访问字节/范围统计 |
-| 私有集合交接 | INSTALL 后旧私有集合为 0；同一数据转入共享身份，记录保持原地址 |
-| 地址与 slot 成本 | 每 chunk/范围计数，记录已用/预留/内部空闲；容量失败行为正确 |
+| 运行期/封层解压与拼页 | 两类调用数和处理字节均为 0；首次导入另计 |
+| 封层/DAX 接入额外正文复制 | upper→sealed 和 sealed→另一个 DAX 数据文件均为 0 B |
+| 正常数据传输 | 应用复制、首次 COW、写回快照、guest→upper 传输与存储 I/O 分开计量 |
+| 同步写盘 | 普通非同步请求不等待持久化；后台提交数、同步屏障数各自统计 |
+| 位置获取 | 记录写回内生成的回执、批数、缺口补取；正常 checkpoint 逐页回查次数为 0 |
+| 索引处理 | 记录 upper 有效项、最终刷新项；正常 seal/restack 的历史全量扫描/重开次数为 0 |
+| DAX 绑定 | 按文件/物理连续范围批量；记录页数 D、范围数 R、RPC 批数、KVM slot 和尾部激活成本 |
+| 映射交接 | 记录受影响别名 A、PTE 更新与 TLB 批次数；未修改共享 PTE 的撤销数为 0 |
+| 恢复后首次访问 | 受控驻留、无后续变更时，原来存在的修改页映射已切换；记录 guest fault、KVM/EPT 事件和存储读，先测后预热 |
+| 单物理副本 | 同一已封层来源跨 VM 同 host PFN；upper 宿主页到 sealed 页保留来源；guest 私有 PFN 的改变另列 |
+| 全驻留与内存峰值 | guest 本轮私有页始终驻留；宿主临时预热、写回缓冲、页表/slot 元数据和总 PSS 分列 |
+| 后台成本 | CPU 时间、处理字节、重复写回、队列深度、命中率、应用吞吐及 p95 延迟；记录预算和退避次数 |
 
-性能矩阵覆盖 32/128 MiB 设备、4/16 MiB 映射文件、8/64/256 页修改、连续/分散写入；另测 1024 页和 20 轮历史的功能/容量行为。主配置至少 4 对独立启动，每台 3 次 checkpoint，其余至少 2 对，交换运行顺序并保留全部样本。
+checkpoint 计时从停止应用到恢复应用，分解为 freeze/final flush、最终回执/fence、seal/fsync、只读绑定、根发布、PTE/解析项安装、ack/thaw。并行阶段用时间线标识重叠，不能把阶段总和当成暂停时长。
 
-报告分别给出：普通写入、首次旧页 COW、热 pread、热 mmap、checkpoint 各阶段、恢复后首次触碰、驻留锁页和权限转换成本。预期普通写和恢复后访问明显改善；具体幅度由本轮样本给出。
+每次配对比较 A14 − 原版 OverlayBD 的暂停差值，并报告恢复后首次读取差值；后台 CPU/I/O、checkpoint 前后整个工作负载耗时和峰值内存同时展示。统计 median、p95 和每对样本，原始数据完整保存。
 
-最终归档 `RESULTS.md`、机器摘要、guest/QEMU/host 日志、逐页身份记录、失败重放记录、源版本和构建环境。G1～G4 全部完成后，将 A14 状态更新为已完成，并同步当前实现文档及性能索引。
+矩阵覆盖 32/128 MiB 设备、4/16 MiB 映射文件、8/64/256 页连续/离散修改、1/4 个映射进程；增加 20 层固定修改量与持续覆盖热点页。主配置至少 4 对独立启动、每台 3 次 checkpoint，其余至少 2 对，交换顺序。
+
+原型先在固定负载比较 PLAN 中的写回批大小、在途批数和范围请求大小，确定主配置后固定参数开展配对实验。补测小增量不满一批、队列背压和内存预算收紧，验证吞吐收益没有由等待凑批或资源峰值换来。
+
+保持 D 不变增加设备规模/层数，核对额外索引与映射处理不随全盘页数扫描；增加 D/R/A 分别解释真正增长的工作。暂停缩短之外，必须解释重复写回、驻留峰值和后台争用的变化。
+
+首次导入单独给出压缩大小、转换后空间、耗时/CPU/I/O、重复实例复用次数。最终归档源版本、构建环境、命令、逐页身份、日志和失败重放；G1～G4 完成后再更新已完成状态。

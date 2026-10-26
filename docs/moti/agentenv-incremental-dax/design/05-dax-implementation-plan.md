@@ -2,7 +2,7 @@
 
 > 设计与验收规格，保留实施前的表述；实际进度请看 [当前实现](../current/implementation.md) 和 [审查结果](../current/validation.md)。
 
-后续 [A14 实现计划](../../../incremental-dax/steps/A14/README.md) 将写缓存改为本轮全部驻留的宿主文件页，并实现同地址原地封层。本篇继续保留 A9～A13 的设计与验收规格。
+后续 [A14 实现计划](../../../incremental-dax/steps/A14/README.md) 采用 guest 驻留私有缓存、OverlayBD 原文件封层和只读层增量 DAX，通过整页布局、异步准备与批量映射交接降低开销。本篇继续保留 A9～A13 的设计与验收规格。
 
 基础概念与逐步示例见 [DAX 与增量封层路线入门](06-dax-concepts.md)，包括 pmem、独立层文件、DAX 地址范围、后端绑定与 checkpoint 的关系。
 
