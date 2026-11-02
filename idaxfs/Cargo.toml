@@ -18,8 +18,8 @@ tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 tempfile = "3"
 
 [[test]]
-name = "a14"
-path = "steps/A14/test.rs"
+name = "overlay_upper"
+path = "tests/rust/overlay_upper.rs"
 required-features = ["overlaybd"]
 
 [[bin]]
@@ -28,70 +28,66 @@ path = "src/bin/idax-overlaybd.rs"
 required-features = ["overlaybd"]
 
 [[bin]]
-name = "a9-fixture"
-path = "src/bin/a9-fixture.rs"
+name = "idax-shared-fixture"
+path = "tests/fixtures/shared.rs"
 required-features = ["overlaybd"]
 
 [[bin]]
 name = "comparison-overlaybd-fixture"
-path = "performance/02-overlaybd-comparison/scripts/overlaybd_fixture.rs"
+path = "benchmarks/overlaybd_fixture.rs"
 required-features = ["overlaybd"]
 
 [[test]]
-name = "a1"
-path = "steps/A1/test.rs"
+name = "catalog"
+path = "tests/rust/catalog.rs"
 
 [[test]]
-name = "a2"
-path = "steps/A2/test.rs"
+name = "durability"
+path = "tests/rust/durability.rs"
 
 [[test]]
-name = "a3"
-path = "steps/A3/test.rs"
+name = "sources"
+path = "tests/rust/sources.rs"
 
 [[test]]
-name = "a3_overlaybd"
-path = "steps/A3/overlaybd.rs"
+name = "overlaybd_compat"
+path = "tests/rust/overlaybd_compat.rs"
 required-features = ["overlaybd"]
 
 [[test]]
-name = "a4"
-path = "steps/A4/test.rs"
+name = "views"
+path = "tests/rust/views.rs"
 
 [[test]]
-name = "a5"
-path = "steps/A5/test.rs"
+name = "branches"
+path = "tests/rust/branches.rs"
 
 [[test]]
-name = "a6"
-path = "steps/A6/test.rs"
+name = "checkpoint"
+path = "tests/rust/checkpoint.rs"
 
 [[test]]
-name = "a7"
-path = "steps/A7/test.rs"
+name = "repository"
+path = "tests/rust/repository.rs"
 
 [[test]]
-name = "a8"
-path = "steps/A8/test.rs"
+name = "runtime_layers"
+path = "tests/rust/runtime_layers.rs"
 
 [[test]]
-name = "a9"
-path = "steps/A9/test.rs"
+name = "shared_dax"
+path = "tests/rust/shared_dax.rs"
 
 [[test]]
-name = "a12"
-path = "steps/A12/test.rs"
+name = "checkpoint_handoff"
+path = "tests/rust/checkpoint_handoff.rs"
 
 [[test]]
-name = "a13"
-path = "steps/A13/test.rs"
+name = "reclaim"
+path = "tests/rust/reclaim.rs"
+
 
 [[bin]]
-name = "checkpoint-storage-bench"
-path = "performance/01-incremental-checkpoint/scripts/storage_bench.rs"
-required-features = ["overlaybd"]
-
-[[bin]]
-name = "a14-fixture"
-path = "steps/A14/fixture.rs"
+name = "idax-filesystem-fixture"
+path = "tests/fixtures/filesystem.rs"
 required-features = ["overlaybd"]

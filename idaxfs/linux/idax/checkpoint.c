@@ -105,7 +105,7 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
     if (v->checkpoint_state != 2 || a->count != v->upper->count ||
         a->count > IDAX_MAX_EXTENTS)
         return -EINVAL;
-    delta = memdup_array_user(u64_to_user_ptr(a->entries), a->count, sizeof(*delta));
+    delta = vmemdup_array_user(u64_to_user_ptr(a->entries), a->count, sizeof(*delta));
     if (IS_ERR(delta))
         return PTR_ERR(delta);
     changes = kvmalloc_array(a->count, sizeof(*changes), GFP_KERNEL);
@@ -182,8 +182,10 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
         updates[i] = NULL;
     }
     held = 0; /* temporary page holds now belong to the live sparse view */
+    mutex_lock(&v->upper_lifetime);
     previous = v->upper;
     v->upper = fresh;
+    mutex_unlock(&v->upper_lifetime);
     v->generation = a->generation;
     v->checkpoint_state = 4;
     v->retired_upper = previous;
@@ -204,7 +206,7 @@ out:
     }
     kvfree(updates);
     kvfree(changes);
-    kfree(delta);
+    kvfree(delta);
     return ret;
 }
 
@@ -266,12 +268,12 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
         ret = -EINVAL;
         if (v->checkpoint_state != 2 || a.count != v->upper->count)
             break;
-        entries = memdup_array_user(u64_to_user_ptr(a.entries), a.count, sizeof(*entries));
+        entries = vmemdup_array_user(u64_to_user_ptr(a.entries), a.count, sizeof(*entries));
         if (IS_ERR(entries))
             ret = PTR_ERR(entries);
         else {
             ret = idax_upper_receipts(v->upper, entries, a.count);
-            kfree(entries);
+            kvfree(entries);
         }
         break;
     }

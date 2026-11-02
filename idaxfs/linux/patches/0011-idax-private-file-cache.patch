@@ -1,0 +1,144 @@
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -237,13 +237,29 @@
+ EXPORT_SYMBOL_GPL(dax_has_private);
+ 
+ ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
+-		struct iov_iter *iter)
++		struct iov_iter *iter, struct address_space *mapping,
++		loff_t file_pos, u64 cookie)
+ {
+ 	if (!dax_dev->ops->private_rw)
+ 		return -ENODATA;
+-	return dax_dev->ops->private_rw(dax_dev, pos, len, iter);
++	return dax_dev->ops->private_rw(dax_dev, pos, len, iter, mapping, file_pos, cookie);
+ }
+ EXPORT_SYMBOL_GPL(dax_private_rw);
++
++ssize_t dax_private_cached_rw(struct dax_device *dev, struct address_space *mapping,
++		loff_t pos, size_t len, struct iov_iter *iter, u64 cookie)
++{
++	ssize_t ret;
++	int id;
++
++	if (!dev || !dev->ops->private_cached_rw || !len)
++		return 0;
++	id = dax_read_lock();
++	ret = dev->ops->private_cached_rw(dev, mapping, pos, len, iter, cookie);
++	dax_read_unlock(id);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(dax_private_cached_rw);
+ 
+ int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len)
+ {
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -1645,7 +1645,8 @@
+ 	filemap_invalidate_lock(mapping);
+ 	ret = dax_private_invalidate(mapping, iomi->pos, copied);
+ 	if (!ret)
+-		ret = dax_private_rw(iomi->iomap.dax_dev, device_pos, copied, &staged);
++		ret = dax_private_rw(iomi->iomap.dax_dev, device_pos, copied, &staged,
++				mapping, iomi->pos, iomi->iomap.validity_cookie);
+ 	filemap_invalidate_unlock(mapping);
+ 	if (ret < 0)
+ 		iov_iter_revert(from, copied);
+@@ -1732,7 +1733,8 @@
+ 					PFN_PHYS(pgoff) + offset, map_len);
+ 		else
+ 			ret = dax_private_rw(dax_dev, PFN_PHYS(pgoff) + offset,
+-					map_len, iter);
++					map_len, iter, iomi->inode->i_mapping, pos,
++					iomap->validity_cookie);
+ 		if (ret != -ENODATA) {
+ 			if (ret < 0)
+ 				break;
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -99,6 +99,30 @@
+ }
+ 
+ #ifdef CONFIG_FS_DAX
++/* The inode lock excludes extent removal/remapping. mmap can allocate holes;
++ * the extent-status sequence rejects caches created before those changes.
++ * Only bytes inside i_size use this path; allocation and extension stay in iomap. */
++static ssize_t ext4_dax_cached_io(struct kiocb *iocb, struct iov_iter *iter)
++{
++	struct inode *inode = file_inode(iocb->ki_filp);
++	loff_t size = i_size_read(inode);
++	ssize_t done = 0, ret;
++
++	if (iocb->ki_pos < size && !(iocb->ki_flags & (IOCB_NOWAIT | IOCB_ATOMIC))) {
++		done = dax_private_cached_rw(EXT4_SB(inode->i_sb)->s_daxdev,
++			inode->i_mapping, iocb->ki_pos,
++			min_t(u64, iov_iter_count(iter), size - iocb->ki_pos), iter,
++			READ_ONCE(EXT4_I(inode)->i_es_seq));
++		if (done < 0)
++			return done;
++		iocb->ki_pos += done;
++	}
++	if (!iov_iter_count(iter))
++		return done;
++	ret = dax_iomap_rw(iocb, iter, &ext4_iomap_ops);
++	return done ? done + max_t(ssize_t, ret, 0) : ret;
++}
++
+ static ssize_t ext4_dax_read_iter(struct kiocb *iocb, struct iov_iter *to)
+ {
+ 	struct inode *inode = file_inode(iocb->ki_filp);
+@@ -123,7 +147,7 @@
+ 		/* Fallback to buffered IO in case we cannot support DAX */
+ 		return generic_file_read_iter(iocb, to);
+ 	}
+-	ret = dax_iomap_rw(iocb, to, &ext4_iomap_ops);
++	ret = ext4_dax_cached_io(iocb, to);
+ 	inode_unlock_shared(inode);
+ 
+ 	file_accessed(iocb->ki_filp);
+@@ -684,7 +708,7 @@
+ 		ext4_journal_stop(handle);
+ 	}
+ 
+-	ret = dax_iomap_rw(iocb, from, &ext4_iomap_ops);
++	ret = ext4_dax_cached_io(iocb, from);
+ 
+ 	if (extend) {
+ 		if (ret > 0)
+--- a/fs/ext4/inode.c
++++ b/fs/ext4/inode.c
+@@ -3857,6 +3857,8 @@
+ 		}
+ 	}
+ 	ext4_set_iomap(inode, iomap, &map, offset, length, flags);
++	/* A private file-page cache is valid only while this extent layout lives. */
++	iomap->validity_cookie = map.m_seq;
+ 
+ 	return 0;
+ }
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -39,7 +39,11 @@
+ 			void *addr, size_t bytes, struct iov_iter *iter);
+ 	/* Experimental page COW: -ENODATA on read selects shared DAX.
+ 	 * Private folios never enter a DAX inode's exceptional-entry array. */
+-	ssize_t (*private_rw)(struct dax_device *, u64, size_t, struct iov_iter *);
++	ssize_t (*private_rw)(struct dax_device *, u64, size_t, struct iov_iter *,
++			struct address_space *, loff_t, u64);
++	/* File offset cache, valid only for the supplied filesystem layout cookie. */
++	ssize_t (*private_cached_rw)(struct dax_device *, struct address_space *,
++			loff_t, size_t, struct iov_iter *, u64);
+ 	int (*private_zero)(struct dax_device *, u64, size_t);
+ 	bool (*has_private)(struct dax_device *);
+ 	int (*private_page)(struct dax_device *, u64, bool, struct page **);
+@@ -75,7 +79,9 @@
+ void set_dax_synchronous(struct dax_device *dax_dev);
+ bool dax_has_private(struct dax_device *dax_dev);
+ ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
+-		struct iov_iter *iter);
++		struct iov_iter *iter, struct address_space *, loff_t, u64);
++ssize_t dax_private_cached_rw(struct dax_device *, struct address_space *,
++		loff_t, size_t, struct iov_iter *, u64);
+ int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len);
+ int dax_private_page(struct dax_device *, u64, bool, struct page **);
+ int dax_private_flush(struct dax_device *);

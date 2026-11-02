@@ -1,6 +1,6 @@
 //! Persistent radix index over logical pages. No parent-view chain in lookup.
 use crate::{catalog::LayerId, durable::range, PAGE_SIZE};
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -109,6 +109,26 @@ impl ViewIndex {
             cursor += count;
         }
         Ok(next)
+    }
+    /// Replace sorted, distinct full pages in one tree walk. Shared ancestors
+    /// are copied once for the batch; unrelated subtrees retain their IDs.
+    pub fn apply_pages(&self, changes: &[(u64, Address)]) -> Result<Self> {
+        let mut previous = None;
+        for &(logical, address) in changes {
+            ensure!(
+                logical % PAGE_SIZE == 0 && previous.is_none_or(|p| p < logical),
+                "page changes must be aligned, sorted and distinct"
+            );
+            range(self.length, logical, PAGE_SIZE)?;
+            if let Address::Layer { offset, .. } = address {
+                range(u64::MAX, offset, PAGE_SIZE)?;
+            }
+            previous = Some(logical);
+        }
+        Ok(Self {
+            length: self.length,
+            root: replace_pages(&self.root, BITS, changes),
+        })
     }
     pub fn lookup(&self, offset: u64, length: u64) -> Result<Vec<Extent>> {
         Ok(self.lookup_counted(offset, length)?.0)
@@ -241,6 +261,35 @@ fn replace(
     } else {
         Some(Arc::new(next))
     }
+}
+fn replace_pages(
+    root: &Option<Arc<Node>>,
+    bits: u32,
+    changes: &[(u64, Address)],
+) -> Option<Arc<Node>> {
+    if changes.is_empty() {
+        return root.clone();
+    }
+    if bits == 0 {
+        let address = changes[0].1;
+        return (address != Address::Zero).then(|| {
+            Arc::new(Node {
+                spans: vec![Extent {
+                    offset: 0,
+                    length: PAGE_SIZE,
+                    address,
+                }],
+                ..Node::default()
+            })
+        });
+    }
+    let split =
+        changes.partition_point(|(logical, _)| (logical / PAGE_SIZE >> (bits - 1)) & 1 == 0);
+    let mut next = root.as_deref().cloned().unwrap_or_default();
+    next.saved = Default::default();
+    next.left = replace_pages(&next.left, bits - 1, &changes[..split]);
+    next.right = replace_pages(&next.right, bits - 1, &changes[split..]);
+    (next.left.is_some() || next.right.is_some()).then(|| Arc::new(next))
 }
 fn push(out: &mut Vec<Extent>, span: Extent) {
     if span.length == 0 {

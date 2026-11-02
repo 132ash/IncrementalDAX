@@ -49,6 +49,7 @@ impl ViewExport {
         );
         let mut extents: Vec<ExportExtent> = Vec::new();
         let mut handles = Vec::new();
+        let mut pinned_layers = std::collections::BTreeSet::new();
         for logical in (0..view.len()).step_by(PAGE_SIZE as usize) {
             let handle = store.acquire_view(view, logical)?;
             let region = handle.region();
@@ -85,7 +86,11 @@ impl ViewExport {
                 device: meta.dev(),
                 inode: meta.ino(),
             });
-            handles.push(handle);
+            // One lease protects every exported offset of the same source.
+            // Repeated ZERO aliases must not retain one flock per logical page.
+            if pinned_layers.insert(region.page.layer) {
+                handles.push(handle);
+            }
         }
         Ok(Self {
             manifest: ExportManifest {
@@ -118,5 +123,33 @@ impl ViewExport {
 
     pub fn layer_ids(&self) -> std::collections::BTreeSet<LayerId> {
         self.manifest.extents.iter().map(|e| e.page.layer).collect()
+    }
+}
+
+#[cfg(test)]
+mod lease_tests {
+    use super::*;
+    use crate::{catalog::LayerCatalog, repository::ViewRepository, sources::PagePreparer};
+    use std::sync::Arc;
+
+    #[test]
+    fn repeated_zero_extents_retain_one_lease_and_survive_gc() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let catalog = LayerCatalog::new(directory.path().join("store"))?;
+        let repository = ViewRepository::new(catalog.clone())?;
+        let store = SharedPageStore::new(Arc::new(PagePreparer::new(catalog)?));
+        let view = ViewIndex::empty(16 << 20);
+        let export = ViewExport::prepare(&store, &view, 1)?;
+        assert_eq!(export.manifest.extents.len(), 4096);
+        assert_eq!(export._handles.len(), 1);
+        assert!(repository.collect()?.is_empty());
+        let layer = export.manifest.extents[0].page.layer;
+        for extent in &export.manifest.extents {
+            assert_eq!(extent.page.layer, layer);
+            assert_eq!(fs::read(&extent.path)?, vec![0; PAGE_SIZE as usize]);
+        }
+        drop(export);
+        assert_eq!(repository.collect()?, vec![layer]);
+        Ok(())
     }
 }

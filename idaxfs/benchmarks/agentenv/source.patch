@@ -1,0 +1,37 @@
+diff --git a/storage/ublk/src/impls/overlaybd_target.rs b/storage/ublk/src/impls/overlaybd_target.rs
+index 2a856ca..d9b5025 100644
+--- a/storage/ublk/src/impls/overlaybd_target.rs
++++ b/storage/ublk/src/impls/overlaybd_target.rs
+@@ -164,6 +164,10 @@ impl OverlaybdTarget {
+         io_desc: ublk_sys::ublksrv_io_desc,
+     ) -> std::result::Result<(UblkDescOperation, u64, usize), i32> {
+         let op = UblkDescOperation::try_from(io_desc.op_flags & 0xff).map_err(|_| -libc::EINVAL)?;
++        // FLUSH has no data range. Linux may leave start_sector at U64_MAX.
++        if matches!(op, UblkDescOperation::Flush) {
++            return Ok((op, 0, 0));
++        }
+         let offset = io_desc.start_sector << state.logical_bs_shift;
+         let len_u64 = (io_desc.nr_sectors as u64) << state.logical_bs_shift;
+         let end = offset.checked_add(len_u64).ok_or(-libc::EINVAL)?;
+@@ -262,7 +266,10 @@ fn build_ublk_params(
+             },
+         len: size_of::<ublk_sys::ublk_params>() as u32,
+         basic: ublk_sys::ublk_param_basic {
+-            attrs: 0,
++            // Buffered upper writes complete before data/index persistence.
++            // Advertise the cache so Linux forwards FLUSH to image.sync().
++            // Leave native FUA disabled: the block layer supplies a postflush.
++            attrs: ublk_sys::UBLK_ATTR_VOLATILE_CACHE,
+             logical_bs_shift,
+             physical_bs_shift,
+             io_min_shift: logical_bs_shift,
+@@ -422,7 +429,8 @@ mod tests {
+         assert_eq!(params.basic.io_opt_shift, 12);
+         assert_eq!(params.basic.max_sectors, 1024);
+         assert_eq!(params.basic.dev_sectors, 1024);
+-        assert_eq!(params.basic.attrs, 0);
++        assert_eq!(params.basic.attrs, ublk_sys::UBLK_ATTR_VOLATILE_CACHE);
++        assert_eq!(params.basic.attrs & ublk_sys::UBLK_ATTR_FUA, 0);
+     }
+ 
+     #[test]

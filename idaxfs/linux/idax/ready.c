@@ -37,7 +37,7 @@ long idax_ready_ioctl(struct idax_device *d, void __user *arg)
         goto out;
     /* Serialize against a complete-page write that needs no old source data. */
     if (v->upper)
-        mutex_lock(&v->upper->lock);
+        idax_upper_lock(v->upper);
     if (v->upper && xa_load(&v->upper->pages, a.extent.logical >> PAGE_SHIFT))
         goto unlock_upper;
     old = idax_base_lookup(v, a.extent.logical);
@@ -61,18 +61,18 @@ long idax_ready_ioctl(struct idax_device *d, void __user *arg)
     if (a.extent.offset < start || a.extent.offset - start >= length ||
         PAGE_SIZE > length - (a.extent.offset - start))
         goto unlock_upper;
-    ready = kmemdup(&a.extent, sizeof(*ready), GFP_KERNEL);
+    ready = kmemdup(&a.extent, sizeof(*ready), GFP_NOIO);
     ret = -ENOMEM;
     if (!ready)
         goto unlock_upper;
-    ret = xa_err(xa_store(&v->ready_pages, a.extent.logical >> PAGE_SHIFT, ready, GFP_KERNEL));
+    ret = xa_err(xa_store(&v->ready_pages, a.extent.logical >> PAGE_SHIFT, ready, GFP_NOIO));
     if (!ret) {
         held = false;
         ready = NULL;
     }
 unlock_upper:
     if (v->upper)
-        mutex_unlock(&v->upper->lock);
+        idax_upper_unlock(v->upper);
     if (held)
         idax_view_put(v, &a.extent, 1);
     kfree(ready);

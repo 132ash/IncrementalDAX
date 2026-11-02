@@ -32,6 +32,7 @@ struct idax_view {
     u64 checkpoint_generation, scanned_inodes;
     struct file *checkpoint_mount;
     struct idax_upper *upper;
+    struct mutex upper_lifetime; /* close notification versus epoch replacement */
     struct idax_upper *retired_upper;
     struct rw_semaphore fault_gate;
     struct task_struct *installer;

@@ -1,0 +1,115 @@
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -48,7 +48,8 @@
+ 	bool (*has_private)(struct dax_device *);
+ 	int (*private_page)(struct dax_device *, u64, bool, struct page **);
+ 	int (*private_flush)(struct dax_device *);
+-	int (*private_track)(struct dax_device *, struct address_space *, pgoff_t, struct page *);
++	int (*private_track)(struct dax_device *, struct address_space *, pgoff_t, struct page *, u64);
++	void (*private_unmap)(struct dax_device *, struct address_space *, pgoff_t, pgoff_t);
+ 	void (*private_release)(struct dax_device *);
+ 	void (*private_fault)(struct dax_device *, bool);
+ };
+@@ -85,7 +86,8 @@
+ int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len);
+ int dax_private_page(struct dax_device *, u64, bool, struct page **);
+ int dax_private_flush(struct dax_device *);
+-int dax_private_track(struct dax_device *, struct address_space *, pgoff_t, struct page *);
++int dax_private_track(struct dax_device *, struct address_space *, pgoff_t, struct page *, u64);
++void dax_private_unmap(struct dax_device *, struct address_space *, pgoff_t, pgoff_t);
+ void dax_private_release(struct dax_device *);
+ void dax_private_fault(struct dax_device *, bool);
+ int dax_private_quiesce(struct super_block *, u64 *);
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -669,9 +669,9 @@
+ module_exit(dax_core_exit);
+ 
+ int dax_private_track(struct dax_device *dev, struct address_space *mapping,
+-                      pgoff_t index, struct page *page)
+-{
+-    return dev && dev->ops->private_track ? dev->ops->private_track(dev, mapping, index, page) : 0;
++                      pgoff_t index, struct page *page, u64 logical)
++{
++    return dev && dev->ops->private_track ? dev->ops->private_track(dev, mapping, index, page, logical) : 0;
+ }
+ EXPORT_SYMBOL_GPL(dax_private_track);
+ 
+@@ -689,3 +689,11 @@
+         dev->ops->private_fault(dev, enter);
+ }
+ EXPORT_SYMBOL_GPL(dax_private_fault);
++
++void dax_private_unmap(struct dax_device *dev, struct address_space *mapping,
++                       pgoff_t first, pgoff_t count)
++{
++    if (dev && dev->ops->private_unmap)
++        dev->ops->private_unmap(dev, mapping, first, count);
++}
++EXPORT_SYMBOL_GPL(dax_private_unmap);
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -2211,15 +2211,18 @@
+ 				dax_private_fault(iter.iomap.dax_dev, false);
+ 			continue;
+ 		} else {
+-			if (vmf->cow_page) {
++			ret = dax_private_track(iter.iomap.dax_dev, mapping, vmf->pgoff, page,
++				PFN_PHYS(dax_iomap_pgoff(&iter.iomap, iter.pos)));
++			if (ret) {
++				result = dax_fault_return(ret);
++			} else if (vmf->cow_page) {
+ 				copy_user_highpage(vmf->cow_page, page, vmf->address, vmf->vma);
+ 				__SetPageUptodate(vmf->cow_page);
+ 				result = finish_fault(vmf);
+ 				if (!result)
+ 					result = VM_FAULT_DONE_COW;
+ 			} else {
+-				ret = dax_private_track(iter.iomap.dax_dev, mapping, vmf->pgoff, page);
+-				result = ret ? dax_fault_return(ret) : vmf_insert_page_mkwrite(vmf, page, write);
++				result = vmf_insert_page_mkwrite(vmf, page, write);
+ 			}
+ 			put_page(page);
+ 		}
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -896,6 +896,21 @@
+ 	return ext4_dax_huge_fault(vmf, 0);
+ }
+ 
++static void ext4_idax_vm_close(struct vm_area_struct *vma)
++{
++	struct address_space *mapping = vma->vm_file->f_mapping;
++	dax_private_unmap(EXT4_SB(mapping->host->i_sb)->s_daxdev, mapping,
++		vma->vm_pgoff, (vma->vm_end - vma->vm_start) >> PAGE_SHIFT);
++}
++
++static const struct vm_operations_struct ext4_idax_vm_ops = {
++	.fault		= ext4_dax_fault,
++	.huge_fault	= ext4_dax_huge_fault,
++	.page_mkwrite	= ext4_dax_fault,
++	.pfn_mkwrite	= ext4_dax_fault,
++	.close		= ext4_idax_vm_close,
++};
++
+ static const struct vm_operations_struct ext4_dax_vm_ops = {
+ 	.fault		= ext4_dax_fault,
+ 	.huge_fault	= ext4_dax_huge_fault,
+@@ -904,6 +919,7 @@
+ };
+ #else
+ #define ext4_dax_vm_ops	ext4_file_vm_ops
++#define ext4_idax_vm_ops	ext4_file_vm_ops
+ #endif
+ 
+ static const struct vm_operations_struct ext4_file_vm_ops = {
+@@ -935,7 +951,8 @@
+ 
+ 	file_accessed(file);
+ 	if (IS_DAX(file_inode(file))) {
+-		desc->vm_ops = &ext4_dax_vm_ops;
++		desc->vm_ops = dax_has_private(dax_dev) ?
++			&ext4_idax_vm_ops : &ext4_dax_vm_ops;
+ 		desc->vm_flags |= VM_HUGEPAGE;
+ 	} else {
+ 		desc->vm_ops = &ext4_file_vm_ops;

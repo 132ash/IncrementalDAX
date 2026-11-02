@@ -67,6 +67,29 @@ struct idax_ready {
 struct idax_resident { __u32 id, reserved; __u64 capacity; };
 #define IDAX_RESIDENT _IOW('I', 14, struct idax_resident)
 #define IDAX_RECEIPTS _IOWR('I', 15, struct idax_checkpoint)
+/* Per-upper allocation counters. Metadata bytes exclude xarray/slab overhead. */
+struct idax_cache_stats {
+    __u32 id, reserved;
+    __u64 resident_pages, resident_limit, peak_resident_pages, changed_pages;
+    __u64 dirty_pages, mmap_retained_pages, evictions, reloads, pressure_write_pages;
+    __u64 file_entries, file_chunks, state_chunks;
+    __u64 cache_metadata_bytes, private_metadata_bytes;
+};
+#define IDAX_CACHE_STATS _IOWR('I', 16, struct idax_cache_stats)
+/* CPU-local hot-path counters, summed on request. */
+struct idax_access_stats {
+    __u32 id, reserved;
+    __u64 read_bytes, cached_calls, upper_read_locks, range_read_locks;
+    __u64 page_locks, private_pages, shared_bytes, copy_calls;
+    __u64 snapshot_bytes, nofault_short;
+};
+#define IDAX_ACCESS_STATS _IOWR('I', 17, struct idax_access_stats)
+struct idax_reclaim_stats {
+    __u32 id, reserved;
+    __u64 lazy_candidates, lazy_candidate_pages, lazy_scanned, lazy_released;
+    __u64 lazy_batches, lazy_overflows, lazy_oldest_ms;
+};
+#define IDAX_RECLAIM_STATS _IOWR('I', 18, struct idax_reclaim_stats)
 #define IDAX_MAX_VIEWS 16
-#define IDAX_MAX_EXTENTS 65536
+#define IDAX_MAX_EXTENTS (1U << 20)
 #endif

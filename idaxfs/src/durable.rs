@@ -2,7 +2,7 @@
 use anyhow::{ensure, Result};
 use serde::{de::DeserializeOwned, Serialize};
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{BufReader, BufWriter, Write};
 use std::os::fd::AsRawFd;
 use std::path::Path;
 
@@ -55,14 +55,15 @@ impl Drop for Lock {
     }
 }
 pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    Ok(serde_json::from_reader(File::open(path)?)?)
+    Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
 }
 /// Caller holds the lock covering `path`. A leftover .pending is never read.
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let pending = path.with_extension("pending");
-    let mut file = File::create(&pending)?;
-    file.write_all(&serde_json::to_vec(value)?)?;
-    file.sync_all()?;
+    let mut file = BufWriter::with_capacity(64 * 1024, File::create(&pending)?);
+    serde_json::to_writer(&mut file, value)?;
+    file.flush()?;
+    file.get_ref().sync_all()?;
     fs::rename(&pending, path)?;
     sync_dir(path.parent().unwrap())
 }
@@ -75,4 +76,22 @@ pub(crate) fn range(size: u64, offset: u64, length: u64) -> Result<()> {
         "range exceeds object length"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metadata_publication_streams_beyond_sixteen_mib() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("metadata.json");
+        let value = "x".repeat(17 * 1024 * 1024);
+        write_json(&path, &value)?;
+        assert!(fs::metadata(&path)?.len() > 16 * 1024 * 1024);
+        assert_eq!(read_json::<String>(&path)?, value);
+        write_json(&path, &"replacement")?;
+        assert_eq!(read_json::<String>(&path)?, "replacement");
+        Ok(())
+    }
 }

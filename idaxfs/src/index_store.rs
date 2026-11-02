@@ -9,7 +9,7 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
-    io::Write,
+    io::{BufWriter, Write},
     os::fd::AsRawFd,
     path::Path,
     sync::Arc,
@@ -38,10 +38,19 @@ impl ViewIndex {
     pub(crate) fn persist(&self, directory: &Path) -> Result<StoredView> {
         let _lock = Lock::exclusive(&directory.join("nodes.lock"))?;
         let path = directory.join("nodes.data");
-        let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
-        let root = save_node(&self.root, &mut file, &path)?;
-        file.sync_all()?;
+        let file = OpenOptions::new().create(true).append(true).open(&path)?;
+        let mut offset = file.metadata()?.len();
+        let mut file = BufWriter::with_capacity(64 * 1024, file);
+        // Do not install cached node IDs until the append is durable. If a
+        // buffered write or fsync fails, a live worker must retry the nodes.
+        let mut saved = Vec::new();
+        let root = save_node(&self.root, &mut file, &path, &mut offset, &mut saved)?;
+        file.flush()?;
+        file.get_ref().sync_all()?;
         crate::durable::sync_dir(directory)?;
+        for (node, id) in saved {
+            node.saved.lock().unwrap().insert(path.clone(), id);
+        }
         Ok(StoredView::Reference(StoredRoot {
             format: 2,
             length: self.length,
@@ -50,26 +59,30 @@ impl ViewIndex {
     }
 }
 
-fn save_node(node: &Option<Arc<Node>>, file: &mut File, path: &Path) -> Result<Option<u64>> {
+fn save_node(
+    node: &Option<Arc<Node>>,
+    file: &mut BufWriter<File>,
+    path: &Path,
+    offset: &mut u64,
+    pending: &mut Vec<(Arc<Node>, u64)>,
+) -> Result<Option<u64>> {
     let Some(node) = node else { return Ok(None) };
-    let mut saved = node.saved.lock().unwrap();
-    if let Some(&id) = saved.get(path) {
+    if let Some(&id) = node.saved.lock().unwrap().get(path) {
         return Ok(Some(id));
     }
     let record = StoredNode {
-        left: save_node(&node.left, file, path)?,
-        right: save_node(&node.right, file, path)?,
+        left: save_node(&node.left, file, path, offset, pending)?,
+        right: save_node(&node.right, file, path, offset, pending)?,
         spans: node.spans.clone(),
     };
     let bytes = serde_json::to_vec(&record)?;
-    let id = file
-        .metadata()?
-        .len()
-        .checked_add(1)
-        .context("index capacity")?;
+    let id = offset.checked_add(1).context("index capacity")?;
     file.write_all(&(u32::try_from(bytes.len())?).to_le_bytes())?;
     file.write_all(&bytes)?;
-    saved.insert(path.into(), id);
+    *offset = offset
+        .checked_add(4 + bytes.len() as u64)
+        .context("index capacity")?;
+    pending.push((node.clone(), id));
     Ok(Some(id))
 }
 

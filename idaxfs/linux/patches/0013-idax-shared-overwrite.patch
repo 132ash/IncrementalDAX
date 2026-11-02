@@ -1,0 +1,73 @@
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -663,6 +663,54 @@
+ }
+ 
+ #ifdef CONFIG_FS_DAX
++/* idax's cached private-page writer can update one initialized page without
++ * allocating extents or changing inode size. Like DIO overwrites, it may hold
++ * i_rwsem shared once security changes and extension have been excluded.
++ * A zero return from the cache consumes nothing and retries the normal path.
++ * Positive short copies finish this syscall rather than dropping i_rwsem and
++ * interleaving an exclusive remainder with another writer to the same page. */
++static bool ext4_idax_cached_overwrite(struct kiocb *iocb, struct iov_iter *from,
++				     ssize_t *result)
++{
++	struct inode *inode = file_inode(iocb->ki_filp);
++	size_t count = iov_iter_count(from);
++	loff_t pos = iocb->ki_pos, size, disksize;
++	ssize_t ret = 0;
++	bool handled = false;
++
++	if (!user_backed_iter(from) || !count || pos < 0 ||
++	    (iocb->ki_flags & IOCB_APPEND) ||
++	    count > PAGE_SIZE - offset_in_page(pos))
++		return false;
++
++	inode_lock_shared(inode);
++	size = i_size_read(inode);
++	disksize = READ_ONCE(EXT4_I(inode)->i_disksize);
++	if (!IS_NOSEC(inode) || pos >= size || count > size - pos ||
++	    pos >= disksize || count > disksize - pos ||
++	    mapping_mapped(inode->i_mapping))
++		goto out;
++
++	ret = ext4_write_checks(iocb, from);
++	if (ret <= 0) {
++		handled = true;
++		goto out;
++	}
++	/* Only a valid cached private page can consume this write. A hole,
++	 * unwritten extent, stale cookie or absent page goes back to the
++	 * exclusive path; allocating iomap is never called under shared lock. */
++	ret = dax_private_cached_rw(EXT4_SB(inode->i_sb)->s_daxdev,
++		inode->i_mapping, iocb->ki_pos, iov_iter_count(from), from,
++		READ_ONCE(EXT4_I(inode)->i_es_seq));
++	if (ret > 0)
++		iocb->ki_pos += ret;
++	handled = ret != 0;
++out:
++	inode_unlock_shared(inode);
++	*result = ret;
++	return handled;
++}
++
+ static ssize_t
+ ext4_dax_write_iter(struct kiocb *iocb, struct iov_iter *from)
+ {
+@@ -673,9 +721,12 @@
+ 	bool extend = false;
+ 	struct inode *inode = file_inode(iocb->ki_filp);
+ 
+-	if (dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev) &&
+-	    (iocb->ki_flags & (IOCB_NOWAIT | IOCB_ATOMIC)))
+-		return -EOPNOTSUPP;
++	if (dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev)) {
++		if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_ATOMIC))
++			return -EOPNOTSUPP;
++		if (ext4_idax_cached_overwrite(iocb, from, &ret))
++			return ret > 0 ? generic_write_sync(iocb, ret) : ret;
++	}
+ 
+ 	if (iocb->ki_flags & IOCB_NOWAIT) {
+ 		if (!inode_trylock(inode))

@@ -2,21 +2,46 @@
 //! socket. Neither channel knows about ext4, KVM addresses or the layer catalog.
 use anyhow::{ensure, Context, Result};
 use incremental_dax::overlay_upper::{recover_seal, OverlayUpper, SealedUpper};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
+    io::{BufRead, BufReader, BufWriter, Read, Write},
+    os::{
+        fd::AsRawFd,
+        unix::net::{UnixListener, UnixStream},
+    },
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::Instant,
 };
+
+#[derive(Default, Serialize)]
+struct RequestStats {
+    batches: u64,
+    requests: u64,
+    merged_writes: u64,
+    read_ns: u64,
+    write_ns: u64,
+    flush_ns: u64,
+    lock_wait_ns: u64,
+}
 
 struct Backend {
     runtime: tokio::runtime::Runtime,
     upper: OverlayUpper,
+    prepared: Option<OverlayUpper>,
     sealed: Option<SealedUpper>,
     directory: PathBuf,
     owner: String,
+    session: String,
+    stats: RequestStats,
+}
+
+fn new_session() -> Result<String> {
+    let mut bytes = [0u8; 16];
+    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn publish_epoch(directory: &std::path::Path, epoch: u64) -> Result<()> {
@@ -32,6 +57,11 @@ fn publish_epoch(directory: &std::path::Path, epoch: u64) -> Result<()> {
 }
 
 impl Backend {
+    fn cursor(&self) -> Value {
+        json!({"identity": self.upper.identity(), "session": self.session,
+               "sequence": self.upper.sequence()})
+    }
+
     // Reserve the next owner/files while the old epoch is still abortable.
     fn next_upper(&self) -> Result<OverlayUpper> {
         let epoch = self.upper.identity().epoch + 1;
@@ -58,10 +88,38 @@ impl Backend {
 
     fn control(&mut self, request: Value) -> Result<Value> {
         match request["operation"].as_str().context("missing operation")? {
+            "metrics" => Ok(json!({"requests": self.stats,
+                "flush": self.upper.flush_stats(), "epoch": self.upper.identity().epoch})),
             "status" => Ok(
                 json!({"identity": self.upper.identity(), "sequence": self.upper.sequence(),
-                "length": self.upper.length(), "pages": self.upper.delta(), "path": self.upper.path(), "sealed": self.sealed}),
+                "length": self.upper.length(), "pages": self.upper.delta(), "path": self.upper.path(),
+                "sealed": self.sealed, "cursor": self.cursor()}),
             ),
+            "receipt_changes" => {
+                let cursor = &request["cursor"];
+                let since = if cursor.is_null() {
+                    0
+                } else {
+                    cursor["sequence"]
+                        .as_u64()
+                        .context("invalid receipt cursor sequence")?
+                };
+                let reset = cursor.is_null()
+                    || cursor["session"].as_str() != Some(self.session.as_str())
+                    || cursor["identity"] != serde_json::to_value(self.upper.identity())?
+                    || since > self.upper.sequence();
+                let pages = if reset {
+                    self.upper.delta()
+                } else {
+                    self.upper.delta_since(since)?
+                };
+                Ok(
+                    json!({"identity": self.upper.identity(), "sequence": self.upper.sequence(),
+                    "length": self.upper.length(), "pages": pages, "path": self.upper.path(),
+                    "sealed": self.sealed.is_some(), "cursor": self.cursor(), "reset": reset,
+                    "receipt_pages": self.upper.receipt_count()}),
+                )
+            }
             "flush" => Ok(serde_json::to_value(
                 self.runtime.block_on(self.upper.flush())?,
             )?),
@@ -101,7 +159,10 @@ impl Backend {
                     request["epoch"].as_u64() == Some(self.upper.identity().epoch + 1),
                     "wrong next epoch"
                 );
-                let next = self.next_upper()?;
+                if self.prepared.is_none() {
+                    self.prepared = Some(self.next_upper()?);
+                }
+                let next = self.prepared.as_ref().unwrap();
                 Ok(json!({"identity": next.identity(), "path": next.path()}))
             }
             "rotate" => {
@@ -115,7 +176,10 @@ impl Backend {
                 ensure!(self.sealed.is_some(), "old epoch has not sealed");
                 let epoch = self.upper.identity().epoch + 1;
                 ensure!(request["epoch"].as_u64() == Some(epoch), "wrong next epoch");
-                let next = self.next_upper()?;
+                let next = match self.prepared.take() {
+                    Some(next) => next,
+                    None => self.next_upper()?,
+                };
                 publish_epoch(&self.directory, epoch)?;
                 self.upper = next;
                 self.sealed = None;
@@ -124,7 +188,41 @@ impl Backend {
             _ => anyhow::bail!("unknown operation"),
         }
     }
+    #[cfg(test)]
     fn request(
+        &mut self,
+        command: u16,
+        flags: u16,
+        offset: u64,
+        length: usize,
+        bytes: &[u8],
+    ) -> Result<Vec<u8>> {
+        let runtime = self.runtime.handle().clone();
+        runtime.block_on(self.request_async(command, flags, offset, length, bytes))
+    }
+
+    async fn request_async(
+        &mut self,
+        command: u16,
+        flags: u16,
+        offset: u64,
+        length: usize,
+        bytes: &[u8],
+    ) -> Result<Vec<u8>> {
+        self.stats.requests += 1;
+        let started = Instant::now();
+        let result = self.request_inner(command, flags, offset, length, bytes).await;
+        let elapsed = started.elapsed().as_nanos() as u64;
+        match command {
+            0 => self.stats.read_ns += elapsed,
+            1 => self.stats.write_ns += elapsed,
+            3 => self.stats.flush_ns += elapsed,
+            _ => (),
+        }
+        result
+    }
+
+    async fn request_inner(
         &mut self,
         command: u16,
         flags: u16,
@@ -138,34 +236,25 @@ impl Backend {
         );
         ensure!(flags & !1 == 0, "unsupported request flags");
         match command {
-            0 => self.runtime.block_on(self.upper.read(offset, length)),
+            0 => self.upper.read(offset, length).await,
             1 => {
                 ensure!(
                     offset % 4096 == 0
                         && length > 0
                         && length % 4096 == 0
+                        && bytes.len() == length
                         && offset <= self.upper.length()
                         && length as u64 <= self.upper.length() - offset,
                     "NBD writes must contain whole device pages"
                 );
-                let identity = self.upper.identity().clone();
-                for (n, page) in bytes.chunks_exact(4096).enumerate() {
-                    self.runtime.block_on(self.upper.write_page(
-                        &identity,
-                        offset + n as u64 * 4096,
-                        page,
-                    ))?;
-                    // The service is the receipt consumer. The retained delta
-                    // supports batched status/replay without growing a queue.
-                    self.upper.drain(256);
-                }
+                self.upper.write_pages_coalesced(offset, bytes).await?;
                 if flags & 1 != 0 {
-                    self.runtime.block_on(self.upper.flush())?;
+                    self.upper.flush().await?;
                 }
                 Ok(vec![])
             }
             3 => {
-                self.runtime.block_on(self.upper.flush())?;
+                self.upper.flush().await?;
                 Ok(vec![])
             }
             _ => anyhow::bail!("unsupported NBD command"),
@@ -173,20 +262,27 @@ impl Backend {
     }
 }
 
-fn nbd(mut stream: UnixStream, backend: &Mutex<Backend>) -> Result<()> {
-    let size = backend.lock().unwrap().upper.length();
-    // QEMU supports oldstyle NBD for a single unnamed export. Advertising only
-    // FLUSH and FUA keeps the protocol small; discard is not advertised.
-    stream.write_all(b"NBDMAGIC")?;
-    stream.write_all(&0x0000_4202_8186_1253u64.to_be_bytes())?;
-    stream.write_all(&size.to_be_bytes())?;
-    stream.write_all(&13u32.to_be_bytes())?; // HAS_FLAGS | SEND_FLUSH | SEND_FUA
-    stream.write_all(&[0; 124])?;
-    loop {
+// Oldstyle negotiation has no block-size option. QEMU can legally combine
+// BIOs into requests up to 32 MiB; batching has a separate working-set budget.
+const NBD_MAX_BYTES: usize = 32 * 1024 * 1024;
+const NBD_BATCH_BYTES: usize = 1024 * 1024;
+const NBD_BATCH_REQUESTS: usize = 32;
+
+struct NbdRequest {
+    handle: [u8; 8],
+    command: u16,
+    flags: u16,
+    offset: u64,
+    length: usize,
+    data: Vec<u8>,
+}
+
+impl NbdRequest {
+    fn read(stream: &mut impl Read) -> Result<Option<Self>> {
         let mut header = [0; 28];
         if let Err(error) = stream.read_exact(&mut header) {
             if error.kind() == std::io::ErrorKind::UnexpectedEof {
-                return Ok(());
+                return Ok(None);
             }
             return Err(error.into());
         }
@@ -197,26 +293,231 @@ fn nbd(mut stream: UnixStream, backend: &Mutex<Backend>) -> Result<()> {
         let flags = u16::from_be_bytes(header[4..6].try_into()?);
         let command = u16::from_be_bytes(header[6..8].try_into()?);
         if command == 2 {
-            return Ok(());
+            return Ok(None);
         }
         let offset = u64::from_be_bytes(header[16..24].try_into()?);
         let length = u32::from_be_bytes(header[24..].try_into()?) as usize;
-        ensure!(length <= 1024 * 1024, "request exceeds bounded NBD buffer");
+        ensure!(
+            length <= NBD_MAX_BYTES,
+            "request exceeds bounded NBD buffer"
+        );
         let mut data = vec![0; if command == 1 { length } else { 0 }];
         stream.read_exact(&mut data)?;
-        let result = backend
-            .lock()
-            .unwrap()
-            .request(command, flags, offset, length, &data);
-        let error = if result.is_ok() { 0u32 } else { 5u32 };
-        stream.write_all(&0x6744_6698u32.to_be_bytes())?;
-        stream.write_all(&error.to_be_bytes())?;
-        stream.write_all(&header[8..16])?;
+        Ok(Some(Self {
+            handle: header[8..16].try_into()?,
+            command,
+            flags,
+            offset,
+            length,
+            data,
+        }))
+    }
+
+    fn plain_write(&self) -> bool {
+        self.command == 1
+            && self.flags == 0
+            && self.length > 0
+            && self.offset % 4096 == 0
+            && self.length % 4096 == 0
+    }
+
+    fn reply(&self, output: &mut impl Write, result: Result<Vec<u8>>) -> Result<()> {
+        let mut header = [0; 16];
+        header[..4].copy_from_slice(&0x6744_6698u32.to_be_bytes());
+        header[4..8].copy_from_slice(&(if result.is_ok() { 0u32 } else { 5u32 }).to_be_bytes());
+        header[8..].copy_from_slice(&self.handle);
+        output.write_all(&header)?;
         match result {
-            Ok(bytes) => stream.write_all(&bytes)?,
-            Err(error) => eprintln!("NBD command {command}: {error:#}"),
+            Ok(bytes) => output.write_all(&bytes)?,
+            Err(error) => eprintln!("NBD command {}: {error:#}", self.command),
+        }
+        Ok(())
+    }
+}
+
+fn nbd(mut stream: UnixStream, backend: &Mutex<Backend>) -> Result<()> {
+    let size = backend.lock().unwrap().upper.length();
+    // One block connection owns the request order, including FLUSH and FUA.
+    stream.write_all(b"NBDMAGIC")?;
+    stream.write_all(&0x0000_4202_8186_1253u64.to_be_bytes())?;
+    stream.write_all(&size.to_be_bytes())?;
+    stream.write_all(&13u32.to_be_bytes())?; // HAS_FLAGS | SEND_FLUSH | SEND_FUA
+    stream.write_all(&[0; 124])?;
+    let mut input = BufReader::with_capacity(64 * 1024, stream.try_clone()?);
+    let mut output = BufWriter::with_capacity(64 * 1024, stream);
+    while let Some(first) = NbdRequest::read(&mut input)? {
+        // Count read replies as well as write payloads. A request larger than
+        // the batch budget runs alone, bounded by the protocol maximum.
+        let mut batch_bytes = first.length;
+        let mut requests = vec![first];
+        let mut disconnected = false;
+        while requests.len() < NBD_BATCH_REQUESTS
+            && batch_bytes < NBD_BATCH_BYTES
+            && complete_request_ready(&input, NBD_BATCH_BYTES - batch_bytes)?
+        {
+            match NbdRequest::read(&mut input)? {
+                Some(request) => {
+                    batch_bytes += request.length;
+                    requests.push(request);
+                }
+                None => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+        nbd_batch(backend, &requests, &mut output)?;
+        output.flush()?;
+        if disconnected {
+            break;
         }
     }
+    Ok(())
+}
+
+// Inspect only bytes already in the socket. Partial headers/payloads are left
+// for the next blocking read, after this batch's replies have been sent.
+fn complete_request_ready(input: &BufReader<UnixStream>, budget: usize) -> Result<bool> {
+    let buffered = input.buffer();
+    let mut header = [0u8; 28];
+    let copied = buffered.len().min(header.len());
+    header[..copied].copy_from_slice(&buffered[..copied]);
+    let payload_length = |header: &[u8; 28]| {
+        if u16::from_be_bytes([header[6], header[7]]) == 1 {
+            u32::from_be_bytes(header[24..28].try_into().unwrap()) as usize
+        } else {
+            0
+        }
+    };
+    if copied == header.len() {
+        if u32::from_be_bytes(header[24..28].try_into()?) as usize > budget {
+            return Ok(false);
+        }
+        let length = payload_length(&header);
+        if length > NBD_MAX_BYTES || buffered.len() >= header.len() + length {
+            return Ok(true);
+        }
+    }
+    let stream = input.get_ref();
+    let mut available: libc::c_int = 0;
+    // SAFETY: live socket descriptor and writable integer output.
+    let ret = unsafe { libc::ioctl(stream.as_raw_fd(), libc::FIONREAD, &mut available) };
+    if ret < 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    if buffered.len() + (available as usize) < header.len() {
+        return Ok(false);
+    }
+    if copied < header.len() {
+        // SAFETY: the remaining header slice is writable and MSG_PEEK leaves
+        // socket bytes in place for BufReader to consume with the payload.
+        let count = unsafe {
+            libc::recv(
+                stream.as_raw_fd(),
+                header[copied..].as_mut_ptr().cast(),
+                header.len() - copied,
+                libc::MSG_PEEK | libc::MSG_DONTWAIT,
+            )
+        };
+        if count < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::WouldBlock {
+                return Ok(false);
+            }
+            return Err(error.into());
+        }
+        if count as usize != header.len() - copied {
+            return Ok(false);
+        }
+    }
+    if u32::from_be_bytes(header[24..28].try_into()?) as usize > budget {
+        return Ok(false);
+    }
+    let length = payload_length(&header);
+    Ok(length > NBD_MAX_BYTES || buffered.len() + (available as usize) >= 28 + length)
+}
+
+fn nbd_batch(
+    backend: &Mutex<Backend>,
+    requests: &[NbdRequest],
+    output: &mut impl Write,
+) -> Result<()> {
+    let started = Instant::now();
+    let mut backend = backend.lock().unwrap();
+    backend.stats.lock_wait_ns += started.elapsed().as_nanos() as u64;
+    backend.stats.batches += 1;
+    let runtime = backend.runtime.handle().clone();
+    let replies = runtime.block_on(async {
+    let mut first = 0;
+    let mut replies = Vec::new();
+    while first < requests.len() {
+        let request = &requests[first];
+        let mut end = first + 1;
+        let mut length = request.length;
+        if request.plain_write() {
+            while end < requests.len()
+                && requests[end].plain_write()
+                && request.offset.checked_add(length as u64) == Some(requests[end].offset)
+                && length + requests[end].length <= NBD_BATCH_BYTES
+                && request
+                    .offset
+                    .checked_add((length + requests[end].length) as u64)
+                    .is_some_and(|end| end <= backend.upper.length())
+            {
+                length += requests[end].length;
+                end += 1;
+            }
+        }
+        if end == first + 1 {
+            replies.push(backend.request_async(
+                request.command,
+                request.flags,
+                request.offset,
+                request.length,
+                &request.data,
+            ).await);
+        } else {
+            let mut payload = Vec::with_capacity(length);
+            for request in &requests[first..end] {
+                payload.extend_from_slice(&request.data);
+            }
+            let result = backend.request_async(1, 0, request.offset, length, &payload).await;
+            backend.stats.merged_writes += (end - first - 1) as u64;
+            match result {
+                Ok(_) => {
+                    for _ in first..end {
+                        replies.push(Ok(Vec::new()));
+                    }
+                }
+                Err(error) => {
+                    for _ in first..end {
+                        replies.push(Err(anyhow::anyhow!("{error:#}")));
+                    }
+                }
+            }
+        }
+        first = end;
+    }
+    replies
+    });
+    drop(backend);
+    for (request, result) in requests.iter().zip(replies) {
+        request.reply(output, result)?;
+    }
+    Ok(())
+}
+
+fn write_control_response(stream: impl Write, value: &Value) -> Result<()> {
+    // A status/seal response contains every receipt. Serializing directly to
+    // UnixStream issues a syscall for each JSON token (including string bytes),
+    // making control latency and background polling scale with token count.
+    // Bound the buffer independently of the delta size and flush the complete
+    // newline-delimited reply before accepting another control connection.
+    let mut output = BufWriter::with_capacity(64 * 1024, stream);
+    serde_json::to_writer(&mut output, value)?;
+    output.write_all(b"\n")?;
+    output.flush()?;
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -257,9 +558,12 @@ fn main() -> Result<()> {
     let backend = Arc::new(Mutex::new(Backend {
         runtime,
         upper,
+        prepared: None,
         sealed,
         directory,
         owner,
+        session: new_session()?,
+        stats: RequestStats::default(),
     }));
     let data_listener = UnixListener::bind(&args[2])?;
     let control_listener = UnixListener::bind(&args[3])?;
@@ -286,8 +590,383 @@ fn main() -> Result<()> {
             Ok(value) => json!({"ok": value}),
             Err(error) => json!({"error": format!("{error:#}")}),
         };
-        serde_json::to_writer(&mut stream, &value)?;
-        stream.write_all(b"\n")?;
+        write_control_response(&mut stream, &value)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn queued_request(
+        handle: u64,
+        command: u16,
+        flags: u16,
+        offset: u64,
+        data: Vec<u8>,
+    ) -> NbdRequest {
+        NbdRequest {
+            handle: handle.to_be_bytes(),
+            command,
+            flags,
+            offset,
+            length: data.len(),
+            data: if command == 1 { data } else { Vec::new() },
+        }
+    }
+
+    fn read_reply(
+        stream: &mut UnixStream,
+        handle: u64,
+        error: u32,
+        length: usize,
+    ) -> Result<Vec<u8>> {
+        let mut header = [0; 16];
+        stream.read_exact(&mut header)?;
+        assert_eq!(&header[..4], &0x6744_6698u32.to_be_bytes());
+        assert_eq!(&header[4..8], &error.to_be_bytes());
+        assert_eq!(&header[8..], &handle.to_be_bytes());
+        let mut bytes = vec![0; length];
+        stream.read_exact(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    #[test]
+    fn queued_writes_preserve_flush_fua_read_and_error_order() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let backend = Mutex::new(cursor_backend(directory.path())?);
+        let (mut client, mut server) = UnixStream::pair()?;
+        client.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+        let requests = [
+            queued_request(1, 1, 0, 0, vec![1; 4096]),
+            queued_request(2, 1, 0, 4096, vec![2; 4096]),
+            queued_request(3, 3, 0, 0, Vec::new()),
+            queued_request(4, 1, 1, 0, vec![3; 4096]),
+            queued_request(5, 0, 0, 0, vec![0; 8192]),
+            queued_request(6, 1, 0, 15 * 4096, vec![4; 4096]),
+            queued_request(7, 1, 0, 16 * 4096, vec![5; 4096]),
+            queued_request(8, 3, 0, 0, Vec::new()),
+        ];
+        std::thread::scope(|scope| -> Result<()> {
+            let backend = &backend;
+            let worker = scope.spawn(move || nbd_batch(backend, &requests, &mut server));
+            for handle in 1..=4 {
+                read_reply(&mut client, handle, 0, 0)?;
+            }
+            assert_eq!(
+                read_reply(&mut client, 5, 0, 8192)?,
+                [vec![3; 4096], vec![2; 4096]].concat()
+            );
+            read_reply(&mut client, 6, 0, 0)?;
+            read_reply(&mut client, 7, 5, 0)?;
+            read_reply(&mut client, 8, 0, 0)?;
+            worker.join().unwrap()
+        })?;
+        let backend = backend.into_inner().unwrap();
+        assert_eq!(backend.stats.merged_writes, 1);
+        assert_eq!(backend.upper.flush_stats().calls, 4);
+        drop(backend);
+        let runtime = tokio::runtime::Runtime::new()?;
+        runtime.block_on(async {
+            let upper = OverlayUpper::reopen(directory.path().join("epoch-1"), 256).await?;
+            assert_eq!(
+                upper.read(0, 8192).await?,
+                [vec![3; 4096], vec![2; 4096]].concat()
+            );
+            assert_eq!(upper.read(15 * 4096, 4096).await?, vec![4; 4096]);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn large_nbd_requests_preserve_fua_reads_and_restart() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let backend = Mutex::new(cursor_backend_with_length(directory.path(), NBD_MAX_BYTES as u64)?);
+        let (mut client, server) = UnixStream::pair()?;
+        client.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+        let send_header = |client: &mut UnixStream, command: u16, flags: u16,
+                           handle: u64, length: usize| -> Result<()> {
+            let mut header = [0; 28];
+            header[..4].copy_from_slice(&0x2560_9513u32.to_be_bytes());
+            header[4..6].copy_from_slice(&flags.to_be_bytes());
+            header[6..8].copy_from_slice(&command.to_be_bytes());
+            header[8..16].copy_from_slice(&handle.to_be_bytes());
+            header[24..28].copy_from_slice(&(length as u32).to_be_bytes());
+            client.write_all(&header)?;
+            Ok(())
+        };
+        std::thread::scope(|scope| -> Result<()> {
+            let worker = scope.spawn(|| nbd(server, &backend));
+            let mut hello = [0; 152];
+            client.read_exact(&mut hello)?;
+            for (n, length) in [2 * 1024 * 1024, NBD_MAX_BYTES].into_iter().enumerate() {
+                let payload = vec![6 + n as u8; length];
+                send_header(&mut client, 1, 1, n as u64 * 2, length)?;
+                client.write_all(&payload)?;
+                read_reply(&mut client, n as u64 * 2, 0, 0)?;
+                send_header(&mut client, 0, 0, n as u64 * 2 + 1, length)?;
+                assert_eq!(read_reply(&mut client, n as u64 * 2 + 1, 0, length)?, payload);
+            }
+            // Both headers are already queued; the read replies must still be
+            // processed in separate batches rather than retaining 64 MiB.
+            send_header(&mut client, 0, 0, 4, NBD_MAX_BYTES)?;
+            send_header(&mut client, 0, 0, 5, NBD_MAX_BYTES)?;
+            for handle in [4, 5] {
+                assert!(read_reply(&mut client, handle, 0, NBD_MAX_BYTES)?.iter().all(|v| *v == 7));
+            }
+            send_header(&mut client, 2, 0, 6, 0)?;
+            worker.join().unwrap()
+        })?;
+        let backend = backend.into_inner().unwrap();
+        assert_eq!(backend.stats.requests, 6);
+        assert_eq!(backend.stats.batches, 6);
+        assert_eq!(backend.upper.flush_stats().calls, 3);
+        drop(backend);
+        tokio::runtime::Runtime::new()?.block_on(async {
+            let upper = OverlayUpper::reopen(directory.path().join("epoch-1"), 256).await?;
+            assert!(upper.read(0, NBD_MAX_BYTES).await?.iter().all(|v| *v == 7));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn isolated_nbd_fua_replies_without_waiting_for_a_batch() -> Result<()> {
+        for partial in [12, 28 + 2048, 28 + 4095] {
+            let directory = tempfile::tempdir()?;
+            let backend = Mutex::new(cursor_backend(directory.path())?);
+            let (mut client, server) = UnixStream::pair()?;
+            client.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+            std::thread::scope(|scope| -> Result<()> {
+                let worker = scope.spawn(|| nbd(server, &backend));
+                let mut hello = [0; 152];
+                client.read_exact(&mut hello)?;
+                assert_eq!(&hello[..8], b"NBDMAGIC");
+                let mut request = Vec::new();
+                request.extend_from_slice(&0x2560_9513u32.to_be_bytes());
+                request.extend_from_slice(&1u16.to_be_bytes());
+                request.extend_from_slice(&1u16.to_be_bytes());
+                request.extend_from_slice(&9u64.to_be_bytes());
+                request.extend_from_slice(&0u64.to_be_bytes());
+                request.extend_from_slice(&4096u32.to_be_bytes());
+                request.extend_from_slice(&[7; 4096]);
+                let mut next = request.clone();
+                next[8..16].copy_from_slice(&10u64.to_be_bytes());
+                client.write_all(&[request, next[..partial].to_vec()].concat())?;
+                read_reply(&mut client, 9, 0, 0)?;
+                let mut disconnect = next[..28].to_vec();
+                disconnect[4..6].copy_from_slice(&0u16.to_be_bytes());
+                disconnect[6..8].copy_from_slice(&2u16.to_be_bytes());
+                disconnect[24..28].copy_from_slice(&0u32.to_be_bytes());
+                client.write_all(&[next[partial..].to_vec(), disconnect].concat())?;
+                read_reply(&mut client, 10, 0, 0)?;
+                worker.join().unwrap()
+            })?;
+            assert_eq!(backend.lock().unwrap().upper.flush_stats().calls, 3);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn prepared_upper_is_retained_until_durable_rotation() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let runtime = tokio::runtime::Runtime::new()?;
+        let upper = runtime.block_on(OverlayUpper::create(
+            directory.path().join("epoch-1"),
+            "test",
+            1,
+            8192,
+            256,
+        ))?;
+        let mut backend = Backend {
+            runtime,
+            upper,
+            prepared: None,
+            sealed: None,
+            directory: directory.path().to_owned(),
+            owner: "test".into(),
+            session: "session-test".into(),
+            stats: RequestStats::default(),
+        };
+        let next = backend.control(json!({"operation": "prepare", "epoch": 2}))?;
+        assert_eq!(
+            next,
+            backend.control(json!({"operation": "prepare", "epoch": 2}))?
+        );
+        assert!(backend
+            .control(json!({"operation": "rotate", "epoch": 2}))
+            .is_err());
+        backend.request(1, 1, 0, 8192, &[7; 8192])?;
+        backend.control(json!({"operation": "seal", "epoch": 1, "sequence": 2}))?;
+        assert_eq!(
+            next,
+            backend.control(json!({"operation": "rotate", "epoch": 2}))?
+        );
+        assert_eq!(backend.upper.sequence(), 0);
+        assert_eq!(
+            next,
+            backend.control(json!({"operation": "rotate", "epoch": 2}))?
+        );
+        Ok(())
+    }
+
+    #[derive(Default)]
+    struct Writes {
+        bytes: Vec<u8>,
+        calls: usize,
+        flushed: bool,
+    }
+
+    impl Write for Writes {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.calls += 1;
+            self.bytes.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.flushed = true;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn receipt_reply_batches_writes_and_flushes_a_complete_line() {
+        let pages: Vec<_> = (0..8192)
+            .map(|n| {
+                json!({"logical": n * 4096u64, "offset": (n + 1) * 4096u64,
+                "identity": {"owner": "/runtime/overlay/epoch-1", "epoch": 1}, "sequence": n + 1})
+            })
+            .collect();
+        let value = json!({"ok": {"pages": pages}});
+        let mut writes = Writes::default();
+        write_control_response(&mut writes, &value).unwrap();
+        assert_eq!(writes.bytes.last(), Some(&b'\n'));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&writes.bytes).unwrap(),
+            value
+        );
+        assert!(writes.flushed);
+        assert!(writes.calls <= writes.bytes.len() / (64 * 1024) + 2);
+    }
+
+    fn cursor_backend(directory: &std::path::Path) -> Result<Backend> {
+        cursor_backend_with_length(directory, 16 * 4096)
+    }
+
+    fn cursor_backend_with_length(directory: &std::path::Path, length: u64) -> Result<Backend> {
+        let runtime = tokio::runtime::Runtime::new()?;
+        let upper = runtime.block_on(OverlayUpper::create(
+            directory.join("epoch-1"),
+            "cursor",
+            1,
+            length,
+            256,
+        ))?;
+        Ok(Backend {
+            runtime,
+            upper,
+            prepared: None,
+            sealed: None,
+            directory: directory.to_owned(),
+            owner: "cursor".into(),
+            session: "first-process".into(),
+            stats: RequestStats::default(),
+        })
+    }
+
+    #[test]
+    fn receipt_cursor_coalesces_writes_and_resets_invalid_incarnations() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut backend = cursor_backend(directory.path())?;
+        backend.request(1, 0, 0, 8192, &[7; 8192])?;
+        let full = backend.control(json!({"operation":"status"}))?;
+        assert_eq!(full["pages"].as_array().unwrap().len(), 2);
+        let old = full["cursor"].clone();
+        let unchanged = backend.control(json!({"operation":"receipt_changes", "cursor":old}))?;
+        assert_eq!(unchanged["reset"], false);
+        assert!(unchanged["pages"].as_array().unwrap().is_empty());
+        for _ in 0..128 {
+            backend.request(1, 0, 0, 4096, &[9; 4096])?;
+        }
+        backend.request(1, 0, 4096, 4096, &[0; 4096])?;
+        let change = backend.control(json!({"operation":"receipt_changes", "cursor":old}))?;
+        assert_eq!(change["receipt_pages"], 2);
+        assert_eq!(change["pages"].as_array().unwrap().len(), 2);
+        assert!(change["pages"][1]["offset"].is_null());
+        assert_eq!(
+            change,
+            backend.control(json!({"operation":"receipt_changes", "cursor":old}))?
+        );
+        let current = change["cursor"].clone();
+        let mut future = current.clone();
+        future["sequence"] = json!(u64::MAX);
+        let reset = backend.control(json!({"operation":"receipt_changes", "cursor":future}))?;
+        assert_eq!(reset["reset"], true);
+        assert_eq!(reset["pages"].as_array().unwrap().len(), 2);
+        let mut stale_epoch = current.clone();
+        stale_epoch["identity"]["epoch"] = json!(99);
+        assert_eq!(
+            backend.control(json!({"operation":"receipt_changes", "cursor":stale_epoch}))?["reset"],
+            true
+        );
+        backend.session = "second-process".into();
+        assert_eq!(
+            backend.control(json!({"operation":"receipt_changes", "cursor":current}))?["reset"],
+            true
+        );
+        assert!(backend
+            .control(json!({"operation":"receipt_changes", "cursor":{"sequence":-1}}))
+            .is_err());
+        assert_eq!(
+            backend.control(json!({"operation":"receipt_changes"}))?["reset"],
+            true
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn receipt_cursors_do_not_replace_final_fences_or_epoch_rotation() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut backend = cursor_backend(directory.path())?;
+        backend.request(1, 0, 0, 4096, &[7; 4096])?;
+        let before = backend.control(json!({"operation":"status"}))?;
+        let next = backend.control(json!({"operation":"prepare", "epoch":2}))?;
+        assert_eq!(
+            next,
+            backend.control(json!({"operation":"prepare", "epoch":2}))?
+        );
+        backend.request(1, 0, 0, 4096, &[8; 4096])?;
+        assert!(backend
+            .control(json!({"operation":"seal", "epoch":1, "sequence":before["sequence"]}))
+            .is_err());
+        let final_status = backend.control(json!({"operation":"status"}))?;
+        let sealed = backend
+            .control(json!({"operation":"seal", "epoch":1, "sequence":final_status["sequence"]}))?;
+        assert_eq!(sealed["pages"], final_status["pages"]);
+        let changes = backend
+            .control(json!({"operation":"receipt_changes", "cursor":final_status["cursor"]}))?;
+        assert_eq!(changes["sealed"], true);
+        assert!(changes["pages"].as_array().unwrap().is_empty());
+        assert_eq!(
+            next,
+            backend.control(json!({"operation":"rotate", "epoch":2}))?
+        );
+        assert_eq!(
+            next,
+            backend.control(json!({"operation":"rotate", "epoch":2}))?
+        );
+        let reset =
+            backend.control(json!({"operation":"receipt_changes", "cursor":before["cursor"]}))?;
+        assert_eq!(reset["reset"], true);
+        assert!(reset["pages"].as_array().unwrap().is_empty());
+        assert_eq!(backend.upper.receipt_count(), 0);
+        backend.request(1, 0, 4096, 4096, &[0; 4096])?;
+        let zero =
+            backend.control(json!({"operation":"receipt_changes", "cursor":reset["cursor"]}))?;
+        assert_eq!(zero["reset"], false);
+        assert_eq!(zero["pages"].as_array().unwrap().len(), 1);
+        assert!(zero["pages"][0]["offset"].is_null());
+        Ok(())
+    }
 }

@@ -20,13 +20,13 @@ def main():
     parser.add_argument("--profile", choices=("basic", "kasan", "kcsan", "kcsan-strict"), default="basic")
     parser.add_argument("--interactive", action="store_true")
     parser.add_argument("--log", type=Path)
-    parser.add_argument("--suite", choices=("environment", "a9", "a10", "a11", "a12", "a13"), default="environment")
+    parser.add_argument("--suite", choices=("environment", "shared", "private", "mmap", "checkpoint", "reclaim", "filesystem"), default="environment")
     args = parser.parse_args()
     if args.suite != "environment":
-        step = args.suite.upper()
+        suite = args.suite
         if args.interactive or args.log or args.profile == "kcsan-strict":
-            parser.error(f"{step} uses steps/{step}/validation logs and basic/kasan/kcsan automatic tests")
-        run(sys.executable, str(PROJECT / f"steps/{step}/run.py"), "--profile", args.profile)
+            parser.error("Use the selected suite runner with basic, kasan or kcsan")
+        run(sys.executable, str(PROJECT / f"tests/guest/{suite}/run.py"), "--profile", args.profile)
         return
     kernel = PROJECT / f"build/kernel-{args.profile}/arch/x86/boot/bzImage"
     base = PROJECT / "runtime/images/guest-root.ext4"
@@ -76,7 +76,7 @@ def main():
         if "GUEST_ENV_PASS" not in output or "GUEST_ENV_FAIL" in output:
             raise RuntimeError(f"Guest environment check failed: {log}")
         print(f"PASS: {args.profile}; log: {log}")
-        print("Environment verified, not A9-A13 implementation acceptance.")
+        print("Environment validation passed.")
     base_lock.close()
 
 

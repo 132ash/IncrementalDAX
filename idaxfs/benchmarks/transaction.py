@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Focused KVM comparison: A14 and stock AgentENV OverlayBD."""
+import argparse
+import fcntl
+import json
+import importlib.util
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'Cargo.toml').is_file())
+sys.path.insert(0, str(ROOT / 'benchmarks'))
+from common import Profile, TimedQMP, report, a9
+import checkpoint as cp
+from runtime_table import RuntimeTable
+import overlaybd as a14cp
+from overlaybd import OverlayService, OverlayCheckpoint
+from staging import StagedUpper
+from metrics import ProcessMonitor, daemon_pid
+spec = importlib.util.spec_from_file_location('stock_overlaybd', ROOT / 'benchmarks/baseline.py')
+stock = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(stock)
+OverlayBD = stock.OverlayBD
+
+
+def run_one(parent, manifest, args, system):
+    work = parent / system
+    work.mkdir()
+    a9.save(work / 'config.json', {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()} | dict(system=system))
+    vm = daemon = service = stage = monitor = None
+    layers, preparation = [], {}
+    rows, access, access_io = [], [], {}
+    try:
+        upper = work / 'upper.data'
+        if system == 'a14':
+            start = time.perf_counter_ns()
+            subprocess.run([str(ROOT / 'target/release/idax-filesystem-fixture'), str(parent / 'initial.ext4'), str(work / 'normalized')], check=True)
+            preparation['normalize_ms'] = (time.perf_counter_ns() - start) / 1e6
+            manifest = json.loads((work / 'normalized/manifest.json').read_text())
+            preparation['base_layer_bytes'] = (work / 'normalized/base/upper.data').stat().st_size
+            layers = [work / 'normalized/base/upper.data']
+            service = OverlayService(args.service_bin, work / 'overlay', manifest['length'])
+            drive = service.drive
+        elif system == 'dax':
+            with upper.open('xb') as f:
+                f.truncate(args.mib << 20)
+            drive = upper
+        else:
+            raw = parent / 'initial.ext4'
+            daemon = OverlayBD(work, raw, args.io_engine)
+            drive = daemon.device
+        # cache=none bypasses host block-device page cache in the OverlayBD arm.
+        # Both arms have identical guest kernel, VMM, CPU/RAM and drive settings.
+        vm = a9.VM(work, 'basic', a9.initrd(work, 'CMP', 'benchmarks/guest_init.sh'),
+            suite='CMP', drives=[drive], drive_cache='none', kernel_path=args.kernel, extra_args=['-machine', 'mem-merge=off'])
+        if system != 'overlaybd':
+            table = vm.manager.publish(manifest)
+            runtime = RuntimeTable(table)
+            a9.save(work / 'table1.json', table)
+            a9.save(work / 'layout-1.json', vm.qmp.execute('x-query-idax'))
+        if service and not args.no_stage:
+            stage = StagedUpper(service)
+        if service and args.preload:
+            preload_ctl = OverlayCheckpoint(work / 'checkpoint', vm.qmp, manifest['catalog'],
+                args.control_bin, vm.process.pid, service)
+            preload_start = time.perf_counter_ns()
+            preload_ctl.preload('view1')
+            preparation['storage_preload_ms'] = (time.perf_counter_ns() - preload_start) / 1e6
+        monitor = ProcessMonitor(dict(qemu=vm.process.pid, controller=os.getpid(),
+            **({'backend': service.process.pid} if service else {}),
+            **({'storage_worker': preload_ctl.storage_worker.process.pid} if service and args.preload else {}),
+            **({'backend': daemon_pid(daemon.process.pid, 'uvm-ublk-daemon')} if daemon else {})))
+        vm.qmp.execute('cont')
+        if args.access:
+            access = report(vm, 'CMP_ACCESS')
+            access_io = report(vm, 'CMP_ACCESS_IO')
+        base = 'view1'
+        qmp = TimedQMP(vm.qmp)
+        original = (cp.durable, cp.subprocess.run, cp.BindingManager.publish, cp.Checkpoint._writers_revoked)
+        for generation in range(2, args.rounds + 2):
+            prep = report(vm, 'CMP_PREPARED')
+            assert prep['generation'] == generation
+            profile = Profile()
+            if system != 'overlaybd':
+                resource_before = monitor.read()
+                qmp.profile = Profile()
+                original_a14_durable = a14cp.durable
+                original_a14_many = getattr(a14cp, 'durable_many', None)
+                cp.durable = lambda *a, **kw: profile.time('durable', original[0], *a, **kw)
+                a14cp.durable = cp.durable
+                if original_a14_many:
+                    a14cp.durable_many = lambda *a, **kw: profile.time('durable_group', original_a14_many, *a, **kw)
+                cp.subprocess.run = lambda *a, **kw: profile.time('storage', original[1], *a, **kw)
+                cp.BindingManager.publish = lambda *a, **kw: profile.time('publish', original[2], *a, **kw)
+                cp.Checkpoint._writers_revoked = lambda *a, **kw: profile.time('writer_check', original[3], *a, **kw)
+                try:
+                    if service:
+                        if stage:
+                            status = profile.time('stage_finalize', stage.finalize)
+                        else:
+                            status = profile.time('stage_finalize', service.call, 'status')
+                        original_service_call = service.call
+                        service.call = lambda op, **kw: profile.time('service_' + op, original_service_call, op, **kw)
+                        upper = Path(status['path'])
+                        before_size = upper.stat().st_size
+                        ctl = OverlayCheckpoint(work / 'checkpoint', qmp, manifest['catalog'],
+                            args.control_bin, vm.process.pid, service)
+                    else:
+                        ctl = cp.Checkpoint(work / 'checkpoint', qmp, manifest['catalog'],
+                            args.control_bin, vm.process.pid)
+                    begin_options = dict(status=status) if service else {}
+                    txn = profile.time('begin', ctl.begin, generation, base, upper, prep['changes'], **begin_options)
+                    a9.save(work / f'reserved-{generation}.json', {})
+                    assert report(vm, 'CMP_DETACHED') == generation
+                    delta = profile.time('commit', ctl.commit, txn)
+                    if service:
+                        state = json.loads(txn.read_text())
+                        a9.save(work / f'receipts-{generation}.json', state['changes'])
+                        profile.time('activate_next', ctl.activate_next, txn)
+                        assert upper.stat().st_ino == status['identity']['inode']
+                        assert upper.stat().st_mode & 0o222 == 0
+                        layers.append(upper)
+                    profile.time('runtime_update', runtime.apply, delta)
+                finally:
+                    cp.durable, cp.subprocess.run, cp.BindingManager.publish, cp.Checkpoint._writers_revoked = original
+                    a14cp.durable = original_a14_durable
+                    if original_a14_many:
+                        a14cp.durable_many = original_a14_many
+                    if service and 'original_service_call' in locals():
+                        service.call = original_service_call
+                a9.save(work / f'install-{generation}.json', delta)
+            else:
+                profile.time('restack_rpc', daemon.checkpoint, generation)
+                # Explicit power-loss durability supplement to stock restack:
+                # it appends/renames but does not fsync all new files/directories.
+                def durable():
+                    snapshot = dict(lowers=[dict(file=str(work / 'packed/base.data'))] +
+                        [dict(file=str(work / f'sealed-{g}.data')) for g in range(2, generation + 1)],
+                        upper={}, resultFile=str(work / f'snapshot-{generation}-result.txt'))
+                    # Publish a recoverable named view as AgentENV's snapshot
+                    # wrapper does; a sealed data file alone is not a view.
+                    config_path = work / f'snapshot-{generation}.json'
+                    with config_path.open('x') as f:
+                        json.dump(snapshot, f)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    for path in [work / f'sealed-{generation}.data', work / 'active/upper.data',
+                                 work / 'active/upper.index', work / 'active', work]:
+                        fd = os.open(path, os.O_RDONLY)
+                        try:
+                            os.fsync(fd)
+                        finally:
+                            os.close(fd)
+                profile.time('durability_supplement', durable)
+                a9.save(work / f'install-{generation}.json', {})
+            row = report(vm, 'CMP_FINISHED')
+            row['host_ms'] = dict(profile.ms)
+            row['operation_ms'] = row['prepare_ms'] + row['thaw_ms']
+            if system != 'overlaybd':
+                row['operation_ms'] += sum(row[k] for k in ('dump_ms', 'detach_ms', 'install_ms', 'receipts_ms'))
+                row['operation_ms'] += sum(profile.ms[k] for k in ('begin', 'commit', 'runtime_update', 'stage_finalize', 'activate_next'))
+                row['resources_during_host_handoff'] = monitor.delta(resource_before, monitor.read())
+                row['body_copy_bytes'] = delta['body_copy_bytes']
+                row['index_append_bytes'] = delta['index_append_bytes']
+                if service:
+                    row['staging'] = dict(stage.metrics) if stage else None
+                    row['overlaybd_tail_bytes'] = upper.stat().st_size - before_size
+                    row['sealed_data_pages'] = len(status['pages'])
+                    row['sealed_sequence'] = status['sequence']
+                    row['sealed_identity'] = status['identity']
+                    row['service_status'] = status
+                    row['zero_pages'] = sum(p['offset'] is None for p in status['pages'])
+                    if stage:
+                        stage.close()
+                        stage = StagedUpper(service)
+                row['qmp_calls'] = dict(qmp.profile.calls)
+                row['qmp_ms'] = dict(qmp.profile.ms)
+                row['storage_ms'] = json.loads((work / f'checkpoint/delta-{generation}.json').read_text())['storage_ms']
+                ctl.finish(generation)
+                a9.save(work / f'table{generation}.json', runtime.export())
+                a9.save(work / f'layout-{generation}.json', vm.qmp.execute('x-query-idax'))
+                state = json.loads(txn.read_text())
+                if not service:
+                    upper = Path(state['new_upper'])
+                base = state['name']
+            else:
+                row['operation_ms'] += sum(profile.ms.values())
+            rows.append(row)
+            a9.save(work / f'finished-{generation}.json', {})
+        writes = report(vm, 'CMP_WRITES') if args.writes else []
+        vm.wait('CMP_DRAINED')
+        if system != 'overlaybd':
+            assert all(b['refs'] == 0 for b in vm.qmp.execute('x-query-idax'))
+        a9.save(work / 'done.json', {})
+        resources = monitor.finish()
+        monitor = None
+        vm.wait('CMP_GUEST_PASS')
+        vm.process.wait(timeout=30)
+        vm.reader.join(timeout=5)
+        assert vm.process.returncode == 0
+        assert not re.search(r'WARNING:|BUG:|KASAN:|KCSAN:|Oops:|possible circular', vm.log.read_text())
+        # Check each immutable OverlayBD checkpoint independently, not just the live device.
+        if system in ('overlaybd', 'a14'):
+            expected = bytearray(b'Q' * args.bench_pages * 4096)
+            for r, generation in enumerate(range(2, args.rounds + 2)):
+                if system == 'overlaybd':
+                    snapshot = json.loads((work / f'snapshot-{generation}.json').read_text())
+                    frozen_layers = [e['file'] for e in snapshot['lowers']]
+                else:
+                    frozen_layers = layers[:generation]
+                frozen = work / f'frozen-{generation}.ext4'
+                subprocess.run([str(ROOT / 'target/release/comparison-overlaybd-fixture'), 'unpack', str(frozen), *map(str, frozen_layers)], check=True)
+                subprocess.run(['e2fsck', '-fn', str(frozen)], check=True, stdout=subprocess.DEVNULL)
+                data = work / 'extracted-bench'
+                subprocess.run(['debugfs', '-R', f'dump /bench {data}', str(frozen)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                first = (r * 13) % (args.bench_pages - args.pages + 1)
+                expected[first * 4096:(first + args.pages) * 4096] = bytes([65 + r % 26]) * args.pages * 4096
+                assert data.read_bytes() == expected
+        return dict(result='PASS', system=system, work=str(work), rounds=rows, access=access, access_io=access_io, writes=writes, preparation=preparation, resources=resources,
+            independently_verified_snapshots=args.rounds if system in ('overlaybd', 'a14') else 0)
+    finally:
+        if monitor:
+            monitor.finish()
+        if stage:
+            stage.close()
+        if vm:
+            vm.close()
+            shutil.copy2(vm.log, args.output / f'{args.label}-{system}-guest.log')
+        if service:
+            service.close()
+            shutil.copy2(work / 'overlay/service.log', args.output / f'{args.label}-a14-service.log')
+        if daemon:
+            daemon.close()
+            shutil.copy2(work / 'ublk.log', args.output / f'{args.label}-ublk.log')
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--mib', type=int, default=32)
+    p.add_argument('--pages', type=int, default=64)
+    p.add_argument('--bench-pages', type=int, default=4096)
+    p.add_argument('--rounds', type=int, default=3)
+    p.add_argument('--repeat', type=int, default=0)
+    p.add_argument('--access', action='store_true')
+    p.add_argument('--writes', action='store_true', help='C cold/hot write probe after checkpoint rounds')
+    p.add_argument('--preload', action='store_true', help='preload persistent storage worker before guest resumes')
+    p.add_argument('--control-bin', type=Path, default=ROOT / 'target/release/idax-control')
+    p.add_argument('--service-bin', type=Path, default=ROOT / 'target/release/idax-overlaybd')
+    p.add_argument('--kernel', type=Path, default=ROOT / 'build/kernel-basic/arch/x86/boot/bzImage')
+    p.add_argument('--io-engine', type=int, choices=(0, 2), default=0)
+    p.add_argument('--presync', action='store_true')
+    p.add_argument('--no-stage', action='store_true')
+    p.add_argument('--systems', nargs='+', choices=('a14', 'dax', 'overlaybd'), default=['a14', 'overlaybd'])
+    p.add_argument('--output', type=Path, default=ROOT / 'results/current/benchmark')
+    args = p.parse_args()
+    args.label = f'{args.mib}m-{args.pages}p-{args.bench_pages}b-{args.repeat}-io{args.io_engine}'
+    args.label += '-sync' if args.presync else ''
+    args.label += '-nostage' if args.no_stage else ''
+    args.method_version = 4
+    for name in ('control_bin', 'service_bin', 'kernel'):
+        setattr(args, name, getattr(args, name).resolve())
+    if args.writes and args.bench_pages < 256:
+        p.error('--writes requires at least 256 bench pages')
+    if not 0 < args.pages <= args.bench_pages or args.rounds < 1:
+        p.error('require 0 < pages <= bench-pages and rounds >= 1')
+    if len(set(args.systems)) != len(args.systems):
+        p.error('duplicate systems')
+    if any((args.output / f'{args.label}{suffix}').exists() for suffix in ('.json', '.json.gz')):
+        p.error('result exists; choose a fresh output directory or repeat number')
+    args.output.mkdir(parents=True, exist_ok=True)
+    parent = ROOT / 'runtime/runs' / f'p04-{time.time_ns()}'
+    parent.mkdir()
+    print(f'CMP artifacts: {parent}', flush=True)
+    with (ROOT / 'runtime/images/rootfs.lock').open('a+') as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        manifest = a9.fixture(parent, image_mib=args.mib, bench_pages=args.bench_pages)
+        with (parent / 'initial.ext4').open('wb') as output:
+            output.truncate(manifest['length'])
+            for e in manifest['extents']:
+                with open(e['path'], 'rb') as source:
+                    source.seek(e['file_offset'])
+                    data = source.read(e['length'])
+                    assert len(data) == e['length']
+                    output.seek(e['logical'])
+                    output.write(data)
+        # Rotate all three positions; reversing alone leaves the middle arm fixed.
+        offset = args.repeat % len(args.systems)
+        systems = args.systems[offset:] + args.systems[:offset]
+        results = [run_one(parent, manifest, args, system) for system in systems]
+        a9.save(args.output / f'{args.label}.json', dict(result='PASS', config={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
+            work=str(parent), systems=results))
+
+
+if __name__ == '__main__':
+    main()

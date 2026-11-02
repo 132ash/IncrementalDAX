@@ -48,7 +48,24 @@ impl ViewRepository {
         })
     }
     pub fn save_view(&self, name: &str, view: &ViewIndex) -> Result<()> {
-        self.save_with_fault(name, view, false)
+        self.save_view_retained(name, view).map(|_| ())
+    }
+    /// Publish and keep the exact tree leased, returning the serialized root
+    /// revision from inside the publication lock. Resident callers may cache
+    /// it without confusing a concurrent same-name replacement with this tree.
+    pub fn save_view_retained(
+        &self,
+        name: &str,
+        view: &ViewIndex,
+    ) -> Result<(ViewHandle, Vec<u8>)> {
+        let path = self.path(name)?;
+        let _transaction = self.transaction()?;
+        let pin = self.pin(view)?;
+        let _lock = Lock::exclusive(&self.catalog.root().join("views.lock"))?;
+        let stored = view.persist(self.catalog.root())?;
+        let publication = serde_json::to_vec(&stored)?;
+        write_json(&path, &stored)?;
+        Ok((pin, publication))
     }
     /// fail_before_publish is a deterministic storage test hook.
     pub fn save_with_fault(
@@ -57,15 +74,15 @@ impl ViewRepository {
         view: &ViewIndex,
         fail_before_publish: bool,
     ) -> Result<()> {
+        if !fail_before_publish {
+            return self.save_view(name, view);
+        }
         let path = self.path(name)?;
         let _transaction = self.transaction()?;
         let _pin = self.pin(view)?;
         let _lock = Lock::exclusive(&self.catalog.root().join("views.lock"))?;
-        if fail_before_publish {
-            write_json(&path.with_extension("interrupted"), view)?;
-            bail!("injected view save failure before publication");
-        }
-        write_json(&path, &view.persist(self.catalog.root())?)
+        write_json(&path.with_extension("interrupted"), view)?;
+        bail!("injected view save failure before publication");
     }
     pub fn load_view(&self, name: &str) -> Result<ViewHandle> {
         let _transaction = self.transaction()?;

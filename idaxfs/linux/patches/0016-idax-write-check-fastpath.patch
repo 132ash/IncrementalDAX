@@ -1,0 +1,113 @@
+--- a/fs/inode.c
++++ b/fs/inode.c
+@@ -2363,12 +2363,13 @@
+ }
+ EXPORT_SYMBOL(current_time);
+ 
+-static int file_update_time_flags(struct file *file, unsigned int flags)
++/* Shared by the update and the idax no-change test. READ_ONCE allows the
++ * latter to observe concurrent timestamp updates under shared i_rwsem. */
++static __always_inline int file_update_time_mask(struct file *file)
+ {
+ 	struct inode *inode = file_inode(file);
+ 	struct timespec64 now, ts;
+ 	int sync_mode = 0;
+-	int ret = 0;
+ 
+ 	/* First try to exhaust all avenues to not sync */
+ 	if (IS_NOCMTIME(inode))
+@@ -2378,14 +2379,33 @@
+ 
+ 	now = current_time(inode);
+ 
+-	ts = inode_get_mtime(inode);
++	ts.tv_sec = READ_ONCE(inode->i_mtime_sec);
++	ts.tv_nsec = READ_ONCE(inode->i_mtime_nsec);
+ 	if (!timespec64_equal(&ts, &now))
+ 		sync_mode |= S_MTIME;
+-	ts = inode_get_ctime(inode);
++	ts.tv_sec = READ_ONCE(inode->i_ctime_sec);
++	ts.tv_nsec = READ_ONCE(inode->i_ctime_nsec) & ~I_CTIME_QUERIED;
+ 	if (!timespec64_equal(&ts, &now))
+ 		sync_mode |= S_CTIME;
+ 	if (IS_I_VERSION(inode) && inode_iversion_need_inc(inode))
+ 		sync_mode |= S_VERSION;
++	return sync_mode;
++}
++
++/* The caller holds i_rwsem at least shared, excluding permission/flag and
++ * layout changes. A false result has the same observation point as the
++ * no-op path in file_modified(); a true result requires serialized recheck. */
++bool file_modified_needed(struct file *file)
++{
++	return !IS_NOSEC(file_inode(file)) || file_update_time_mask(file);
++}
++EXPORT_SYMBOL_GPL(file_modified_needed);
++
++static int file_update_time_flags(struct file *file, unsigned int flags)
++{
++	struct inode *inode = file_inode(file);
++	int sync_mode = file_update_time_mask(file);
++	int ret = 0;
+ 
+ 	if (!sync_mode)
+ 		return 0;
+--- a/include/linux/fs.h
++++ b/include/linux/fs.h
+@@ -2257,6 +2257,7 @@
+ }
+ 
+ extern int file_modified(struct file *file);
++bool file_modified_needed(struct file *file);
+ int kiocb_modified(struct kiocb *iocb);
+ 
+ int sync_inode_metadata(struct inode *inode, int wait);
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -30,6 +30,7 @@
+ #include <linux/uio.h>
+ #include <linux/mman.h>
+ #include <linux/backing-dev.h>
++#include <linux/moduleparam.h>
+ #include "ext4.h"
+ #include "ext4_jbd2.h"
+ #include "xattr.h"
+@@ -663,6 +664,10 @@
+ }
+ 
+ #ifdef CONFIG_FS_DAX
++static bool idax_write_check_fast = true;
++module_param(idax_write_check_fast, bool, 0444);
++MODULE_PARM_DESC(idax_write_check_fast, "Skip unchanged idax overwrite metadata updates");
++
+ /* idax's cached private-page writer can update one initialized page without
+  * allocating extents or changing inode size. Like DIO overwrites, it may hold
+  * i_rwsem shared once security changes and extension have been excluded.
+@@ -691,13 +696,23 @@
+ 	    mapping_mapped(inode->i_mapping))
+ 		goto out;
+ 
+-	/* Serialize timestamp/version checks; data copies retain shared i_rwsem. */
+-	mutex_lock(&EXT4_I(inode)->i_idax_write_check_lock);
+-	ret = ext4_write_checks(iocb, from);
+-	mutex_unlock(&EXT4_I(inode)->i_idax_write_check_lock);
++	/* These checks only change this call's iocb/iterator. i_rwsem keeps
++	 * inode size, permissions and extent-format limits stable. */
++	ret = ext4_generic_write_checks(iocb, from);
+ 	if (ret <= 0) {
+ 		handled = true;
+ 		goto out;
++	}
++	if (!idax_write_check_fast || file_modified_needed(iocb->ki_filp)) {
++		/* Recheck through the complete VFS operation while serialized;
++		 * privilege changes, timestamps and i_version keep their rules. */
++		mutex_lock(&EXT4_I(inode)->i_idax_write_check_lock);
++		ret = file_modified(iocb->ki_filp);
++		mutex_unlock(&EXT4_I(inode)->i_idax_write_check_lock);
++		if (ret) {
++			handled = true;
++			goto out;
++		}
+ 	}
+ 	/* Only a valid cached private page can consume this write. A hole,
+ 	 * unwritten extent, stale cookie or absent page goes back to the

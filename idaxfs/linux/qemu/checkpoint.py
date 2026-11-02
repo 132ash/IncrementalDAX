@@ -10,17 +10,36 @@ import os
 from pathlib import Path
 import subprocess
 
-from bindings import BindingManager, require
+from bindings import BindingManager, CAPACITY, require
 
 
 def durable(path, value):
-    pending = path.with_suffix('.pending')
-    with pending.open('w') as f:
-        json.dump(value, f, separators=(',', ':'))
-        f.flush()
-        os.fsync(f.fileno())
-    pending.replace(path)
-    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    durable_many([(path, value)])
+
+
+def durable_many(entries):
+    """Persist peers in one phase; a commit marker must be a later call.
+
+    All payload files are synced before any rename; one final directory sync
+    covers all names. A crash may leave only some peers renamed, so recovery
+    must replay this phase rather than treating its members as a transaction.
+    """
+    entries = [(Path(path), value) for path, value in entries]
+    if not entries:
+        return
+    parent = entries[0][0].parent
+    require(all(path.parent == parent for path, _ in entries), 'durable batch spans directories')
+    pending = [path.with_suffix('.pending') for path, _ in entries]
+    require(len(set(pending)) == len(pending), 'duplicate durable batch path')
+    payloads = [json.dumps(value, separators=(',', ':')) for _, value in entries]
+    for temporary, payload in zip(pending, payloads):
+        with temporary.open('w') as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+    for temporary, (path, _) in zip(pending, entries):
+        temporary.replace(path)
+    fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(fd)
     finally:
@@ -37,7 +56,7 @@ class Checkpoint:
     def reserve(self, changes):
         manager = BindingManager(self.qmp)
         # Upper slots are dense even when logical dirty pages are scattered.
-        require(len(changes) <= (256 << 20) // 4096, 'too many changed pages')
+        require(len(changes) <= CAPACITY // 4096, 'too many changed pages')
         offsets = sorted(c['offset'] for c in changes)
         require(all(o >= 0 and o % 4096 == 0 for o in offsets), 'invalid upper offset')
         require(len(set(offsets)) == len(offsets), 'duplicate upper offset')
@@ -70,12 +89,13 @@ class Checkpoint:
         for fd in Path(f'/proc/{self.pid}/fd').iterdir():
             try:
                 st = fd.stat()
+                if (st.st_dev, st.st_ino) != identity:
+                    continue
                 info = Path(f'/proc/{self.pid}/fdinfo/{fd.name}').read_text()
             except FileNotFoundError:
                 continue
-            if (st.st_dev, st.st_ino) == identity:
-                flags = int(next(s.split()[1] for s in info.splitlines() if s.startswith('flags:')), 8)
-                require(flags & os.O_ACCMODE == os.O_RDONLY, 'QEMU still owns a writable old-upper fd')
+            flags = int(next(s.split()[1] for s in info.splitlines() if s.startswith('flags:')), 8)
+            require(flags & os.O_ACCMODE == os.O_RDONLY, 'QEMU still owns a writable old-upper fd')
 
     def commit(self, path, fault=None):
         """Call only after guest DETACH. Replays actual QMP state on retry."""

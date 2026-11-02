@@ -8,6 +8,7 @@
 #include <linux/sched/mm.h>
 #include <linux/rmap.h>
 #include <linux/moduleparam.h>
+#include <linux/list_sort.h>
 #include "upper.h"
 #include "handoff.h"
 
@@ -16,6 +17,9 @@
 static int restore_fail_after = -1;
 module_param(restore_fail_after, int, 0600);
 MODULE_PARM_DESC(restore_fail_after, "Fail alias restoration once after N aliases (-1 disables)");
+static int track_fail_after = -1;
+module_param(track_fail_after, int, 0600);
+MODULE_PARM_DESC(track_fail_after, "Fail one new mapping allocation after N registrations (-1 disables)");
 #endif
 
 struct idax_alias {
@@ -25,10 +29,95 @@ struct idax_alias {
 };
 struct idax_mapping {
     struct list_head node, aliases;
+    struct hlist_node by_offset, by_page;
     struct inode *inode;
     pgoff_t index;
+    u64 logical;
     struct page *page; /* upper owns the reference */
 };
+
+struct idax_candidate {
+    struct list_head node;
+    struct inode *inode;
+    pgoff_t first, next, last;
+    unsigned long queued, ready;
+    bool retry;
+};
+
+static bool lazy_reclaim = true;
+static unsigned int reclaim_delay_ms = 1000;
+static unsigned int reclaim_min_pages = 16384;
+static unsigned int reclaim_batch_pages = 8192;
+module_param(lazy_reclaim, bool, 0444);
+module_param(reclaim_delay_ms, uint, 0444);
+module_param(reclaim_min_pages, uint, 0444);
+module_param(reclaim_batch_pages, uint, 0444);
+MODULE_PARM_DESC(lazy_reclaim, "Reclaim unmapped private folios in delayed batches");
+MODULE_PARM_DESC(reclaim_delay_ms, "Unmapped range retention in milliseconds");
+MODULE_PARM_DESC(reclaim_min_pages, "Minimum candidate pages before delayed reclaim");
+MODULE_PARM_DESC(reclaim_batch_pages, "Maximum candidate pages scanned per pass");
+
+/* vm_ops.close owns mmap_lock. Only queue work here; the worker acquires the
+ * fault gate after leaving MM teardown and checks native PTE/GUP references. */
+void idax_unmapped(struct idax_upper *u, struct address_space *mapping,
+                   pgoff_t first, pgoff_t count)
+{
+    struct idax_candidate *c, *fresh;
+    unsigned long flags;
+    pgoff_t last;
+
+    if (!u || !u->resident || !lazy_reclaim || !count || READ_ONCE(u->quiesced))
+        return;
+    last = first + count - 1;
+    if (last < first)
+        last = ULONG_MAX;
+    fresh = kzalloc(sizeof(*fresh), GFP_ATOMIC);
+    if (fresh)
+        fresh->inode = igrab(mapping->host);
+    spin_lock_irqsave(&u->candidate_lock, flags);
+    if (READ_ONCE(u->quiesced))
+        goto queued;
+    u->lazy_candidates++;
+    list_for_each_entry(c, &u->reclaim_candidates, node) {
+        if (c->inode != mapping->host ||
+            (first > c->last && first - c->last > 1) ||
+            (c->first > last && c->first - last > 1))
+            continue;
+        u->lazy_candidate_pages -= c->last - c->first + 1;
+        c->first = min(c->first, first);
+        c->next = min(c->next, first);
+        c->last = max(c->last, last);
+        c->ready = jiffies + msecs_to_jiffies(reclaim_delay_ms);
+        u->lazy_candidate_pages += c->last - c->first + 1;
+        goto queued;
+    }
+    if (fresh && fresh->inode && u->candidate_count < 64) {
+        fresh->first = fresh->next = first;
+        fresh->last = last;
+        fresh->queued = jiffies;
+        fresh->ready = jiffies + msecs_to_jiffies(reclaim_delay_ms);
+        list_add_tail(&fresh->node, &u->reclaim_candidates);
+        u->candidate_count++;
+        u->lazy_candidate_pages += last - first + 1;
+        fresh = NULL;
+    } else {
+        u->reclaim_overflow = true;
+        u->lazy_overflows++;
+    }
+queued:
+    spin_unlock_irqrestore(&u->candidate_lock, flags);
+    if (fresh) {
+        if (fresh->inode)
+            iput(fresh->inode);
+        kfree(fresh);
+    }
+    /* The existing 100 ms upper worker owns writeback and epoch cancellation. */
+}
+
+static unsigned long offset_key(struct address_space *mapping, pgoff_t index)
+{
+    return (unsigned long)mapping ^ hash_long(index, BITS_PER_LONG);
+}
 
 static void forget_aliases(struct idax_mapping *m)
 {
@@ -40,35 +129,320 @@ static void forget_aliases(struct idax_mapping *m)
     }
 }
 
-int idax_track(struct idax_upper *u, struct address_space *mapping,
-               pgoff_t index, struct page *page)
+static void request_mapping_scan(struct idax_upper *u)
 {
-    struct idax_mapping *m;
+    unsigned long flags;
+
+    spin_lock_irqsave(&u->candidate_lock, flags);
+    u->reclaim_overflow = true;
+    spin_unlock_irqrestore(&u->candidate_lock, flags);
+}
+
+int idax_track(struct idax_upper *u, struct address_space *mapping,
+               pgoff_t index, struct page *page, u64 logical)
+{
+    struct idax_mapping *m, *previous = NULL;
     int ret = 0;
     if (!u->resident)
         return 0;
+    /* The fault gate excludes registry reclamation. A temporary reference
+     * protects the folio until successful registration commits its retention. */
     mutex_lock(&u->mapping_lock);
-    list_for_each_entry(m, &u->mappings, node) {
+    hash_for_each_possible(u->mapping_offsets, m, by_offset, offset_key(mapping, index)) {
         if (m->inode == mapping->host && m->index == index) {
-            if (u->mapping_frozen && m->page != page)
-                ret = -EBUSY;
-            else if (!u->mapping_frozen)
-                m->page = page;
-            goto out;
+            if (m->page == page)
+                goto out;
+            previous = m;
+            break;
         }
     }
     if (u->mapping_frozen) { ret = -EBUSY; goto out; }
+#ifdef CONFIG_FAULT_INJECTION
+    if (READ_ONCE(track_fail_after) >= 0) {
+        if (!track_fail_after--) {
+            ret = -ENOMEM;
+            goto out;
+        }
+    }
+#endif
     m = kzalloc(sizeof(*m), GFP_NOIO);
     if (!m) { ret = -ENOMEM; goto out; }
     m->inode = igrab(mapping->host);
     if (!m->inode) { kfree(m); ret = -ESTALE; goto out; }
     m->index = index;
+    m->logical = logical;
     m->page = page;
     INIT_LIST_HEAD(&m->aliases);
+    if (previous) {
+        /* Truncate or hole punch can reallocate this file offset. Keep the
+         * old PFN and its inode reference until native users drain; only the
+         * new registration answers offset lookups. The worker owns release. */
+        hash_del(&previous->by_offset);
+        request_mapping_scan(u);
+    }
     list_add_tail(&m->node, &u->mappings);
+    hash_add(u->mapping_offsets, &m->by_offset, offset_key(mapping, index));
+    hash_add(u->mapping_pages, &m->by_page, (unsigned long)page);
+    u->mapping_count++;
 out:
     mutex_unlock(&u->mapping_lock);
+    if (!ret) {
+        idax_upper_lock(u);
+        idax_upper_retain(u, logical);
+        idax_upper_unlock(u);
+    }
     return ret;
+}
+
+static void retire_mapping(struct idax_upper *u, struct idax_mapping *m,
+                           struct list_head *retired)
+{
+    if (hash_hashed(&m->by_offset))
+        hash_del(&m->by_offset);
+    hash_del(&m->by_page);
+    list_move_tail(&m->node, retired);
+    u->mapping_count--;
+}
+
+/* gate -> registry -> upper. A native PTE or GUP pin keeps a folio reference;
+ * after the last reference disappears the gate excludes a new private fault.
+ * Remove every registry alias before allowing the folio to be replaced. */
+static bool release_mapping(struct idax_upper *u, struct idax_mapping *m,
+                            struct list_head *retired)
+{
+    struct idax_mapping *alias;
+    struct hlist_node *next;
+    struct page *page = m->page;
+
+    u->lazy_scanned++;
+    if (!idax_upper_unretain(u, m->logical, page))
+        return false;
+    hash_for_each_possible_safe(u->mapping_pages, alias, next, by_page,
+                                (unsigned long)page)
+        if (alias->page == page)
+            retire_mapping(u, alias, retired);
+    return true;
+}
+
+static void free_retired(struct list_head *retired)
+{
+    struct idax_mapping *m, *next;
+    list_for_each_entry_safe(m, next, retired, node) {
+        list_del(&m->node);
+        forget_aliases(m);
+        iput(m->inode);
+        kfree(m);
+    }
+}
+
+static void prune_legacy(struct idax_upper *u)
+{
+    struct idax_mapping *m, *next;
+    LIST_HEAD(retired);
+    mutex_lock(&u->mapping_reclaim_lock);
+    mutex_lock(&u->mapping_lock);
+    if (!u->mapping_frozen) {
+        list_for_each_entry_safe(m, next, &u->mappings, node) {
+            struct address_space *mapping = m->inode->i_mapping;
+            bool mapped;
+            i_mmap_lock_read(mapping);
+            mapped = mapping_mapped(mapping);
+            i_mmap_unlock_read(mapping);
+            if (!mapped)
+                retire_mapping(u, m, &retired);
+        }
+    }
+    mutex_unlock(&u->mapping_lock);
+    free_retired(&retired);
+    mutex_unlock(&u->mapping_reclaim_lock);
+}
+
+unsigned int idax_reclaim_mappings(struct idax_upper *u, bool force)
+{
+    struct idax_candidate *c = NULL, *candidate;
+    unsigned int remaining = clamp_t(unsigned int, reclaim_batch_pages, 64, 8192);
+    unsigned int released = 0, scanned = 0;
+    unsigned long flags;
+    bool high, ready;
+    LIST_HEAD(retired);
+
+    if (!u || !u->resident || READ_ONCE(u->quiesced))
+        return 0;
+    if (!lazy_reclaim) {
+        if (!force)
+            prune_legacy(u);
+        return 0;
+    }
+    /* iput below may enter pressure writeback. That nested attempt leaves
+     * reclamation to its outer owner; unmount still waits for all iputs. */
+    if (force) {
+        if (!mutex_trylock(&u->mapping_reclaim_lock))
+            return 0;
+    } else {
+        mutex_lock(&u->mapping_reclaim_lock);
+    }
+    idax_upper_lock(u);
+    if (u->resident_count >= div_u64(u->capacity * 85, 100))
+        u->reclaim_pressure = true;
+    else if (u->resident_count <= div_u64(u->capacity * 70, 100))
+        u->reclaim_pressure = false;
+    high = u->reclaim_pressure;
+    idax_upper_unlock(u);
+    spin_lock_irqsave(&u->candidate_lock, flags);
+    ready = force || high || u->reclaim_overflow ||
+        u->lazy_candidate_pages >= max_t(u64, reclaim_min_pages, u->capacity / 8);
+    if (force || high || u->reclaim_overflow) {
+        u->reclaim_scan_remaining = max_t(u64, u->reclaim_scan_remaining,
+                                          READ_ONCE(u->mapping_count));
+        u->reclaim_overflow = false;
+    }
+    spin_unlock_irqrestore(&u->candidate_lock, flags);
+    if (!ready && !u->reclaim_scan_remaining)
+        goto out;
+
+    while (remaining) {
+        unsigned int n = min(remaining, 64U), i;
+
+        if (!u->reclaim_scan_remaining && !c) {
+            spin_lock_irqsave(&u->candidate_lock, flags);
+            list_for_each_entry(candidate, &u->reclaim_candidates, node) {
+                if (!force && !high && time_before(jiffies, candidate->ready))
+                    continue;
+                c = candidate;
+                list_del(&c->node);
+                u->lazy_candidate_pages -= c->last - c->first + 1;
+                break;
+            }
+            spin_unlock_irqrestore(&u->candidate_lock, flags);
+            if (!c)
+                break;
+        }
+
+        down_write(u->fault_gate);
+        mutex_lock(&u->mapping_lock);
+        idax_upper_lock(u);
+        if (u->quiesced || u->mapping_frozen) {
+            idax_upper_unlock(u);
+            mutex_unlock(&u->mapping_lock);
+            up_write(u->fault_gate);
+            break;
+        }
+        for (i = 0; i < n; i++) {
+            struct idax_mapping *m;
+            if (u->reclaim_scan_remaining) {
+                if (list_empty(&u->mappings)) {
+                    u->reclaim_scan_remaining = 0;
+                    break;
+                }
+                m = list_first_entry(&u->mappings, struct idax_mapping, node);
+                u->reclaim_scan_remaining--;
+                if (release_mapping(u, m, &retired))
+                    released++;
+                else {
+                    list_move_tail(&m->node, &u->mappings);
+                    /* Detached offsets have no later close notification.
+                     * Retry their native references in a bounded pass. */
+                    if (!hash_hashed(&m->by_offset))
+                        request_mapping_scan(u);
+                }
+            } else if (c) {
+                hash_for_each_possible(u->mapping_offsets, m, by_offset,
+                                        offset_key(c->inode->i_mapping, c->next)) {
+                    if (m->inode != c->inode || m->index != c->next)
+                        continue;
+                    if (release_mapping(u, m, &retired))
+                        released++;
+                    else
+                        c->retry = true;
+                    break;
+                }
+                if (c->next++ == c->last) {
+                    i++;
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+        idax_upper_unlock(u);
+        mutex_unlock(&u->mapping_lock);
+        up_write(u->fault_gate);
+        scanned += i;
+        remaining -= i;
+        /* iput may issue filesystem I/O; no gate or metadata lock is held. */
+        free_retired(&retired);
+        if (c && c->next > c->last) {
+            if (c->retry) {
+                c->next = c->first;
+                c->retry = false;
+                c->ready = jiffies + msecs_to_jiffies(reclaim_delay_ms);
+                break;
+            }
+            iput(c->inode);
+            kfree(c);
+            c = NULL;
+            spin_lock_irqsave(&u->candidate_lock, flags);
+            u->candidate_count--;
+            spin_unlock_irqrestore(&u->candidate_lock, flags);
+        }
+        cond_resched();
+    }
+    if (c) {
+        spin_lock_irqsave(&u->candidate_lock, flags);
+        list_add_tail(&c->node, &u->reclaim_candidates);
+        u->lazy_candidate_pages += c->last - c->first + 1;
+        spin_unlock_irqrestore(&u->candidate_lock, flags);
+    }
+    if (scanned) {
+        idax_upper_lock(u);
+        u->lazy_batches++;
+        idax_upper_unlock(u);
+    }
+out:
+    mutex_unlock(&u->mapping_reclaim_lock);
+    return released;
+}
+
+void idax_forget_candidates(struct idax_upper *u)
+{
+    struct idax_candidate *c, *next;
+    unsigned long flags;
+    LIST_HEAD(retired);
+    if (!u)
+        return;
+    mutex_lock(&u->mapping_reclaim_lock);
+    spin_lock_irqsave(&u->candidate_lock, flags);
+    list_splice_init(&u->reclaim_candidates, &retired);
+    u->candidate_count = 0;
+    u->lazy_candidate_pages = 0;
+    u->reclaim_overflow = false;
+    u->reclaim_scan_remaining = 0;
+    spin_unlock_irqrestore(&u->candidate_lock, flags);
+    list_for_each_entry_safe(c, next, &retired, node) {
+        iput(c->inode);
+        kfree(c);
+    }
+    mutex_unlock(&u->mapping_reclaim_lock);
+}
+
+void idax_upper_reclaim_stats(struct idax_upper *u, struct idax_reclaim_stats *s)
+{
+    struct idax_candidate *c;
+    unsigned long flags, oldest = jiffies;
+    down_read(&u->lock);
+    s->lazy_scanned = u->lazy_scanned;
+    s->lazy_released = u->lazy_released;
+    s->lazy_batches = u->lazy_batches;
+    up_read(&u->lock);
+    spin_lock_irqsave(&u->candidate_lock, flags);
+    s->lazy_candidates = u->lazy_candidates;
+    s->lazy_candidate_pages = u->lazy_candidate_pages;
+    s->lazy_overflows = u->lazy_overflows;
+    list_for_each_entry(c, &u->reclaim_candidates, node)
+        if (time_before(c->queued, oldest))
+            oldest = c->queued;
+    s->lazy_oldest_ms = jiffies_to_msecs(jiffies - oldest);
+    spin_unlock_irqrestore(&u->candidate_lock, flags);
 }
 
 static int capture_pte(pte_t *pte, unsigned long address,
@@ -91,6 +465,37 @@ static int capture_pte(pte_t *pte, unsigned long address,
 
 static const struct mm_walk_ops capture_ops = { .pte_entry = capture_pte };
 
+/* PREPARE drains unreferenced registrations before freeze. Native folio
+ * references include all forked PTEs and in-flight users, including TLB teardown.
+ * The fault gate keeps a new registration from replacing a reclaimed PFN. */
+void idax_prune(struct idax_upper *u)
+{
+    u64 remaining;
+    LIST_HEAD(retired);
+    if (!u || !u->resident)
+        return;
+    if (!lazy_reclaim) {
+        prune_legacy(u);
+        return;
+    }
+    mutex_lock(&u->mapping_reclaim_lock);
+    down_write(u->fault_gate);
+    mutex_lock(&u->mapping_lock);
+    idax_upper_lock(u);
+    remaining = u->mapping_count;
+    while (!u->mapping_frozen && remaining-- && !list_empty(&u->mappings)) {
+        struct idax_mapping *m = list_first_entry(&u->mappings,
+                                                  struct idax_mapping, node);
+        if (!release_mapping(u, m, &retired))
+            list_move_tail(&m->node, &u->mappings);
+    }
+    idax_upper_unlock(u);
+    mutex_unlock(&u->mapping_lock);
+    up_write(u->fault_gate);
+    free_retired(&retired);
+    mutex_unlock(&u->mapping_reclaim_lock);
+}
+
 /* Caller excludes new private PTE insertion with the view's fault gate.
  * Native rmap handles forked shared aliases, PTE locks, notifiers and TLBs;
  * anonymous COW pages do not match this PFN. No invalidate_lock is acquired. */
@@ -98,11 +503,21 @@ void idax_wrprotect(struct idax_upper *u, struct page *page)
 {
     struct idax_mapping *m;
     mutex_lock(&u->mapping_lock);
-    list_for_each_entry(m, &u->mappings, node)
+    hash_for_each_possible(u->mapping_pages, m, by_page, (unsigned long)page)
         if (m->page == page)
             mapping_wrprotect_range(m->inode->i_mapping, m->index,
                                     page_to_pfn(page), 1);
     mutex_unlock(&u->mapping_lock);
+}
+
+static int mapping_order(void *unused, const struct list_head *a,
+                         const struct list_head *b)
+{
+    const struct idax_mapping *x = list_entry(a, struct idax_mapping, node);
+    const struct idax_mapping *y = list_entry(b, struct idax_mapping, node);
+    if (x->inode != y->inode)
+        return (unsigned long)x->inode > (unsigned long)y->inode ? 1 : -1;
+    return (x->index > y->index) - (x->index < y->index);
 }
 
 int idax_capture(struct idax_upper *u, u64 *scanned)
@@ -110,8 +525,10 @@ int idax_capture(struct idax_upper *u, u64 *scanned)
     struct idax_mapping *m;
     int ret = 0;
     *scanned = 0;
+    idax_prune(u);
     mutex_lock(&u->mapping_lock);
     u->mapping_frozen = true;
+    list_sort(NULL, &u->mappings, mapping_order);
     mutex_unlock(&u->mapping_lock);
     /* Never hold the registry lock while acquiring mapping locks: a fault
      * takes invalidate_lock before registering its private offset. The frozen
@@ -129,10 +546,30 @@ int idax_capture(struct idax_upper *u, u64 *scanned)
         (*scanned)++;
     }
     if (!ret) {
+        struct address_space *mapping = NULL;
+        pgoff_t first = 0, last = 0;
+
+        /* Consecutive private offsets of one file share one native unmap:
+         * notifier and TLB work is batched without touching an intervening
+         * shared offset. The captured aliases still retain page identity. */
         list_for_each_entry(m, &u->mappings, node) {
-            struct address_space *mapping = m->inode->i_mapping;
+            if (mapping == m->inode->i_mapping && m->index == last + 1) {
+                last = m->index;
+                continue;
+            }
+            if (mapping) {
+                filemap_invalidate_lock(mapping);
+                unmap_mapping_range(mapping, (loff_t)first << PAGE_SHIFT,
+                                    (loff_t)(last - first + 1) << PAGE_SHIFT, 0);
+                filemap_invalidate_unlock(mapping);
+            }
+            mapping = m->inode->i_mapping;
+            first = last = m->index;
+        }
+        if (mapping) {
             filemap_invalidate_lock(mapping);
-            unmap_mapping_range(mapping, (loff_t)m->index << PAGE_SHIFT, PAGE_SIZE, 0);
+            unmap_mapping_range(mapping, (loff_t)first << PAGE_SHIFT,
+                                (loff_t)(last - first + 1) << PAGE_SHIFT, 0);
             filemap_invalidate_unlock(mapping);
         }
     }
@@ -190,8 +627,12 @@ void idax_forget(struct idax_upper *u)
     LIST_HEAD(retired);
     if (!u)
         return;
+    mutex_lock(&u->mapping_reclaim_lock);
     mutex_lock(&u->mapping_lock);
     list_splice_init(&u->mappings, &retired);
+    hash_init(u->mapping_offsets);
+    hash_init(u->mapping_pages);
+    u->mapping_count = 0;
     mutex_unlock(&u->mapping_lock);
     list_for_each_entry_safe(m, next, &retired, node) {
         list_del(&m->node);
@@ -199,4 +640,5 @@ void idax_forget(struct idax_upper *u)
         iput(m->inode);
         kfree(m);
     }
+    mutex_unlock(&u->mapping_reclaim_lock);
 }

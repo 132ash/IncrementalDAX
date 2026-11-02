@@ -142,17 +142,70 @@ static bool idax_has_private(struct dax_device *dax)
 }
 
 static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
-                               struct iov_iter *iter)
+                               struct iov_iter *iter, struct address_space *mapping,
+                               loff_t file_pos, u64 cookie)
 {
     struct idax_view *v = dax_get_private(dax);
+    size_t done = 0;
+    bool write = iov_iter_rw(iter) == WRITE;
+    ssize_t ret = 0;
+
     if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
         return -EBUSY;
     if (pos >= v->length || len > v->length - pos ||
-        len > PAGE_SIZE - offset_in_page(pos))
+        (write && len > PAGE_SIZE - offset_in_page(pos)))
         return -ERANGE;
-    if (!v->upper)
-        return iov_iter_rw(iter) == WRITE ? -EROFS : -ENODATA;
-    return idax_upper_rw(v->upper, pos, len, iter, read_lower, v);
+    if (write)
+        return v->upper ? idax_upper_rw(v->upper, pos, len, iter, read_lower, v,
+                                      NULL, mapping, file_pos, cookie) : -EROFS;
+
+    /* The caller holds the DAX SRCU read lock and the file's i_rwsem. Keep
+     * shared copies inside this dispatch so a read does not look up the same
+     * private page again through direct_access. Bound every run at the next
+     * private page, sparse override and immutable source extent. mmap still
+     * uses direct_access's single-page PFN contract. */
+    while (done < len) {
+        size_t shared = len - done;
+        size_t n = min_t(size_t, shared, PAGE_SIZE - offset_in_page(pos));
+        ret = v->upper ? idax_upper_rw(v->upper, pos, n, iter, read_lower, v,
+                                     &shared, mapping, file_pos + done, cookie) : -ENODATA;
+        if (ret == -ENODATA) {
+            const struct idax_extent *e = idax_lookup(v, pos);
+            unsigned long next = (pos >> PAGE_SHIFT) + 1;
+            void *address;
+            if (!e) { ret = -ENXIO; break; }
+            if (e->binding == U64_MAX) { ret = -EAGAIN; break; }
+            n = min_t(u64, shared, e->length - (pos - e->logical));
+            if (n > PAGE_SIZE - offset_in_page(pos) &&
+                xa_find(&v->ready_pages, &next, ULONG_MAX, XA_PRESENT))
+                n = min_t(u64, n, ((u64)next << PAGE_SHIFT) - pos);
+            address = v->dev->address + e->offset + pos - e->logical;
+            if (v->upper)
+                idax_upper_cache_shared(v->upper, mapping, file_pos + done,
+                                        cookie, pos, address, n);
+            ret = dax_copy_to_iter(dax, pos >> PAGE_SHIFT, address, n, iter);
+            atomic64_inc(&v->dax_calls);
+        }
+        if (ret < 0)
+            break;
+        done += ret;
+        pos += ret;
+        if (ret < n)
+            break;
+    }
+    return done ? done : ret;
+}
+
+static ssize_t idax_private_cached_rw(struct dax_device *dax,
+                                      struct address_space *mapping, loff_t pos,
+                                      size_t len, struct iov_iter *iter, u64 cookie)
+{
+    struct idax_view *v = dax_get_private(dax);
+    if (!dax_alive(dax))
+        return -ENXIO;
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
+        return -EBUSY;
+    return v->upper ? idax_upper_cached_rw(v->upper, mapping, pos, len, iter, cookie) : 0;
 }
 
 static int idax_private_zero(struct dax_device *dax, u64 pos, size_t len)
@@ -237,16 +290,27 @@ static int idax_private_flush(struct dax_device *dax)
 }
 
 static int idax_private_track(struct dax_device *dax, struct address_space *mapping,
-                               pgoff_t index, struct page *page)
+                               pgoff_t index, struct page *page, u64 logical)
 {
     struct idax_view *v = dax_get_private(dax);
-    return v->upper ? idax_track(v->upper, mapping, index, page) : 0;
+    return v->upper ? idax_track(v->upper, mapping, index, page, logical) : 0;
+}
+
+static void idax_private_unmap(struct dax_device *dax, struct address_space *mapping,
+                               pgoff_t first, pgoff_t count)
+{
+    struct idax_view *v = dax_get_private(dax);
+    mutex_lock(&v->upper_lifetime);
+    idax_unmapped(v->upper, mapping, first, count);
+    mutex_unlock(&v->upper_lifetime);
 }
 
 static void idax_private_release(struct dax_device *dax)
 {
     struct idax_view *v = dax_get_private(dax);
+    idax_forget_candidates(v->upper);
     idax_forget(v->upper);
+    idax_upper_forget_files(v->upper);
 }
 
 static void idax_private_fault(struct dax_device *dax, bool enter)
@@ -263,10 +327,12 @@ static const struct dax_operations idax_dax_ops = {
     .shared = true,
     .has_private = idax_has_private,
     .private_rw = idax_private_rw,
+    .private_cached_rw = idax_private_cached_rw,
     .private_zero = idax_private_zero,
     .private_page = idax_private_page,
     .private_flush = idax_private_flush,
     .private_track = idax_private_track,
+    .private_unmap = idax_private_unmap,
     .private_release = idax_private_release,
     .private_fault = idax_private_fault,
 };
@@ -408,6 +474,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     }
     xa_init(&v->ready_pages);
     init_rwsem(&v->fault_gate);
+    mutex_init(&v->upper_lifetime);
     v->io_queue = alloc_ordered_workqueue("idax%u", WQ_MEM_RECLAIM, id);
     if (!v->io_queue) {
         ret = -ENOMEM;
@@ -416,7 +483,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     v->count = arg->count;
     v->length = arg->length;
     v->generation = arg->generation;
-    v->extents = memdup_array_user(u64_to_user_ptr(arg->extents), arg->count,
+    v->extents = vmemdup_array_user(u64_to_user_ptr(arg->extents), arg->count,
                                    sizeof(*v->extents));
     if (IS_ERR(v->extents)) {
         ret = PTR_ERR(v->extents);
@@ -639,6 +706,9 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     struct idax_attach_upper upper;
     struct idax_page_status page;
     struct idax_resident resident;
+    struct idax_cache_stats cache;
+    struct idax_access_stats access;
+    struct idax_reclaim_stats reclaim;
     u32 id;
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
@@ -649,6 +719,53 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_RECLAIM_STATS:
+        ret = -EFAULT;
+        if (copy_from_user(&reclaim, arg, sizeof(reclaim)))
+            break;
+        ret = -EINVAL;
+        if (reclaim.id < IDAX_MAX_VIEWS && d->views[reclaim.id] &&
+            d->views[reclaim.id]->upper) {
+            idax_upper_reclaim_stats(d->views[reclaim.id]->upper, &reclaim);
+            ret = copy_to_user(arg, &reclaim, sizeof(reclaim)) ? -EFAULT : 0;
+        }
+        break;
+    case IDAX_ACCESS_STATS:
+        ret = -EFAULT;
+        if (copy_from_user(&access, arg, sizeof(access)))
+            break;
+        ret = -EINVAL;
+        if (access.id < IDAX_MAX_VIEWS && d->views[access.id] &&
+            d->views[access.id]->upper) {
+            struct idax_access_counters counters;
+            idax_upper_access_counters(d->views[access.id]->upper, &counters);
+            access = (struct idax_access_stats) {
+                .id = access.id,
+                .read_bytes = counters.read_bytes,
+                .cached_calls = counters.cached_calls,
+                .upper_read_locks = counters.upper_read_locks,
+                .range_read_locks = counters.range_read_locks,
+                .page_locks = counters.page_locks,
+                .private_pages = counters.private_pages,
+                .shared_bytes = counters.shared_bytes,
+                .copy_calls = counters.copy_calls,
+                .snapshot_bytes = counters.snapshot_bytes,
+                .nofault_short = counters.nofault_short,
+            };
+            ret = copy_to_user(arg, &access, sizeof(access)) ? -EFAULT : 0;
+        }
+        break;
+    case IDAX_CACHE_STATS:
+        ret = -EFAULT;
+        if (copy_from_user(&cache, arg, sizeof(cache)))
+            break;
+        ret = -EINVAL;
+        if (cache.id < IDAX_MAX_VIEWS && d->views[cache.id] &&
+            d->views[cache.id]->upper) {
+            idax_upper_cache_stats(d->views[cache.id]->upper, &cache);
+            ret = copy_to_user(arg, &cache, sizeof(cache)) ? -EFAULT : 0;
+        }
+        break;
     case IDAX_RESIDENT:
         ret = -EFAULT;
         if (copy_from_user(&resident, arg, sizeof(resident)))

@@ -1,0 +1,12 @@
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -1720,7 +1720,8 @@
+ 		}
+ 
+ 		/* Private RAM pages and shared device pages have separate owners. */
+-		map_len = min_t(loff_t, PAGE_SIZE - offset, end - pos);
++		map_len = write ? min_t(loff_t, PAGE_SIZE - offset, end - pos) :
++			end - pos;
+ 		xfer = 0;
+ 		if (write && dax_has_private(dax_dev))
+ 			ret = dax_private_write_iter(iomi, iter,

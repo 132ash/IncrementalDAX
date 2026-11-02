@@ -1,0 +1,33 @@
+{
+  "base_commit": "2998bdfe2f808479086b233bfafda6b4e66798b9",
+  "source": "/home/shao/IncrementalDAX_moti/incremental-dax/build/p11-overlaybd-durable-source",
+  "patch_sha256": "22d99658c893ccb58c61a991934aac6328c376105edd53a72400ebded24a1162",
+  "original_binary": {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/build/agentenv-target/release/uvm-ublk-daemon",
+    "sha256": "1d114145f0a56218d13ba60eef3a843e864072136a444bda43bb77a765f60be1"
+  },
+  "durable_binary": {
+    "path": "/home/shao/IncrementalDAX_moti/incremental-dax/build/agentenv-durable-target/release/uvm-ublk-daemon",
+    "sha256": "617dc0edcc0e44cda544818efa40dba24f463791829bb6e5721ebceded96d514"
+  },
+  "build_command": "source env.sh; taskset -c 65,67,69,71,73,75,77,79 cargo build --release --locked --manifest-path build/p11-overlaybd-durable-source/Cargo.toml -p uvm-ublk-daemon --target-dir build/agentenv-durable-target -j 8",
+  "changes": [
+    "Advertise UBLK_ATTR_VOLATILE_CACHE without native FUA",
+    "Accept FLUSH without interpreting its unspecified start_sector"
+  ],
+  "source_sha256": {
+    "storage/ublk/src/impls/overlaybd_target.rs": "ceb4a882363b2829023db80e4046be06bf65cdc13c470e96bc1c718de8355125",
+    "storage/overlaybd/src/image/image_file.rs": "dc405ef92078ed1acf9db7bba217b6d8789996525c0784f62a558fa9e8dccad9",
+    "storage/overlaybd/src/lsmt/file/readwrite.rs": "feee16e685933b6ebc7a581a5686ce3ef02d58025cbf9a16979a659be13daee0",
+    "storage/overlaybd/src/backend/local.rs": "0b713454b8474f5ed8813905ac36f9d0128484f66e57bd06f1899ec86d8bd9cd",
+    "Cargo.lock": "e35cdf151b8bb32efe0b227b7c8957c512ccf6ca79a460e8517461fe12cb77d9"
+  },
+  "historical_binary_match": true,
+  "historical_source_matches": {
+    "../baselines/AgentENV/storage/ublk-daemon/src/server.rs": true,
+    "../baselines/AgentENV/storage/ublk-daemon/src/main.rs": true,
+    "../baselines/AgentENV/storage/overlaybd/src/image/image_file.rs": true,
+    "../baselines/AgentENV/src/sandbox/firecracker/sandbox.rs": true,
+    "../baselines/AgentENV/Cargo.lock": true
+  }
+}

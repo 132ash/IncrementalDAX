@@ -11,7 +11,7 @@ from pathlib import Path
 import stat
 
 PAGE = 4096
-CAPACITY = 256 << 20
+CAPACITY = 4 << 30
 MAX_BINDINGS = 1024
 
 

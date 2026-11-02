@@ -6,27 +6,72 @@
 #include <linux/xarray.h>
 #include <linux/workqueue.h>
 #include <linux/rwsem.h>
+#include <linux/hashtable.h>
+#include <linux/percpu.h>
 #include "uapi.h"
+
+#define IDAX_CACHE_GATES 16
+struct idax_cache_gate {
+    struct rw_semaphore lock;
+} ____cacheline_aligned_in_smp;
+struct idax_access_counters {
+    u64 read_bytes, cached_calls, upper_read_locks, range_read_locks;
+    u64 page_locks, private_pages, shared_bytes, copy_calls;
+    u64 snapshot_bytes, nofault_short;
+};
 
 /* A private page has one owner, outside every inode's DAX entry array.
  * The index lives for the view's lifetime, as in A5's unsealed write layer. */
 struct idax_upper {
     struct file *file;
     struct block_device *bdev;
-    struct mutex lock;
+    struct rw_semaphore lock; /* serializes metadata mutations */
+    struct idax_cache_gate cache_gates[IDAX_CACHE_GATES];
     struct xarray pages; /* XA_MARK_0 is the resident dirty set */
+    struct list_head resident_pages;
+    struct list_head reclaim_pages;
+    u64 resident_count, resident_peak, evictions, reloads, pressure_write_pages;
+    struct xarray files; /* inode -> 64-slot file-page cache chunks, under lock */
+    struct xarray states; /* logical chunk -> stable shared/private state slots */
+    u64 cache_generation; /* globally unique hint lifetime, under cache gates */
+    struct idax_file_cache *file_hint;
+    unsigned int cache_files, cache_file_chunks, cache_state_chunks;
+    unsigned long cache_prune_cursor;
+    struct list_head cache_retired;
+    struct work_struct cache_reclaim;
+    bool cache_reclaiming;
     unsigned long writeback_cursor;
     struct mutex writeback_lock;
     struct rw_semaphore *fault_gate; /* view lifetime, excludes PTE insertion */
     struct mutex mapping_lock;
+    struct mutex mapping_reclaim_lock; /* prune/forget only; never a data-path lock */
     struct list_head mappings;
+    DECLARE_HASHTABLE(mapping_offsets, 12);
+    DECLARE_HASHTABLE(mapping_pages, 12);
+    spinlock_t candidate_lock;
+    struct list_head reclaim_candidates;
+    unsigned int candidate_count;
+    bool reclaim_overflow;
+    bool reclaim_pressure;
+    unsigned long reclaim_scan_remaining;
+    u64 lazy_pending;
+    u64 mapping_count;
+    u64 lazy_candidates, lazy_candidate_pages, lazy_scanned;
+    u64 lazy_released, lazy_batches, lazy_overflows;
     bool mapping_frozen;
     struct delayed_work writeback;
     bool resident; /* logical OverlayBD device, delayed ordinary writes */
-    u64 count, capacity, cow_bytes, write_bytes, read_bytes, flushes;
+    u64 count, capacity, cow_bytes, write_bytes, flushes;
+    atomic64_t read_bytes;
+    struct idax_access_counters __percpu *access_counters;
+    u64 durable_bytes; /* completed writes covered by the last device flush */
+    bool flush_valid; /* first flush always reaches the device */
     bool quiesced; /* all file PTEs revoked, application writers stopped */
     int error;
 };
+/* Mutations exclude every cache reader; hot copies acquire one CPU shard. */
+void idax_upper_lock(struct idax_upper *);
+void idax_upper_unlock(struct idax_upper *);
 typedef int (*idax_lower_read)(void *context, u64 offset, void *buffer, size_t size);
 
 struct idax_upper *idax_upper_open(dev_t dev, u64 max_pages);
@@ -41,12 +86,24 @@ int idax_upper_page(struct idax_upper *upper, u64 offset, bool write,
 /* All byte operations are limited to a single logical 4K page. */
 int idax_upper_read(struct idax_upper *upper, u64 offset, void *buffer, size_t size);
 ssize_t idax_upper_rw(struct idax_upper *upper, u64 offset, size_t size,
-                     struct iov_iter *iter, idax_lower_read lower, void *context);
+                     struct iov_iter *iter, idax_lower_read lower, void *context,
+                     size_t *shared_length, struct address_space *mapping,
+                     loff_t file_pos, u64 cookie);
+ssize_t idax_upper_cached_rw(struct idax_upper *, struct address_space *,
+                            loff_t, size_t, struct iov_iter *, u64);
+void idax_upper_forget_files(struct idax_upper *);
+void idax_upper_cache_shared(struct idax_upper *, struct address_space *,
+                             loff_t, u64, u64, const void *, size_t);
 int idax_upper_write(struct idax_upper *upper, u64 offset, const void *buffer,
                      size_t size, idax_lower_read lower, void *context);
 int idax_upper_zero(struct idax_upper *upper, u64 offset, size_t size,
                     idax_lower_read lower, void *context);
 void idax_upper_status(struct idax_upper *upper, struct idax_page_status *status);
+void idax_upper_cache_stats(struct idax_upper *, struct idax_cache_stats *);
+void idax_upper_reclaim_stats(struct idax_upper *, struct idax_reclaim_stats *);
+bool idax_upper_unretain(struct idax_upper *, u64, struct page *);
+void idax_upper_retain(struct idax_upper *, u64);
+void idax_upper_access_counters(struct idax_upper *, struct idax_access_counters *);
 int idax_upper_resident(struct idax_upper *, u64 capacity);
 int idax_upper_receipts(struct idax_upper *, const struct idax_change *, u32 count);
 #endif

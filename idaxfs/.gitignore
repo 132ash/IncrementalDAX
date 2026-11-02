@@ -3,6 +3,5 @@
 /linux/vendor/
 /build/
 /runtime/
-/results/environment/*.log
-/results/environment/kernel-*.config
+/results/**/artifacts/
 __pycache__/

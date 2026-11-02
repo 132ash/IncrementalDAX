@@ -4,6 +4,7 @@ These mappings never enter the QEMU aperture. Final binding still requires the
 sealed file, its lease, the final receipt set and an actual VMM acknowledgement.
 """
 import ctypes
+import heapq
 import mmap
 import os
 import threading
@@ -19,67 +20,217 @@ LIBC.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
 
 
 class StagedUpper:
-    def __init__(self, service, budget=8 << 20):
-        self.service, self.budget = service, budget
+    def __init__(self, service, budget=8 << 20, *, strict=False):
+        require(isinstance(budget, int) and budget >= 0, 'invalid upper warmup budget')
+        self.service, self.budget, self.strict = service, budget, strict
         self.ranges = {}
+        self.locked_bytes = 0
         self.identity = None
         self.latest = {}
+        self.offset_owners = {}
+        self.warm_offsets = set()
+        self.cold_heap, self.warm_heap = [], []
+        self.warm_version, self.mapped_version = 0, -1
+        self.cursor = None
+        self.prepared_identity = None
         self.error = None
         self.stop = threading.Event()
-        self.metrics = dict(polls=0, prepared_bytes=0, peak_locked_bytes=0, cpu_seconds=0)
+        self.metrics = dict(polls=0, prepared_bytes=0, peak_locked_bytes=0, cpu_seconds=0,
+                            next_upper_ms=0, receipt_pages=0, payload_bytes=0,
+                            warmed_bytes=0, unwarmed_bytes=0, warmup_failures=0,
+                            full_polls=0, incremental_polls=0, received_receipts=0,
+                            cursor_resets=0)
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
-    def _update(self, status):
-        identity = status['identity']
-        if self.identity != identity:
-            self._release()
-            self.latest.clear()
-            self.identity = identity
-        offsets = []
-        for page in status['pages']:
-            require(page['identity'] == identity, 'receipt belongs to another upper')
-            old = self.latest.get(page['logical'])
-            require(old is None or page['sequence'] >= old['sequence'], 'late receipt')
-            require(old is None or page['sequence'] != old['sequence'] or page == old, 'conflicting receipt replay')
-            self.latest[page['logical']] = page
-            if page['offset'] is not None:
-                require(page['offset'] >= 4096 and page['offset'] % 4096 == 0, 'invalid payload location')
-                offsets.append(page['offset'])
-        require(len(set(offsets)) == len(offsets), 'overlapping page allocations')
+    def _reset(self, identity):
+        self._release()
+        self.latest.clear()
+        self.offset_owners.clear()
+        self.warm_offsets.clear()
+        self.cold_heap.clear()
+        self.warm_heap.clear()
+        self.warm_version += 1
+        self.mapped_version = -1
+        self.identity = identity
+        self.prepared_identity = None
+
+    def _select_warm(self):
+        """Maintain the lowest budget/PAGE offsets with bounded lazy heaps."""
+        limit = self.budget // 4096
+        if not limit:
+            return
+        def cold_top():
+            while self.cold_heap and (self.cold_heap[0] not in self.offset_owners or
+                                      self.cold_heap[0] in self.warm_offsets):
+                heapq.heappop(self.cold_heap)
+            return self.cold_heap[0] if self.cold_heap else None
+        def warm_top():
+            while self.warm_heap and -self.warm_heap[0] not in self.warm_offsets:
+                heapq.heappop(self.warm_heap)
+            return -self.warm_heap[0] if self.warm_heap else None
+        while cold_top() is not None:
+            candidate = cold_top()
+            if len(self.warm_offsets) >= limit:
+                largest = warm_top()
+                if candidate >= largest:
+                    break
+                heapq.heappop(self.warm_heap)
+                self.warm_offsets.remove(largest)
+                heapq.heappush(self.cold_heap, largest)
+            heapq.heappop(self.cold_heap)
+            self.warm_offsets.add(candidate)
+            heapq.heappush(self.warm_heap, -candidate)
+            self.warm_version += 1
+        # DATA/ZERO reallocations cannot accumulate an epoch-long tombstone log.
+        if len(self.cold_heap) > 2 * len(self.offset_owners) + 2 * limit + 64:
+            self.cold_heap = [o for o in self.offset_owners if o not in self.warm_offsets]
+            heapq.heapify(self.cold_heap)
+        if len(self.warm_heap) > 2 * limit + 64:
+            self.warm_heap = [-o for o in self.warm_offsets]
+            heapq.heapify(self.warm_heap)
+
+    def _refresh_ranges(self, fd, force=False):
+        if not force and self.mapped_version == self.warm_version:
+            return
         runs = []
-        for offset in sorted(offsets):
+        for offset in sorted(self.warm_offsets):
             if runs and sum(runs[-1]) == offset:
                 runs[-1][1] += 4096
             else:
                 runs.append([offset, 4096])
-        require(sum(length for _, length in runs) <= self.budget, 'upper warmup budget exhausted before seal')
         wanted = {tuple(run) for run in runs}
         for key in set(self.ranges) - wanted:
             LIBC.munmap(self.ranges.pop(key), key[1])
-        fd = os.open(status['path'], os.O_RDONLY)
-        try:
-            metadata = os.fstat(fd)
-            require((metadata.st_dev, metadata.st_ino) == (identity['device'], identity['inode']), 'upper identity changed')
-            for offset, length in sorted(wanted - set(self.ranges)):
-                address = LIBC.mmap(None, length, mmap.PROT_READ, mmap.MAP_SHARED, fd, offset)
-                if address == ctypes.c_void_p(-1).value:
+            self.locked_bytes -= key[1]
+        for offset, length in sorted(wanted - set(self.ranges)):
+            address = LIBC.mmap(None, length, mmap.PROT_READ, mmap.MAP_SHARED, fd, offset)
+            if address == ctypes.c_void_p(-1).value:
+                self.metrics['warmup_failures'] += 1
+                if self.strict:
                     raise OSError(ctypes.get_errno(), 'stage mmap')
-                if LIBC.mlock(address, length):
-                    LIBC.munmap(address, length)
-                    raise OSError(ctypes.get_errno(), 'stage mlock budget')
-                self.ranges[offset, length] = address
-                self.metrics['prepared_bytes'] += length
-            self.metrics['peak_locked_bytes'] = max(self.metrics['peak_locked_bytes'], sum(k[1] for k in self.ranges))
+                continue
+            if LIBC.mlock(address, length):
+                error = ctypes.get_errno()
+                LIBC.munmap(address, length)
+                self.metrics['warmup_failures'] += 1
+                if self.strict:
+                    raise OSError(error, 'stage mlock budget')
+                continue
+            self.ranges[offset, length] = address
+            self.locked_bytes += length
+            self.metrics['prepared_bytes'] += length
+            self.metrics['peak_locked_bytes'] = max(self.metrics['peak_locked_bytes'], self.locked_bytes)
+        self.mapped_version = self.warm_version
+
+    def _apply(self, status, *, reset=False, full=False):
+        identity = status['identity']
+        if reset or self.identity != identity:
+            self._reset(identity)
+        pages = status['pages']
+        if pages and self.prepared_identity != identity:
+            started = time.perf_counter_ns()
+            self.service.call('prepare', epoch=identity['epoch'] + 1)
+            self.metrics['next_upper_ms'] += (time.perf_counter_ns() - started) / 1e6
+            self.prepared_identity = identity
+        updates, changed_offsets = {}, {}
+        for page in pages:
+            require(page['identity'] == identity, 'receipt belongs to another upper')
+            logical = page['logical']
+            require(isinstance(logical, int) and logical >= 0 and logical % 4096 == 0,
+                    'invalid logical receipt')
+            require(logical not in updates, 'duplicate logical receipt')
+            old = self.latest.get(logical)
+            require(old is None or page['sequence'] >= old['sequence'], 'late receipt')
+            require(old is None or page['sequence'] != old['sequence'] or page == old, 'conflicting receipt replay')
+            updates[logical] = dict(page, identity=self.identity)
+            offset = page['offset']
+            if offset is not None:
+                require(offset >= 4096 and offset % 4096 == 0, 'invalid payload location')
+                require(offset not in changed_offsets, 'overlapping page allocations')
+                changed_offsets[offset] = logical
+        for offset, logical in changed_offsets.items():
+            owner = self.offset_owners.get(offset)
+            require(owner is None or owner == logical or
+                    (owner in updates and updates[owner]['offset'] != offset),
+                    'overlapping page allocations')
+        # Empty incremental polls do not open the upper or traverse any receipts.
+        fd = os.open(status['path'], os.O_RDONLY) if pages or full else None
+        try:
+            if fd is not None:
+                metadata = os.fstat(fd)
+                require((metadata.st_dev, metadata.st_ino) == (identity['device'], identity['inode']), 'upper identity changed')
+                require(all(offset + 4096 <= metadata.st_size for offset in changed_offsets),
+                        'payload location exceeds upper file')
+            layout_changed = False
+            for logical, page in updates.items():
+                old = self.latest.get(logical)
+                if old and old['offset'] is not None and old['offset'] != page['offset']:
+                    offset = old['offset']
+                    del self.offset_owners[offset]
+                    if offset in self.warm_offsets:
+                        self.warm_offsets.remove(offset)
+                        self.warm_version += 1
+                    layout_changed = True
+            for logical, page in updates.items():
+                old = self.latest.get(logical)
+                offset = page['offset']
+                if offset is not None and (old is None or old['offset'] != offset):
+                    self.offset_owners[offset] = logical
+                    if self.budget >= 4096:
+                        heapq.heappush(self.cold_heap, offset)
+                    layout_changed = True
+                self.latest[logical] = page
+            payload_bytes = len(self.offset_owners) * 4096
+            if self.strict:
+                require(payload_bytes <= self.budget, 'upper warmup budget exhausted before seal')
+            if layout_changed:
+                self._select_warm()
+            if fd is not None:
+                self._refresh_ranges(fd, force=full)
+            self.metrics.update(receipt_pages=len(self.latest), payload_bytes=payload_bytes,
+                                warmed_bytes=self.locked_bytes,
+                                unwarmed_bytes=payload_bytes - self.locked_bytes)
         finally:
-            os.close(fd)
+            if fd is not None:
+                os.close(fd)
         self.metrics['polls'] += 1
+        self.metrics['received_receipts'] += len(pages)
+
+    def _update(self, status):
+        """Legacy/full status, also the authoritative final complete-set check."""
+        cursor = status.get('cursor')
+        restart = cursor is not None and self.cursor is not None and cursor['session'] != self.cursor['session']
+        self._apply(status, reset=restart, full=True)
+        self.cursor = cursor
+        self.metrics['full_polls'] += 1
+
+    def _poll(self):
+        # A full bootstrap also negotiates old services without receipt cursors.
+        if self.cursor is None:
+            self._update(self.service.call('status'))
+            return
+        status = self.service.call('receipt_changes', cursor=self.cursor)
+        cursor = status['cursor']
+        reset = status['reset']
+        require(isinstance(reset, bool) and cursor['identity'] == status['identity'] and
+                cursor['sequence'] == status['sequence'], 'invalid receipt cursor response')
+        require(reset or (cursor['identity'] == self.cursor['identity'] and
+                          cursor['session'] == self.cursor['session'] and
+                          cursor['sequence'] >= self.cursor['sequence']), 'receipt cursor moved backwards')
+        require(all(p['sequence'] <= cursor['sequence'] for p in status['pages']),
+                'receipt exceeds response sequence')
+        self._apply(status, reset=reset)
+        require(len(self.latest) == status['receipt_pages'], 'incomplete incremental receipt set')
+        self.cursor = cursor
+        self.metrics['incremental_polls'] += 1
+        self.metrics['cursor_resets'] += int(reset)
 
     def _run(self):
         while not self.stop.wait(.05):
             started = time.thread_time()
             try:
-                self._update(self.service.call('status'))
+                self._poll()
             except Exception as error:
                 self.error = error
                 break
@@ -101,6 +252,7 @@ class StagedUpper:
         for (_, length), address in self.ranges.items():
             LIBC.munmap(address, length)
         self.ranges.clear()
+        self.locked_bytes = 0
 
     def close(self):
         self.stop.set()

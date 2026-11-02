@@ -54,7 +54,15 @@ def main():
         '0001-idax-shared-read-only.patch', '0003-mm-folio-nid-read-once.patch',
         '0004-idax-private-block-cow.patch', '0005-idax-hybrid-mmap.patch',
         '0006-idax-checkpoint.patch', '0007-idax-resident-handoff.patch',
-        '0008-idax-mmap-writeback-gate.patch')])
+        '0008-idax-mmap-writeback-gate.patch',
+        '0009-idax-batched-read-dispatch.patch',
+        '0010-idax-unmapped-write-fastpath.patch',
+        '0011-idax-private-file-cache.patch',
+        '0012-osq-next-read-once.patch',
+        '0013-idax-shared-overwrite.patch',
+        '0014-idax-write-check-lock.patch',
+        '0015-idax-unmapped-reclaim.patch',
+        '0016-idax-write-check-fastpath.patch')])
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
