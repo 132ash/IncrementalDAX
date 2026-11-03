@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Focused KVM comparison: A14 and stock AgentENV OverlayBD."""
 import argparse
+import hashlib
 import fcntl
 import json
 import importlib.util
@@ -21,6 +22,7 @@ import overlaybd as a14cp
 from overlaybd import OverlayService, OverlayCheckpoint
 from staging import StagedUpper
 from metrics import ProcessMonitor, daemon_pid
+from control_channel import host_channel
 spec = importlib.util.spec_from_file_location('stock_overlaybd', ROOT / 'benchmarks/baseline.py')
 stock = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stock)
@@ -31,9 +33,10 @@ def run_one(parent, manifest, args, system):
     work = parent / system
     work.mkdir()
     a9.save(work / 'config.json', {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()} | dict(system=system))
-    vm = daemon = service = stage = monitor = None
+    vm = daemon = service = stage = monitor = channel = None
     layers, preparation = [], {}
     rows, access, access_io = [], [], {}
+    samples = []
     try:
         upper = work / 'upper.data'
         if system == 'a14':
@@ -56,14 +59,30 @@ def run_one(parent, manifest, args, system):
         # cache=none bypasses host block-device page cache in the OverlayBD arm.
         # Both arms have identical guest kernel, VMM, CPU/RAM and drive settings.
         vm = a9.VM(work, 'basic', a9.initrd(work, 'CMP', 'benchmarks/guest_init.sh'),
-            suite='CMP', drives=[drive], drive_cache='none', kernel_path=args.kernel, extra_args=['-machine', 'mem-merge=off'])
+            suite='CMP', drives=[drive], drive_cache='none', kernel_path=args.kernel, extra_args=['-machine', 'mem-merge=off',
+                '-device', 'virtio-serial-pci', '-chardev',
+                f'socket,id=bench,path={work / "control.sock"},server=on,wait=off',
+                '-device', 'virtserialport,chardev=bench,name=idax-bench'])
+        channel = vm.control_channel = host_channel(work)
+        def event(name, value):
+            if name != 'CMP_SAMPLE':
+                return False
+            value['host_ns'] = time.monotonic_ns()
+            if service:
+                value['backend'] = service.call('metrics')
+            samples.append(value)
+            return True
+        channel.on_event = event
+        def publish(name, value):
+            a9.save(work / name, value)
+            channel.send(name, value)
         if system != 'overlaybd':
             table = vm.manager.publish(manifest)
             runtime = RuntimeTable(table)
             a9.save(work / 'table1.json', table)
             a9.save(work / 'layout-1.json', vm.qmp.execute('x-query-idax'))
         if service and not args.no_stage:
-            stage = StagedUpper(service)
+            stage = StagedUpper(service, budget=args.stage_mib << 20)
         if service and args.preload:
             preload_ctl = OverlayCheckpoint(work / 'checkpoint', vm.qmp, manifest['catalog'],
                 args.control_bin, vm.process.pid, service)
@@ -114,12 +133,12 @@ def run_one(parent, manifest, args, system):
                             args.control_bin, vm.process.pid)
                     begin_options = dict(status=status) if service else {}
                     txn = profile.time('begin', ctl.begin, generation, base, upper, prep['changes'], **begin_options)
-                    a9.save(work / f'reserved-{generation}.json', {})
+                    publish(f'reserved-{generation}.json', {})
                     assert report(vm, 'CMP_DETACHED') == generation
                     delta = profile.time('commit', ctl.commit, txn)
                     if service:
                         state = json.loads(txn.read_text())
-                        a9.save(work / f'receipts-{generation}.json', state['changes'])
+                        publish(f'receipts-{generation}.json', state['changes'])
                         profile.time('activate_next', ctl.activate_next, txn)
                         assert upper.stat().st_ino == status['identity']['inode']
                         assert upper.stat().st_mode & 0o222 == 0
@@ -132,7 +151,7 @@ def run_one(parent, manifest, args, system):
                         a14cp.durable_many = original_a14_many
                     if service and 'original_service_call' in locals():
                         service.call = original_service_call
-                a9.save(work / f'install-{generation}.json', delta)
+                publish(f'install-{generation}.json', delta)
             else:
                 profile.time('restack_rpc', daemon.checkpoint, generation)
                 # Explicit power-loss durability supplement to stock restack:
@@ -156,7 +175,7 @@ def run_one(parent, manifest, args, system):
                         finally:
                             os.close(fd)
                 profile.time('durability_supplement', durable)
-                a9.save(work / f'install-{generation}.json', {})
+                publish(f'install-{generation}.json', {})
             row = report(vm, 'CMP_FINISHED')
             row['host_ms'] = dict(profile.ms)
             row['operation_ms'] = row['prepare_ms'] + row['thaw_ms']
@@ -176,10 +195,12 @@ def run_one(parent, manifest, args, system):
                     row['zero_pages'] = sum(p['offset'] is None for p in status['pages'])
                     if stage:
                         stage.close()
-                        stage = StagedUpper(service)
+                        stage = StagedUpper(service, budget=args.stage_mib << 20)
                 row['qmp_calls'] = dict(qmp.profile.calls)
                 row['qmp_ms'] = dict(qmp.profile.ms)
-                row['storage_ms'] = json.loads((work / f'checkpoint/delta-{generation}.json').read_text())['storage_ms']
+                storage = json.loads((work / f'checkpoint/delta-{generation}.json').read_text())
+                row['storage_ms'] = storage['storage_ms']
+                row['save_detail'] = storage.get('save_detail')
                 ctl.finish(generation)
                 a9.save(work / f'table{generation}.json', runtime.export())
                 a9.save(work / f'layout-{generation}.json', vm.qmp.execute('x-query-idax'))
@@ -190,12 +211,13 @@ def run_one(parent, manifest, args, system):
             else:
                 row['operation_ms'] += sum(profile.ms.values())
             rows.append(row)
-            a9.save(work / f'finished-{generation}.json', {})
+            publish(f'finished-{generation}.json', {})
+        trajectory = report(vm, 'CMP_TRACE_DONE') if args.trajectory != 'none' else None
         writes = report(vm, 'CMP_WRITES') if args.writes else []
-        vm.wait('CMP_DRAINED')
+        report(vm, 'CMP_DRAINED')
         if system != 'overlaybd':
             assert all(b['refs'] == 0 for b in vm.qmp.execute('x-query-idax'))
-        a9.save(work / 'done.json', {})
+        publish('done.json', {})
         resources = monitor.finish()
         monitor = None
         vm.wait('CMP_GUEST_PASS')
@@ -220,13 +242,28 @@ def run_one(parent, manifest, args, system):
                 first = (r * 13) % (args.bench_pages - args.pages + 1)
                 expected[first * 4096:(first + args.pages) * 4096] = bytes([65 + r % 26]) * args.pages * 4096
                 assert data.read_bytes() == expected
-        return dict(result='PASS', system=system, work=str(work), rounds=rows, access=access, access_io=access_io, writes=writes, preparation=preparation, resources=resources,
+                if rows[r].get('application'):
+                    data = work / 'extracted-printer'
+                    subprocess.run(['debugfs', '-R', f'dump /prettier/src/language-js/printer-estree.js {data}', str(frozen)],
+                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    assert hashlib.sha256(data.read_bytes()).hexdigest() == rows[r]['application']['printer_sha256']
+                    data.unlink()
+                for name, digest in rows[r].get('trajectory', {}).get('expected_hot_sha256', {}).items():
+                    data = work / 'extracted-data'
+                    subprocess.run(['debugfs', '-R', f'dump /{name} {data}', str(frozen)],
+                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    with data.open('rb') as source:
+                        assert hashlib.sha256(source.read(8 << 20)).hexdigest() == digest
+                    data.unlink()
+        return dict(result='PASS', system=system, work=str(work), rounds=rows, trajectory=trajectory, samples=samples, access=access, access_io=access_io, writes=writes, preparation=preparation, resources=resources,
             independently_verified_snapshots=args.rounds if system in ('overlaybd', 'a14') else 0)
     finally:
         if monitor:
             monitor.finish()
         if stage:
             stage.close()
+        if channel:
+            channel.close()
         if vm:
             vm.close()
             shutil.copy2(vm.log, args.output / f'{args.label}-{system}-guest.log')
@@ -247,7 +284,13 @@ def main():
     p.add_argument('--repeat', type=int, default=0)
     p.add_argument('--access', action='store_true')
     p.add_argument('--writes', action='store_true', help='C cold/hot write probe after checkpoint rounds')
-    p.add_argument('--preload', action='store_true', help='preload persistent storage worker before guest resumes')
+    p.add_argument('--preload', action=argparse.BooleanOptionalAction, default=True, help='preload persistent storage worker before guest resumes')
+    p.add_argument('--stage-mib', type=int, default=8, help='bounded host staging cache budget')
+    p.add_argument('--application-root', type=Path, help='prepared Prettier fixture; requires exactly four rounds')
+    p.add_argument('--trajectory', choices=('none', 'sustained', 'burst'), default='none')
+    p.add_argument('--warmup-seconds', type=float, default=20)
+    p.add_argument('--epoch-seconds', type=float, default=10)
+    p.add_argument('--warm-pages', type=int, default=0, help='touch at most this many changed mapped pages before resume')
     p.add_argument('--control-bin', type=Path, default=ROOT / 'target/release/idax-control')
     p.add_argument('--service-bin', type=Path, default=ROOT / 'target/release/idax-overlaybd')
     p.add_argument('--kernel', type=Path, default=ROOT / 'build/kernel-basic/arch/x86/boot/bzImage')
@@ -255,12 +298,22 @@ def main():
     p.add_argument('--presync', action='store_true')
     p.add_argument('--no-stage', action='store_true')
     p.add_argument('--systems', nargs='+', choices=('a14', 'dax', 'overlaybd'), default=['a14', 'overlaybd'])
+    p.add_argument('--discard-verified-images', action='store_true', help='remove generated raw snapshot images after independent verification')
     p.add_argument('--output', type=Path, default=ROOT / 'results/current/benchmark')
     args = p.parse_args()
     args.label = f'{args.mib}m-{args.pages}p-{args.bench_pages}b-{args.repeat}-io{args.io_engine}'
     args.label += '-sync' if args.presync else ''
     args.label += '-nostage' if args.no_stage else ''
-    args.method_version = 4
+    if args.application_root and (args.rounds != 4 or args.trajectory != 'none'):
+        p.error('Prettier requires four rounds and no synthetic trajectory')
+    args.method_version = 5
+    args.control_transport = 'virtio-serial-json'
+    if args.warmup_seconds < 0 or args.epoch_seconds <= 0:
+        p.error('invalid trajectory duration')
+    if args.trajectory == 'burst' and args.epoch_seconds != 10:
+        p.error('burst replay requires a ten-second cycle')
+    if args.stage_mib < 0 or args.warm_pages < 0:
+        p.error('staging and warmup budgets must be nonnegative')
     for name in ('control_bin', 'service_bin', 'kernel'):
         setattr(args, name, getattr(args, name).resolve())
     if args.writes and args.bench_pages < 256:

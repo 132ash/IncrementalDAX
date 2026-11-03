@@ -12,6 +12,8 @@ import run as a9
 
 
 def report(vm, marker):
+    if getattr(vm, 'control_channel', None):
+        return vm.control_channel.receive(marker)
     vm.wait(marker)
     return json.loads(next(s.split(marker + ' ', 1)[1] for s in reversed(vm.seen) if marker + ' ' in s))
 

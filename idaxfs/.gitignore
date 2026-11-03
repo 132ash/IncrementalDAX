@@ -3,5 +3,5 @@
 /linux/vendor/
 /build/
 /runtime/
-/results/**/artifacts/
+/results/
 __pycache__/

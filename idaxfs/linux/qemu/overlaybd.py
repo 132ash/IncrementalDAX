@@ -42,6 +42,8 @@ class OverlayService:
         return f'nbd:unix:{self.data}'
 
     def call(self, operation, **kwargs):
+        if operation in ('status', 'receipt_changes', 'seal'):
+            kwargs.setdefault('compact_receipts', True)
         with socket.socket(socket.AF_UNIX) as connection:
             connection.settimeout(60)
             connection.connect(str(self.control))
@@ -49,7 +51,12 @@ class OverlayService:
             result = json.loads(connection.makefile('rb').readline())
             if 'error' in result:
                 raise RuntimeError(result['error'])
-            return result['ok']
+            value = result['ok']
+            if value.pop('compact_receipts', False):
+                identity = value.get('identity') or value['fence']['identity']
+                value['pages'] = [dict(identity=identity, logical=p[0], offset=p[1],
+                    allocation_generation=p[2], sequence=p[3]) for p in value['pages']]
+            return value
 
     def close(self):
         for worker in self.storage_workers.values():

@@ -30,10 +30,18 @@ PREPARE 到 DETACH 之前可以中止并恢复写入。DETACH 之后按事务记
 
 内存分配失败保留脏页，后续 fsync 重试；设备 I/O 错误记录到 upper，后续同步持续返回该错误。
 
+## 暂停前准备
+
+性能入口默认开启常驻 storage worker 和 8 MiB 上限的 staging。staging 在应用运行期间准备下一 upper、增量收集回执并预热部分共享 backing 页。最后停止 worker，取剩余回执增量，校验 epoch/session/序号和完整集合计数；guest 的逻辑改动集合与 seal 的最终序号提供额外核对。旧服务不支持游标时保留完整状态路径。staging 内存单独报告，不等同于 guest 后台写回。
+
 ## 计时
 
-checkpoint **分项合计**包含 guest 准备、导出、detach、回执安装、视图安装、解冻及宿主交接阶段。**暂停墙钟**还包含 guest/host 测试协议的等待。稳态测试先完成一轮交接，再统计后两轮每次修改 64 页的结果。
+checkpoint **分项合计**包含 guest 准备、导出、detach、回执安装、视图安装、解冻及宿主交接阶段。**暂停墙钟**使用 guest 单调时钟，包含 guest/host 协议等待。基准控制改为持久 virtio-serial JSON 通道，运行文件只作记录，不再按 100 ms 轮询。`protocol_wait_ms` 是 guest 等待宿主消息的墙钟，包含宿主实际处理，不能作为纯传输成本再加到分项合计。稳态测试先完成一轮交接，再统计后两轮每次修改 64 页的结果。
 
 原位封层的 `body_copy_bytes=0` 描述正文复用量。延迟由写回、索引、持久化与映射交接的实际计时给出，见[结果](../RESULTS.md)。
 
 实现：[checkpoint.c](../../linux/idax/checkpoint.c)、[overlaybd.py](../../linux/qemu/overlaybd.py)、[checkpoint.py](../../linux/qemu/checkpoint.py)、[idax-control.rs](../../src/bin/idax-control.rs)。
+
+`--warm-pages N` 可在恢复前触碰至多 N 个本轮修改的 bench 映射页，预热耗时计入暂停；默认 0。首次遍历、紧接着的第二遍、guest minor/major fault 和“暂停＋首次遍历”分别报告。guest 缺页计数不包含宿主缺页或 EPT fault，不能据此声称 EPT 已无开销。
+
+持续轨迹由 `--trajectory sustained|burst` 启用，4 个持久 fd/VMA 对覆盖 256 MiB 文件和 32 MiB 热区，4 个写入者固定 guest CPU 0～3。活跃时间内按相同序列注入写入、读取和计算；暂停期间不注入请求。每秒采样、校验和快照独立读回的位置见[第 12 轮记录](../../performance/12-checkpoint-fsync/RESULTS.md)。

@@ -78,7 +78,10 @@ def reports(path):
             if text.startswith('====='):
                 current = access = None
     for report in found:
-        assert report['accesses'] and all(a['sites'] for a in report['accesses']), (path, report['line'])
+        # Early-boot reports can lack stacks. Keep them visible and unresolved,
+        # rather than crashing the parser or matching two empty site keys.
+        report['complete_access_sites'] = bool(report['accesses']) and all(
+            a['sites'] for a in report['accesses'])
         report['idax_dispatch_frames'] = sorted({frame for access in report['accesses']
             for frame in access['frames'] if frame.startswith('idax_')})
         for access in report['accesses']:
@@ -116,6 +119,10 @@ def same_field(primary, native):
 
 
 NOTES = {
+    'wq_worker_tick / wq_worker_tick': 'Observed before device creation at boot. The report has no access stacks; retain it as unresolved. Shared pwq CPU-time statistics are a candidate, not a proved access match.',
+    'ext4_fill_raw_inode / ext4_truncate': 'Final kernel disassembly: truncate+0x54f atomically sets EXT4_STATE_DA_ALLOC_CLOSE, bit 35 of ext4_inode_info.i_flags; fill_raw_inode+0x45c reads that 64-bit word and serializes only the low 32 bits. Native exact-pair evidence is still absent.',
+    'process_one_work+0x16a/0x770': 'Baseline disassembly reads worker->task->se.sum_exec_runtime at task offset 0xe8; scheduler runtime accounting can update this during an interrupt. This is not an access to the IDAX work payload. Native reproduction is still required by strict classification.',
+    '_find_next_zero_bit / ext4_free_inode': 'ext4 find_inode_bit scans the inode bitmap before taking the group lock; ext4_free_inode clears a bit under that lock. Allocation tests/claims the candidate under the group lock and repeats the scan on collision. IDAX reclaim_cache triggers iput; the competing bitmap accesses are in ext4.',
     '_find_next_bit+0x3b/0xc0': 'Scheduler nohz idle balancing read site.',
     'vring_interrupt+0xd3/0x100': 'Virtio interrupt used-ring index read.',
     'virtqueue_get_buf_ctx+0x253/0x530': 'Virtio block completion used-ring index read.',
@@ -164,9 +171,11 @@ def main():
     unresolved = []
     for observation in primary:
         candidates = [r for r in native if r['signature'] == observation['signature']]
-        exact = [r for r in candidates if site_key(r) == site_key(observation)]
+        exact = [r for r in candidates if observation['complete_access_sites'] and
+                 r['complete_access_sites'] and site_key(r) == site_key(observation)]
         current = [r for r in exact if r['category'] == 'native_current']
-        field = [r for r in candidates if r['category'] == 'native_current' and same_field(observation, r)]
+        field = [r for r in candidates if observation['complete_access_sites'] and
+                 r['complete_access_sites'] and r['category'] == 'native_current' and same_field(observation, r)]
         if current:
             classification, evidence = 'native_current_same_access_sites', current
         elif field:

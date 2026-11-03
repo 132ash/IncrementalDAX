@@ -93,7 +93,9 @@ def main():
                     probe='/host/'+str(probe.relative_to(ROOT))))
                 vm = suite.VM(work, 'kasan', suite.initrd(work, 'A14', str(init.relative_to(ROOT))),
                     suite='A14', drives=[service.drive], kernel_path=artifacts/'bzImage',
-                    kernel_append='loglevel=8', extra_args=['-smp', str(args.vcpus), '-m', '2048',
+                    # Only the marked fsync task may consume injected failures;
+                    # keep its dirty backlog deterministic as background speeds change.
+                    kernel_append='loglevel=8 upper.background_enabled=0', extra_args=['-smp', str(args.vcpus), '-m', '2048',
                         '-fsdev', f'local,id=reports,path={work / "reports"},security_model=none',
                         '-device', 'virtio-9p-pci,fsdev=reports,mount_tag=reports'])
                 vcpus = vm.qmp.execute('query-cpus-fast')

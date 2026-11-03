@@ -1,6 +1,6 @@
 # 构建与运行环境
 
-实验主机为双路 Intel Xeon Platinum 8562Y+，128 个逻辑 CPU、503 GiB RAM，宿主 Linux `6.19.9+`。guest 使用 Linux `v6.19.9` 加本项目补丁，QEMU 基于 `v8.2.2`。guest 根盘包含 Python、e2fsprogs、fsx、fsstress 和 xfstests 工具。
+实验主机为双路 Intel Xeon Platinum 8562Y+，128 个逻辑 CPU、503 GiB RAM，宿主 Linux `6.19.9+`。guest 使用 Linux `v6.19.9` 加本项目补丁，QEMU 基于 `v8.2.2`。性能控制通道要求 guest 的 `CONFIG_VIRTIO_CONSOLE=y`（构建脚本显式启用）。guest 根盘包含 Python、e2fsprogs、fsx、fsstress 和 xfstests 工具。
 
 ## 目录与依赖
 
@@ -42,7 +42,7 @@ cargo build --release --features overlaybd --bins
 
 `prepare.py` 将当前驱动复制到 guest 内核树，并应用维护中的补丁序列。内核默认并发 8，可设置 `DAX_BUILD_JOBS`。已生成的内核配置保存在对应 build 目录。
 
-每次测试以基础根盘生成新的 qcow2 overlay；数据盘和 scratch 盘由本次运行创建。根盘锁协调 VM 启动和根盘重建。VM 退出后的运行磁盘可按需清理，提交中的原始统计保存在 `results/current/`。
+每次测试以基础根盘生成新的 qcow2 overlay；数据盘和 scratch 盘由本次运行创建。根盘锁协调 VM 启动和根盘重建。VM 退出后的运行磁盘可按需清理，提交中的原始统计压缩保存在 [evidence](../../performance/12-checkpoint-fsync/evidence/README.md)，临时 `results/` 目录不提交。
 
 交互 guest：
 

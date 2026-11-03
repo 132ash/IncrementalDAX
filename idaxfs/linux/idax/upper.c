@@ -8,6 +8,7 @@
 #include <linux/sort.h>
 #include <linux/moduleparam.h>
 #include <linux/init.h>
+#include <linux/ktime.h>
 #include <linux/slab.h>
 #include "upper.h"
 #include "handoff.h"
@@ -43,6 +44,7 @@ struct private_page {
     } access;
     u64 offset;
     u64 sequence;
+    unsigned long dirty_since;
     bool dirty;
     bool mapped_writable;
     bool mmap_retained; /* registered PFN, released after native references drain */
@@ -476,6 +478,8 @@ static void dirty_page(struct idax_upper *u, struct private_page *p)
     p->sequence++;
     if (!p->dirty) {
         p->dirty = true;
+        p->dirty_since = jiffies;
+        atomic64_inc(&u->dirty_count);
         xa_set_mark(&u->pages, p->offset >> PAGE_SHIFT, XA_MARK_0);
     }
 }
@@ -1021,6 +1025,7 @@ struct idax_upper *idax_upper_open(dev_t dev, u64 max_pages)
     u->access_counters = alloc_percpu(struct idax_access_counters);
     if (!u->access_counters) { ret = -ENOMEM; goto fail; }
     mutex_init(&u->writeback_lock);
+    mutex_init(&u->durability_lock);
     mutex_init(&u->mapping_lock);
     mutex_init(&u->mapping_reclaim_lock);
     INIT_LIST_HEAD(&u->mappings);
@@ -1114,6 +1119,8 @@ void idax_upper_quiesce(struct idax_upper *u, bool quiesced)
     }
     idax_upper_lock(u);
     u->quiesced = quiesced;
+    if (!quiesced)
+        u->io_frozen = false;
     if (quiesced)
         retire_cache(u);
     idax_upper_unlock(u);
@@ -1138,36 +1145,7 @@ static int by_offset(const void *a, const void *b)
 /* Resident offsets equal logical indices until detach/receipts. The dirty
  * xarray is already ordered, so reuse its cursor and submit bounded runs
  * without scanning clean pages, allocating a count-sized array or sorting. */
-static int flush_quiesced_resident(struct idax_upper *u)
-{
-    struct private_page *pages[64], *p;
-    unsigned long index = 0, first;
-    while ((p = xa_find(&u->pages, &index, ULONG_MAX, XA_MARK_0))) {
-        struct bio *bio;
-        unsigned int n = 0, i;
-        int ret;
-        first = index;
-        do {
-            pages[n++] = p;
-            index++;
-            p = xa_find(&u->pages, &index, ULONG_MAX, XA_MARK_0);
-        } while (p && n < ARRAY_SIZE(pages) && index == first + n);
-        bio = bio_alloc(u->bdev, n, REQ_OP_WRITE | REQ_SYNC, GFP_NOIO);
-        bio->bi_iter.bi_sector = (u64)first << (PAGE_SHIFT - 9);
-        for (i = 0; i < n; i++)
-            __bio_add_page(bio, folio_page(pages[i]->folio, 0), PAGE_SIZE, 0);
-        ret = submit_bio_wait(bio);
-        bio_put(bio);
-        if (ret)
-            return u->error = ret;
-        u->write_bytes += n * PAGE_SIZE;
-        for (i = 0; i < n; i++) {
-            pages[i]->dirty = pages[i]->mapped_writable = false;
-            xa_clear_mark(&u->pages, first + i, XA_MARK_0);
-        }
-    }
-    return 0;
-}
+static int flush_quiesced_resident(struct idax_upper *u);
 
 /* Only after PTE revocation: canonical pages cannot change behind our lock.
  * Submit contiguous physical runs together and clear the mmap write marker
@@ -1245,6 +1223,7 @@ struct resident_snapshot {
     struct bio *bio;
     struct completion done;
     int status;
+    bool submitted;
 };
 
 static void snapshot_endio(struct bio *bio)
@@ -1274,6 +1253,7 @@ static int queue_snapshots(struct idax_upper *u,
         bio->bi_iter.bi_sector = slot->page->offset >> 9;
         do {
             __bio_add_page(bio, folio_page(batch[i].scratch, 0), PAGE_SIZE, 0);
+            batch[i].submitted = true;
             i++;
         } while (i < n && batch[i].index == batch[i - 1].index + 1);
         init_completion(&slot->done);
@@ -1284,6 +1264,10 @@ static int queue_snapshots(struct idax_upper *u,
         submit_bio(bio);
     }
     blk_finish_plug(&plug);
+    idax_upper_lock(u);
+    u->wb.source[u->wb_source].submitted_pages += i;
+    u->wb.queued_pages += i;
+    idax_upper_unlock(u);
     return ret;
 }
 
@@ -1298,19 +1282,27 @@ static int wait_snapshots(struct resident_snapshot *batch, unsigned int n)
         wait_for_completion(&slot->done);
         if (slot->status)
             ret = slot->status;
+        {
+            unsigned int j = i + 1;
+            while (j < n && !batch[j].bio) {
+                batch[j].status = slot->status;
+                j++;
+            }
+        }
         bio_put(slot->bio);
         slot->bio = NULL;
     }
     return ret;
 }
 
-/* writeback_lock orders snapshots and their durability fence. Scratch folios
+/* writeback_lock orders snapshots; durability_lock orders device fences. Scratch folios
  * remain alive until all BIOs complete; only unchanged sequences become clean.
  * Writable mappings are revoked under fault_gate before copying each batch. */
-static int flush_resident(struct idax_upper *u, unsigned int budget)
+static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable,
+                          unsigned long first, unsigned long last)
 {
     struct resident_snapshot *batch;
-    unsigned long index = budget == UINT_MAX ? 0 : u->writeback_cursor;
+    unsigned long index = budget == UINT_MAX ? first : u->writeback_cursor;
     unsigned int window = min(writeback_window_pages, budget);
     unsigned int count = 0, allocated = 0;
     int ret = 0;
@@ -1337,7 +1329,7 @@ static int flush_resident(struct idax_upper *u, unsigned int budget)
             ret = u->error;
             while (!ret && nr < min_t(unsigned int, IDAX_WRITEBACK_BATCH,
                                       min(window, budget - count) - n) &&
-                   (p = xa_find(&u->pages, &index, ULONG_MAX, XA_MARK_0))) {
+                   (p = xa_find(&u->pages, &index, last, XA_MARK_0))) {
                 batch[n + nr].page = p;
                 batch[n + nr++].index = index++;
             }
@@ -1345,7 +1337,7 @@ static int flush_resident(struct idax_upper *u, unsigned int budget)
             if (ret || !nr)
                 break;
             end = n + nr;
-            while (allocated < end) {
+            while (!stable && allocated < end) {
                 batch[allocated].scratch = folio_alloc(GFP_NOIO, 0);
                 if (!batch[allocated].scratch) { ret = -ENOMEM; break; }
                 allocated++;
@@ -1353,18 +1345,26 @@ static int flush_resident(struct idax_upper *u, unsigned int budget)
             if (ret)
                 break;
             idax_upper_lock(u);
-            for (i = n; i < end; i++)
+            for (i = n; !stable && i < end; i++)
                 mapped |= batch[i].page->mapped_writable;
             if (mapped) {
+                u64 started = ktime_get_ns();
                 idax_upper_unlock(u);
                 down_write(u->fault_gate);
                 for (i = n; i < end; i++)
                     idax_wrprotect(u, folio_page(batch[i].page->folio, 0));
                 idax_upper_lock(u);
+                u->wb.wrprotect_pages += nr;
+                u->wb.wrprotect_ns += ktime_get_ns() - started;
             }
             for (i = n; i < end; i++) {
                 p = batch[i].page;
-                memcpy(folio_address(batch[i].scratch), folio_address(p->folio), PAGE_SIZE);
+                if (stable) {
+                    batch[i].scratch = p->folio;
+                    folio_get(p->folio);
+                } else
+                    memcpy(folio_address(batch[i].scratch), folio_address(p->folio), PAGE_SIZE);
+                batch[i].submitted = false;
                 batch[i].sequence = p->sequence;
                 p->mapped_writable = false;
             }
@@ -1385,17 +1385,28 @@ static int flush_resident(struct idax_upper *u, unsigned int budget)
          * latch the upper error; partially submitted pages stay dirty. */
         if (io_ret)
             u->error = io_ret;
-        if (!ret) {
-            u->write_bytes += n * PAGE_SIZE;
+        {
             for (i = 0; i < n; i++) {
                 struct private_page *p = batch[i].page;
+                if (!batch[i].submitted)
+                    continue;
+                u->wb.queued_pages--;
+                if (batch[i].status)
+                    continue;
+                u->write_bytes += PAGE_SIZE;
+                u->wb.source[u->wb_source].completed_pages++;
                 if (p->sequence == batch[i].sequence) {
                     p->dirty = false;
+                    atomic64_dec(&u->dirty_count);
                     xa_clear_mark(&u->pages, batch[i].index, XA_MARK_0);
-                }
+                } else
+                    u->wb.source[u->wb_source].redirtied_pages++;
             }
         }
         idax_upper_unlock(u);
+        if (stable)
+            for (i = 0; i < n; i++)
+                folio_put(batch[i].scratch);
         count += n;
         if (ret || !n)
             break;
@@ -1409,6 +1420,43 @@ static int flush_resident(struct idax_upper *u, unsigned int budget)
     return ret;
 }
 
+static int flush_quiesced_resident(struct idax_upper *u)
+{
+    int ret;
+    bool stable = READ_ONCE(u->io_frozen);
+    idax_upper_unlock(u);
+    /* freeze_super may still issue journal/block writes after applications
+     * stop. Until that phase and io_queue drain, snapshots remain necessary. */
+    ret = flush_resident(u, UINT_MAX, stable, 0, ULONG_MAX);
+    idax_upper_lock(u);
+    return ret;
+}
+
+/* All counters except dirty_count are updated at batch boundaries under the
+ * metadata gate. This keeps per-copy accounting off the shared cacheline. */
+static u64 writeback_begin(struct idax_upper *u, unsigned int source, u64 queued)
+{
+    u64 now = ktime_get_ns();
+    idax_upper_lock(u);
+    u->wb_source = source;
+    u->wb.source[source].rounds++;
+    u->wb.source[source].wait_ns += now - queued;
+    u->wb.source[source].last_start_ns = now;
+    idax_upper_unlock(u);
+    return now;
+}
+
+static void writeback_end(struct idax_upper *u, u64 started, int ret)
+{
+    u64 now = ktime_get_ns();
+    idax_upper_lock(u);
+    u->wb.source[u->wb_source].work_ns += now - started;
+    u->wb.source[u->wb_source].last_end_ns = now;
+    if (ret)
+        u->wb.source[u->wb_source].errors++;
+    idax_upper_unlock(u);
+}
+
 /* Reclaim pressure can arrive inside a mmap fault holding fault_gate shared.
  * Only unretained pages with no native references are copied under upper write
  * lock, and written without taking the fault gate. Any later fault/write
@@ -1420,12 +1468,14 @@ static int pressure_writeback(struct idax_upper *u)
     struct bio *bio;
     unsigned long index = 0;
     unsigned int n = 0, i;
+    u64 started = ktime_get_ns();
     int ret = 0;
 
     if (fatal_signal_pending(current))
         return -EINTR;
     idax_reclaim_mappings(u, true);
     mutex_lock(&u->writeback_lock);
+    started = writeback_begin(u, IDAX_WB_PRESSURE, started);
     idax_upper_lock(u);
     if (u->error) { ret = u->error; goto unlock; }
     if (!resident_room(u))
@@ -1447,6 +1497,8 @@ static int pressure_writeback(struct idax_upper *u)
             break;
     }
     if (!n) { ret = -ENOSPC; goto unlock; }
+    u->wb.source[IDAX_WB_PRESSURE].submitted_pages += n;
+    u->wb.queued_pages += n;
     idax_upper_unlock(u);
     bio = bio_alloc(u->bdev, n, REQ_OP_WRITE | REQ_SYNC, GFP_NOIO);
     bio->bi_iter.bi_sector = batch[0].page->offset >> 9;
@@ -1455,23 +1507,28 @@ static int pressure_writeback(struct idax_upper *u)
     ret = submit_bio_wait(bio);
     bio_put(bio);
     idax_upper_lock(u);
+    u->wb.queued_pages -= n;
     if (ret)
         u->error = ret;
     else {
         u->write_bytes += n * PAGE_SIZE;
         u->pressure_write_pages += n;
+        u->wb.source[IDAX_WB_PRESSURE].completed_pages += n;
         for (i = 0; i < n; i++) {
             p = batch[i].page;
             if (p->sequence == batch[i].sequence) {
                 p->dirty = false;
+                atomic64_dec(&u->dirty_count);
                 xa_clear_mark(&u->pages, batch[i].index, XA_MARK_0);
-            }
+            } else
+                u->wb.source[IDAX_WB_PRESSURE].redirtied_pages++;
         }
         reclaim_clean(u, IDAX_WRITEBACK_BATCH);
         ret = u->error;
     }
 unlock:
     idax_upper_unlock(u);
+    writeback_end(u, started, ret);
     mutex_unlock(&u->writeback_lock);
     for (i = 0; i < n; i++)
         folio_put(batch[i].scratch);
@@ -1480,12 +1537,47 @@ unlock:
     return ret;
 }
 
+/* Device FLUSH is serialized separately from page snapshots. Concurrent
+ * fsync waiters reuse a fence that already covers their completed data, while
+ * unrelated writers/background batches continue during host persistence. */
+static int durable_through(struct idax_upper *u, u64 target)
+{
+    u64 submitted, started;
+    int ret;
+    mutex_lock(&u->durability_lock);
+    idax_upper_lock(u);
+    ret = u->error;
+    if (ret || (u->flush_valid && u->durable_bytes >= target))
+        goto out;
+    submitted = u->write_bytes;
+    started = ktime_get_ns();
+    idax_upper_unlock(u);
+    ret = blkdev_issue_flush(u->bdev);
+    idax_upper_lock(u);
+    u->flushes++;
+    u->wb.flush_ns += ktime_get_ns() - started;
+    if (ret)
+        u->error = ret;
+    else {
+        u->durable_bytes = submitted;
+        u->flush_valid = true;
+    }
+out:
+    idax_upper_unlock(u);
+    mutex_unlock(&u->durability_lock);
+    return ret;
+}
+
 int idax_upper_flush(struct idax_upper *u)
 {
     struct private_page *p;
     unsigned long index;
     int ret;
+    u64 target = 0;
+    u64 started = ktime_get_ns();
     mutex_lock(&u->writeback_lock);
+    started = writeback_begin(u, READ_ONCE(u->quiesced) ?
+                              IDAX_WB_CHECKPOINT : IDAX_WB_FSYNC, started);
     idax_upper_lock(u);
     ret = u->error;
     if (ret)
@@ -1494,7 +1586,7 @@ int idax_upper_flush(struct idax_upper *u)
         ret = flush_quiesced(u);
     else if (u->resident) {
         idax_upper_unlock(u);
-        ret = flush_resident(u, UINT_MAX);
+        ret = flush_resident(u, UINT_MAX, false, 0, ULONG_MAX);
         idax_upper_lock(u);
     } else {
         /* Preserve the legacy A9-A13 synchronous mode. */
@@ -1509,45 +1601,101 @@ int idax_upper_flush(struct idax_upper *u)
             folio_put(scratch);
         }
     }
-    if (!ret && (!u->flush_valid || u->durable_bytes != u->write_bytes)) {
-        u64 submitted = u->write_bytes;
-        /* writeback_lock orders device writes and the durability fence.
-         * Application copies can continue while the backend persists it. */
-        idax_upper_unlock(u);
-        ret = blkdev_issue_flush(u->bdev);
-        idax_upper_lock(u);
-        u->flushes++;
-        if (ret)
-            u->error = ret;
-        else {
-            u->durable_bytes = submitted;
-            u->flush_valid = true;
-        }
-    }
 out:
+    target = u->write_bytes;
     idax_upper_unlock(u);
+    writeback_end(u, started, ret);
     mutex_unlock(&u->writeback_lock);
-    return ret;
+    return ret ?: durable_through(u, target);
 }
 
-/* Reuse the bounded 64-page BIO scratch for a larger unmapped-page pass. */
+int idax_upper_sync_range(struct idax_upper *u, u64 offset, u64 length, bool sync)
+{
+    u64 started = ktime_get_ns(), target;
+    int ret = 0;
+    if (!u->resident)
+        return idax_upper_flush(u);
+    mutex_lock(&u->writeback_lock);
+    started = writeback_begin(u, IDAX_WB_FSYNC, started);
+    if (length)
+        ret = flush_resident(u, UINT_MAX, false, offset >> PAGE_SHIFT,
+                             (offset + length - 1) >> PAGE_SHIFT);
+    idax_upper_lock(u);
+    target = u->write_bytes;
+    if (!ret)
+        ret = u->error;
+    idax_upper_unlock(u);
+    writeback_end(u, started, ret);
+    mutex_unlock(&u->writeback_lock);
+    return ret ?: (sync ? durable_through(u, target) : 0);
+}
+
+static bool background_enabled = true;
+static unsigned int background_mib_per_sec = 64;
+module_param(background_enabled, bool, 0644);
+module_param(background_mib_per_sec, uint, 0644);
+MODULE_PARM_DESC(background_enabled, "Enable background data writeback (ablation only)");
+MODULE_PARM_DESC(background_mib_per_sec, "Background rate below dirty high water (1..4096 MiB/s)");
+
+/* Bound each pass to at most 8,192 pages. Use recent completion speed to aim
+ * at 20 ms of I/O. Below high water, pace batches to avoid repeatedly copying
+ * hot overwrites and contending with foreground cache readers. Above 50% dirty
+ * capacity drain at device speed until below 25%; pressure/fsync are uncapped. */
 static void background_writeback(struct work_struct *work)
 {
     struct idax_upper *u = container_of(to_delayed_work(work), struct idax_upper, writeback);
+    u64 started = ktime_get_ns(), before, redirtied, dirty, completed, elapsed;
+    u64 rate_limit = (u64)clamp(READ_ONCE(background_mib_per_sec), 1U, 4096U) * 256;
+    unsigned int budget, delay = 100;
+    int ret = 0;
     if (!READ_ONCE(u->quiesced))
         idax_reclaim_mappings(u, false);
     mutex_lock(&u->writeback_lock);
-    if (!READ_ONCE(u->quiesced))
-        flush_resident(u, READ_ONCE(u->lazy_pending) ? 8192 : 64);
+    started = writeback_begin(u, IDAX_WB_BACKGROUND, started);
+    /* Recopying a fast overwrite stream usually produces another stale
+     * snapshot. Coalesce these writes longer, while explicit sync/pressure
+     * retain their independent progress and high water overrides pacing. */
+    if (u->background_redirty >= 10)
+        rate_limit = max_t(u64, rate_limit / 4, 256);
+    dirty = atomic64_read(&u->dirty_count);
+    if (dirty >= max_t(u64, u->capacity / 2, 1))
+        u->background_pressure = true;
+    else if (dirty <= u->capacity / 4)
+        u->background_pressure = false;
+    budget = clamp_t(u64, min(dirty, max_t(u64, writeback_window_pages,
+                                          u->background_rate / 50)),
+                     writeback_window_pages, 8192);
+    if (!u->background_pressure)
+        budget = min_t(u64, budget, max_t(u64, writeback_window_pages, rate_limit / 50));
+    before = u->wb.source[IDAX_WB_BACKGROUND].completed_pages;
+    redirtied = u->wb.source[IDAX_WB_BACKGROUND].redirtied_pages;
+    if (!READ_ONCE(u->quiesced) && READ_ONCE(background_enabled))
+        ret = flush_resident(u, budget, false, 0, ULONG_MAX);
+    completed = u->wb.source[IDAX_WB_BACKGROUND].completed_pages - before;
+    redirtied = u->wb.source[IDAX_WB_BACKGROUND].redirtied_pages - redirtied;
+    if (completed)
+        u->background_redirty = (3 * u->background_redirty +
+                                div64_u64(redirtied * 100, completed)) / 4;
+    elapsed = max_t(u64, ktime_get_ns() - started, 1);
+    u->background_rate = div64_u64(completed * NSEC_PER_SEC, elapsed);
     idax_upper_lock(u);
     if (!u->quiesced) {
         reclaim_unmapped_clean(u, 8192);
         prune_file_cache(u);
+        if (!ret && READ_ONCE(background_enabled) && atomic64_read(&u->dirty_count)) {
+            delay = 1;
+            if (!u->background_pressure) {
+                u64 period = div64_u64(completed * NSEC_PER_SEC, rate_limit);
+                if (period > elapsed)
+                    delay = clamp_t(u64, DIV_ROUND_UP_ULL(period - elapsed, NSEC_PER_MSEC), 1, 1000);
+            }
+        }
     }
     idax_upper_unlock(u);
+    writeback_end(u, started, ret);
     mutex_unlock(&u->writeback_lock);
     if (!READ_ONCE(u->quiesced))
-        schedule_delayed_work(&u->writeback, msecs_to_jiffies(100));
+        schedule_delayed_work(&u->writeback, msecs_to_jiffies(delay));
 }
 
 int idax_upper_resident(struct idax_upper *u, u64 capacity)
@@ -1679,10 +1827,12 @@ static int update_locked(struct idax_upper *u, u64 offset, size_t size,
         memcpy(folio_address(p->folio), bytes, PAGE_SIZE);
         folio_put(scratch);
     }
-    p->sequence++;
-    p->dirty = u->resident;
     if (u->resident)
-        xa_set_mark(&u->pages, index, XA_MARK_0);
+        dirty_page(u, p);
+    else {
+        p->sequence++;
+        p->dirty = false;
+    }
     return 0;
 free_scratch:
     folio_put(scratch);
@@ -1901,5 +2051,24 @@ void idax_upper_cache_stats(struct idax_upper *u, struct idax_cache_stats *s)
         (u64)u->cache_file_chunks * sizeof(struct file_chunk) +
         (u64)u->cache_state_chunks * sizeof(struct state_chunk);
     s->private_metadata_bytes = u->count * sizeof(struct private_page);
+    idax_upper_unlock(u);
+}
+
+void idax_upper_writeback_stats(struct idax_upper *u, struct idax_writeback_stats *s)
+{
+    struct private_page *p;
+    unsigned long index, oldest = jiffies;
+    u32 id = s->id;
+    idax_upper_lock(u);
+    *s = u->wb;
+    s->id = id;
+    s->dirty_pages = atomic64_read(&u->dirty_count);
+    xa_for_each_marked(&u->pages, index, p, XA_MARK_0)
+        if (time_before(p->dirty_since, oldest))
+            oldest = p->dirty_since;
+    s->oldest_dirty_ms = jiffies_to_msecs(jiffies - oldest);
+    s->completed_sequence = u->write_bytes >> PAGE_SHIFT;
+    s->durable_sequence = u->durable_bytes >> PAGE_SHIFT;
+    s->flushes = u->flushes;
     idax_upper_unlock(u);
 }

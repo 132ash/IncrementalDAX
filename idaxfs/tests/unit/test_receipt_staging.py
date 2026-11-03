@@ -107,8 +107,9 @@ class ReceiptStagingTests(unittest.TestCase):
         self.assertEqual(stage.warm_offsets, {PAGE, 3 * PAGE, 4 * PAGE})
         status = stage.finalize()
         self.assertEqual(stage.latest, {p['logical']: p for p in status['pages']})
-        self.assertEqual(stage.metrics['received_receipts'], 2050)
-        self.assertEqual(stage.metrics['incremental_polls'], 2)
+        self.assertEqual(stage.metrics['received_receipts'], 1026)
+        self.assertEqual(service.received[-1], 0, 'final fence must not resend unchanged receipts')
+        self.assertEqual(stage.metrics['incremental_polls'], 3)
         self.assertEqual(service.calls.count('prepare'), 1)
         self.assertLessEqual(self.memory.peak, stage.budget)
 

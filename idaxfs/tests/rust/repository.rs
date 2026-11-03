@@ -13,6 +13,61 @@ use std::{
 };
 
 #[test]
+fn incremental_leases_share_subtrees_and_release_obsolete_layers() -> anyhow::Result<()> {
+    use incremental_dax::repository::ViewRepository;
+    let tmp = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(tmp.path().join("catalog"))?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let layer = |name: &str| -> anyhow::Result<_> {
+        let path = tmp.path().join(name);
+        fs::write(&path, vec![7; 4096])?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+        catalog.register_layer(name, &path)
+    };
+    let a = layer("a")?;
+    let b = layer("b")?;
+    // Fully populated views, with the same changed pages at two scales.
+    for mib in [256u64, 1024] {
+        let changes: Vec<_> = (0..mib * 256)
+            .map(|p| (p * 4096, Address::Layer { id: a, offset: 0 }))
+            .collect();
+        let view = ViewIndex::empty(mib << 20).apply_pages(&changes)?;
+        let base = repo.pin(&view)?;
+        let delta: Vec<_> = (0..64)
+            .map(|p| (p * 4096, Address::Layer { id: b, offset: 0 }))
+            .collect();
+        let next = view.apply_pages(&delta)?;
+        let started = std::time::Instant::now();
+        let (child, stats) = repo.pin_counted(&next)?;
+        println!(
+            "{}",
+            serde_json::json!({"view_mib": mib, "changed_pages": 64,
+            "pin_us": started.elapsed().as_secs_f64() * 1e6, "pin": stats})
+        );
+        assert!(
+            stats.visited_nodes < 256,
+            "{} visits for {mib} MiB",
+            stats.visited_nodes
+        );
+        assert!(stats.reused_subtrees > 0);
+        assert!(stats.opened_layers <= 1);
+        drop(base);
+        assert!(repo.collect()?.is_empty(), "child must own shared subtrees");
+        drop(child);
+    }
+    // A live ViewIndex alone is not a lease; weak caches must not retain a layer.
+    let view = ViewIndex::empty(4096).apply(0, 4096, Address::Layer { id: a, offset: 0 })?;
+    let handle = repo.pin(&view)?;
+    let empty = view.apply(0, 4096, Address::Zero)?;
+    let empty_handle = repo.pin(&empty)?;
+    drop(handle);
+    assert_eq!(repo.collect()?, vec![a, b]);
+    assert!(repo.pin(&view).is_err());
+    drop(empty_handle);
+    Ok(())
+}
+
+#[test]
 fn repeated_checkpoint_reopen_fork_and_gc_match_bytes() -> anyhow::Result<()> {
     use incremental_dax::repository::ViewRepository;
     let tmp = tempfile::tempdir()?;

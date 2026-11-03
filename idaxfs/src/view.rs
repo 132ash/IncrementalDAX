@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
 };
 
 // u64 byte addresses contain 52 page-number bits.
@@ -33,7 +33,7 @@ pub struct Extent {
     pub address: Address,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Node {
     pub(crate) left: Option<Arc<Node>>,
     pub(crate) right: Option<Arc<Node>>,
@@ -41,6 +41,21 @@ pub(crate) struct Node {
     pub(crate) spans: Vec<Extent>,
     #[serde(skip)]
     pub(crate) saved: Arc<Mutex<BTreeMap<PathBuf, u64>>>,
+    // Weak entries never extend layer lifetime. A ViewHandle owns the lease
+    // tree; unchanged radix subtrees can share that exact ownership.
+    #[serde(skip)]
+    pub(crate) leases: Mutex<BTreeMap<PathBuf, Weak<crate::repository::NodeLease>>>,
+}
+impl Clone for Node {
+    fn clone(&self) -> Self {
+        Self {
+            left: self.left.clone(),
+            right: self.right.clone(),
+            spans: self.spans.clone(),
+            saved: self.saved.clone(),
+            leases: Default::default(),
+        }
+    }
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ViewIndex {

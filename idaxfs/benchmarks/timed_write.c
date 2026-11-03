@@ -116,12 +116,13 @@ static void timed_bench(unsigned mode,unsigned threads) {
     for(unsigned t=0;t<threads;t++) { memcpy(latency+at,ws[t].latency,ws[t].samples*sizeof(double)); at+=ws[t].samples; memcpy(sync_latency+sat,ws[t].sync_latency,ws[t].sync_samples*sizeof(double)); sat+=ws[t].sync_samples; free(ws[t].latency); free(ws[t].sync_latency); }
     qsort(latency,samples,sizeof(double),cmp); qsort(sync_latency,sync_samples,sizeof(double),cmp);
     double user=tvms(after.ru_utime)-tvms(before.ru_utime),sys=tvms(after.ru_stime)-tvms(before.ru_stime);
-    printf("{\"test\":\"%s\",\"threads\":%u,\"io_bytes\":%u,\"operations\":%llu,\"read_operations\":%llu,\"write_operations\":%llu,\"bytes\":%llu,\"seconds\":%.6f,\"iops\":%.3f,\"mib_s\":%.3f,\"p50_us\":%.3f,\"p99_us\":%.3f,\"samples\":%u,\"user_seconds\":%.6f,\"sys_seconds\":%.6f,\"cpu_ns_per_byte\":%.6f,\"verified_reads\":%llu,\"overlapped_reads\":%llu,\"fsync_calls\":%llu,\"fsync_samples\":%u,\"fsync_p50_us\":%.3f,\"fsync_p99_us\":%.3f,\"verified\":true}\n",
+    printf("{\"test\":\"%s\",\"threads\":%u,\"io_bytes\":%u,\"operations\":%llu,\"read_operations\":%llu,\"write_operations\":%llu,\"bytes\":%llu,\"seconds\":%.6f,\"iops\":%.3f,\"mib_s\":%.3f,\"p50_us\":%.3f,\"p99_us\":%.3f,\"samples\":%u,\"user_seconds\":%.6f,\"sys_seconds\":%.6f,\"cpu_ns_per_byte\":%.6f,\"verified_reads\":%llu,\"overlapped_reads\":%llu,\"fsync_calls\":%llu,\"fsync_samples\":%u,\"fsync_p50_us\":%.3f,\"fsync_p95_us\":%.3f,\"fsync_p99_us\":%.3f,\"verified\":true}\n",
            names[mode-4],threads,count*PAGE,(unsigned long long)operations,(unsigned long long)reads,(unsigned long long)writes,
            (unsigned long long)operations*count*PAGE,elapsed/1000,operations*1000.0/elapsed,(double)operations*count*PAGE/1048576/(elapsed/1000),
            latency[samples/2],latency[samples*99/100],samples,user/1000,sys/1000,(user+sys)*1e6/operations/(count*PAGE),
            (unsigned long long)verified,(unsigned long long)overlapped,(unsigned long long)syncs,sync_samples,
-           sync_samples ? sync_latency[sync_samples/2] : 0,sync_samples ? sync_latency[sync_samples*99/100] : 0);
+           sync_samples ? sync_latency[sync_samples/2] : 0,sync_samples ? sync_latency[sync_samples*95/100] : 0,
+           sync_samples ? sync_latency[sync_samples*99/100] : 0);
     fflush(stdout); free(latency); free(sync_latency);
     verify_all(names[mode-4],0);
     double sync_start=now();

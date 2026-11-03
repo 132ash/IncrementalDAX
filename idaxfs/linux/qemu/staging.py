@@ -208,8 +208,9 @@ class StagedUpper:
     def _poll(self):
         # A full bootstrap also negotiates old services without receipt cursors.
         if self.cursor is None:
-            self._update(self.service.call('status'))
-            return
+            status = self.service.call('status')
+            self._update(status)
+            return status
         status = self.service.call('receipt_changes', cursor=self.cursor)
         cursor = status['cursor']
         reset = status['reset']
@@ -225,6 +226,7 @@ class StagedUpper:
         self.cursor = cursor
         self.metrics['incremental_polls'] += 1
         self.metrics['cursor_resets'] += int(reset)
+        return status
 
     def _run(self):
         while not self.stop.wait(.05):
@@ -243,6 +245,16 @@ class StagedUpper:
         require(not self.thread.is_alive(), 'staging worker did not drain')
         if self.error:
             raise self.error
+        if self.cursor is not None:
+            # Stop writers before this final cursor exchange. Sequence, epoch,
+            # session and complete-set count are checked by _poll; begin also
+            # compares all logical keys with the guest and seal checks the
+            # final sequence atomically. Only the remaining delta crosses RPC.
+            try:
+                status = self._poll()
+            except ValueError as error:
+                raise ValueError('incomplete final receipt set: ' + str(error)) from error
+            return dict(status, pages=[self.latest[k] for k in sorted(self.latest)])
         status = self.service.call('status')
         self._update(status)
         require(self.latest == {p['logical']: p for p in status['pages']}, 'incomplete final receipt set')

@@ -90,6 +90,25 @@ struct idax_reclaim_stats {
     __u64 lazy_batches, lazy_overflows, lazy_oldest_ms;
 };
 #define IDAX_RECLAIM_STATS _IOWR('I', 18, struct idax_reclaim_stats)
+/* Cumulative per-epoch counters. Sequence units are completed page writes,
+ * not application writes; durable_sequence advances only after device FLUSH. */
+#define IDAX_WB_BACKGROUND 0
+#define IDAX_WB_FSYNC 1
+#define IDAX_WB_PRESSURE 2
+#define IDAX_WB_CHECKPOINT 3
+#define IDAX_WB_SOURCES 4
+struct idax_writeback_source {
+    __u64 rounds, submitted_pages, completed_pages, redirtied_pages, errors;
+    __u64 wait_ns, work_ns, last_start_ns, last_end_ns;
+};
+struct idax_writeback_stats {
+    __u32 id, reserved;
+    __u64 dirty_pages, oldest_dirty_ms, queued_pages;
+    __u64 completed_sequence, durable_sequence, flushes, flush_ns;
+    __u64 wrprotect_pages, wrprotect_ns;
+    struct idax_writeback_source source[IDAX_WB_SOURCES];
+};
+#define IDAX_WRITEBACK_STATS _IOWR('I', 19, struct idax_writeback_stats)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

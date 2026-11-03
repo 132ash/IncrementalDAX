@@ -1,0 +1,2 @@
+# Unified-diff context prefixes intentionally precede kernel tabs/blank lines.
+linux/patches/*.patch -whitespace

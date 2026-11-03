@@ -13,7 +13,16 @@ use std::{
     os::fd::AsRawFd,
     path::Path,
     sync::Arc,
+    time::Instant,
 };
+
+#[derive(Default, Serialize)]
+pub struct IndexStats {
+    pub appended_nodes: usize,
+    pub append_ms: f64,
+    pub sync_ms: f64,
+    pub directory_ms: f64,
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
@@ -36,6 +45,9 @@ struct StoredNode {
 
 impl ViewIndex {
     pub(crate) fn persist(&self, directory: &Path) -> Result<StoredView> {
+        self.persist_profiled(directory).map(|(view, _)| view)
+    }
+    pub(crate) fn persist_profiled(&self, directory: &Path) -> Result<(StoredView, IndexStats)> {
         let _lock = Lock::exclusive(&directory.join("nodes.lock"))?;
         let path = directory.join("nodes.data");
         let file = OpenOptions::new().create(true).append(true).open(&path)?;
@@ -44,18 +56,33 @@ impl ViewIndex {
         // Do not install cached node IDs until the append is durable. If a
         // buffered write or fsync fails, a live worker must retry the nodes.
         let mut saved = Vec::new();
+        let start = Instant::now();
         let root = save_node(&self.root, &mut file, &path, &mut offset, &mut saved)?;
         file.flush()?;
+        let mut stats = IndexStats {
+            appended_nodes: saved.len(),
+            append_ms: start.elapsed().as_secs_f64() * 1000.0,
+            ..IndexStats::default()
+        };
+        let start = Instant::now();
         file.get_ref().sync_all()?;
+        stats.sync_ms = start.elapsed().as_secs_f64() * 1000.0;
+        // A previous attempt may have created the inode and then failed its
+        // directory sync. Existence alone is not proof of a durable name.
+        let start = Instant::now();
         crate::durable::sync_dir(directory)?;
+        stats.directory_ms = start.elapsed().as_secs_f64() * 1000.0;
         for (node, id) in saved {
             node.saved.lock().unwrap().insert(path.clone(), id);
         }
-        Ok(StoredView::Reference(StoredRoot {
-            format: 2,
-            length: self.length,
-            root,
-        }))
+        Ok((
+            StoredView::Reference(StoredRoot {
+                format: 2,
+                length: self.length,
+                root,
+            }),
+            stats,
+        ))
     }
 }
 
@@ -143,6 +170,7 @@ fn load_node(id: Option<u64>, data: &[u8], path: &Path, depth: u32) -> Result<Op
         },
         spans: record.spans,
         saved: Default::default(),
+        leases: Default::default(),
     };
     node.saved.lock().unwrap().insert(path.into(), id);
     Ok(Some(Arc::new(node)))

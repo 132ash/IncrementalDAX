@@ -289,6 +289,16 @@ static int idax_private_flush(struct dax_device *dax)
     return v->upper ? idax_upper_flush(v->upper) : 0;
 }
 
+static int idax_private_sync(struct dax_device *dax, u64 pos, u64 len, bool sync)
+{
+    struct idax_view *v = dax_get_private(dax);
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
+        return -EBUSY;
+    if (pos > v->length || len > v->length - pos)
+        return -EINVAL;
+    return v->upper ? idax_upper_sync_range(v->upper, pos, len, sync) : 0;
+}
+
 static int idax_private_track(struct dax_device *dax, struct address_space *mapping,
                                pgoff_t index, struct page *page, u64 logical)
 {
@@ -331,6 +341,7 @@ static const struct dax_operations idax_dax_ops = {
     .private_zero = idax_private_zero,
     .private_page = idax_private_page,
     .private_flush = idax_private_flush,
+    .private_sync = idax_private_sync,
     .private_track = idax_private_track,
     .private_unmap = idax_private_unmap,
     .private_release = idax_private_release,
@@ -709,6 +720,7 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     struct idax_cache_stats cache;
     struct idax_access_stats access;
     struct idax_reclaim_stats reclaim;
+    struct idax_writeback_stats wb;
     u32 id;
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
@@ -719,6 +731,16 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_WRITEBACK_STATS:
+        ret = -EFAULT;
+        if (copy_from_user(&wb, arg, sizeof(wb)))
+            break;
+        ret = -EINVAL;
+        if (wb.id < IDAX_MAX_VIEWS && d->views[wb.id] && d->views[wb.id]->upper) {
+            idax_upper_writeback_stats(d->views[wb.id]->upper, &wb);
+            ret = copy_to_user(arg, &wb, sizeof(wb)) ? -EFAULT : 0;
+        }
+        break;
     case IDAX_RECLAIM_STATS:
         ret = -EFAULT;
         if (copy_from_user(&reclaim, arg, sizeof(reclaim)))

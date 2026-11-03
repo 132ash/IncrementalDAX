@@ -42,6 +42,13 @@ struct idax_upper {
     bool cache_reclaiming;
     unsigned long writeback_cursor;
     struct mutex writeback_lock;
+    struct mutex durability_lock;
+    atomic64_t dirty_count;
+    struct idax_writeback_stats wb;
+    unsigned int wb_source; /* writeback_lock */
+    u64 background_rate; /* pages/sec, last completed background batch */
+    bool background_pressure; /* dirty high/low-water hysteresis */
+    unsigned int background_redirty; /* smoothed percentage, writeback_lock */
     struct rw_semaphore *fault_gate; /* view lifetime, excludes PTE insertion */
     struct mutex mapping_lock;
     struct mutex mapping_reclaim_lock; /* prune/forget only; never a data-path lock */
@@ -67,6 +74,7 @@ struct idax_upper {
     u64 durable_bytes; /* completed writes covered by the last device flush */
     bool flush_valid; /* first flush always reaches the device */
     bool quiesced; /* all file PTEs revoked, application writers stopped */
+    bool io_frozen; /* filesystem frozen and block queue drained */
     int error;
 };
 /* Mutations exclude every cache reader; hot copies acquire one CPU shard. */
@@ -79,6 +87,7 @@ void idax_upper_close(struct idax_upper *upper);
 void idax_upper_detach(struct idax_upper *upper);
 int idax_upper_dump(struct idax_upper *, struct idax_change *, u32 count);
 int idax_upper_flush(struct idax_upper *upper);
+int idax_upper_sync_range(struct idax_upper *, u64, u64, bool);
 void idax_upper_quiesce(struct idax_upper *upper, bool quiesced);
 /* Returns a referenced canonical RAM page, never a DAX entry. */
 int idax_upper_page(struct idax_upper *upper, u64 offset, bool write,
@@ -101,6 +110,7 @@ int idax_upper_zero(struct idax_upper *upper, u64 offset, size_t size,
 void idax_upper_status(struct idax_upper *upper, struct idax_page_status *status);
 void idax_upper_cache_stats(struct idax_upper *, struct idax_cache_stats *);
 void idax_upper_reclaim_stats(struct idax_upper *, struct idax_reclaim_stats *);
+void idax_upper_writeback_stats(struct idax_upper *, struct idax_writeback_stats *);
 bool idax_upper_unretain(struct idax_upper *, u64, struct page *);
 void idax_upper_retain(struct idax_upper *, u64);
 void idax_upper_access_counters(struct idax_upper *, struct idax_access_counters *);

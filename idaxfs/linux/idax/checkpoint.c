@@ -36,6 +36,7 @@ static int prepare(struct idax_view *v, struct idax_checkpoint *a)
         goto put;
     }
     flush_workqueue(v->io_queue);
+    WRITE_ONCE(v->upper->io_frozen, true);
     ret = idax_upper_flush(v->upper);
     if (ret) {
         idax_upper_quiesce(v->upper, false);

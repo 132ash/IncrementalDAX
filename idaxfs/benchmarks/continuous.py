@@ -1,0 +1,75 @@
+"""Active-time replay and one-second guest writeback samples."""
+import ctypes as C
+import hashlib
+from pathlib import Path
+import threading
+import time
+from writeback import snapshot
+
+
+class Trajectory:
+    def __init__(self, root, mode, control, view, emit):
+        self.lib = C.CDLL('/host/build/continuous.so')
+        self.lib.trace_open.argtypes = [C.c_char_p]
+        self.lib.trace_open.restype = C.c_void_p
+        self.lib.trace_run.argtypes = [C.c_void_p, C.c_double, C.c_int]
+        self.lib.trace_touch.argtypes = [C.c_void_p, C.c_int]
+        self.lib.trace_touch.restype = C.c_uint64
+        self.lib.trace_verify.argtypes = [C.c_void_p]
+        self.lib.trace_close.argtypes = [C.c_void_p]
+        self.lib.trace_bytes.argtypes = [C.c_void_p]
+        self.lib.trace_bytes.restype = C.c_uint64
+        self.handle = self.lib.trace_open(str(root).encode())
+        if not self.handle:
+            raise RuntimeError('cannot open continuous workload')
+        self.root = Path(root)
+        self.mode, self.control, self.view, self.emit = mode, control, view, emit
+        self.active_seconds = 0
+        self.elapsed_seconds = 0
+
+    def run(self, seconds, generation):
+        stop = threading.Event()
+        errors = []
+        def sample():
+            try:
+                while not stop.wait(1):
+                    self.emit('SAMPLE', dict(generation=generation, guest_ns=time.monotonic_ns(),
+                        writeback=snapshot(self.control, self.view) if self.control is not None else None))
+            except BaseException as error:
+                errors.append(error)
+        thread = threading.Thread(target=sample)
+        thread.start()
+        try:
+            started = time.monotonic_ns()
+            error = self.lib.trace_run(self.handle, seconds, self.mode == 'burst')
+            if error:
+                raise OSError(error, 'trajectory failed')
+            self.active_seconds += seconds
+            self.elapsed_seconds += (time.monotonic_ns() - started) / 1e9
+        finally:
+            stop.set()
+            thread.join()
+        if errors:
+            raise errors[0]
+
+    def touch(self, hot=False):
+        return self.lib.trace_touch(self.handle, hot)
+
+    def verify(self):
+        error = self.lib.trace_verify(self.handle)
+        if error:
+            raise OSError(error, 'trajectory contents changed across checkpoint')
+
+    def hashes(self):
+        result = {}
+        for index in range(4):
+            name = f'p08-data-{index}'
+            with (self.root / name).open('rb') as source:
+                result[name] = hashlib.sha256(source.read(8 << 20)).hexdigest()
+        return result
+
+    def bytes(self):
+        return self.lib.trace_bytes(self.handle)
+
+    def close(self):
+        self.lib.trace_close(self.handle)

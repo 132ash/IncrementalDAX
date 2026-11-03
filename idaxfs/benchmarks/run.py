@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import struct
 import subprocess
@@ -98,6 +99,10 @@ def fixture(work, **kwargs):
     original = bench.a9.run
     def command(*args, **options):
         if str(args[0]) == 'mkfs.ext4':
+            if SETTINGS.get('application_root'):
+                fixture = ROOT / SETTINGS['application_root']
+                shutil.copytree(fixture / 'testbed', work / 'tree/prettier', symlinks=True)
+                shutil.copytree(fixture / 'bin', work / 'tree/app-bin', symlinks=True)
             pages = SETTINGS['dataset_mib'] * 256 // SETTINGS['files']
             for file in range(SETTINGS['files']):
                 with (work / 'tree' / f'p08-data-{file}').open('xb') as output:
@@ -118,7 +123,9 @@ def run_one(parent, manifest, args, system):
     baseline_state.clear()
     for key, value in SETTINGS.items():
         setattr(args, key, value)
-    args.method_version = 'consolidated-1'
+    args.method_version = 'checkpoint-fsync-3'
+    if args.application_root:
+        args.application_root = str(Path(args.application_root).resolve().relative_to(ROOT))
     args.cpu_affinity = dict(vcpu_host_cpus=CPUS[:16], other_host_cpus=CPUS[16:], guest_main_cpu=None)
     args.artifact_sha256 = {str(path): digest(path) for path in
         (args.kernel, args.control_bin, args.service_bin, selected, ROOT / 'build/qemu/qemu-system-x86_64')}
@@ -140,6 +147,10 @@ def run_one(parent, manifest, args, system):
     if system == 'overlaybd':
         result['overlaybd_baseline'] = {k: v for k, v in baseline_state.items() if k != 'instance'}
     result['affinity'] = json.loads((work / 'affinity.json').read_text())
+    if args.discard_verified_images:
+        for path in work.glob('frozen-*.ext4'):
+            path.unlink()
+    result['verified_images_retained'] = not args.discard_verified_images
     return result
 
 
@@ -160,6 +171,8 @@ def main():
     for source, binary in sources:
         subprocess.run(['cc', '-O2', '-g', '-Wall', '-Wextra', '-pthread', '-I', str(ROOT / 'linux/idax'),
             str(source), '-o', str(ROOT / 'build' / binary)], check=True)
+    subprocess.run(['cc', '-O2', '-shared', '-fPIC', '-pthread', '-Wall', '-Wextra', '-Werror',
+        str(HERE / 'continuous.c'), '-o', str(ROOT / 'build/continuous.so')], check=True)
     subprocess.run(['cc', '-O2', '-shared', '-fPIC', str(HERE / 'touch.c'),
         '-o', str(ROOT / 'build/comparison-touch.so')], check=True)
     bench.a9.VM = PinnedVM
@@ -170,9 +183,8 @@ def main():
     for flag, value in {'--mib': '1024', '--rounds': '1'}.items():
         if flag not in sys.argv:
             sys.argv += [flag, value]
-    for flag in ('--preload', '--no-stage'):
-        if flag not in sys.argv:
-            sys.argv.append(flag)
+    if '--application-root' in sys.argv:
+        SETTINGS['application_root'] = str(Path(sys.argv[sys.argv.index('--application-root') + 1]).resolve().relative_to(ROOT))
     bench.main()
 
 

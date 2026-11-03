@@ -5,18 +5,38 @@ use crate::{
     checkpoint::recovery_layers,
     durable::{read_json, sync_dir, write_json, Lock},
     index_store::StoredView,
-    view::ViewIndex,
+    view::{Address, Node, ViewIndex},
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, Weak},
+    time::Instant,
 };
 
+pub(crate) struct NodeLease {
+    _children: Vec<Arc<NodeLease>>,
+    _layers: Vec<Arc<Layer>>,
+}
+#[derive(Default, serde::Serialize)]
+pub struct PinStats {
+    pub visited_nodes: u64,
+    pub reused_subtrees: u64,
+    pub opened_layers: u64,
+}
+#[derive(Default, serde::Serialize)]
+pub struct SaveStats {
+    pub pin_ms: f64,
+    pub index_ms: f64,
+    pub publish_ms: f64,
+    pub pin: PinStats,
+    pub index: crate::index_store::IndexStats,
+}
 pub struct ViewHandle {
     view: ViewIndex,
-    _layers: Vec<Layer>,
+    _lease: Option<Arc<NodeLease>>,
 }
 impl ViewHandle {
     pub fn view(&self) -> &ViewIndex {
@@ -26,26 +46,78 @@ impl ViewHandle {
 #[derive(Clone)]
 pub struct ViewRepository {
     catalog: LayerCatalog,
+    layers: Arc<Mutex<BTreeMap<LayerId, Weak<Layer>>>>,
 }
 impl ViewRepository {
     pub fn new(catalog: LayerCatalog) -> Result<Self> {
         fs::create_dir_all(catalog.root().join("views"))?;
-        Ok(Self { catalog })
+        Ok(Self {
+            catalog,
+            layers: Default::default(),
+        })
     }
     pub(crate) fn transaction(&self) -> Result<Lock> {
         Lock::shared(&self.catalog.root().join("lifecycle.lock"))
     }
     pub fn pin(&self, view: &ViewIndex) -> Result<ViewHandle> {
+        self.pin_counted(view).map(|(handle, _)| handle)
+    }
+    pub fn pin_counted(&self, view: &ViewIndex) -> Result<(ViewHandle, PinStats)> {
         let _transaction = self.transaction()?;
-        let layers = view
-            .layer_ids()
-            .into_iter()
-            .map(|id| self.catalog.open_layer(id))
-            .collect::<Result<Vec<_>>>()?;
-        Ok(ViewHandle {
-            view: view.clone(),
+        self.layers
+            .lock()
+            .unwrap()
+            .retain(|_, layer| layer.strong_count() > 0);
+        let mut stats = PinStats::default();
+        let lease = self.pin_node(&view.root, &mut stats)?;
+        Ok((
+            ViewHandle {
+                view: view.clone(),
+                _lease: lease,
+            },
+            stats,
+        ))
+    }
+    fn pin_node(
+        &self,
+        node: &Option<Arc<Node>>,
+        stats: &mut PinStats,
+    ) -> Result<Option<Arc<NodeLease>>> {
+        let Some(node) = node else { return Ok(None) };
+        stats.visited_nodes += 1;
+        let mut leases = node.leases.lock().unwrap();
+        if let Some(lease) = leases.get(self.catalog.root()).and_then(Weak::upgrade) {
+            stats.reused_subtrees += 1;
+            return Ok(Some(lease));
+        }
+        let mut children = Vec::with_capacity(2);
+        for child in [&node.left, &node.right] {
+            if let Some(lease) = self.pin_node(child, stats)? {
+                children.push(lease);
+            }
+        }
+        let mut layers = Vec::new();
+        for span in &node.spans {
+            if let Address::Layer { id, .. } = span.address {
+                let mut cache = self.layers.lock().unwrap();
+                let layer = match cache.get(&id).and_then(Weak::upgrade) {
+                    Some(layer) => layer,
+                    None => {
+                        let layer = Arc::new(self.catalog.open_layer(id)?);
+                        cache.insert(id, Arc::downgrade(&layer));
+                        stats.opened_layers += 1;
+                        layer
+                    }
+                };
+                layers.push(layer);
+            }
+        }
+        let lease = Arc::new(NodeLease {
+            _children: children,
             _layers: layers,
-        })
+        });
+        leases.insert(self.catalog.root().into(), Arc::downgrade(&lease));
+        Ok(Some(lease))
     }
     pub fn save_view(&self, name: &str, view: &ViewIndex) -> Result<()> {
         self.save_view_retained(name, view).map(|_| ())
@@ -58,14 +130,33 @@ impl ViewRepository {
         name: &str,
         view: &ViewIndex,
     ) -> Result<(ViewHandle, Vec<u8>)> {
+        self.save_view_profiled(name, view)
+            .map(|(handle, bytes, _)| (handle, bytes))
+    }
+    pub fn save_view_profiled(
+        &self,
+        name: &str,
+        view: &ViewIndex,
+    ) -> Result<(ViewHandle, Vec<u8>, SaveStats)> {
         let path = self.path(name)?;
         let _transaction = self.transaction()?;
-        let pin = self.pin(view)?;
+        let start = Instant::now();
+        let (pin, pin_stats) = self.pin_counted(view)?;
+        let mut stats = SaveStats {
+            pin_ms: start.elapsed().as_secs_f64() * 1000.0,
+            pin: pin_stats,
+            ..SaveStats::default()
+        };
+        let start = Instant::now();
         let _lock = Lock::exclusive(&self.catalog.root().join("views.lock"))?;
-        let stored = view.persist(self.catalog.root())?;
+        let (stored, index) = view.persist_profiled(self.catalog.root())?;
+        stats.index = index;
+        stats.index_ms = start.elapsed().as_secs_f64() * 1000.0;
+        let start = Instant::now();
         let publication = serde_json::to_vec(&stored)?;
         write_json(&path, &stored)?;
-        Ok((pin, publication))
+        stats.publish_ms = start.elapsed().as_secs_f64() * 1000.0;
+        Ok((pin, publication, stats))
     }
     /// fail_before_publish is a deterministic storage test hook.
     pub fn save_with_fault(

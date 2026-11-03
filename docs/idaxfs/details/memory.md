@@ -24,6 +24,6 @@ GFN 是 guest 物理页编号，PFN 是宿主物理页编号。`mincore` 查询�
 4. 每个 guest 物理地址逐个由 QEMU 翻译，读取宿主 PFN、文件身份和 KSM 标记。
 5. 采集全部 backing 驻留页与进程 PSS；四 VM 写入后重复采集，并校验各实例内容。
 
-KSM 是 Linux 对相同匿名页面的合并功能；记录中保留每页实际 KSM 标记。内存结果使用 PFN 实测去重。原始页级记录保存在 `results/current/memory/pages.json.gz`。
+KSM 是 Linux 对相同匿名页面的合并功能；记录中保留每页实际 KSM 标记。内存结果使用 PFN 实测去重。原始页级记录保存在[最终测量归档](../../performance/12-checkpoint-fsync/evidence/measurements.tar.xz)的 `memory/pages.json.gz`；旧基线保存在同目录 `baseline.tar.xz`。
 
 代码：[memory.py](../../benchmarks/memory.py)、[memory_guest.py](../../benchmarks/memory_guest.py)、[host_pages.py](../../benchmarks/host_pages.py)、[resident_files.py](../../benchmarks/resident_files.py)。

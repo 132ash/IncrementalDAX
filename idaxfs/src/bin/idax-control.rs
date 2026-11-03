@@ -197,13 +197,13 @@ impl Storage {
         let view = base.apply_pages(&pages)?;
         let apply_ms = apply_start.elapsed().as_secs_f64() * 1000.0;
         let save_start = Instant::now();
-        let (handle, publication) = self.repo.save_view_retained(&next_name, &view)?;
+        let (handle, publication, save_detail) = self.repo.save_view_profiled(&next_name, &view)?;
         let save_ms = save_start.elapsed().as_secs_f64() * 1000.0;
         let index_bytes = fs::metadata(self.catalog.root().join("nodes.data"))?.len() - before;
         let result = serde_json::json!({"version": 1, "delta": true, "catalog": self.catalog.root(),
             "generation": generation, "length": view.len(), "extents": extents,
             "sealed_layer": id.0, "index_append_bytes": index_bytes, "body_copy_bytes": 0,
-            "storage_ms": {"load": load_ms, "register": register_ms, "apply": apply_ms, "save": save_ms}});
+            "save_detail": save_detail, "storage_ms": {"load": load_ms, "register": register_ms, "apply": apply_ms, "save": save_ms}});
         let pending = output.with_extension("pending");
         let mut file = fs::File::create(&pending)?;
         file.write_all(&serde_json::to_vec(&result)?)?;
@@ -229,7 +229,15 @@ fn main() -> Result<()> {
                 .and_then(|line| Ok(serde_json::from_str::<Request>(&line)?))
                 .and_then(|request| storage.execute(request));
             let response = match result {
-                Ok(value) => serde_json::json!({"ok": value}),
+                Ok(mut value) => {
+                    // The manifest is already durably published to output.
+                    // The caller needs an acknowledgement, not a second copy
+                    // of every extent through the worker's pipe.
+                    if let Some(object) = value.as_object_mut() {
+                        object.remove("extents");
+                    }
+                    serde_json::json!({"ok": value})
+                }
                 Err(error) => serde_json::json!({"error": format!("{error:#}")}),
             };
             serde_json::to_writer(&mut output, &response)?;

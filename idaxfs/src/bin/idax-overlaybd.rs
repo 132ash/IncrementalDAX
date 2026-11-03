@@ -23,8 +23,27 @@ struct RequestStats {
     merged_writes: u64,
     read_ns: u64,
     write_ns: u64,
+    read_bytes: u64,
+    write_bytes: u64,
     flush_ns: u64,
     lock_wait_ns: u64,
+}
+
+// Identity is constant for an epoch. The optional wire representation avoids
+// repeating its owner path for every page; persistent recovery formats stay
+// unchanged and old clients still receive complete Receipt objects.
+fn receipt_values(pages: &[incremental_dax::overlay_upper::Receipt], compact: bool) -> Value {
+    if compact {
+        json!(pages.iter().map(|p| (p.logical, p.offset, p.allocation_generation, p.sequence))
+              .collect::<Vec<_>>())
+    } else {
+        json!(pages)
+    }
+}
+fn sealed_value(sealed: &incremental_dax::overlay_upper::SealedUpper, compact: bool) -> Result<Value> {
+    Ok(json!({"path": sealed.path, "fence": sealed.fence,
+        "pages": receipt_values(&sealed.pages, compact), "compact_receipts": compact,
+        "body_copy_bytes": sealed.body_copy_bytes, "index_trailer_bytes": sealed.index_trailer_bytes}))
 }
 
 struct Backend {
@@ -87,12 +106,13 @@ impl Backend {
     }
 
     fn control(&mut self, request: Value) -> Result<Value> {
+        let compact = request["compact_receipts"].as_bool().unwrap_or(false);
         match request["operation"].as_str().context("missing operation")? {
             "metrics" => Ok(json!({"requests": self.stats,
                 "flush": self.upper.flush_stats(), "epoch": self.upper.identity().epoch})),
             "status" => Ok(
                 json!({"identity": self.upper.identity(), "sequence": self.upper.sequence(),
-                "length": self.upper.length(), "pages": self.upper.delta(), "path": self.upper.path(),
+                "length": self.upper.length(), "pages": receipt_values(&self.upper.delta(), compact), "compact_receipts": compact, "path": self.upper.path(),
                 "sealed": self.sealed, "cursor": self.cursor()}),
             ),
             "receipt_changes" => {
@@ -115,7 +135,7 @@ impl Backend {
                 };
                 Ok(
                     json!({"identity": self.upper.identity(), "sequence": self.upper.sequence(),
-                    "length": self.upper.length(), "pages": pages, "path": self.upper.path(),
+                    "length": self.upper.length(), "pages": receipt_values(&pages, compact), "compact_receipts": compact, "path": self.upper.path(),
                     "sealed": self.sealed.is_some(), "cursor": self.cursor(), "reset": reset,
                     "receipt_pages": self.upper.receipt_count()}),
                 )
@@ -138,7 +158,7 @@ impl Backend {
                             && request["sequence"].as_u64() == Some(old.fence.sequence),
                         "stale terminal fence"
                     );
-                    return Ok(serde_json::to_value(old)?);
+                    return sealed_value(&old, compact);
                 }
                 ensure!(
                     request["epoch"].as_u64() == Some(self.upper.identity().epoch),
@@ -152,7 +172,7 @@ impl Backend {
                     let fence = self.runtime.block_on(self.upper.flush())?;
                     self.sealed = Some(self.runtime.block_on(self.upper.seal(&fence, None))?);
                 }
-                Ok(serde_json::to_value(&self.sealed)?)
+                sealed_value(self.sealed.as_ref().unwrap(), compact)
             }
             "prepare" => {
                 ensure!(
@@ -218,6 +238,13 @@ impl Backend {
             1 => self.stats.write_ns += elapsed,
             3 => self.stats.flush_ns += elapsed,
             _ => (),
+        }
+        if result.is_ok() {
+            match command {
+                0 => self.stats.read_bytes += length as u64,
+                1 => self.stats.write_bytes += length as u64,
+                _ => (),
+            }
         }
         result
     }
@@ -598,6 +625,33 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_receipts_preserve_zero_versions_and_final_fence() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let mut backend = cursor_backend(temp.path())?;
+        backend.request(1, 0, 0, 4096, &vec![7; 4096])?;
+        backend.request(1, 0, 4096, 4096, &vec![0; 4096])?;
+        let full = backend.control(json!({"operation":"status"}))?;
+        let compact = backend.control(json!({"operation":"status", "compact_receipts":true}))?;
+        let check = |full: &Value, compact: &Value| {
+            for (a, b) in full["pages"].as_array().unwrap().iter()
+                .zip(compact["pages"].as_array().unwrap()) {
+                assert_eq!(b, &json!([a["logical"], a["offset"], a["allocation_generation"], a["sequence"]]));
+            }
+            assert_eq!(full["pages"].as_array().unwrap().len(), compact["pages"].as_array().unwrap().len());
+        };
+        check(&full, &compact);
+        assert_eq!(compact["pages"][1][1], Value::Null);
+        let sealed = backend.control(json!({"operation":"seal", "epoch":1, "sequence":full["sequence"]}))?;
+        let compact_sealed = backend.control(json!({"operation":"seal", "epoch":1,
+            "sequence":full["sequence"], "compact_receipts":true}))?;
+        check(&sealed, &compact_sealed);
+        assert_eq!(sealed["fence"], compact_sealed["fence"]);
+        assert!(backend.control(json!({"operation":"seal", "epoch":1,
+            "sequence":0, "compact_receipts":true})).is_err());
+        Ok(())
+    }
 
     fn queued_request(
         handle: u64,
