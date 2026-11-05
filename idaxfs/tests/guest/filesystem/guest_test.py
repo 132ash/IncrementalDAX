@@ -296,6 +296,10 @@ def main():
         ranges[0].physical += PAGE
         expect_error(lambda: command(control, 20, view, generation, **stage_args), {errno.EINVAL})
         ranges[0].physical -= PAGE
+        # Cached binding metadata still validates each range's generation.
+        ranges[-1].extent.generation += 1
+        expect_error(lambda: command(control, 20, view, generation, **stage_args), {errno.EINVAL})
+        ranges[-1].extent.generation -= 1
         command(control, 20, view, generation, **stage_args)
         command(control, 22, view, generation)
         command(control, 20, view, generation, **stage_args)

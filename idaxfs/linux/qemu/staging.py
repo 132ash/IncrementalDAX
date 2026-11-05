@@ -34,17 +34,21 @@ class StagedUpper:
         self.cursor = None
         self.layout_cursor = None
         self.layout_members = {}
+        self.layout_chunks = {}
         self.write_sequence = 0
         self.prepare = prepare
         self.prepared = None
         self.prepared_identity = None
         self.error = None
+        self.lock = threading.RLock()
         self.stop = threading.Event()
         self.metrics = dict(polls=0, prepared_bytes=0, peak_locked_bytes=0, cpu_seconds=0,
                             next_upper_ms=0, index_prepare_ms=0, receipt_pages=0, payload_bytes=0,
                             warmed_bytes=0, unwarmed_bytes=0, warmup_failures=0,
                             full_polls=0, incremental_polls=0, received_receipts=0,
-                            cursor_resets=0, layout_polls=0, received_chunks=0)
+                            cursor_resets=0, layout_polls=0, received_chunks=0,
+                            handoff_calls=0, handoff_pages=0, handoff_ms=0,
+                            handoff_cpu_seconds=0)
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -52,6 +56,7 @@ class StagedUpper:
         self._release()
         self.latest.clear()
         self.layout_members.clear()
+        self.layout_chunks.clear()
         self.offset_owners.clear()
         self.warm_offsets.clear()
         self.cold_heap.clear()
@@ -218,8 +223,9 @@ class StagedUpper:
                 self.layout_members[chunk * 64 * 4096] = self.layout_members.get(chunk * 64 * 4096, 0) | (1 << member)
         self.metrics['full_polls'] += 1
 
-    def _poll_layout(self):
-        status = self.service.call('layout_changes', cursor=self.layout_cursor, compact_directory=not self.stop.is_set())
+    def _poll_layout(self, *, compact_directory=True):
+        status = self.service.call('layout_changes', cursor=self.layout_cursor,
+            compact_directory=compact_directory and not self.stop.is_set())
         cursor, reset = status['layout_cursor'], status['reset']
         revision, sequence = status['layout_revision'], status['sequence']
         require(isinstance(reset, bool) and cursor['identity'] == status['identity'] and
@@ -269,6 +275,7 @@ class StagedUpper:
         require(previous[0] == revision, 'incomplete layout revision stream')
         self._apply(dict(status, pages=pages), reset=reset)
         self.layout_members.update(members)
+        self.layout_chunks.update((chunk['logical'], chunk) for chunk in status['chunks'])
         require(len(self.latest) == status['receipt_pages'] and
                 len(self.layout_members) == status['layout_chunks'], 'incomplete incremental layout set')
         if self.prepare and (members or reset):
@@ -284,13 +291,13 @@ class StagedUpper:
         self.metrics['cursor_resets'] += int(reset)
         return status
 
-    def _poll(self):
+    def _poll(self, *, compact_directory=True):
         if self.prepare is None:
             self.prepare = getattr(self.service, 'prepare_layout', None)
             if self.prepare is not None:
                 self.layout_cursor = None  # Bootstrap the worker with the full layout once.
         if self.layout_cursor is not None or self.prepare:
-            return self._poll_layout()
+            return self._poll_layout(compact_directory=compact_directory)
         # A full bootstrap also negotiates old services without receipt cursors.
         if self.cursor is None:
             status = self.service.call('status')
@@ -316,18 +323,52 @@ class StagedUpper:
     def _run(self):
         while not self.stop.wait(.05):
             started = time.thread_time()
-            try:
-                self._poll()
-            except Exception as error:
-                self.error = error
-                break
-            finally:
-                self.metrics['cpu_seconds'] += time.thread_time() - started
+            with self.lock:
+                try:
+                    self._poll()
+                except Exception as error:
+                    self.error = error
+                    break
+                finally:
+                    self.metrics['cpu_seconds'] += time.thread_time() - started
+
+    def prepare_handoff(self, controller, generation, previous=None):
+        """Prepare a coherent live prefix while writers and polling continue.
+
+        The cached latest chunk revisions provide the handoff consumer's delta.
+        Keeping this lock through export prevents the candidate root advancing
+        between its descriptor and range list. Writable data may still change;
+        finalize and seal later check the complete layout and final data fence.
+        """
+        started, cpu = time.perf_counter_ns(), time.thread_time()
+        with self.lock:
+            require(not self.stop.is_set(), 'staging worker already finalized')
+            if self.error:
+                raise self.error
+            # Whole-directory maintenance belongs to the background poll.
+            # A foreground handoff only consumes its coherent layout prefix.
+            status = self._poll(compact_directory=False)
+            require(self.layout_cursor is not None, 'live handoff needs layout cursors')
+            revision = previous['revision'] if previous else 0
+            changes = dict(reset=False, layout_revision=status['layout_revision'],
+                chunks=sorted((chunk for chunk in self.layout_chunks.values()
+                               if chunk['revision'] > revision),
+                              key=lambda chunk: (chunk['revision'], chunk['logical'])))
+            handoff = controller.prepare_handoff(status, generation, previous, changes=changes)
+            self.metrics['handoff_calls'] += 1
+            self.metrics['handoff_pages'] += sum(row[2] // 4096 for row in handoff['ranges'])
+            self.metrics['handoff_ms'] += (time.perf_counter_ns() - started) / 1e6
+            self.metrics['handoff_cpu_seconds'] += time.thread_time() - cpu
+            return handoff
 
     def finalize(self, *, compact=False):
         self.stop.set()
         self.thread.join(timeout=65)
         require(not self.thread.is_alive(), 'staging worker did not drain')
+        with self.lock:
+            return self._final_status(compact=compact)
+
+    def _final_status(self, *, compact):
         if self.error:
             raise self.error
         if self.cursor is not None or self.layout_cursor is not None or self.prepare or getattr(self.service, 'prepare_layout', None):
@@ -355,4 +396,5 @@ class StagedUpper:
         self.stop.set()
         self.thread.join(timeout=65)
         require(not self.thread.is_alive(), 'staging worker is still active')
-        self._release()
+        with self.lock:
+            self._release()

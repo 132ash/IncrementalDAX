@@ -2,6 +2,7 @@
 import copy
 from pathlib import Path
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -88,6 +89,60 @@ class LayoutStagingTests(unittest.TestCase):
         stage.latest = legacy.NoScan(stage.latest)
         self.assertEqual(stage.finalize(compact=True)['prepared'], status['prepared'])
         self.assertEqual(calls, [2])
+
+    def test_live_handoff_keeps_polling_and_catches_up_from_its_own_cursor(self):
+        service, stage = self.stage(1)
+        service.prepare_layout = lambda status: dict(layout_revision=status['layout_revision'])
+        snapshots = []
+        def prepare(status, generation, previous, *, changes):
+            self.assertEqual(status['prepared']['layout_revision'], status['layout_revision'])
+            snapshots.append(copy.deepcopy(changes))
+            return dict(revision=status['layout_revision'], pages=status['receipt_pages'], ranges=[])
+        controller = types.SimpleNamespace(prepare_handoff=prepare)
+        first = stage.prepare_handoff(controller, 2)
+        self.assertFalse(stage.stop.is_set())
+        service.write(PAGE, 2 * PAGE)
+        stage._poll()
+        service.write(65 * PAGE, 3 * PAGE)
+        stage._poll()
+        service.write(2 * PAGE, 4 * PAGE)
+        stage._poll()
+        second = stage.prepare_handoff(controller, 2, first)
+        self.assertEqual([(c['logical'], c['members']) for c in snapshots[-1]['chunks']],
+                         [(64 * PAGE, 2), (0, 7)])
+        self.assertEqual(second['pages'], 4)
+        service.write(0, PAGE)
+        stage.prepare_handoff(controller, 2, second)
+        self.assertEqual(snapshots[-1]['chunks'], [])
+        final = stage.finalize(compact=True)
+        self.assertEqual(final['sequence'], 5)
+        self.assertEqual(final['layout_revision'], 4)
+        self.assertEqual(stage.metrics['handoff_calls'], 3)
+        self.assertGreaterEqual(stage.metrics['handoff_ms'], 0)
+
+    def test_live_handoff_propagates_background_error_and_rejects_finalized_worker(self):
+        _, stage = self.stage(1)
+        controller = mock.Mock()
+        stage.error = OSError('injected staging failure')
+        with self.assertRaisesRegex(OSError, 'injected staging failure'):
+            stage.prepare_handoff(controller, 2)
+        stage.error = None
+        stage.finalize()
+        with self.assertRaisesRegex(ValueError, 'already finalized'):
+            stage.prepare_handoff(controller, 2)
+        controller.prepare_handoff.assert_not_called()
+
+    def test_live_and_final_polls_leave_directory_compaction_to_background(self):
+        service, stage = self.stage(1)
+        service.prepare_layout = lambda status: dict(layout_revision=status['layout_revision'])
+        controller = types.SimpleNamespace(prepare_handoff=lambda *args, **kwargs: dict(ranges=[]))
+        with mock.patch.object(service, 'call', wraps=service.call) as calls:
+            stage.prepare_handoff(controller, 2)
+            stage._poll()
+            stage.finalize(compact=True)
+        policies = [call.kwargs['compact_directory'] for call in calls.call_args_list
+                    if call.args[0] == 'layout_changes']
+        self.assertEqual(policies, [False, True, False])
 
     def test_overwrites_advance_fence_without_mapping_work(self):
         service, stage = self.stage()

@@ -94,8 +94,9 @@ int idax_stage(struct idax_view *v, struct idax_checkpoint *a)
     struct idax_stage_range *r;
     struct idax_view *p;
     struct update *updates;
-    struct idax_binding_usage *counts;
+    struct idax_binding_usage *counts, *checked;
     DECLARE_BITMAP(acquired, IDAX_MAX_BINDINGS);
+    DECLARE_BITMAP(seen, IDAX_MAX_BINDINGS);
     unsigned i, n = 0, capacity = 0;
     u64 end = 0, added, registered = 0;
     int ret = -EINVAL;
@@ -112,18 +113,32 @@ int idax_stage(struct idax_view *v, struct idax_checkpoint *a)
     p = v->candidate;
     r = vmemdup_array_user(u64_to_user_ptr(a->entries), a->count, sizeof(*r));
     if (IS_ERR(r)) return PTR_ERR(r);
+    checked = kvcalloc(IDAX_MAX_BINDINGS, sizeof(*checked), GFP_KERNEL);
+    if (!checked) { ret = -ENOMEM; goto free_ranges; }
+    bitmap_zero(seen, IDAX_MAX_BINDINGS);
     ret = -EINVAL;
     for (i = 0; i < a->count; i++) {
         struct idax_extent *e = &r[i].extent;
+        struct idax_binding_usage *b;
         u64 start, length, physical;
         if (e->logical < end || !e->length || e->logical >= v->length ||
             e->length > v->length - e->logical || e->binding >= IDAX_MAX_BINDINGS ||
             !PAGE_ALIGNED(e->logical | e->offset | e->length | r[i].physical)) goto free_ranges;
-        start = idax_binding_read(v->dev, e->binding, IDAX_OFFSET);
-        length = idax_binding_read(v->dev, e->binding, IDAX_LENGTH);
-        physical = idax_binding_read(v->dev, e->binding, IDAX_FILE_OFFSET);
-        if (idax_binding_read(v->dev, e->binding, IDAX_GENERATION) != e->generation ||
-            idax_binding_read(v->dev, e->binding, IDAX_LAYER) != a->sealed_layer ||
+        /* Metadata is immutable within a binding generation. Sample it once
+         * per STAGE call, then check every logical/physical range against that
+         * snapshot. Random logical writes often share one physical binding. */
+        b = &checked[e->binding];
+        if (!test_and_set_bit(e->binding, seen)) {
+            b->start = idax_binding_read(v->dev, e->binding, IDAX_OFFSET);
+            b->length = idax_binding_read(v->dev, e->binding, IDAX_LENGTH);
+            b->file_offset = idax_binding_read(v->dev, e->binding, IDAX_FILE_OFFSET);
+            b->generation = idax_binding_read(v->dev, e->binding, IDAX_GENERATION);
+            b->layer = idax_binding_read(v->dev, e->binding, IDAX_LAYER);
+        }
+        start = b->start;
+        length = b->length;
+        physical = b->file_offset;
+        if (b->generation != e->generation || b->layer != a->sealed_layer ||
             e->offset < start || e->offset - start >= length || e->length > length - (e->offset - start) ||
             physical + e->offset - start != r[i].physical) goto free_ranges;
         end = e->logical + e->length;
@@ -177,10 +192,10 @@ int idax_stage(struct idax_view *v, struct idax_checkpoint *a)
         struct idax_binding_usage *b = &counts[i];
         struct idax_extent e = { .binding = i, .generation = b->generation };
         if (!b->pages || p->bindings[i].pages) continue;
-        b->start = idax_binding_read(v->dev, i, IDAX_OFFSET);
-        b->length = idax_binding_read(v->dev, i, IDAX_LENGTH);
-        b->layer = idax_binding_read(v->dev, i, IDAX_LAYER);
-        b->file_offset = idax_binding_read(v->dev, i, IDAX_FILE_OFFSET);
+        b->start = checked[i].start;
+        b->length = checked[i].length;
+        b->layer = checked[i].layer;
+        b->file_offset = checked[i].file_offset;
         if (idax_binding_read(v->dev, i, IDAX_READY)) {
             ret = idax_binding_ref(v->dev, &e, true);
             if (ret) break;
@@ -225,6 +240,7 @@ free_updates:
     kvfree(updates);
     kvfree(counts);
 free_ranges:
+    kvfree(checked);
     kvfree(r);
     return ret;
 }

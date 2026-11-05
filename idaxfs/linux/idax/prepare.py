@@ -64,7 +64,8 @@ def main():
         '0015-idax-unmapped-reclaim.patch',
         '0016-idax-write-check-fastpath.patch',
         '0017-idax-range-fsync.patch',
-        '0018-idax-fsync-final-fence.patch')])
+        '0018-idax-fsync-final-fence.patch',
+        '0019-idax-shared-fault-around.patch')])
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)

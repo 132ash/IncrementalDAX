@@ -8,6 +8,7 @@ import resource
 from writeback import snapshot as writeback_snapshot
 from continuous import Trajectory
 from application import Application
+import page_state
 from pathlib import Path
 import subprocess
 import sys
@@ -74,9 +75,7 @@ def main():
     assert mapping.read() == expected
     mountfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     def pagemap():
-        with open('/proc/self/pagemap', 'rb', buffering=0) as f:
-            f.seek(mapping.address // PAGE * 8)
-            return list(struct.unpack(f'{size // PAGE}Q', f.read(size // PAGE * 8)))
+        return page_state.read([(mapping.address, size)])
 
     fast = resident and config.get('async_checkpoint', False)
     def stage_ranges(frame, generation):
@@ -87,12 +86,35 @@ def main():
         return a12.command(control, 20, view, generation, entries=C.addressof(entries),
                            count=len(entries), scanned_inodes=frame['revision'], sealed_layer=frame['layer'])
 
+    runtime_stages = {}
+    def prepare_ranges(generation, mode='runtime'):
+        started, cpu = time.perf_counter_ns(), time.thread_time_ns()
+        emit('STAGE', dict(generation=generation, mode=mode))
+        frame = channel.receive(f'stage-{generation}.json')
+        stage_ranges(frame, generation)
+        elapsed = (time.perf_counter_ns() - started) / 1e6
+        consumed = (time.thread_time_ns() - cpu) / 1e6
+        pages = sum(row[2] // PAGE for row in frame['ranges'])
+        emit('STAGED', dict(generation=generation, mode=mode,
+            revision=frame['revision'], pages=frame['pages'], added_pages=pages,
+            elapsed_ms=elapsed, cpu_ms=consumed))
+        if mode == 'runtime':
+            stats = runtime_stages.setdefault(generation, dict(calls=0, elapsed_ms=0, cpu_ms=0, added_pages=0))
+            stats['calls'] += 1
+            stats['elapsed_ms'] += elapsed
+            stats['cpu_ms'] += consumed
+            stats['added_pages'] += pages
+        return elapsed
+
+    def runtime_prepare(generation):
+        return (lambda: prepare_ranges(generation)) if fast and config.get('runtime_stage', True) else None
+
     application = Application(root, config['application_root']) if config.get('application_root') else None
     trajectory = None
     if config.get('trajectory', 'none') != 'none':
         trajectory = Trajectory(root, config['trajectory'], control, view if dax else None, emit)
         trajectory.touch()
-        trajectory.run(config['warmup_seconds'], 1)
+        trajectory.run(config['warmup_seconds'], 1, runtime_prepare(2))
         trajectory.verify()
     cow_page = None
     for r in range(config['rounds']):
@@ -104,7 +126,7 @@ def main():
             app_round['writeback_after'] = writeback_snapshot(control, view) if resident else None
         if trajectory:
             seconds = 8 if config['trajectory'] == 'burst' and r == 0 else config['epoch_seconds']
-            trajectory.run(seconds, generation)
+            trajectory.run(seconds, generation, runtime_prepare(generation))
         scenario = ('small-prepared' if r < 3 else 'large-prepared' if r < 6 else 'large-immediate') if config.get('scenarios') else 'custom'
         pages = (64 if r < 3 else config['bench_pages']) if config.get('scenarios') else config['pages']
         presync = (r < 6) if config.get('scenarios') else config.get('presync')
@@ -124,12 +146,10 @@ def main():
             _, fsync_ms = perf.timed(lambda: os.fsync(fd))
         stage_wait_ms = 0
         if fast and presync:
-            staged_start = time.perf_counter_ns()
-            emit('STAGE', dict(generation=generation))
-            stage_ranges(channel.receive(f'stage-{generation}.json'), generation)
-            stage_wait_ms = (time.perf_counter_ns() - staged_start) / 1e6
+            stage_wait_ms = prepare_ranges(generation, 'prepared')
         # Diagnostics are outside the reported checkpoint operation time.
-        previous_ptes = pagemap() if resident else []
+        previous_ptes = pagemap()
+        trajectory_ptes = page_state.read(trajectory.mappings()) if trajectory else []
         wb_before = writeback_snapshot(control, view) if resident else None
         protocol_before = channel.wait_ns
         start = time.perf_counter_ns()
@@ -207,9 +227,21 @@ def main():
             _, thaw_ms = perf.timed(lambda: fcntl.ioctl(mountfd, 0xc0045878, 0))
             extra = {}
         pause_wall_ms = (time.perf_counter_ns() - start) / 1e6
+        new_ptes = pagemap()
+        changed_pages = set(range(first, first + pages))
+        if cow_page is not None:
+            changed_pages.add(cow_page)
+        pte_state = page_state.compare(previous_ptes, new_ptes, changed_pages)
+        trajectory_pte_state = None
+        if trajectory:
+            hot_pages, offset = set(), 0
+            for _, length in trajectory.mappings():
+                hot_pages.update(range(offset, offset + 2048))
+                offset += length // PAGE
+            trajectory_pte_state = page_state.compare(trajectory_ptes,
+                page_state.read(trajectory.mappings()), hot_pages)
         handoff = {}
         if resident:
-            new_ptes = pagemap()
             present = sum(e >> 63 for e in new_ptes)
             unchanged = [p for p in range(size // PAGE) if not first <= p < first + pages and p != cow_page]
             if not fast:
@@ -231,11 +263,20 @@ def main():
         _, warm_touch_ms = perf.timed(touch)
         assert mapping.read() == expected and os.pread(fd, size, 0) == expected
         if trajectory:
+            first_faults_before = resource.getrusage(resource.RUSAGE_SELF)
             _, first_ms = perf.timed(trajectory.touch)
+            first_faults_after = resource.getrusage(resource.RUSAGE_SELF)
             _, second_ms = perf.timed(trajectory.touch)
             _, hot_ms = perf.timed(lambda: trajectory.touch(True))
             extra['trajectory'] = dict(active_seconds=trajectory.active_seconds, elapsed_active_seconds=trajectory.elapsed_seconds,
                 application_write_bytes=trajectory.bytes(), first_touch_ms=first_ms,
+                first_touch_minor_faults=first_faults_after.ru_minflt - first_faults_before.ru_minflt,
+                first_touch_major_faults=first_faults_after.ru_majflt - first_faults_before.ru_majflt,
+                page_table=trajectory_pte_state,
+                runtime_stage_drain_ms=trajectory.last_prepare_drain_ms,
+                runtime_stage_drain_total_ms=trajectory.prepare_drain_ms,
+                pause_with_stage_drain_ms=pause_wall_ms + trajectory.last_prepare_drain_ms,
+                pause_with_stage_drain_plus_first_ms=pause_wall_ms + trajectory.last_prepare_drain_ms + first_ms,
                 second_touch_ms=second_ms, hot_touch_ms=hot_ms,
                 pause_plus_first_ms=pause_wall_ms + first_ms,
                 full_pages=config['dataset_mib'] * 256, hot_pages=8192)
@@ -254,6 +295,8 @@ def main():
             counters = ioctl(control, 23, Stats(id=view))
             retirement = {n: getattr(counters,n) for n,_ in Stats._fields_[2:]}
         emit('FINISHED', dict(application=app_round, generation=generation, scenario=scenario, pages=pages,
+            page_table=pte_state, runtime_stage=runtime_stages.get(generation,
+                dict(calls=0, elapsed_ms=0, cpu_ms=0, added_pages=0)),
             stage_wait_ms=stage_wait_ms, first_cow_ms=first_cow_ms, retirement=retirement,
             write_end_to_resume_ms=(start - write_end) / 1e6 + pause_wall_ms,
             request_to_durable_ack_ms=durable_ack_ms if fast or not dax else None,

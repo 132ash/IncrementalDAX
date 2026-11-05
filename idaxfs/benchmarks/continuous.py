@@ -19,6 +19,12 @@ class Trajectory:
         self.lib.trace_close.argtypes = [C.c_void_p]
         self.lib.trace_bytes.argtypes = [C.c_void_p]
         self.lib.trace_bytes.restype = C.c_uint64
+        self.lib.trace_mapping_count.argtypes = [C.c_void_p]
+        self.lib.trace_mapping_count.restype = C.c_uint
+        self.lib.trace_mapping_address.argtypes = [C.c_void_p, C.c_int]
+        self.lib.trace_mapping_address.restype = C.c_size_t
+        self.lib.trace_mapping_length.argtypes = [C.c_void_p, C.c_int]
+        self.lib.trace_mapping_length.restype = C.c_size_t
         self.handle = self.lib.trace_open(str(root).encode())
         if not self.handle:
             raise RuntimeError('cannot open continuous workload')
@@ -26,8 +32,10 @@ class Trajectory:
         self.mode, self.control, self.view, self.emit = mode, control, view, emit
         self.active_seconds = 0
         self.elapsed_seconds = 0
+        self.prepare_drain_ms = 0
+        self.last_prepare_drain_ms = 0
 
-    def run(self, seconds, generation):
+    def run(self, seconds, generation, prepare=None):
         stop = threading.Event()
         errors = []
         def sample():
@@ -35,6 +43,8 @@ class Trajectory:
                 while not stop.wait(1):
                     self.emit('SAMPLE', dict(generation=generation, guest_ns=time.monotonic_ns(),
                         writeback=snapshot(self.control, self.view) if self.control is not None else None))
+                    if prepare:
+                        prepare()
             except BaseException as error:
                 errors.append(error)
         thread = threading.Thread(target=sample)
@@ -45,15 +55,25 @@ class Trajectory:
             if error:
                 raise OSError(error, 'trajectory failed')
             self.active_seconds += seconds
-            self.elapsed_seconds += (time.monotonic_ns() - started) / 1e9
         finally:
             stop.set()
+            # The sample/STAGE peer owns the control stream until it joins.
+            # PREPARE, DETACH and FINISH start only after this boundary.
+            drain_start = time.monotonic_ns()
             thread.join()
+            self.last_prepare_drain_ms = (time.monotonic_ns() - drain_start) / 1e6
+            self.prepare_drain_ms += self.last_prepare_drain_ms
+            self.elapsed_seconds += (time.monotonic_ns() - started) / 1e9
         if errors:
             raise errors[0]
 
     def touch(self, hot=False):
         return self.lib.trace_touch(self.handle, hot)
+
+    def mappings(self):
+        return [(self.lib.trace_mapping_address(self.handle, index),
+                 self.lib.trace_mapping_length(self.handle, index))
+                for index in range(self.lib.trace_mapping_count(self.handle))]
 
     def verify(self):
         error = self.lib.trace_verify(self.handle)

@@ -159,3 +159,21 @@ uint64_t trace_bytes(struct trace *t)
     for (int i = 0; i < FILES; i++) bytes += t->f[i].bytes;
     return bytes;
 }
+
+/* Read-only mapping descriptors for pagemap observations between epochs. */
+unsigned trace_mapping_count(const struct trace *t)
+{
+    return t ? FILES : 0;
+}
+
+uintptr_t trace_mapping_address(const struct trace *t, int index)
+{
+    if (!t || index < 0 || index >= FILES) return 0;
+    return (uintptr_t)t->f[index].mapping;
+}
+
+size_t trace_mapping_length(const struct trace *t, int index)
+{
+    if (!t || index < 0 || index >= FILES) return 0;
+    return t->f[index].length;
+}

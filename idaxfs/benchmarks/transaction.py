@@ -30,6 +30,23 @@ spec.loader.exec_module(stock)
 OverlayBD = stock.OverlayBD
 
 
+def prepare_stage_handoff(stage, controller, generation, previous, *, mode):
+    if mode == 'runtime':
+        return stage.prepare_handoff(controller, generation, previous)
+    if mode != 'prepared':
+        raise ValueError('unknown checkpoint preparation mode')
+    # Explicit preparation follows application fsync and immediately precedes
+    # PREPARE. Drain background maintenance before entering that boundary.
+    started, cpu = time.perf_counter_ns(), time.thread_time()
+    status = stage.finalize(compact=True)
+    handoff = controller.prepare_handoff(status, generation, previous)
+    stage.metrics['handoff_calls'] += 1
+    stage.metrics['handoff_pages'] += sum(row[2] // 4096 for row in handoff['ranges'])
+    stage.metrics['handoff_ms'] += (time.perf_counter_ns() - started) / 1e6
+    stage.metrics['handoff_cpu_seconds'] += time.thread_time() - cpu
+    return handoff
+
+
 def run_one(parent, manifest, args, system):
     work = parent / system
     work.mkdir()
@@ -66,12 +83,24 @@ def run_one(parent, manifest, args, system):
                 '-device', 'virtserialport,chardev=bench,name=idax-bench'])
         channel = vm.control_channel = host_channel(work)
         handoff_prepared = None
+        handoff_pending = None
+        live_stage = []
         def event(name, value):
-            nonlocal handoff_prepared
+            nonlocal handoff_prepared, handoff_pending
             if name == 'CMP_STAGE':
-                current = stage.finalize(compact=True)
-                handoff_prepared = preload_ctl.prepare_handoff(current, value['generation'])
-                channel.send(f"stage-{value['generation']}.json", preload_ctl.stage_frame(handoff_prepared))
+                if handoff_pending is not None or value['generation'] != runtime.generation + 1:
+                    raise ValueError('overlapping or stale runtime stage request')
+                handoff_pending = prepare_stage_handoff(stage, preload_ctl,
+                    value['generation'], handoff_prepared, mode=value['mode'])
+                channel.send(f"stage-{value['generation']}.json", preload_ctl.stage_frame(handoff_pending))
+                return True
+            if name == 'CMP_STAGED':
+                if (handoff_pending is None or value['generation'] != runtime.generation + 1 or
+                        value['revision'] != handoff_pending['revision'] or
+                        value['pages'] != handoff_pending['pages']):
+                    raise ValueError('runtime stage acknowledgement mismatch')
+                handoff_prepared, handoff_pending = handoff_pending, None
+                live_stage.append(dict(value))
                 return True
             if name != 'CMP_SAMPLE':
                 return False
@@ -113,6 +142,8 @@ def run_one(parent, manifest, args, system):
         for generation in range(2, args.rounds + 2):
             prep = report(vm, 'CMP_PREPARED')
             assert prep['generation'] == generation
+            if handoff_pending is not None:
+                raise ValueError('checkpoint started before runtime stage acknowledgement')
             profile = Profile()
             if system != 'overlaybd':
                 resource_before = monitor.read()
@@ -212,6 +243,7 @@ def run_one(parent, manifest, args, system):
                 row['index_append_bytes'] = delta['index_append_bytes']
                 if service:
                     row['staging'] = dict(stage.metrics) if stage else None
+                    row['live_stage'] = [entry for entry in live_stage if entry['generation'] == generation]
                     row['overlaybd_tail_bytes'] = upper.stat().st_size - before_size
                     row['sealed_data_pages'] = status['receipt_pages'] if prep.get('staged') else len(status['pages'])
                     row['sealed_sequence'] = status['sequence']
@@ -333,6 +365,8 @@ def main():
     p.add_argument('--io-engine', type=int, choices=(0, 2), default=0)
     p.add_argument('--presync', action='store_true')
     p.add_argument('--async-checkpoint', action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument('--runtime-stage', action=argparse.BooleanOptionalAction, default=True,
+                   help='stage checkpoint ranges once per second during active trajectories')
     p.add_argument('--scenarios', action='store_true', help='three checkpoints each: small prepared, large prepared, large immediate')
     p.add_argument('--no-stage', action='store_true')
     p.add_argument('--systems', nargs='+', choices=('a14', 'dax', 'overlaybd'), default=['a14', 'overlaybd'])
@@ -347,6 +381,7 @@ def main():
     args.label += '-scenarios' if args.scenarios else ''
     args.label += '-sync' if args.presync else ''
     args.label += '-nostage' if args.no_stage else ''
+    args.label += '-noruntime-stage' if not args.runtime_stage else ''
     if args.application_root and (args.rounds != 4 or args.trajectory != 'none'):
         p.error('Prettier requires four rounds and no synthetic trajectory')
     args.method_version = 5

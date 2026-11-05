@@ -8,19 +8,29 @@ upper 是实例的当前写入文件；epoch 是两次 checkpoint 之间的一�
 
 | 时段 | 接口与工作 |
 | --- | --- |
-| 运行期 | `layout_changes` 消费新增成员，worker 预写 chunk 索引和候选根；QEMU 预留物理范围，guest STAGE 核对并登记成员 |
+| 运行期 | `layout_changes` 消费新增成员，worker 预写 chunk 索引和候选根；QEMU 准备来源映射，guest STAGE 核对并登记成员，宿主收到确认后推进游标 |
 | PREPARE_RANGES | 排空写入者，冻结 ext4，补写脏页，撤销旧 epoch 文件映射并同步 TLB |
 | 收敛 | 消费最后的布局增量，STAGE 补齐尾部，持久化事务意图 |
 | DETACH | 关闭 guest 的旧 upper 写入口 |
 | SEAL / PUBLISH | 后端关闭来源写描述符，核对身份、布局版本和数据 fence，原 inode 封层，激活只读来源，持久化根与发布记录 |
 | ACTIVATE / FINISH | 切换候选 chunk 根和 upper，解冻，排队回收旧 epoch |
-| 解冻后 | 按访问重新建立共享映射，首次写执行 COW；导出完整范围表，更新宿主运行时表，回收旧缓存 |
+| 解冻后 | 共享读缺页一次最多建立 64 页映射，首次写执行 COW；导出完整范围表，更新宿主运行时表，回收旧缓存 |
 
 首次覆盖逻辑页时分配稳定物理槽。256 KiB chunk 保存精确的 64 位成员集合与物理子区间；重复覆盖只更新数据进度。`layout_revision` 表示布局进度，`write_sequence` / `durable_sequence` 表示数据写入与持久化进度。普通全零写和设备 discard 在稳定槽内写零。
 
-staging 默认每 50 ms 消费一次增量，预热预算为 8 MiB。布局游标包含 upper 身份、服务 session 和版本；服务重启或 epoch 变化时重新注册。下一 upper、候选索引和租约在应用运行期间准备。首次读取旧页级索引时转换为 chunk 索引，后续 checkpoint 复用已转换的根。
+宿主 staging 默认每 50 ms 消费一次增量，层文件缓存预热预算为 8 MiB。布局游标包含 upper 身份、服务 session 和版本；服务重启或 epoch 变化时重新注册。下一 upper、候选索引和租约在应用运行期间准备。首次读取旧页级索引时转换为 chunk 索引，后续 checkpoint 复用已转换的根。
 
-宿主为已准备成员维护独立的 guest 确认游标。暂停内只处理两个游标之间新增的成员；已确认的范围沿用先前核验结果。guest STAGE 逐范围验证逻辑成员、物理地址和绑定代次，成员登记去重。ACTIVATE 检查最终布局版本与已登记集合的完整性，然后切换根。每个修改 chunk 分配一个描述，每个绑定持有一个引用。
+后台轮询负责布局目录压缩，将累积增量合并为完整目录。同步 STAGE 请求只消费布局增量，保持准备路径的工作量集中在新增成员上。
+
+显式“准备完成”模式在应用停止写入并完成 fsync 后，先结束后台轮询、等待在途维护完成，再登记范围并进入 PREPARE。在线模式在应用写入期间持续登记；最终冻结后再补齐尾部。
+
+运行期交接分为三步：
+
+1. 宿主读取同一布局版本的新增成员，准备 QEMU 来源映射，将范围增量发给 guest。
+2. guest 完成 STAGE 登记，返回 `STAGED` ACK，携带代次、布局版本和累计页数。ACK 是确认消息。
+3. 宿主核对三项值后推进 guest 确认游标。持续负载控制循环每秒发起一次登记，应用写入同时继续；开始 checkpoint 前等待在途登记完成。
+
+暂停内从确认游标补齐最后的新增成员。STAGE 对逻辑成员、物理地址和绑定代次逐范围核验，并对重复成员去重。绑定是一段 DAX 地址窗口与层文件区间的对应关系；同一绑定代次内的元数据稳定，因此一次 STAGE 只读取一次该绑定的起点、长度、文件偏移、代次和层编号，后续范围复用这些值检查边界。每个修改 chunk 分配一个描述，每个绑定持有一个引用。ACTIVATE 核对最终布局版本与登记页数，再切换根。
 
 ## 候选来源与持久索引
 
@@ -44,6 +54,10 @@ PREPARE 到 DETACH 前可以取消并恢复写入。DETACH 后依据事务继续
 
 可写映射按 inode 和文件偏移维护有序集合。切分时合并撤销范围，完成文件映射失效与 TLB 同步；TLB 是 CPU 缓存的地址转换，撤销映射时同步清除旧转换。MAP_PRIVATE 的匿名 COW 页保留；共享别名在下次访问时从新视图建立映射。新 upper 拥有独立的页缓存和代次，pread/pwrite 与 mmap 共享当前来源。
 
+共享读缺页使用 fault-around：从当前页向后，一次最多建立 64 页（256 KiB）的只读页表项，复用 ext4 文件范围查询和锁。页表项保存虚拟地址到物理页的转换，这一步只建立映射，数据随应用实际访问读取。批次限制在同一文件区间、VMA、PMD 页表边界及文件结尾以内；VMA 是进程的一段虚拟地址映射，PMD 是管理一组页表项的上级目录。每页独立查询来源物理页，因此物理位置可以不连续。私有设备页与空洞沿用各自的缺页路径，已有页表项及匿名 COW 页保留。写缺页、COW 和 userfaultfd 管理的缺页继续按单页处理；userfaultfd 是由用户进程接管缺页处理的接口。
+
+该路径使用原有 DAX 页引用、反向映射和页表安装接口，在 ext4 映射失效锁及设备缺页锁的保护下执行。反向映射让内核从物理页找到引用它的进程映射。启动参数 `dax.idax_fault_around_pages` 接受 1–64，默认 64；设为 1 可在同一内核构建中比较逐页处理。边界验证见 [fault_around.c](../../tests/functional/fault_around.c)，覆盖 VMA 切分与保护、私有 COW、偏移映射和文件结尾。
+
 旧 upper、缓存、chunk 引用和绑定引用由退休 epoch 持有。FINISH 解冻后排队回收，每个视图最多保留一代退休对象；下一次 STAGE 或 PREPARE 在冻结前等待上次回收完成。后端同样最多保留一个旧 upper 清理任务。固定 DAX aperture 为 4 GiB，绑定上限 1,024，范围数组上限 1,048,576 项。
 
 ## 协议与计时
@@ -52,8 +66,10 @@ PREPARE 到 DETACH 前可以取消并恢复写入。DETACH 后依据事务继续
 
 worker 的 version 3 发布描述保存根、来源身份及统计。version 2 范围 manifest 在解冻后导出，`sources` 每个来源一项，`extents` 为 `[logical, length, source, file_offset]`。旧的二进制回执与 INSTALL 接口保留给旧交接路径；`--no-async-checkpoint` 可运行该路径。
 
-暂停墙钟从 guest 开始切分到解冻完成。`request_to_durable_ack_ms` 计量请求到 guest 收到持久化确认，包含控制通道返回；`write_end_to_durable_ack_ms` 还包含 fsync 和准备等待。首次遍历、首次 COW、后台准备 CPU 与退休缓存分别记录。`protocol_wait_ms` 是包含宿主工作的总等待时间，宿主分项用于解释其组成。
+暂停墙钟从 guest 开始切分到解冻完成。`request_to_durable_ack_ms` 计量请求到 guest 收到持久化确认，包含控制通道返回；`write_end_to_durable_ack_ms` 还包含 fsync 和准备等待。运行期 `STAGED` ACK 确认范围已登记，持久化确认发生在数据、索引和发布记录落盘之后。
+
+持续负载同时记录在途登记收尾 `runtime_stage_drain_ms`、暂停与首次遍历，并将三项相加为 `pause_with_stage_drain_plus_first_ms`。首次遍历记录 minor fault，即无需等待磁盘读入的缺页处理次数；fault-around 可在一次处理中安装多个页表项。首次 COW、后台准备 CPU 与退休缓存分别记录。`protocol_wait_ms` 是包含宿主工作的总等待时间，宿主分项用于解释其组成。当前对照见[第 16 轮方案](../../performance/16-checkpoint-handoff/README.md)、[结果表格](../../performance/16-checkpoint-handoff/TABLES.md)和[证据索引](../../performance/16-checkpoint-handoff/evidence/README.md)。
 
 PREPARE 保留 VFS 的文件系统冻结顺序，在此期间用 expedited RCU 加快等待已有读者退出。冻结返回后恢复普通 RCU。参数 `checkpoint.expedited_freeze=0` 用于冻结路径定位。
 
-实现：[stage.c](../../linux/idax/stage.c)、[handoff.c](../../linux/idax/handoff.c)、[overlaybd.py](../../linux/qemu/overlaybd.py)、[prepared.rs](../../src/prepared.rs)。
+实现：[stage.c](../../linux/idax/stage.c)、[handoff.c](../../linux/idax/handoff.c)、[共享读缺页补丁](../../linux/patches/0019-idax-shared-fault-around.patch)、[staging.py](../../linux/qemu/staging.py)、[overlaybd.py](../../linux/qemu/overlaybd.py)、[prepared.rs](../../src/prepared.rs)。

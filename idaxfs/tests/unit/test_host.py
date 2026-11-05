@@ -61,10 +61,16 @@ class HostTests(unittest.TestCase):
             self.assertEqual(len(qmp.calls), calls)
             manifest['extents'].insert(1, [4096, 4096, 0, 2*4096])
             calls = len(qmp.calls)
-            tail = ctl.prepare_handoff(status(3,3), 2, first)
+            coherent = changes('layout_changes')
+            # The live writer may have moved beyond this coherent candidate.
+            # Its cached delta must avoid querying a newer service revision.
+            with patch.object(service, 'call', side_effect=AssertionError('refetched live layout')):
+                tail = ctl.prepare_handoff(status(3,3), 2, first, changes=coherent)
             self.assertNotIn('getfd', qmp.calls[calls:])
             self.assertNotIn('x-query-idax', qmp.calls[calls:])
             self.assertEqual([(e[0],e[2],e[5]) for e in tail['ranges']], [(4096,4096,8192)])
+            self.assertEqual(first['members'], {0: 9}, 'acknowledged snapshot must remain immutable')
+            self.assertEqual(tail['members'], {0: 11})
             empty = ctl.prepare_handoff(status(0,0), 2)
             late = ctl.prepare_handoff(status(3,3), 2, empty)
             self.assertEqual(sum(e[2] for e in late['ranges']), 3*4096)

@@ -58,6 +58,7 @@ def main():
         ('p06-shared-correctness', 'tests/functional/shared_correctness.c'),
         ('p07-functional-correctness', 'tests/functional/functional_correctness.c'),
         ('p08-semantics', 'tests/functional/semantics.c'),
+        ('p16-fault-around', 'tests/functional/fault_around.c'),
     ):
         subprocess.run(['cc', '-O2', '-g', '-static', '-pthread', '-Wall', '-Wextra',
                         '-o', str(ROOT / 'build' / output), str(ROOT / source)], check=True)
@@ -67,7 +68,7 @@ def main():
         sys.argv.append('--collect-kcsan')
     suite.main()
     log = (args.validation_dir / f'{args.profile}-parent.log').read_text()
-    required = ['P05_CORRECTNESS_PASS', 'P06_SHARED_PASS', 'P06_READY_PASS',
+    required = ['P05_CORRECTNESS_PASS', 'P06_SHARED_PASS', 'P06_READY_PASS', 'P16_FAULT_AROUND_PASS',
                 'A14_READ_RUNS_PASS', 'A11_FSSTRESS', 'P07_FUNCTIONAL', 'P07_TRANSIENT_MMAP_READY', 'P08_SEMANTICS']
     assert all(marker in log for marker in required)
     def extract(marker):
@@ -85,6 +86,7 @@ def main():
                    private_hotpath_trace=trace, shared_hotpath_trace=shared,
                    shared_cache_checks=True, ready_checks=True, functional=functional,
                    transient_mmap_before_each_checkpoint=32, churn=extract('P07_CHURN'),
+                   fault_around_checks=log.count('P16_FAULT_AROUND_PASS'),
                    semantics=extract('P08_SEMANTICS'), image_mib=128, vcpus=16, ram_mib=2048,
                    fsx_seeds=[321, 1024, 2026, 90210, 98765], fsx_operations_per_seed=20000,
                    fsstress_workers=8, fsstress_operations_per_worker=4000)

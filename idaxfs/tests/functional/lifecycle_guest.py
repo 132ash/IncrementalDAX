@@ -37,7 +37,14 @@ def watchdog():
         time.sleep(10)
 threading.Thread(target=watchdog, daemon=True).start()
 original_command = suite.command
+original_check_read_runs = suite.check_read_runs
 prepared = set()
+
+
+def check_read_runs(fd, expected):
+    original_check_read_runs(fd, expected)
+    subprocess.run(['/host/build/p16-fault-around', str(fd)], pass_fds=(fd,),
+                   check=True, timeout=60)
 
 
 def transient_mmaps(root):
@@ -72,5 +79,6 @@ def stress(root):
 
 
 suite.command = command
+suite.check_read_runs = check_read_runs
 suite.a11.filesystem_stress = stress
 suite.main()

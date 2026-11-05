@@ -10,8 +10,11 @@ Incremental DAX 是一个由 ext4 文件语义、分层存储和定制 DAX 设�
 | 验证 | [测试方案与复现](docs/TESTING.md) · [关键结果](docs/RESULTS.md) |
 | 技术细节 | [存储与索引](docs/details/storage.md) · [读写与并发](docs/details/data-path.md) · [checkpoint 与恢复](docs/details/checkpoint.md) |
 | 实验细节 | [内存计量](docs/details/memory.md) · [AgentENV 基线](docs/details/agentenv.md) · [构建环境](docs/details/build.md) |
-| 当前完整评测 | [实验入口](performance/15-full-evaluation/README.md) · [完整表格](performance/15-full-evaluation/TABLES.md) · [原始证据](performance/15-full-evaluation/evidence/README.md) |
+| 当前优化与评测 | [16：checkpoint 交接与恢复访问](performance/16-checkpoint-handoff/README.md) · [结果表格](performance/16-checkpoint-handoff/TABLES.md) · [原始证据](performance/16-checkpoint-handoff/evidence/README.md) |
+| 完整评测基准 | [15：读写、内存与正确性](performance/15-full-evaluation/README.md) · [完整表格](performance/15-full-evaluation/TABLES.md) · [原始证据](performance/15-full-evaluation/evidence/README.md) |
 | 三步优化 | [12：写回与 fsync](performance/12-checkpoint-fsync/RESULTS.md) · [13：批量交接与请求路径](performance/13-checkpoint-batching/README.md) · [14：异步 checkpoint](performance/14-async-checkpoint/README.md) |
+
+当前 checkpoint 在应用运行时增量准备 QEMU 映射并完成 guest 登记确认，暂停时补齐尾部、封层和切换视图。恢复后的共享读缺页一次最多建立 64 页的页表映射，减少首次遍历的缺页处理次数。具体过程见 [checkpoint 与恢复](docs/details/checkpoint.md)。
 
 ## 代码
 

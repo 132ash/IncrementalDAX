@@ -1,8 +1,23 @@
 # 测试方案与复现
 
-当前完整评测位于 [performance/15-full-evaluation](../performance/15-full-evaluation/README.md)。所有性能结果由同一份当前源码和构建产物产生，对照为 OverlayBD 的 AgentENV ublk 服务，已应用 [FLUSH 修复](details/agentenv.md)。历史三步优化分别保存在 `performance/12-*`、`13-*`、`14-*`。
+当前 checkpoint 专项位于 [performance/16-checkpoint-handoff](../performance/16-checkpoint-handoff/README.md)，覆盖运行期增量登记和共享页批量缺页处理。完整读写与多 VM 内存对照保留在[第 15 轮](../performance/15-full-evaluation/README.md)。对照为 OverlayBD 的 AgentENV ublk 服务，已应用 [FLUSH 修复](details/agentenv.md)。
 
-## 关键测试矩阵
+## 当前专项
+
+| 类别 | 本轮执行 |
+| --- | --- |
+| Checkpoint 配对 | IDAX / OverlayBD：64 页准备完成、65,536 页准备完成、65,536 页立即切分、持续写入、突发写入；每项三轮，主对照选取六次 VM 运行、30 个快照 |
+| 读写回归 | IDAX 共享/私有读和五类写，1/16 线程，每项一秒；两台 VM、两个快照，与第 15 轮对应数据比较 |
+| 内存回归 | 一台 IDAX VM：共享读取 64 MiB，再修改 4 MiB；采集实际 PFN 并集与 PSS |
+| 正确性 | Rust/Python、basic/KASAN 文件系统与跨代映射、匿名 COW、权限和 EOF 边界、旧页引用回收 |
+
+主表每项采用最终实现的三轮数据。目录维护与显式准备边界修正后，仅补测 IDAX 的三个 checkpoint 场景组；OverlayBD、读写和内存回归保留首轮数据。各阶段独立保存源码和二进制指纹，中间诊断样本一并归档，来源见[专项记录](../performance/16-checkpoint-handoff/README.md)。
+
+持续和突发负载在应用运行时每秒准备一次范围。主表的暂停加入停写后等待准备线程退出的时间，后台登记的耗时、CPU 与页数单列。每轮同时保留冻结到解冻的原计时，供历史比较。准备完成场景继续报告写入结束至持久化确认，包含 fsync 和准备等待。
+
+首次遍历对每个 4 KiB 页读取一个字节，共遍历 256 MiB；同时记录 minor fault（无需磁盘读入的缺页）和 major fault（需要磁盘读入的缺页），以及切分前后页表中仍有效的映射数量。批量缺页处理复用一次文件范围查询，最多安装 64 页的只读共享映射；`dax.idax_fault_around_pages=1` 可选择原单页路径。
+
+## 第 15 轮完整测试矩阵
 
 | 类别 | 场景 | 样本安排 |
 | --- | --- | --- |
@@ -26,7 +41,7 @@
 | MiB/s、Mops/s | 每秒完成的 MiB 数据量、百万次操作数 |
 | CPU ns/op | guest 探针的用户态与内核态 CPU 时间之和除以操作数，包含数据填充和校验 |
 | p50、p99 | 单次操作延迟的第 50、99 百分位；fsync 延迟单列 |
-| checkpoint 暂停 | guest 开始切分至完成解冻的墙钟时间 |
+| checkpoint 暂停 | guest 开始切分至完成解冻的墙钟时间；当前持续/突发主表另加准备线程退出等待 |
 | 持久化确认 | guest 收到 durable ack 的时刻；另列从写入结束开始计算的总等待 |
 | 准备等待、首次访问 | 切分前的 fsync/范围准备，以及解冻后的第一遍和第二遍访问 |
 | 唯一缓存占用 | 文件映射与宿主层文件缓存的实际 PFN 并集，每个物理页只计一次 |
@@ -60,6 +75,13 @@ python3 performance/15-full-evaluation/measure.py \
   --output results/full-local --seconds 3
 ```
 
+当前专项在构建与正确性验证后执行：
+
+```bash
+python3 performance/16-checkpoint-handoff/measure.py --output results/checkpoint-local
+python3 performance/16-checkpoint-handoff/summarize.py --input results/checkpoint-local
+```
+
 审计和性能顺序执行。验证入口可加 `--build` 安装当前源码并构建内核/QEMU。性能入口保存源码与二进制 SHA-256；同目录重跑时核对指纹并复用已完成场景，失败尝试保存在 `attempts/`。通过独立快照校验后，保留控制记录并清理该场景运行盘。
 
-额外范围、同步验证、证据归档与表格生成命令见[完整评测入口](../performance/15-full-evaluation/README.md)。`results/`、`build/`、`runtime/` 为本地产物，提交的测量证据位于实验目录 `evidence/`。
+当前验证、证据归档和表格生成命令见[专项入口](../performance/16-checkpoint-handoff/README.md)；完整范围与同步验证见[第 15 轮入口](../performance/15-full-evaluation/README.md)。`results/`、`build/`、`runtime/` 为本地产物，提交的测量证据位于实验目录 `evidence/`。

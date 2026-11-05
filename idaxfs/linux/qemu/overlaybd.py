@@ -165,19 +165,20 @@ class OverlayCheckpoint(Checkpoint):
             identity=status['identity'], from_revision=status['from_revision'],
             revision=status['layout_revision'], chunks=status['chunks'], record=str(record))
 
-    def prepare_handoff(self, status, generation, previous=None):
+    def prepare_handoff(self, status, generation, previous=None, *, changes=None):
         if not status['receipt_pages']:
             return dict(revision=0, pages=0, layer=0, prepared_nodes=0, ranges=[], members={},
                         cursor=status['layout_cursor'])
         candidate = status['prepared']
         revision = status['layout_revision']
-        members = previous['members'] if previous else {}
+        members = dict(previous['members']) if previous else {}
         if previous:
             require(previous['cursor']['identity'] == status['identity'] and
                     previous['cursor']['session'] == status['layout_cursor']['session'], 'prepared layout session changed')
             if previous['revision'] == revision:
                 return dict(previous, ranges=[])
-            changed = self.service.call('layout_changes', cursor=previous['cursor'], compact_directory=False)
+            changed = changes if changes is not None else self.service.call(
+                'layout_changes', cursor=previous['cursor'], compact_directory=False)
             require(not changed['reset'] and changed['layout_revision'] == revision, 'prepared layout did not converge')
             runs = []
             added = 0
