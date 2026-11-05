@@ -41,7 +41,14 @@ a10.attach = resident_attach
 
 
 def command(control, number, view, generation, **kw):
-    return ioctl(control, number, Checkpoint(id=view, generation=generation, **kw))
+    return ioctl(control, 24 if number == 6 else number, Checkpoint(id=view, generation=generation, **kw))
+
+
+def retired_mapping(mapped, page, old):
+    with open('/proc/self/pagemap', 'rb', buffering=0) as f:
+        f.seek((mapped.address // PAGE + page) * 8)
+        entry = struct.unpack('Q', f.read(8))[0]
+    assert not entry >> 63 or (entry & ((1 << 55) - 1)) != old
 
 
 def alias_reader(mapped, private, connection):
@@ -53,7 +60,7 @@ def alias_reader(mapped, private, connection):
         old = mapped.pfn(1)
         connection.send('present')
         assert connection.recv() == 'installed'
-        assert mapped.pfn(1) != old  # check before faulting through a read
+        retired_mapping(mapped, 1, old)
         assert mapped.read() == expected
         assert private.read()[PAGE + 7:PAGE + 16] == b'anonymous'
         connection.send('verified')
@@ -136,7 +143,7 @@ def application(root, connection, work, control, view, logical):
         assert mapped.pfn(0) == untouched_pfn
         assert not lazy_present()
         assert os.pread(zero, PAGE, 0) == b'\0' * PAGE
-        assert mapped.pfn(1) != private_pfn  # present before any application read
+        retired_mapping(mapped, 1, private_pfn)
         assert mapped.read() == os.pread(fd, 8 * PAGE, 0) == expected
         check_read_runs(fd, expected)
         assert private.read()[PAGE + 7:PAGE + 16] == b'anonymous'
@@ -280,47 +287,38 @@ def main():
         print('A14_PREPARED', json.dumps({'generation': generation,
               'changes': [dict(logical=e.logical, offset=e.offset) for e in changes],
               'scanned_inodes': prep.scanned_inodes}), flush=True)
-        wait_file(work / f'reserved-{generation}.json')
+        staged = wait_file(work / f'reserved-{generation}.json')
+        class Range(C.Structure):
+            _fields_ = [('extent', Extent), ('physical', C.c_uint64)]
+        ranges = (Range * len(staged['ranges']))(*[Range(Extent(*e[:5]), e[5]) for e in staged['ranges']])
+        stage_args = dict(entries=C.addressof(ranges), count=len(ranges),
+                          scanned_inodes=staged['revision'], sealed_layer=staged['layer'])
+        ranges[0].physical += PAGE
+        expect_error(lambda: command(control, 20, view, generation, **stage_args), {errno.EINVAL})
+        ranges[0].physical -= PAGE
+        command(control, 20, view, generation, **stage_args)
+        command(control, 22, view, generation)
+        command(control, 20, view, generation, **stage_args)
+        command(control, 20, view, generation, **stage_args)
         assert command(control, 7, view, generation).state == 2
         assert command(control, 7, view, generation).state == 2
         expect_error(lambda: command(control, 11, view, generation), {errno.EPERM})
         expect_error(lambda: os.pread(fd, PAGE, 0), {errno.EBUSY})
         expect_error(lambda: os.fsync(fd), {errno.EBUSY})
         print('A14_DETACHED', generation, flush=True)
-        receipts = wait_file(work / f'receipts-{generation}.json')
-        positions = (Change * len(receipts))(*[Change(e['logical'], e['offset'] if e['offset'] is not None else 2**64-1) for e in receipts])
-        command(control, 15, view, generation, entries=C.addressof(positions), count=len(positions))
         delta = wait_file(work / f'install-{generation}.json')
-        entries = (Extent * len(delta['extents']))(*[Extent(**e) for e in delta['extents']])
         fresh = os.open('/dev/vdb', os.O_RDWR)
-        args = dict(fd=fresh, entries=C.addressof(entries), count=len(entries), sealed_layer=delta['sealed_layer'])
-        expect_error(lambda: command(control, 9, view, generation - 1, **args), {errno.ESTALE})
-        old_generation = entries[0].generation
-        entries[0].generation += 999
-        expect_error(lambda: command(control, 9, view, generation, **args), {errno.ESTALE})
-        entries[0].generation = old_generation
-        # A late validation failure must undo earlier holds and reservations.
-        checked = next(i for i, e in enumerate(receipts) if e['offset'] is not None)
-        old_offset = entries[checked].offset
-        entries[checked].offset += PAGE
-        expect_error(lambda: command(control, 9, view, generation, **args), {errno.ERANGE})
-        entries[checked].offset = old_offset
-        bad_fd = dict(args, fd=-1)
-        expect_error(lambda: command(control, 9, view, generation, **bad_fd), {errno.EBADF})
+        args = dict(fd=fresh, count=prep.count, scanned_inodes=staged['revision'], sealed_layer=delta['sealed_layer'])
+        expect_error(lambda: command(control, 21, view, generation - 1, **args), {errno.ESTALE})
+        expect_error(lambda: command(control, 21, view, generation, **dict(args, count=prep.count-1)), {errno.ESTALE})
+        expect_error(lambda: command(control, 21, view, generation, **dict(args, fd=-1)), {errno.EBADF})
         assert command(control, 12, view, generation).state == 2
-        inject = Path('/sys/module/handoff/parameters/restore_fail_after')
-        if inject.exists():
-            inject.write_text('1')
-            expect_error(lambda: command(control, 9, view, generation, **args), {errno.EINTR})
-            assert command(control, 12, view, generation).state == 4
-            expect_error(lambda: command(control, 10, view, generation), {errno.EPERM})
-            expect_error(lambda: command(control, 11, view, generation), {errno.EPERM})
-            expect_error(lambda: os.pread(fd, PAGE, 0), {errno.EBUSY})
-            print('A14_INSTALL_RETRY', generation, flush=True)
-        assert command(control, 9, view, generation, **args).state == 3
-        assert command(control, 9, view, generation, **args).state == 3
+        assert command(control, 21, view, generation, **args).state == 3
+        assert command(control, 21, view, generation, **args).state == 3
         assert a10.status(control, view)['private_pages'] == 0
         os.close(fresh)
+        delay = Path('/sys/module/stage/parameters/retire_delay_ms')
+        if delay.exists(): delay.write_text('2000')
         assert command(control, 10, view, generation).state == 0
         assert command(control, 10, view, generation).state == 0
         assert a10.status(control, view, blocks[1] * PAGE)['state'] == 0

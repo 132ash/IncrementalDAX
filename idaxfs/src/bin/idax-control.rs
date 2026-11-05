@@ -3,6 +3,7 @@
 use anyhow::{ensure, Context, Result};
 use incremental_dax::{
     catalog::LayerCatalog,
+    prepared::{Candidate, Chunk, Identity},
     repository::{ViewHandle, ViewRepository},
     sources::PagePreparer,
     view::{Address, ViewIndex},
@@ -18,19 +19,62 @@ use std::{
 };
 
 #[derive(Deserialize)]
+#[serde(from = "ChangeRecord")]
 struct Change {
     logical: u64,
     offset: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(untagged)]
+enum ChangeRecord {
+    Pair((u64, Option<u64>)),
+    Object { logical: u64, offset: Option<u64> },
+}
+impl From<ChangeRecord> for Change {
+    fn from(record: ChangeRecord) -> Self {
+        let (logical, offset) = match record {
+            ChangeRecord::Pair(pair) => pair,
+            ChangeRecord::Object { logical, offset } => (logical, offset),
+        };
+        Self { logical, offset }
+    }
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
 enum Changes {
     Path(PathBuf),
     Inline(Vec<Change>),
+    Binary { binary: PathBuf, count: usize },
 }
 #[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 enum Request {
+    Stage {
+        base: String,
+        upper: PathBuf,
+        identity: Identity,
+        from_revision: u64,
+        revision: u64,
+        chunks: Vec<Chunk>,
+        record: PathBuf,
+    },
+    PublishPrepared {
+        #[serde(default)]
+        descriptor: bool,
+        record: PathBuf,
+        name: String,
+        identity: Identity,
+        revision: u64,
+        generation: u64,
+        output: PathBuf,
+    },
+    ExportPrepared {
+        record: PathBuf,
+        generation: u64,
+    },
+    CancelPrepared {
+        record: PathBuf,
+    },
     Preload {
         base: String,
     },
@@ -41,6 +85,8 @@ enum Request {
         changes: Changes,
         generation: u64,
         output: PathBuf,
+        #[serde(default)]
+        compact: bool,
     },
 }
 struct CachedView {
@@ -54,6 +100,7 @@ struct Storage {
     // Only the current root is retained, including its GC leases. A controller
     // restart falls back to the durable publication; this cache is not state.
     cached: Option<CachedView>,
+    candidate: Option<(PathBuf, Candidate)>,
 }
 impl Storage {
     fn new(directory: &Path) -> Result<Self> {
@@ -63,6 +110,7 @@ impl Storage {
             catalog,
             repo,
             cached: None,
+            candidate: None,
         })
     }
     fn publication(&self, name: &str) -> Result<Vec<u8>> {
@@ -103,8 +151,112 @@ impl Storage {
         Ok(view)
     }
     fn execute(&mut self, request: Request) -> Result<serde_json::Value> {
+        let request_start = Instant::now();
+        let request = match request {
+            Request::Stage {
+                base,
+                upper,
+                identity,
+                from_revision,
+                revision,
+                chunks,
+                record,
+            } => {
+                if self.candidate.as_ref().is_none_or(|(p, c)| {
+                    p != &record || c.identity() != &identity || from_revision == 0
+                }) {
+                    let candidate = if record.exists() && from_revision != 0 {
+                        Candidate::reopen(&self.catalog, &self.repo, &record)?
+                    } else {
+                        let view = self.load(&base)?;
+                        Candidate::create(&self.catalog, &base, view, identity.clone(), &upper)?
+                    };
+                    self.candidate = Some((record.clone(), candidate));
+                    self.cached = None; // Retire the converted base while preparing, before the cut.
+                }
+                let c = &mut self.candidate.as_mut().unwrap().1;
+                let mut result =
+                    c.advance(&self.repo, &base, from_revision, revision, chunks, &record)?;
+                result["prepare_ms"] = (request_start.elapsed().as_secs_f64() * 1000.0).into();
+                return Ok(result);
+            }
+            Request::PublishPrepared {
+                descriptor,
+                record,
+                name,
+                identity,
+                revision,
+                generation,
+                output,
+            } => {
+                if self.candidate.as_ref().is_none_or(|(p, _)| p != &record) {
+                    self.candidate = Some((
+                        record.clone(),
+                        Candidate::reopen(&self.catalog, &self.repo, &record)?,
+                    ));
+                }
+                let mut result = self.candidate.as_ref().unwrap().1.publish(
+                    &self.catalog,
+                    &self.repo,
+                    &name,
+                    &identity,
+                    revision,
+                    generation,
+                )?;
+                if !descriptor {
+                    let manifest = self
+                        .candidate
+                        .as_ref()
+                        .unwrap()
+                        .1
+                        .manifest(&self.catalog, generation)?;
+                    result["version"] = 2.into();
+                    result["extents"] = manifest["extents"].clone();
+                }
+                let handle = self.repo.pin(self.candidate.as_ref().unwrap().1.view())?;
+                self.cached = Some(CachedView {
+                    name: name.clone(),
+                    publication: self.publication(&name)?,
+                    handle,
+                });
+                let pending = output.with_extension("pending");
+                let mut file = fs::File::create(&pending)?;
+                file.write_all(&serde_json::to_vec(&result)?)?;
+                file.sync_all()?;
+                fs::rename(pending, &output)?;
+                fs::File::open(output.parent().context("output needs a parent")?)?.sync_all()?;
+                return Ok(result);
+            }
+            Request::ExportPrepared { record, generation } => {
+                if self.candidate.as_ref().is_none_or(|(p, _)| p != &record) {
+                    self.candidate = Some((
+                        record.clone(),
+                        Candidate::reopen(&self.catalog, &self.repo, &record)?,
+                    ));
+                }
+                return Ok(
+                    serde_json::json!({"manifest": self.candidate.as_ref().unwrap().1.manifest(&self.catalog, generation)?}),
+                );
+            }
+            Request::CancelPrepared { record } => {
+                if self.candidate.as_ref().is_none_or(|(p, _)| p != &record) {
+                    self.candidate = Some((
+                        record.clone(),
+                        Candidate::reopen(&self.catalog, &self.repo, &record)?,
+                    ));
+                }
+                self.candidate
+                    .take()
+                    .unwrap()
+                    .1
+                    .cancel(&self.catalog, &record)?;
+                return Ok(serde_json::json!({"cancelled":true}));
+            }
+            other => other,
+        };
         let started = Instant::now();
-        let (base_name, next_name, upper, changes_path, generation, output) = match request {
+        let (base_name, next_name, upper, changes_path, generation, output, compact) = match request
+        {
             Request::Preload { base } => {
                 let view = self.load(&base)?;
                 return Ok(
@@ -118,7 +270,9 @@ impl Storage {
                 changes,
                 generation,
                 output,
-            } => (base, name, upper, changes, generation, output),
+                compact,
+            } => (base, name, upper, changes, generation, output, compact),
+            _ => unreachable!(),
         };
         let base = self.load(&base_name)?;
         let load_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -129,9 +283,32 @@ impl Storage {
             meta.mode() & 0o222 == 0,
             "writer must be revoked before seal"
         );
+        let changes_path = match changes_path {
+            Changes::Path(path) => serde_json::from_slice::<Changes>(&fs::read(path)?)?,
+            changes => changes,
+        };
         let changes = match changes_path {
-            Changes::Path(path) => serde_json::from_slice(&fs::read(path)?)?,
+            Changes::Path(_) => anyhow::bail!("nested change paths"),
             Changes::Inline(changes) => changes,
+            Changes::Binary { binary, count } => {
+                let bytes = fs::read(binary)?;
+                ensure!(
+                    count <= (base.len() / PAGE_SIZE) as usize
+                        && count.checked_mul(16) == Some(bytes.len()),
+                    "invalid binary change length"
+                );
+                bytes
+                    .chunks_exact(16)
+                    .map(|row| {
+                        let logical = u64::from_le_bytes(row[..8].try_into().unwrap());
+                        let offset = u64::from_le_bytes(row[8..].try_into().unwrap());
+                        Change {
+                            logical,
+                            offset: (offset != u64::MAX).then_some(offset),
+                        }
+                    })
+                    .collect()
+            }
         };
         ensure!(
             generation > 0 && !changes.is_empty(),
@@ -173,6 +350,13 @@ impl Storage {
         let zero_meta = zero.as_ref().map(|z| fs::metadata(&z.path)).transpose()?;
         let mut pages = Vec::with_capacity(changes.len());
         let mut extents = Vec::with_capacity(changes.len());
+        let mut records: Vec<[u64; 4]> = Vec::with_capacity(changes.len());
+        let mut sources = vec![serde_json::json!({"layer": id.0,
+            "path": layer.record().path, "device": meta.dev(), "inode": meta.ino()})];
+        if let (Some(z), Some(m)) = (&zero, &zero_meta) {
+            sources.push(serde_json::json!({"layer": z.page.layer.0,
+                "path": z.path, "device": m.dev(), "inode": m.ino()}));
+        }
         for c in &changes {
             let (source_id, offset, source_path, source_meta) = match c.offset {
                 Some(offset) => (id, offset, &layer.record().path, &meta),
@@ -188,11 +372,24 @@ impl Storage {
                     offset,
                 },
             ));
-            extents.push(
-                serde_json::json!({"logical": c.logical, "length": PAGE_SIZE,
+            if compact {
+                let source = u64::from(c.offset.is_none());
+                if let Some(last) = records.last_mut().filter(|last| {
+                    last[0] + last[1] == c.logical
+                        && last[2] == source
+                        && last[3] + last[1] == offset
+                }) {
+                    last[1] += PAGE_SIZE;
+                } else {
+                    records.push([c.logical, PAGE_SIZE, source, offset]);
+                }
+            } else {
+                extents.push(
+                    serde_json::json!({"logical": c.logical, "length": PAGE_SIZE,
                 "page": {"layer": source_id.0, "offset": offset}, "path": source_path,
                 "file_offset": offset, "device": source_meta.dev(), "inode": source_meta.ino()}),
-            );
+                );
+            }
         }
         let view = base.apply_pages(&pages)?;
         let apply_ms = apply_start.elapsed().as_secs_f64() * 1000.0;
@@ -200,10 +397,15 @@ impl Storage {
         let (handle, publication, save_detail) = self.repo.save_view_profiled(&next_name, &view)?;
         let save_ms = save_start.elapsed().as_secs_f64() * 1000.0;
         let index_bytes = fs::metadata(self.catalog.root().join("nodes.data"))?.len() - before;
-        let result = serde_json::json!({"version": 1, "delta": true, "catalog": self.catalog.root(),
+        let mut result = serde_json::json!({"version": 1, "delta": true, "catalog": self.catalog.root(),
             "generation": generation, "length": view.len(), "extents": extents,
             "sealed_layer": id.0, "index_append_bytes": index_bytes, "body_copy_bytes": 0,
             "save_detail": save_detail, "storage_ms": {"load": load_ms, "register": register_ms, "apply": apply_ms, "save": save_ms}});
+        if compact {
+            result["version"] = 2.into();
+            result["sources"] = serde_json::to_value(sources)?;
+            result["extents"] = serde_json::to_value(records)?;
+        }
         let pending = output.with_extension("pending");
         let mut file = fs::File::create(&pending)?;
         file.write_all(&serde_json::to_vec(&result)?)?;
@@ -247,8 +449,8 @@ fn main() -> Result<()> {
         return Ok(());
     }
     ensure!(
-        args.len() == 8,
-        "usage: idax-control CATALOG BASE NEXT UPPER CHANGES GENERATION OUTPUT | --worker CATALOG"
+        args.len() == 8 || (args.len() == 9 && args[8] == "--compact"),
+        "usage: idax-control CATALOG BASE NEXT UPPER CHANGES GENERATION OUTPUT [--compact] | --worker CATALOG"
     );
     Storage::new(Path::new(&args[1]))?.execute(Request::Checkpoint {
         base: args[2].clone(),
@@ -257,6 +459,7 @@ fn main() -> Result<()> {
         changes: Changes::Path(args[5].clone().into()),
         generation: args[6].parse()?,
         output: args[7].clone().into(),
+        compact: args.len() == 9,
     })?;
     Ok(())
 }
@@ -265,6 +468,60 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn compact_delta_deduplicates_sources_and_merges_only_contiguous_offsets() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let mut storage = Storage::new(temp.path())?;
+        storage
+            .repo
+            .save_view("base", &ViewIndex::empty(4 * PAGE_SIZE))?;
+        let upper = temp.path().join("upper");
+        fs::write(&upper, vec![7; 3 * PAGE_SIZE as usize])?;
+        fs::set_permissions(&upper, fs::Permissions::from_mode(0o444))?;
+        let request = serde_json::from_value(serde_json::json!({
+            "operation": "checkpoint", "base": "base", "name": "next", "upper": upper,
+            "generation": 2, "output": temp.path().join("delta.json"), "compact": true,
+            "changes": [[0, 0], [4096, 4096], [8192, null], [12288, null]]
+        }))?;
+        let delta = storage.execute(request)?;
+        assert_eq!(delta["version"], 2);
+        assert_eq!(delta["sources"].as_array().unwrap().len(), 2);
+        let rows = delta["extents"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0], serde_json::json!([0, 8192, 0, 0]));
+        assert_eq!(rows[1][2], 1);
+        assert_eq!(rows[2][2], 1);
+        assert_eq!(rows[1][3], rows[2][3]);
+        let view = storage.load("next")?;
+        assert!(matches!(
+            view.lookup(PAGE_SIZE, PAGE_SIZE)?[0].address,
+            Address::Layer {
+                offset: PAGE_SIZE,
+                ..
+            }
+        ));
+        let binary = temp.path().join("changes.bin");
+        let bytes: Vec<_> = [0u64, 0, 4096, 4096, 8192, u64::MAX, 12288, u64::MAX]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        fs::write(&binary, &bytes)?;
+        let request = |name: &str| {
+            serde_json::from_value(serde_json::json!({
+                "operation": "checkpoint", "base": "next", "name": name,
+                "upper": temp.path().join("upper"), "generation": 3,
+                "output": temp.path().join(format!("{name}.json")), "compact": true,
+                "changes": {"binary": binary, "count": 4}
+            }))
+        };
+        let from_binary = storage.execute(request("binary-next")?)?;
+        assert_eq!(from_binary["extents"], delta["extents"]);
+        fs::write(&binary, &bytes[..bytes.len() - 1])?;
+        assert!(storage.execute(request("truncated")?).is_err());
+        assert!(!temp.path().join("views/truncated.json").exists());
+        Ok(())
+    }
 
     #[test]
     fn resident_cache_reloads_changed_roots_and_restarts_from_durable_views() -> Result<()> {
@@ -294,6 +551,7 @@ mod tests {
             changes: Changes::Path(changes.clone()),
             generation,
             output: temp.path().join(format!("{name}-manifest.json")),
+            compact: false,
         };
         let first = storage.execute(request("next", "base", 2))?;
         assert_eq!(first["body_copy_bytes"], 0);

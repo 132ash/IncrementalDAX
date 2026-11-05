@@ -10,6 +10,111 @@ use std::{
 };
 
 #[test]
+fn sparse_chunk_membership_survives_zero_discard_and_restart() -> Result<()> {
+    use incremental_dax::overlay_upper::CHUNK_SIZE;
+    let temp = tempfile::tempdir()?;
+    tokio::runtime::Runtime::new()?.block_on(async {
+        let path = temp.path().join("sparse");
+        let mut upper = OverlayUpper::create(&path, "sparse", 1, 3 * CHUNK_SIZE, 8).await?;
+        for page in [63, 0, 65] {
+            upper.write_pages_coalesced(page * 4096, &[7; 4096]).await?;
+        }
+        let before = upper.delta();
+        let initial = upper.layout_revision();
+        let chunks = upper.layout_since(0)?;
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0].members, 1 | (1 << 63));
+        assert_eq!(chunks[0].runs.len(), 2);
+        assert_eq!(chunks[1].members, 2);
+        let fence = upper.flush().await?;
+        upper.discard_pages(0, 4096).await?;
+        upper.write_pages_coalesced(63 * 4096, &[0; 4096]).await?;
+        assert!(upper.layout_since(initial)?.is_empty());
+        assert!(upper.seal(&fence, None).await.is_err());
+        upper.discard_pages(64 * 4096, 2 * 4096).await?;
+        let changes = upper.layout_since(initial)?;
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].members, 3);
+        assert_eq!(upper.layout_revision(), initial + 1);
+        upper.flush().await?;
+        let revision = upper.layout_revision();
+        drop(upper);
+        let mut upper = OverlayUpper::reopen(&path, 8).await?;
+        assert_eq!(upper.layout_revision(), revision);
+        assert!(upper.layout_since(revision)?.is_empty());
+        for receipt in &before {
+            let now = upper
+                .delta()
+                .into_iter()
+                .find(|p| p.logical == receipt.logical)
+                .unwrap();
+            assert_eq!(now.offset, receipt.offset);
+            assert_eq!(now.layout_revision, receipt.layout_revision);
+        }
+        upper.write_pages_coalesced(0, &[9; 4096]).await?;
+        assert!(upper.layout_since(revision)?.is_empty());
+        let fence = upper.flush().await?;
+        let sealed = upper.seal(&fence, None).await?;
+        assert_eq!(sealed.layout_revision, revision);
+        let reader = LSMTReadOnlyFile::open(Arc::new(LocalFile::open_ro(sealed.path)?)).await?;
+        assert_eq!(reader.read_at(0, 4096).await?.as_ref(), &[9; 4096]);
+        assert_eq!(
+            reader.read_at(63 * 4096, 3 * 4096).await?.as_ref(),
+            &[0; 3 * 4096]
+        );
+        // Unregistered members remain holes in the upper index.
+        let mut mappings = Vec::new();
+        reader
+            .index()
+            .lookup(overlaybd::index::Segment::new(8, 8), &mut mappings);
+        assert!(mappings.is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn version_two_zero_mapping_migrates_once_to_a_stable_slot() -> Result<()> {
+    use overlaybd::index_file::{create_file_rw, LayerInfo, RwLayout};
+    let temp = tempfile::tempdir()?;
+    tokio::runtime::Runtime::new()?.block_on(async {
+        let path = temp.path().join("legacy");
+        fs::create_dir(&path)?;
+        let mut info = LayerInfo::new(Arc::new(LocalFile::new(path.join("upper.data"))?),
+            Some(Arc::new(LocalFile::new(path.join("upper.index"))?)), 8192);
+        info.rw_layout = RwLayout::HybridLogStructured;
+        let file = create_file_rw(info).await?;
+        file.discard_range(0, 4096).await?;
+        file.sync().await?;
+        drop(file);
+        let meta = fs::metadata(path.join("upper.data"))?;
+        let identity = serde_json::json!({"owner":"legacy", "epoch":1, "device":meta.dev(), "inode":meta.ino()});
+        fs::write(path.join("state.json"), serde_json::to_vec(&serde_json::json!({
+            "version":2, "identity":identity, "length":8192, "sequence":1, "seal_eof":null,
+            "pages":{"0":{"identity":identity, "logical":0, "allocation_generation":1, "sequence":1, "offset":null}}
+        }))?)?;
+        let mut upper = OverlayUpper::reopen(&path, 8).await?;
+        assert_eq!(upper.layout_since(0)?[0].runs[0].offset, None);
+        upper.write_pages_coalesced(0, &[0; 4096]).await?;
+        let receipt = upper.delta()[0].clone();
+        assert!(receipt.offset.is_some());
+        assert_eq!(receipt.allocation_generation, 2);
+        for value in [7, 0, 9] {
+            upper.write_pages_coalesced(0, &[value; 4096]).await?;
+            assert!(upper.layout_since(receipt.layout_revision)?.is_empty());
+        }
+        upper.flush().await?;
+        drop(upper);
+        let mut upper = OverlayUpper::reopen(&path, 8).await?;
+        assert_eq!(upper.layout_revision(), receipt.layout_revision);
+        assert_eq!(upper.delta()[0].offset, receipt.offset);
+        assert_eq!(upper.read(0, 4096).await?, vec![9; 4096]);
+        let fence = upper.flush().await?;
+        upper.seal(&fence, None).await?;
+        Ok(())
+    })
+}
+
+#[test]
 fn full_pages_receipts_fences_and_same_inode_seal() -> Result<()> {
     let temp = tempfile::tempdir()?;
     tokio::runtime::Runtime::new()?.block_on(async {
@@ -25,11 +130,11 @@ fn full_pages_receipts_fences_and_same_inode_seal() -> Result<()> {
         assert!(b.sequence > a.sequence);
         assert!(upper.seal(&fence_a, None).await.is_err());
         let zero = upper.write_page(&id, 0, &[0; 4096]).await?;
-        assert_eq!(zero.offset, None);
+        assert_eq!(zero.offset, Some(8192));
         assert!(upper.write_page(&id, 4096, &[3; 4096]).await.is_err());
         assert_eq!(upper.drain(1).len(), 1);
         let c = upper.write_page(&id, 4096, &[3; 4096]).await?;
-        assert_eq!(c.offset, Some(8192));
+        assert_eq!(c.offset, Some(12288));
         let fence = upper.flush().await?;
         let before = fs::read(upper.path())?;
         let sealed = upper.seal(&fence, None).await?;
@@ -52,7 +157,7 @@ fn full_pages_receipts_fences_and_same_inode_seal() -> Result<()> {
 }
 
 #[test]
-fn repeated_flush_recovery_zero_reallocation_and_stale_owner() -> Result<()> {
+fn repeated_flush_recovery_zero_stability_and_stale_owner() -> Result<()> {
     let temp = tempfile::tempdir()?;
     tokio::runtime::Runtime::new()?.block_on(async {
         let path = temp.path().join("upper");
@@ -62,9 +167,9 @@ fn repeated_flush_recovery_zero_reallocation_and_stale_owner() -> Result<()> {
         upper.flush().await?;
         let z = upper.write_page(&id, 0, &[0; 4096]).await?;
         let b = upper.write_page(&id, 0, &[2; 4096]).await?;
-        assert_eq!(z.allocation_generation, a.allocation_generation + 1);
-        assert_eq!(b.allocation_generation, z.allocation_generation + 1);
-        assert_ne!(a.offset, b.offset);
+        assert_eq!(z.allocation_generation, a.allocation_generation);
+        assert_eq!(b.allocation_generation, z.allocation_generation);
+        assert_eq!(a.offset, b.offset);
         upper.flush().await?;
         assert!(OverlayUpper::reopen(&path, 8).await.is_err());
         drop(upper);
@@ -98,7 +203,7 @@ fn batched_pages_preserve_zero_slots_recovery_and_queue_atomicity() -> Result<()
         bytes[2 * 4096..4 * 4096].fill(0);
         let first = upper.write_pages(&identity, 0, &bytes).await?;
         assert_eq!(first.len(), 8);
-        assert!(first[2..4].iter().all(|p| p.offset.is_none()));
+        assert!(first[2..4].iter().all(|p| p.offset.is_some()));
         assert_eq!(first[1].offset, first[0].offset.map(|o| o + 4096));
         // A request exceeding the delivery budget cannot partially write.
         let sequence = upper.sequence();
@@ -122,7 +227,7 @@ fn batched_pages_preserve_zero_slots_recovery_and_queue_atomicity() -> Result<()
             assert!(second[n].offset.is_some());
             assert_eq!(
                 second[n].allocation_generation,
-                first[n].allocation_generation + 1
+                first[n].allocation_generation
             );
         }
         let fence = upper.flush().await?;
@@ -178,6 +283,20 @@ fn interrupted_seal_only_recovers_forward() -> Result<()> {
                 recover_seal(&path).await?.index_trailer_bytes,
                 sealed.index_trailer_bytes
             );
+            // A version-2 terminal epoch reconstructs the same layout cursor
+            // through both forward recovery and status-only reopening.
+            let state_path = path.join("state.json");
+            let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&state_path)?)?;
+            state["version"] = 2.into();
+            state.as_object_mut().unwrap().remove("layout_revision");
+            for receipt in state["pages"].as_object_mut().unwrap().values_mut() {
+                receipt.as_object_mut().unwrap().remove("layout_revision");
+            }
+            fs::write(&state_path, serde_json::to_vec(&state)?)?;
+            let migrated = recover_seal(&path).await?;
+            let terminal = OverlayUpper::open_terminal(&path, 8)?;
+            assert_eq!(terminal.layout_revision(), migrated.layout_revision);
+            assert_eq!(terminal.layout_since(0)?.len(), 1);
         }
         Ok(())
     })

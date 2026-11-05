@@ -12,7 +12,10 @@ use incremental_dax::{
 use std::{fs, io::Read, path::Path, sync::Arc};
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
-    ensure!(args.len() == 3, "usage: idax-filesystem-fixture RAW DIRECTORY");
+    ensure!(
+        args.len() == 3,
+        "usage: idax-filesystem-fixture RAW DIRECTORY"
+    );
     let root = Path::new(&args[2]);
     fs::create_dir(root)?;
     let length = fs::metadata(&args[1])?.len();

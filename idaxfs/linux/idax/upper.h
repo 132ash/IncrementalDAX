@@ -8,6 +8,7 @@
 #include <linux/rwsem.h>
 #include <linux/hashtable.h>
 #include <linux/percpu.h>
+#include <linux/rbtree.h>
 #include "uapi.h"
 
 #define IDAX_CACHE_GATES 16
@@ -53,6 +54,8 @@ struct idax_upper {
     struct mutex mapping_lock;
     struct mutex mapping_reclaim_lock; /* prune/forget only; never a data-path lock */
     struct list_head mappings;
+    struct rb_root mapping_order;
+    bool lazy_handoff;
     DECLARE_HASHTABLE(mapping_offsets, 12);
     DECLARE_HASHTABLE(mapping_pages, 12);
     spinlock_t candidate_lock;
@@ -85,6 +88,8 @@ typedef int (*idax_lower_read)(void *context, u64 offset, void *buffer, size_t s
 struct idax_upper *idax_upper_open(dev_t dev, u64 max_pages);
 void idax_upper_close(struct idax_upper *upper);
 void idax_upper_detach(struct idax_upper *upper);
+void idax_upper_reset_registration(struct idax_upper *);
+int idax_upper_register(struct idax_upper *, const struct idax_stage_range *, u32, u64 *);
 int idax_upper_dump(struct idax_upper *, struct idax_change *, u32 count);
 int idax_upper_flush(struct idax_upper *upper);
 int idax_upper_sync_range(struct idax_upper *, u64, u64, bool);

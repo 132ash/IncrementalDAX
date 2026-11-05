@@ -42,7 +42,7 @@ cargo build --release --features overlaybd --bins
 
 `prepare.py` 将当前驱动复制到 guest 内核树，并应用维护中的补丁序列。内核默认并发 8，可设置 `DAX_BUILD_JOBS`。已生成的内核配置保存在对应 build 目录。
 
-每次测试以基础根盘生成新的 qcow2 overlay；数据盘和 scratch 盘由本次运行创建。根盘锁协调 VM 启动和根盘重建。VM 退出后的运行磁盘可按需清理，提交中的原始统计压缩保存在 [evidence](../../performance/12-checkpoint-fsync/evidence/README.md)，临时 `results/` 目录不提交。
+每次测试以基础根盘生成新的 qcow2 overlay，即只记录本次根盘修改的写时复制文件；数据盘和 scratch 盘由本次运行创建。根盘锁协调 VM 启动和根盘重建。通过全部快照验证后，实验工具保存控制记录并清理本次运行盘。当前测量入口和证据位置见[测试方案](../TESTING.md)与[结果](../RESULTS.md)。
 
 交互 guest：
 

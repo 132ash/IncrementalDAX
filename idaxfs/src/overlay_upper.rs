@@ -38,6 +38,9 @@ pub struct Receipt {
     pub logical: u64,
     pub allocation_generation: u64,
     pub sequence: u64,
+    /// Changes only when membership or the physical slot changes.
+    #[serde(default)]
+    pub layout_revision: u64,
     /// None is an explicit ZERO override, never a hole falling through lower.
     pub offset: Option<u64>,
 }
@@ -54,6 +57,8 @@ struct State {
     identity: UpperIdentity,
     length: u64,
     sequence: u64,
+    #[serde(default)]
+    layout_revision: u64,
     pages: BTreeMap<u64, Receipt>,
     /// Set durably before seal starts. An interrupted seal can only go forward.
     seal_eof: Option<u64>,
@@ -63,13 +68,24 @@ struct State {
 struct LayoutDelta {
     identity: UpperIdentity,
     sequence: u64,
+    #[serde(default)]
+    layout_revision: u64,
     pages: Vec<Receipt>,
+}
+#[derive(Serialize, Deserialize)]
+struct SealIntent {
+    identity: UpperIdentity,
+    sequence: u64,
+    layout_revision: u64,
+    eof: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SealedUpper {
     pub path: PathBuf,
     pub fence: Fence,
+    #[serde(default)]
+    pub layout_revision: u64,
     pub pages: Vec<Receipt>,
     pub body_copy_bytes: u64,
     pub index_trailer_bytes: u64,
@@ -89,6 +105,64 @@ pub struct FlushStats {
     pub metadata_sync_ns: u64,
 }
 
+pub const CHUNK_PAGES: u64 = 64;
+pub const CHUNK_SIZE: u64 = CHUNK_PAGES * PAGE_SIZE;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LayoutRun {
+    pub first: u32,
+    pub pages: u32,
+    pub offset: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LayoutChunk {
+    pub logical: u64,
+    pub revision: u64,
+    pub members: u64,
+    pub runs: Vec<LayoutRun>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct ChunkState {
+    revision: u64,
+    members: u64,
+}
+
+/// C entries regardless of how often an existing member is overwritten.
+#[derive(Default)]
+struct LayoutDirectory {
+    chunks: BTreeMap<u64, ChunkState>,
+    order: BTreeSet<(u64, u64)>,
+}
+
+impl LayoutDirectory {
+    fn register(&mut self, receipt: &Receipt) {
+        let logical = receipt.logical / CHUNK_SIZE * CHUNK_SIZE;
+        let chunk = self.chunks.entry(logical).or_default();
+        self.order.remove(&(chunk.revision, logical));
+        chunk.members |= 1 << ((receipt.logical - logical) / PAGE_SIZE);
+        chunk.revision = chunk.revision.max(receipt.layout_revision);
+        self.order.insert((chunk.revision, logical));
+    }
+
+    fn from_pages(pages: &BTreeMap<u64, Receipt>) -> Self {
+        let mut directory = Self::default();
+        for receipt in pages.values() {
+            directory.register(receipt);
+        }
+        directory
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct WriteStats {
+    pub first_write_pages: u64,
+    pub stable_rewrite_pages: u64,
+    pub mapping_changes: u64,
+    pub data_bytes: u64,
+}
+
 pub struct OverlayUpper {
     directory: PathBuf,
     file: Option<LSMTFile>,
@@ -98,8 +172,7 @@ pub struct OverlayUpper {
     state: State,
     /// Coalesced bounded delivery queue; the epoch delta survives draining it.
     pending: BTreeMap<u64, Receipt>,
-    /// One entry per latest receipt, independent of repeated-write count.
-    receipt_order: BTreeSet<(u64, u64)>,
+    layout: LayoutDirectory,
     capacity: usize,
     durable_sequence: u64,
     fence_valid: bool,
@@ -110,6 +183,7 @@ pub struct OverlayUpper {
     layout_log_files: usize,
     failed: bool,
     flush_stats: FlushStats,
+    write_stats: WriteStats,
     _owner: Lock,
 }
 
@@ -139,7 +213,7 @@ impl OverlayUpper {
         let file = create_file_rw(info).await?;
         let meta = fs::metadata(directory.join("upper.data"))?;
         let state = State {
-            version: 2,
+            version: 3,
             identity: UpperIdentity {
                 owner: owner.into(),
                 epoch,
@@ -148,6 +222,7 @@ impl OverlayUpper {
             },
             length,
             sequence: 0,
+            layout_revision: 0,
             pages: BTreeMap::new(),
             seal_eof: None,
         };
@@ -157,7 +232,7 @@ impl OverlayUpper {
             payload: Some(data),
             state,
             pending: BTreeMap::new(),
-            receipt_order: BTreeSet::new(),
+            layout: LayoutDirectory::default(),
             capacity: queue_capacity,
             durable_sequence: 0,
             fence_valid: false,
@@ -167,6 +242,7 @@ impl OverlayUpper {
             layout_log_files: 0,
             failed: false,
             flush_stats: FlushStats::default(),
+            write_stats: WriteStats::default(),
             _owner: lock,
         };
         upper.flush().await?;
@@ -195,21 +271,73 @@ impl OverlayUpper {
     pub fn flush_stats(&self) -> &FlushStats {
         &self.flush_stats
     }
-    /// Return coalesced changes after a watermark without scanning the epoch.
-    /// A process/epoch cursor is checked by the control protocol before use.
+    pub fn write_stats(&self) -> &WriteStats {
+        &self.write_stats
+    }
+    pub fn layout_revision(&self) -> u64 {
+        self.state.layout_revision
+    }
+    pub fn durable_sequence(&self) -> u64 {
+        self.durable_sequence
+    }
+    pub fn chunk_count(&self) -> usize {
+        self.layout.chunks.len()
+    }
+    /// Layout consumers use this cursor; stable overwrites enqueue no work.
+    pub fn layout_since(&self, revision: u64) -> Result<Vec<LayoutChunk>> {
+        ensure!(
+            revision <= self.layout_revision(),
+            "layout cursor exceeds current revision"
+        );
+        let mut result = Vec::new();
+        for &(_, logical) in self.layout.order.range((
+            std::ops::Bound::Excluded((revision, u64::MAX)),
+            std::ops::Bound::Unbounded,
+        )) {
+            let chunk = self.layout.chunks[&logical];
+            let mut runs: Vec<LayoutRun> = Vec::new();
+            for (&page, receipt) in self.state.pages.range(logical..logical + CHUNK_SIZE) {
+                let first = ((page - logical) / PAGE_SIZE) as u32;
+                if let Some(last) = runs.last_mut() {
+                    if last.first + last.pages == first
+                        && last.offset.map(|o| o + u64::from(last.pages) * PAGE_SIZE)
+                            == receipt.offset
+                    {
+                        last.pages += 1;
+                        continue;
+                    }
+                }
+                runs.push(LayoutRun {
+                    first,
+                    pages: 1,
+                    offset: receipt.offset,
+                });
+            }
+            result.push(LayoutChunk {
+                logical,
+                revision: chunk.revision,
+                members: chunk.members,
+                runs,
+            });
+        }
+        Ok(result)
+    }
+    /// Compatibility query for data-completion consumers. Sorting is paid by
+    /// the caller; the write path maintains only the chunk layout directory.
     pub fn delta_since(&self, sequence: u64) -> Result<Vec<Receipt>> {
         ensure!(
             sequence <= self.sequence(),
             "receipt cursor exceeds current sequence"
         );
-        Ok(self
-            .receipt_order
-            .range((
-                std::ops::Bound::Excluded((sequence, u64::MAX)),
-                std::ops::Bound::Unbounded,
-            ))
-            .map(|(_, logical)| self.state.pages[logical].clone())
-            .collect())
+        let mut pages: Vec<_> = self
+            .state
+            .pages
+            .values()
+            .filter(|p| p.sequence > sequence)
+            .cloned()
+            .collect();
+        pages.sort_unstable_by_key(|p| (p.sequence, p.logical));
+        Ok(pages)
     }
 
     fn writable(&self) -> Result<&LSMTFile> {
@@ -232,7 +360,7 @@ impl OverlayUpper {
         Ok(self.write_pages(identity, logical, bytes).await?.remove(0))
     }
 
-    /// Submit a contiguous device range with one I/O per DATA/ZERO run.
+    /// Submit a contiguous device range, reusing physical slots for all bytes.
     /// Receipts and stable-slot generations remain page granular. Validate
     /// the complete queue reservation before changing any payload bytes.
     pub async fn write_pages(
@@ -246,14 +374,36 @@ impl OverlayUpper {
     }
 
     /// NBD completion is delivered over the block protocol. Its control reader
-    /// consumes the epoch's coalesced receipt index through `delta_since`, so
+    /// consumes the epoch's layout directory through `layout_since`, so
     /// there is no second per-request receipt queue to populate and drain.
-    pub async fn write_pages_coalesced(
-        &mut self,
-        logical: u64,
-        bytes: &[u8],
-    ) -> Result<()> {
+    pub async fn write_pages_coalesced(&mut self, logical: u64, bytes: &[u8]) -> Result<()> {
         self.write_pages_inner(logical, bytes, false).await?;
+        Ok(())
+    }
+
+    /// Device discard has deterministic zero-read semantics. Retain ownership
+    /// of existing slots until the epoch is sealed; new ranges register once.
+    pub async fn discard_pages(&mut self, logical: u64, length: u64) -> Result<()> {
+        ensure!(
+            logical % PAGE_SIZE == 0
+                && length > 0
+                && length % PAGE_SIZE == 0
+                && logical < self.length()
+                && length <= self.length() - logical,
+            "discard must contain complete aligned device pages"
+        );
+        self.writable()?;
+        self.sequence()
+            .checked_add(length / PAGE_SIZE)
+            .context("sequence exhausted")?;
+        let zeros = vec![0; length.min(CHUNK_SIZE) as usize];
+        let mut done = 0;
+        while done < length {
+            let count = (length - done).min(CHUNK_SIZE) as usize;
+            self.write_pages_coalesced(logical + done, &zeros[..count])
+                .await?;
+            done += count as u64;
+        }
         Ok(())
     }
 
@@ -287,15 +437,18 @@ impl OverlayUpper {
             .sequence
             .checked_add(pages as u64)
             .context("sequence exhausted")?;
-        let stable_offsets: Option<Vec<Option<u64>>> = bytes
-            .chunks_exact(PAGE_SIZE as usize)
-            .enumerate()
-            .map(|(n, page)| {
-                if page.iter().all(|b| *b == 0) {
-                    None
-                } else {
-                    Some(Some(self.state.pages.get(&(logical + n as u64 * PAGE_SIZE))?.offset?))
-                }
+        self.state
+            .layout_revision
+            .checked_add(pages as u64)
+            .context("layout revision exhausted")?;
+        let stable_offsets: Option<Vec<Option<u64>>> = (0..pages)
+            .map(|n| {
+                Some(Some(
+                    self.state
+                        .pages
+                        .get(&(logical + n as u64 * PAGE_SIZE))?
+                        .offset?,
+                ))
             })
             .collect();
         let result: Result<Vec<Option<u64>>> = async {
@@ -305,37 +458,25 @@ impl OverlayUpper {
                 let mut first = 0;
                 while first < pages {
                     let mut end = first + 1;
-                    while end < pages && offsets[end] == Some(offsets[end - 1].unwrap() + PAGE_SIZE) {
+                    while end < pages && offsets[end] == Some(offsets[end - 1].unwrap() + PAGE_SIZE)
+                    {
                         end += 1;
                     }
                     let data = &bytes[first * PAGE_SIZE as usize..end * PAGE_SIZE as usize];
-                    ensure!(payload.write_at_sync_pwrite(offsets[first].unwrap(), data)? == data.len(),
-                            "short stable-slot write");
+                    ensure!(
+                        payload.write_at_sync_pwrite(offsets[first].unwrap(), data)? == data.len(),
+                        "short stable-slot write"
+                    );
                     first = end;
                 }
                 return Ok(offsets);
             }
-            let zero: Vec<_> = bytes.chunks_exact(PAGE_SIZE as usize)
-                .map(|p| p.iter().all(|b| *b == 0)).collect();
-            let mut first = 0;
-            while first < pages {
-                let mut end = first + 1;
-                while end < pages && zero[end] == zero[first] {
-                    end += 1;
-                }
-                let offset = logical + first as u64 * PAGE_SIZE;
-                let length = (end - first) * PAGE_SIZE as usize;
-                if zero[first] {
-                    file.discard_range(offset, length as u64).await?;
-                } else {
-                    let payload = &bytes[first * PAGE_SIZE as usize..end * PAGE_SIZE as usize];
-                    ensure!(
-                        file.write_at(offset, payload).await? == length,
-                        "short OverlayBD range write"
-                    );
-                }
-                first = end;
-            }
+            // Content never selects DATA versus ZERO. Hybrid LSMT allocates
+            // missing slots and preserves existing slots, including all-zero data.
+            ensure!(
+                file.write_at(logical, bytes).await? == bytes.len(),
+                "short OverlayBD range write"
+            );
             let index = file.index();
             let index = index.read().await;
             let mut offsets = Vec::with_capacity(pages);
@@ -371,33 +512,44 @@ impl OverlayUpper {
             let receipt = match self.state.pages.entry(logical) {
                 Entry::Occupied(entry) => {
                     let receipt = entry.into_mut();
-                    self.receipt_order.remove(&(receipt.sequence, logical));
                     if receipt.offset != offset {
-                        receipt.allocation_generation = match receipt.allocation_generation.checked_add(1) {
-                            Some(generation) => generation,
-                            None => {
-                                self.failed = true;
-                                anyhow::bail!("allocation generation exhausted");
-                            }
-                        };
+                        receipt.allocation_generation =
+                            match receipt.allocation_generation.checked_add(1) {
+                                Some(generation) => generation,
+                                None => {
+                                    self.failed = true;
+                                    anyhow::bail!("allocation generation exhausted");
+                                }
+                            };
                         receipt.offset = offset;
+                        self.state.layout_revision += 1;
+                        receipt.layout_revision = self.state.layout_revision;
+                        self.write_stats.mapping_changes += 1;
                         self.layout_updates.insert(logical);
+                        self.layout.register(receipt);
+                    } else {
+                        self.write_stats.stable_rewrite_pages += 1;
                     }
                     receipt.sequence = self.state.sequence;
                     receipt
                 }
                 Entry::Vacant(entry) => {
                     self.layout_updates.insert(logical);
-                    entry.insert(Receipt {
+                    self.state.layout_revision += 1;
+                    self.write_stats.first_write_pages += 1;
+                    self.write_stats.mapping_changes += 1;
+                    let receipt = entry.insert(Receipt {
                         identity: self.state.identity.clone(),
                         logical,
                         allocation_generation: 1,
                         sequence: self.state.sequence,
+                        layout_revision: self.state.layout_revision,
                         offset,
-                    })
+                    });
+                    self.layout.register(receipt);
+                    receipt
                 }
             };
-            self.receipt_order.insert((receipt.sequence, logical));
             if enqueue {
                 self.pending.insert(logical, receipt.clone());
                 receipts.push(receipt.clone());
@@ -407,6 +559,7 @@ impl OverlayUpper {
                 *queued = receipt.clone();
             }
         }
+        self.write_stats.data_bytes += bytes.len() as u64;
         Ok(receipts)
     }
 
@@ -444,8 +597,7 @@ impl OverlayUpper {
             return Err(error);
         }
         let start = Instant::now();
-        if self.layout_dirty || self.layout_log_files >= 64 ||
-            self.layout_log_records + self.layout_updates.len() >= self.state.pages.len().max(256) {
+        if self.layout_dirty {
             write_json(&self.directory.join("state.json"), &self.state)?;
             // The atomic snapshot is durable before old deltas are removed.
             // Recovery ignores leftover deltas at/below its sequence.
@@ -460,9 +612,19 @@ impl OverlayUpper {
             let delta = LayoutDelta {
                 identity: self.identity().clone(),
                 sequence: self.sequence(),
-                pages: self.layout_updates.iter().map(|key| self.state.pages[key].clone()).collect(),
+                layout_revision: self.layout_revision(),
+                pages: self
+                    .layout_updates
+                    .iter()
+                    .map(|key| self.state.pages[key].clone())
+                    .collect(),
             };
-            write_json(&self.directory.join(format!("layout-{:020}.json", self.sequence())), &delta)?;
+            write_json(
+                &self
+                    .directory
+                    .join(format!("layout-{:020}.json", self.sequence())),
+                &delta,
+            )?;
             self.layout_log_records += self.layout_updates.len();
             self.layout_log_files += 1;
             self.layout_updates.clear();
@@ -470,10 +632,13 @@ impl OverlayUpper {
             // Data and index are already durable. Atomic replacement of this
             // small fence preserves the restart watermark without serializing
             // every unchanged page. A newer full state supersedes an old fence.
-            write_json(&self.directory.join("fence.json"), &Fence {
-                identity: self.identity().clone(),
-                sequence: self.sequence(),
-            })?;
+            write_json(
+                &self.directory.join("fence.json"),
+                &Fence {
+                    identity: self.identity().clone(),
+                    sequence: self.sequence(),
+                },
+            )?;
         }
         self.durable_sequence = self.sequence();
         self.fence_valid = true;
@@ -482,6 +647,26 @@ impl OverlayUpper {
             identity: self.identity().clone(),
             sequence: self.durable_sequence,
         })
+    }
+
+    /// Called by runtime layout preparation after a durable FLUSH. The cut
+    /// appends its remaining layout delta and never triggers a full snapshot.
+    pub fn compact_directory(&mut self) -> Result<bool> {
+        if !self.fence_valid
+            || self.durable_sequence != self.sequence()
+            || !self.layout_updates.is_empty()
+            || (self.layout_log_files < 64
+                && self.layout_log_records < self.state.pages.len().max(256))
+        {
+            return Ok(false);
+        }
+        write_json(&self.directory.join("state.json"), &self.state)?;
+        for (_, path) in layout_deltas(&self.directory)? {
+            fs::remove_file(path)?;
+        }
+        self.layout_log_records = 0;
+        self.layout_log_files = 0;
+        Ok(true)
     }
 
     pub async fn seal(&mut self, fence: &Fence, stop: Option<SealStop>) -> Result<SealedUpper> {
@@ -510,11 +695,57 @@ impl OverlayUpper {
         finish_seal(&self.directory, &self.state).await
     }
 
+    /// The directory was persisted by FLUSH; final publication records only
+    /// its layout revision and data fence. Recovery expands the directory.
+    pub async fn seal_compact(&mut self, fence: &Fence) -> Result<SealedUpper> {
+        self.writable()?;
+        ensure!(
+            fence.identity == *self.identity()
+                && fence.sequence == self.sequence()
+                && self.fence_valid
+                && fence.sequence == self.durable_sequence,
+            "seal requires final fence"
+        );
+        let eof = fs::metadata(self.path())?.len();
+        self.state.seal_eof = Some(eof);
+        write_json(
+            &self.directory.join("seal-intent.json"),
+            &SealIntent {
+                identity: self.identity().clone(),
+                sequence: fence.sequence,
+                layout_revision: self.layout_revision(),
+                eof,
+            },
+        )?;
+        let file = self.file.take().context("writer closed")?;
+        file.close_seal().await?;
+        file.sync().await?;
+        drop(file);
+        self.payload.take();
+        let path = self.path();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+        File::open(&path)?.sync_all()?;
+        let result = SealedUpper {
+            path,
+            fence: fence.clone(),
+            layout_revision: self.layout_revision(),
+            pages: Vec::new(),
+            body_copy_bytes: 0,
+            index_trailer_bytes: fs::metadata(self.path())?.len() - eof,
+        };
+        write_json(&self.directory.join("sealed.json"), &result)?;
+        Ok(result)
+    }
+
     /// Active recovery is explicitly separate from normal checkpoint work.
     pub async fn reopen(directory: impl AsRef<Path>, queue_capacity: usize) -> Result<Self> {
         ensure!(queue_capacity > 0, "invalid queue capacity");
         let directory = fs::canonicalize(directory)?;
         let lock = Lock::try_exclusive(&directory.join("owner.lock"))?.context("upper busy")?;
+        ensure!(
+            !directory.join("seal-intent.json").exists(),
+            "seal intent exists; forward recovery required"
+        );
         let mut state: State = read_json(&directory.join("state.json"))?;
         validate_identity(&directory, &state)?;
         for (sequence, path) in layout_deltas(&directory)? {
@@ -522,27 +753,38 @@ impl OverlayUpper {
                 continue;
             }
             let delta: LayoutDelta = read_json(&path)?;
-            ensure!(delta.identity == state.identity && delta.sequence == sequence,
-                    "layout delta identity/sequence changed");
+            ensure!(
+                delta.identity == state.identity && delta.sequence == sequence,
+                "layout delta identity/sequence changed"
+            );
             for receipt in delta.pages {
-                ensure!(receipt.identity == state.identity && receipt.sequence <= sequence &&
-                        receipt.logical < state.length && receipt.logical % PAGE_SIZE == 0 &&
-                        receipt.offset.is_none_or(|o| o % PAGE_SIZE == 0), "invalid layout delta");
+                ensure!(
+                    receipt.identity == state.identity
+                        && receipt.sequence <= sequence
+                        && receipt.logical < state.length
+                        && receipt.logical % PAGE_SIZE == 0
+                        && receipt.offset.is_none_or(|o| o % PAGE_SIZE == 0),
+                    "invalid layout delta"
+                );
                 state.pages.insert(receipt.logical, receipt);
             }
             state.sequence = sequence;
+            state.layout_revision = state.layout_revision.max(delta.layout_revision);
         }
         let fence_path = directory.join("fence.json");
         if fence_path.exists() {
             let fence: Fence = read_json(&fence_path)?;
-            ensure!(fence.identity == state.identity, "durable fence identity changed");
+            ensure!(
+                fence.identity == state.identity,
+                "durable fence identity changed"
+            );
             state.sequence = state.sequence.max(fence.sequence);
         }
         ensure!(
             state.seal_eof.is_none(),
             "seal intent exists; forward recovery required"
         );
-        state.version = 2;
+        upgrade_layout(&mut state)?;
         let (file, payload) = open_writer(&directory).await?;
         // Recovery scans the active index once, including writes that reached
         // disk after the last acknowledged fence. They are not advertised as
@@ -575,10 +817,17 @@ impl OverlayUpper {
                         .sequence
                         .checked_add(1)
                         .context("sequence exhausted")?;
-                    let generation = state
-                        .pages
-                        .get(&logical)
-                        .map_or(1, |p| p.allocation_generation + 1);
+                    let generation = match state.pages.get(&logical) {
+                        Some(p) => p
+                            .allocation_generation
+                            .checked_add(1)
+                            .context("allocation generation exhausted")?,
+                        None => 1,
+                    };
+                    state.layout_revision = state
+                        .layout_revision
+                        .checked_add(1)
+                        .context("layout revision exhausted")?;
                     state.pages.insert(
                         logical,
                         Receipt {
@@ -586,6 +835,7 @@ impl OverlayUpper {
                             logical,
                             allocation_generation: generation,
                             sequence: state.sequence,
+                            layout_revision: state.layout_revision,
                             offset,
                         },
                     );
@@ -602,16 +852,13 @@ impl OverlayUpper {
             layout_updates: BTreeSet::new(),
             layout_log_records: 0,
             layout_log_files: 0,
-            receipt_order: state
-                .pages
-                .values()
-                .map(|p| (p.sequence, p.logical))
-                .collect(),
+            layout: LayoutDirectory::from_pages(&state.pages),
             state,
             pending: BTreeMap::new(),
             capacity: queue_capacity,
             failed: false,
             flush_stats: FlushStats::default(),
+            write_stats: WriteStats::default(),
             _owner: lock,
         })
     }
@@ -621,8 +868,9 @@ impl OverlayUpper {
     pub fn open_terminal(directory: impl AsRef<Path>, capacity: usize) -> Result<Self> {
         let directory = fs::canonicalize(directory)?;
         let lock = Lock::try_exclusive(&directory.join("owner.lock"))?.context("upper busy")?;
-        let state: State = read_json(&directory.join("state.json"))?;
+        let mut state: State = read_sealed_state(&directory)?;
         validate_identity(&directory, &state)?;
+        upgrade_layout(&mut state)?;
         ensure!(
             state.seal_eof.is_some() && directory.join("sealed.json").exists(),
             "seal recovery incomplete"
@@ -637,19 +885,68 @@ impl OverlayUpper {
             layout_updates: BTreeSet::new(),
             layout_log_records: 0,
             layout_log_files: 0,
-            receipt_order: state
-                .pages
-                .values()
-                .map(|p| (p.sequence, p.logical))
-                .collect(),
+            layout: LayoutDirectory::from_pages(&state.pages),
             state,
             pending: BTreeMap::new(),
             capacity,
             failed: false,
             flush_stats: FlushStats::default(),
+            write_stats: WriteStats::default(),
             _owner: lock,
         })
     }
+}
+
+fn read_sealed_state(directory: &Path) -> Result<State> {
+    let mut state: State = read_json(&directory.join("state.json"))?;
+    if !directory.join("seal-intent.json").exists() {
+        return Ok(state);
+    }
+    let intent: SealIntent = read_json(&directory.join("seal-intent.json"))?;
+    ensure!(
+        intent.identity == state.identity,
+        "seal intent identity changed"
+    );
+    for (sequence, path) in layout_deltas(directory)? {
+        if sequence <= state.sequence {
+            continue;
+        }
+        let delta: LayoutDelta = read_json(&path)?;
+        ensure!(
+            delta.identity == state.identity
+                && delta.sequence == sequence
+                && sequence <= intent.sequence,
+            "sealed directory sequence mismatch"
+        );
+        for page in delta.pages {
+            state.pages.insert(page.logical, page);
+        }
+        state.sequence = sequence;
+        state.layout_revision = delta.layout_revision;
+    }
+    ensure!(
+        state.layout_revision == intent.layout_revision,
+        "sealed directory is incomplete"
+    );
+    state.sequence = intent.sequence;
+    state.seal_eof = Some(intent.eof);
+    Ok(state)
+}
+
+fn upgrade_layout(state: &mut State) -> Result<()> {
+    // Version 1/2 receipts lack a layout revision. Assign it once during
+    // migration; later process restarts preserve layout progress.
+    for receipt in state.pages.values_mut() {
+        if receipt.layout_revision == 0 {
+            state.layout_revision = state
+                .layout_revision
+                .checked_add(1)
+                .context("layout revision exhausted")?;
+            receipt.layout_revision = state.layout_revision;
+        }
+    }
+    state.version = 3;
+    Ok(())
 }
 
 fn layout_deltas(directory: &Path) -> Result<Vec<(u64, PathBuf)>> {
@@ -657,8 +954,14 @@ fn layout_deltas(directory: &Path) -> Result<Vec<(u64, PathBuf)>> {
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
         if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-            if let Some(number) = name.strip_prefix("layout-").and_then(|s| s.strip_suffix(".json")) {
-                deltas.push((number.parse::<u64>().context("invalid layout delta name")?, path));
+            if let Some(number) = name
+                .strip_prefix("layout-")
+                .and_then(|s| s.strip_suffix(".json"))
+            {
+                deltas.push((
+                    number.parse::<u64>().context("invalid layout delta name")?,
+                    path,
+                ));
             }
         }
     }
@@ -669,7 +972,7 @@ fn layout_deltas(directory: &Path) -> Result<Vec<(u64, PathBuf)>> {
 fn validate_identity(directory: &Path, state: &State) -> Result<()> {
     let meta = fs::metadata(directory.join("upper.data"))?;
     ensure!(
-        matches!(state.version, 1 | 2)
+        matches!(state.version, 1 | 2 | 3)
             && meta.dev() == state.identity.device
             && meta.ino() == state.identity.inode,
         "upper identity changed"
@@ -702,6 +1005,7 @@ async fn finish_seal(directory: &Path, state: &State) -> Result<SealedUpper> {
     File::open(&path)?.sync_all()?;
     let result = SealedUpper {
         path,
+        layout_revision: state.layout_revision,
         fence: Fence {
             identity: state.identity.clone(),
             sequence: state.sequence,
@@ -720,8 +1024,9 @@ async fn finish_seal(directory: &Path, state: &State) -> Result<SealedUpper> {
 pub async fn recover_seal(directory: impl AsRef<Path>) -> Result<SealedUpper> {
     let directory = fs::canonicalize(directory)?;
     let _lock = Lock::try_exclusive(&directory.join("owner.lock"))?.context("upper busy")?;
-    let state: State = read_json(&directory.join("state.json"))?;
+    let mut state: State = read_sealed_state(&directory)?;
     validate_identity(&directory, &state)?;
+    upgrade_layout(&mut state)?;
     let eof = state.seal_eof.context("no seal intent")?;
     let path = directory.join("upper.data");
     if LSMTReadOnlyFile::open(Arc::new(LocalFile::open_ro(&path)?))
@@ -744,15 +1049,53 @@ mod receipt_cursor_tests {
     use super::*;
 
     #[test]
+    fn compact_seal_recovers_exact_members_and_blocks_old_writer() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        tokio::runtime::Runtime::new()?.block_on(async {
+            let mut u =
+                OverlayUpper::create(dir.path().join("upper"), "compact", 1, 128 * PAGE_SIZE, 16)
+                    .await?;
+            u.write_pages_coalesced(0, &[7; PAGE_SIZE as usize]).await?;
+            u.flush().await?;
+            u.write_pages_coalesced(70 * PAGE_SIZE, &[0; PAGE_SIZE as usize])
+                .await?;
+            let fence = u.flush().await?;
+            let expected = u.delta();
+            let sealed = u.seal_compact(&fence).await?;
+            assert!(sealed.pages.is_empty());
+            assert!(fs::metadata(dir.path().join("upper/sealed.json"))?.len() < 1024);
+            drop(u);
+            assert!(OverlayUpper::reopen(dir.path().join("upper"), 16)
+                .await
+                .is_err());
+            let recovered = recover_seal(dir.path().join("upper")).await?;
+            assert_eq!(recovered.pages, expected);
+            assert_eq!(recovered.fence.sequence, fence.sequence);
+            assert_eq!(recovered.fence.identity, fence.identity);
+            let reader =
+                LSMTReadOnlyFile::open(Arc::new(LocalFile::open_ro(recovered.path)?)).await?;
+            assert_eq!(
+                reader.read_at(0, PAGE_SIZE as usize).await?.as_ref(),
+                &[7; PAGE_SIZE as usize]
+            );
+            Ok(())
+        })
+    }
+
+    #[test]
     fn coalesced_writes_preserve_cursor_and_existing_delivery_receipts() -> Result<()> {
         let directory = tempfile::tempdir()?;
         tokio::runtime::Runtime::new()?.block_on(async {
             let path = directory.path().join("upper");
             let mut upper = OverlayUpper::create(&path, "coalesced", 1, 4 * PAGE_SIZE, 1).await?;
             let identity = upper.identity().clone();
-            upper.write_page(&identity, 0, &[1; PAGE_SIZE as usize]).await?;
+            upper
+                .write_page(&identity, 0, &[1; PAGE_SIZE as usize])
+                .await?;
             let cursor = upper.sequence();
-            upper.write_pages_coalesced(0, &[2; 2 * PAGE_SIZE as usize]).await?;
+            upper
+                .write_pages_coalesced(0, &[2; 2 * PAGE_SIZE as usize])
+                .await?;
             assert_eq!(upper.pending.len(), 1);
             assert_eq!(upper.drain(1), vec![upper.state.pages[&0].clone()]);
             let changes = upper.delta_since(cursor)?;
@@ -773,15 +1116,36 @@ mod receipt_cursor_tests {
             let mut upper = OverlayUpper::create(&path, "layout", 1, 1024 * PAGE_SIZE, 256).await?;
             let identity = upper.identity().clone();
             for first in (0..512).step_by(256) {
-                upper.write_pages(&identity, first * PAGE_SIZE, &vec![1; 256 * PAGE_SIZE as usize]).await?;
+                upper
+                    .write_pages(
+                        &identity,
+                        first * PAGE_SIZE,
+                        &vec![1; 256 * PAGE_SIZE as usize],
+                    )
+                    .await?;
                 upper.drain(256);
             }
             upper.flush().await?;
+            upper.compact_directory()?;
             let snapshot = fs::read(path.join("state.json"))?;
             let mut old_delta = None;
             for value in 0..140 {
-                upper.write_page(&identity, 0, &vec![(value % 2) as u8; PAGE_SIZE as usize]).await?;
+                // New members exercise compaction; rewrites keep the slot.
+                upper
+                    .write_page(
+                        &identity,
+                        (512 + value) * PAGE_SIZE,
+                        &[1; PAGE_SIZE as usize],
+                    )
+                    .await?;
+                upper.drain(256);
+                upper
+                    .write_page(&identity, 0, &vec![(value % 2) as u8; PAGE_SIZE as usize])
+                    .await?;
+                let before = fs::read(path.join("state.json"))?;
                 upper.flush().await?;
+                assert_eq!(before, fs::read(path.join("state.json"))?);
+                upper.compact_directory()?;
                 let logs = layout_deltas(&path)?;
                 assert!(logs.len() <= 64);
                 if value == 0 {
@@ -798,9 +1162,15 @@ mod receipt_cursor_tests {
             fs::write(old_path, old_bytes)?;
             let mut upper = OverlayUpper::reopen(&path, 256).await?;
             assert!(upper.sequence() > durable);
-            assert_eq!(upper.state.pages[&0].allocation_generation, expected.allocation_generation);
+            assert_eq!(
+                upper.state.pages[&0].allocation_generation,
+                expected.allocation_generation
+            );
             assert_eq!(upper.state.pages[&0].offset, expected.offset);
-            assert_eq!(upper.read(0, PAGE_SIZE as usize).await?, vec![1; PAGE_SIZE as usize]);
+            assert_eq!(
+                upper.read(0, PAGE_SIZE as usize).await?,
+                vec![1; PAGE_SIZE as usize]
+            );
             upper.flush().await?;
             assert!(layout_deltas(&path)?.is_empty());
             Ok(())
@@ -816,7 +1186,9 @@ mod receipt_cursor_tests {
             let identity = upper.identity().clone();
             // Physical allocation order deliberately differs from logical order.
             for page in [1, 3, 0, 2] {
-                upper.write_page(&identity, page * PAGE_SIZE, &[1; PAGE_SIZE as usize]).await?;
+                upper
+                    .write_page(&identity, page * PAGE_SIZE, &[1; PAGE_SIZE as usize])
+                    .await?;
             }
             upper.flush().await?;
             let original = upper.delta();
@@ -836,7 +1208,7 @@ mod receipt_cursor_tests {
             assert_eq!(upper.read(0, bytes.len()).await?, bytes);
             bytes[PAGE_SIZE as usize..2 * PAGE_SIZE as usize].fill(0);
             upper.write_pages(&identity, 0, &bytes).await?;
-            assert!(upper.delta()[1].offset.is_none());
+            assert_eq!(upper.delta()[1].offset, original[1].offset);
             bytes[PAGE_SIZE as usize..2 * PAGE_SIZE as usize].fill(9);
             upper.write_pages(&identity, 0, &bytes).await?;
             let fence = upper.flush().await?;
@@ -854,11 +1226,15 @@ mod receipt_cursor_tests {
             let path = directory.path().join("upper");
             let mut upper = OverlayUpper::create(&path, "fence", 1, 4 * PAGE_SIZE, 16).await?;
             let identity = upper.identity().clone();
-            upper.write_page(&identity, 0, &[1; PAGE_SIZE as usize]).await?;
+            upper
+                .write_page(&identity, 0, &[1; PAGE_SIZE as usize])
+                .await?;
             upper.flush().await?;
             let original = fs::read(path.join("state.json"))?;
             for value in 2..=8 {
-                upper.write_page(&identity, 0, &[value; PAGE_SIZE as usize]).await?;
+                upper
+                    .write_page(&identity, 0, &[value; PAGE_SIZE as usize])
+                    .await?;
                 upper.flush().await?;
                 assert_eq!(fs::read(path.join("state.json"))?, original);
             }
@@ -866,20 +1242,38 @@ mod receipt_cursor_tests {
             drop(upper);
             let mut upper = OverlayUpper::reopen(&path, 16).await?;
             assert!(upper.sequence() > durable);
-            assert_eq!(upper.read(0, PAGE_SIZE as usize).await?, vec![8; PAGE_SIZE as usize]);
-            // New slots and ZERO transitions replace the full layout; their
+            assert_eq!(
+                upper.read(0, PAGE_SIZE as usize).await?,
+                vec![8; PAGE_SIZE as usize]
+            );
+            // New slots extend the layout; their
             // newer state must take precedence over the previous small fence.
-            upper.write_page(&identity, PAGE_SIZE, &[9; PAGE_SIZE as usize]).await?;
-            upper.write_page(&identity, 0, &[0; PAGE_SIZE as usize]).await?;
+            upper
+                .write_page(&identity, PAGE_SIZE, &[9; PAGE_SIZE as usize])
+                .await?;
+            upper
+                .write_page(&identity, 0, &[0; PAGE_SIZE as usize])
+                .await?;
             upper.flush().await?;
             let zero_sequence = upper.sequence();
             drop(upper);
             let mut upper = OverlayUpper::reopen(&path, 16).await?;
             assert!(upper.sequence() > zero_sequence);
-            assert_eq!(upper.read(0, PAGE_SIZE as usize).await?, vec![0; PAGE_SIZE as usize]);
-            assert_eq!(upper.read(PAGE_SIZE, PAGE_SIZE as usize).await?, vec![9; PAGE_SIZE as usize]);
-            assert!(upper.delta().iter().any(|p| p.logical == 0 && p.offset.is_none()));
-            upper.write_page(&identity, 0, &[10; PAGE_SIZE as usize]).await?;
+            assert_eq!(
+                upper.read(0, PAGE_SIZE as usize).await?,
+                vec![0; PAGE_SIZE as usize]
+            );
+            assert_eq!(
+                upper.read(PAGE_SIZE, PAGE_SIZE as usize).await?,
+                vec![9; PAGE_SIZE as usize]
+            );
+            assert!(upper
+                .delta()
+                .iter()
+                .any(|p| p.logical == 0 && p.offset.is_some()));
+            upper
+                .write_page(&identity, 0, &[10; PAGE_SIZE as usize])
+                .await?;
             let fence = upper.flush().await?;
             assert!(upper.seal(&fence, Some(SealStop::Intent)).await.is_err());
             drop(upper);
@@ -927,18 +1321,18 @@ mod receipt_cursor_tests {
             assert_eq!(changes.len(), 2);
             assert_eq!(changes[0].logical, 1000 * PAGE_SIZE);
             assert_eq!(changes[0].offset, offset);
-            assert_eq!(changes[1].offset, None);
-            assert_eq!(upper.receipt_order.len(), upper.receipt_count());
-            assert_eq!(upper.receipt_order.len(), 2048);
+            assert!(changes[1].offset.is_some());
+            assert_eq!(upper.layout.order.len(), upper.chunk_count());
+            assert_eq!(upper.layout.order.len(), 32);
             assert!(upper.delta_since(upper.sequence() + 1).is_err());
             let before = upper.sequence();
             upper.flush().await?;
             drop(upper);
             let mut upper = OverlayUpper::reopen(&path, 256).await?;
             // Reopen assigns the same recovery watermark to many pages. The
-            // (sequence, logical) key must retain all of them, not one per seq.
+            // compatibility query must retain all of them, not one per seq.
             assert_eq!(upper.delta_since(before)?.len(), 2048);
-            assert_eq!(upper.receipt_order.len(), 2048);
+            assert_eq!(upper.layout.order.len(), 32);
             assert_eq!(upper.read(1000 * PAGE_SIZE, 4096).await?, vec![9; 4096]);
             let fence = upper.flush().await?;
             upper.seal(&fence, None).await?;

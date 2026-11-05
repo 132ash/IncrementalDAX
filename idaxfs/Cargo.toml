@@ -91,3 +91,8 @@ path = "tests/rust/reclaim.rs"
 name = "idax-filesystem-fixture"
 path = "tests/fixtures/filesystem.rs"
 required-features = ["overlaybd"]
+
+[[example]]
+name = "async-checkpoint-ranges"
+path = "performance/14-async-checkpoint/scripts/ranges.rs"
+required-features = ["overlaybd"]

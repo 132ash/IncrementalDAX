@@ -31,9 +31,10 @@ def durable_many(entries):
     require(all(path.parent == parent for path, _ in entries), 'durable batch spans directories')
     pending = [path.with_suffix('.pending') for path, _ in entries]
     require(len(set(pending)) == len(pending), 'duplicate durable batch path')
-    payloads = [json.dumps(value, separators=(',', ':')) for _, value in entries]
+    payloads = [value if isinstance(value, bytes) else
+                json.dumps(value, separators=(',', ':')).encode() for _, value in entries]
     for temporary, payload in zip(pending, payloads):
-        with temporary.open('w') as f:
+        with temporary.open('wb') as f:
             f.write(payload)
             f.flush()
             os.fsync(f.fileno())
@@ -54,10 +55,13 @@ class Checkpoint:
         self.storage_tool, self.pid = storage_tool, pid
 
     def reserve(self, changes):
+        self.reserve_offsets(c['offset'] for c in changes)
+
+    def reserve_offsets(self, offsets):
         manager = BindingManager(self.qmp)
         # Upper slots are dense even when logical dirty pages are scattered.
-        require(len(changes) <= CAPACITY // 4096, 'too many changed pages')
-        offsets = sorted(c['offset'] for c in changes)
+        offsets = sorted(offsets)
+        require(len(offsets) <= CAPACITY // 4096, 'too many changed pages')
         require(all(o >= 0 and o % 4096 == 0 for o in offsets), 'invalid upper offset')
         require(len(set(offsets)) == len(offsets), 'duplicate upper offset')
         runs = []

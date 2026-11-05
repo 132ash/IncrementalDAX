@@ -45,10 +45,16 @@ def main():
         if resident:
             class Resident(C.Structure):
                 _fields_ = [('id', C.c_uint32), ('reserved', C.c_uint32), ('capacity', C.c_uint64)]
-            ioctl(control, 14, Resident(view, 0, 8192), False)
+            ioctl(control, 14, Resident(view, 0, min(config['mib'], 1024) * 256), False)
         device = f'/dev/idax{view}'
     else:
         device = '/dev/vdb'
+    install_handoff = None
+    if resident and config.get('compact_handoff'):
+        install_handoff = C.CDLL('/host/build/checkpoint-handoff.so').idax_handoff
+        install_handoff.argtypes = [C.c_int, C.c_uint32, C.c_int, C.c_uint64,
+                            C.c_char_p, C.c_size_t, C.POINTER(C.c_double)]
+        install_handoff.restype = C.c_int
     root = a10.mount(device, 'compare', reference=not dax)
     if config['access']:
         block_before = [int(v) for v in Path('/sys/block/vdb/stat').read_text().split()]
@@ -72,6 +78,15 @@ def main():
             f.seek(mapping.address // PAGE * 8)
             return list(struct.unpack(f'{size // PAGE}Q', f.read(size // PAGE * 8)))
 
+    fast = resident and config.get('async_checkpoint', False)
+    def stage_ranges(frame, generation):
+        if not frame['pages']: return None
+        class Range(C.Structure):
+            _fields_ = [('extent', Extent), ('physical', C.c_uint64)]
+        entries = (Range * len(frame['ranges']))(*[Range(Extent(*e[:5]), e[5]) for e in frame['ranges']])
+        return a12.command(control, 20, view, generation, entries=C.addressof(entries),
+                           count=len(entries), scanned_inodes=frame['revision'], sealed_layer=frame['layer'])
+
     application = Application(root, config['application_root']) if config.get('application_root') else None
     trajectory = None
     if config.get('trajectory', 'none') != 'none':
@@ -79,6 +94,7 @@ def main():
         trajectory.touch()
         trajectory.run(config['warmup_seconds'], 1)
         trajectory.verify()
+    cow_page = None
     for r in range(config['rounds']):
         generation = r + 2
         app_before = writeback_snapshot(control, view) if application and resident else None
@@ -89,16 +105,29 @@ def main():
         if trajectory:
             seconds = 8 if config['trajectory'] == 'burst' and r == 0 else config['epoch_seconds']
             trajectory.run(seconds, generation)
-        first = (r * 13) % (size // PAGE - config['pages'] + 1)
+        scenario = ('small-prepared' if r < 3 else 'large-prepared' if r < 6 else 'large-immediate') if config.get('scenarios') else 'custom'
+        pages = (64 if r < 3 else config['bench_pages']) if config.get('scenarios') else config['pages']
+        presync = (r < 6) if config.get('scenarios') else config.get('presync')
+        first = (r * 13) % (size // PAGE - pages + 1)
         def write():
-            for p in range(first, first + config['pages']):
+            for p in range(first, first + pages):
                 value = bytes([65 + r % 26]) * PAGE
-                mapping.write(p * PAGE, value)
+                if config.get('write_api', 'mmap') == 'pwrite':
+                    assert os.pwrite(fd, value, p * PAGE) == PAGE
+                else:
+                    mapping.write(p * PAGE, value)
                 expected[p * PAGE:(p + 1) * PAGE] = value
         _, write_ms = perf.timed(write)
+        write_end = time.perf_counter_ns()
         fsync_ms = 0
-        if config.get('presync'):
+        if presync:
             _, fsync_ms = perf.timed(lambda: os.fsync(fd))
+        stage_wait_ms = 0
+        if fast and presync:
+            staged_start = time.perf_counter_ns()
+            emit('STAGE', dict(generation=generation))
+            stage_ranges(channel.receive(f'stage-{generation}.json'), generation)
+            stage_wait_ms = (time.perf_counter_ns() - staged_start) / 1e6
         # Diagnostics are outside the reported checkpoint operation time.
         previous_ptes = pagemap() if resident else []
         wb_before = writeback_snapshot(control, view) if resident else None
@@ -106,43 +135,64 @@ def main():
         start = time.perf_counter_ns()
         if dax:
             before = a10.status(control, view)
-            prep, prepare_ms = perf.timed(lambda: a12.command(control, 6, view, generation, fd=fd))
+            prep, prepare_ms = perf.timed(lambda: a12.command(control, 24 if fast else 6, view, generation, fd=fd))
             after = a10.status(control, view)
             wb_prepared = writeback_snapshot(control, view) if resident else None
-            changes = (a12.Change * prep.count)()
-            _, dump_ms = perf.timed(lambda: a12.command(control, 8, view, generation,
-                                entries=C.addressof(changes), count=len(changes)))
-            emit('PREPARED', dict(generation=generation, changes=[dict(logical=e.logical, offset=e.offset) for e in changes]))
-            channel.receive(f'reserved-{generation}.json')
+            if fast:
+                dump_ms = 0
+                emit('PREPARED', dict(generation=generation, count=prep.count, staged=True))
+                frame = channel.receive(f'reserved-{generation}.json')
+                _, tail_stage_ms = perf.timed(lambda: stage_ranges(frame, generation))
+            else:
+                changes = (a12.Change * prep.count)()
+                _, dump_ms = perf.timed(lambda: a12.command(control, 8, view, generation,
+                                    entries=C.addressof(changes), count=len(changes)))
+                if install_handoff:
+                    emit('PREPARED', struct.pack('<Q', generation) + C.string_at(changes, C.sizeof(changes)))
+                else:
+                    emit('PREPARED', dict(generation=generation, changes=[dict(logical=e.logical, offset=e.offset) for e in changes]))
+                channel.receive(f'reserved-{generation}.json')
             _, detach_ms = perf.timed(lambda: a12.command(control, 7, view, generation))
             emit('DETACHED', generation)
-            delta = channel.receive(f'install-{generation}.json')
-            receipts_ms = 0
-            if resident:
-                receipts = channel.receive(f'receipts-{generation}.json')
-                positions = (a12.Change * len(receipts))(*[a12.Change(e['logical'], e['offset'] if e['offset'] is not None else 2**64-1) for e in receipts])
-                _, receipts_ms = perf.timed(lambda: a12.command(control, 15, view, generation,
-                    entries=C.addressof(positions), count=len(positions)))
-            entries = (Extent * len(delta['extents']))(*[Extent(**e) for e in delta['extents']])
-            fresh = os.open('/dev/vdb', os.O_RDWR)
-            _, install_ms = perf.timed(lambda: a12.command(control, 9, view, generation, fd=fresh,
-                entries=C.addressof(entries), count=len(entries), sealed_layer=delta['sealed_layer']))
-            os.close(fresh)
+            if fast:
+                delta = channel.receive(f'install-{generation}.json')
+                durable_ack_ms = (time.perf_counter_ns() - start) / 1e6
+                fresh = os.open('/dev/vdb', os.O_RDWR)
+                try:
+                    _, install_ms = perf.timed(lambda: a12.command(control, 21, view, generation,
+                        fd=fresh, count=delta['pages'], scanned_inodes=delta['revision'], sealed_layer=delta['sealed_layer']))
+                finally:
+                    os.close(fresh)
+                receipts_ms = tail_stage_ms
+            elif install_handoff:
+                payload = channel.receive(f'handoff-{generation}.bin')
+                times = (C.c_double * 2)()
+                fresh = os.open('/dev/vdb', os.O_RDWR)
+                try:
+                    error = install_handoff(control, view, fresh, generation, payload, len(payload), times)
+                    if error:
+                        raise OSError(-error, 'checkpoint handoff')
+                finally:
+                    os.close(fresh)
+                receipts_ms, install_ms = times
+            else:
+                delta = channel.receive(f'install-{generation}.json')
+                receipts_ms = 0
+                if resident:
+                    receipts = channel.receive(f'receipts-{generation}.json')
+                    positions = (a12.Change * len(receipts))(*[a12.Change(e['logical'], e['offset'] if e['offset'] is not None else 2**64-1) for e in receipts])
+                    _, receipts_ms = perf.timed(lambda: a12.command(control, 15, view, generation,
+                        entries=C.addressof(positions), count=len(positions)))
+                entries = (Extent * len(delta['extents']))(*[Extent(**e) for e in delta['extents']])
+                fresh = os.open('/dev/vdb', os.O_RDWR)
+                _, install_ms = perf.timed(lambda: a12.command(control, 9, view, generation, fd=fresh,
+                    entries=C.addressof(entries), count=len(entries), sealed_layer=delta['sealed_layer']))
+                os.close(fresh)
             handoff = {}
-            if resident:
-                new_ptes = pagemap()
-                present = sum(e >> 63 for e in new_ptes)
-                unchanged = [p for p in range(size // PAGE) if not first <= p < first + config['pages']]
-                assert present == size // PAGE, 'INSTALL left previously mapped pages absent'
-                assert all(previous_ptes[p] == new_ptes[p] for p in unchanged), 'unchanged shared PTE changed'
-                mask = (1 << 55) - 1
-                assert all((previous_ptes[p] & mask) != (new_ptes[p] & mask) for p in range(first, first + config['pages']))
-                remaining = a10.status(control, view)['private_pages']
-                assert remaining == 0
-                handoff = dict(present_before_resume=present, unchanged_ptes=len(unchanged),
-                    changed_pfns=config['pages'], private_pages_after_install=remaining)
+            remaining = a10.status(control, view)['private_pages'] if resident else 0
+            assert remaining == 0
             # Optional bounded EPT warmup; accounted inside application pause.
-            warm_count = min(config.get('warm_pages', 0), config['pages'])
+            warm_count = min(config.get('warm_pages', 0), pages)
             _, warmup_ms = perf.timed(lambda: touch_pages(mapping.address + first * PAGE, warm_count * PAGE))
             _, thaw_ms = perf.timed(lambda: a12.command(control, 10, view, generation))
             extra = dict(writeback_before=wb_before, writeback_prepared=wb_prepared, warmup_pages=warm_count, warmup_ms=warmup_ms, receipts_ms=receipts_ms, handoff=handoff, private_pages_before=before['private_pages'],
@@ -153,9 +203,24 @@ def main():
             _, prepare_ms = perf.timed(lambda: fcntl.ioctl(mountfd, 0xc0045877, 0))
             emit('PREPARED', dict(generation=generation))
             channel.receive(f'install-{generation}.json')
+            durable_ack_ms = (time.perf_counter_ns() - start) / 1e6
             _, thaw_ms = perf.timed(lambda: fcntl.ioctl(mountfd, 0xc0045878, 0))
             extra = {}
         pause_wall_ms = (time.perf_counter_ns() - start) / 1e6
+        handoff = {}
+        if resident:
+            new_ptes = pagemap()
+            present = sum(e >> 63 for e in new_ptes)
+            unchanged = [p for p in range(size // PAGE) if not first <= p < first + pages and p != cow_page]
+            if not fast:
+                assert present == size // PAGE, 'INSTALL left previously mapped pages absent'
+            assert all(previous_ptes[p] == new_ptes[p] for p in unchanged), 'unchanged shared PTE changed'
+            mask = (1 << 55) - 1
+            assert all((previous_ptes[p] & mask) != (new_ptes[p] & mask) for p in range(first, first + pages) if previous_ptes[p] >> 63)
+            assert remaining == 0
+            handoff = dict(present_before_first_access=present, unchanged_ptes=len(unchanged),
+                changed_pfns=pages, private_pages_after_install=remaining)
+        if dax: extra['handoff'] = handoff
         # Separate faults from copying a whole Python bytes object.
         def touch():
             return touch_pages(mapping.address, size)
@@ -176,7 +241,23 @@ def main():
                 full_pages=config['dataset_mib'] * 256, hot_pages=8192)
             trajectory.verify()
             extra['trajectory']['expected_hot_sha256'] = trajectory.hashes()
-        emit('FINISHED', dict(application=app_round, generation=generation, write_ms=write_ms, fsync_ms=fsync_ms, prepare_ms=prepare_ms,
+        # First write after activation measures COW while preserving snapshot contents.
+        cow_start = time.perf_counter_ns()
+        mapping.write(first * PAGE, bytes(expected[first * PAGE:(first + 1) * PAGE]))
+        first_cow_ms = (time.perf_counter_ns() - cow_start) / 1e6
+        cow_page = first
+        retirement = None
+        if fast:
+            class Stats(C.Structure):
+                _fields_ = [('id', C.c_uint32), ('reserved', C.c_uint32)] + [(n, C.c_uint64) for n in
+                    ('retired_bytes','retire_ns','retired_epochs','tail_pages','tail_chunks')]
+            counters = ioctl(control, 23, Stats(id=view))
+            retirement = {n: getattr(counters,n) for n,_ in Stats._fields_[2:]}
+        emit('FINISHED', dict(application=app_round, generation=generation, scenario=scenario, pages=pages,
+            stage_wait_ms=stage_wait_ms, first_cow_ms=first_cow_ms, retirement=retirement,
+            write_end_to_resume_ms=(start - write_end) / 1e6 + pause_wall_ms,
+            request_to_durable_ack_ms=durable_ack_ms if fast or not dax else None,
+            write_end_to_durable_ack_ms=(start - write_end) / 1e6 + durable_ack_ms if fast or not dax else None, write_ms=write_ms, fsync_ms=fsync_ms, prepare_ms=prepare_ms,
             thaw_ms=thaw_ms, pause_wall_ms=pause_wall_ms, refault_ms=refault_ms,
             warm_touch_ms=warm_touch_ms,
             guest_minor_faults=faults_after.ru_minflt - faults_before.ru_minflt,
@@ -191,10 +272,6 @@ def main():
             application_write_bytes=trajectory.bytes()))
         trajectory.close()
     mapping.close()
-    if config.get('writes'):
-        result = subprocess.run(['/host/build/p04-write-access', str(root / 'bench')],
-            check=True, text=True, capture_output=True)
-        emit('WRITES', [json.loads(line) for line in result.stdout.splitlines()])
     os.close(mountfd)
     os.close(fd)
     run('umount', str(root))

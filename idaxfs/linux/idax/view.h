@@ -10,6 +10,11 @@
 #include "upper.h"
 #include "uapi.h"
 
+struct idax_map_chunk {
+    refcount_t refs;
+    u64 members;
+    struct idax_extent pages[64];
+};
 struct idax_device;
 /* One device reference per live binding, counted locally in logical pages.
  * Cached immutable metadata avoids MMIO for every page in a sealed layer. */
@@ -24,6 +29,7 @@ struct idax_view {
     /* Sparse replacements over the immutable initial extent array. Replaced
      * only while quiesced; READY may add a previously unavailable page. */
     struct xarray ready_pages;
+    struct xarray chunks;
     struct idax_binding_usage *bindings;
     u64 length, generation;
     unsigned int count, openers;
@@ -34,6 +40,10 @@ struct idax_view {
     struct idax_upper *upper;
     struct mutex upper_lifetime; /* close notification versus epoch replacement */
     struct idax_upper *retired_upper;
+    struct idax_view *candidate, *retired_view;
+    DECLARE_BITMAP(pending_bindings, 1024);
+    u64 staged_revision, registered_pages, retired_bytes, retire_ns, tail_pages, tail_chunks;
+    struct work_struct retire_work;
     struct rw_semaphore fault_gate;
     struct task_struct *installer;
     struct workqueue_struct *io_queue;
@@ -59,7 +69,12 @@ void idax_view_put(struct idax_view *, const struct idax_extent *, u64 pages);
 void idax_view_release(struct idax_view *);
 const struct idax_extent *idax_base_lookup(struct idax_view *, u64);
 const struct idax_extent *idax_lookup(struct idax_view *, u64);
+void idax_release_chunks(struct idax_view *);
 void idax_release_ready(struct idax_view *);
 long idax_ready_ioctl(struct idax_device *, void __user *);
+int idax_stage(struct idax_view *, struct idax_checkpoint *);
+int idax_activate(struct idax_view *, struct idax_checkpoint *);
+void idax_cancel_stage(struct idax_view *);
+void idax_retire_work(struct work_struct *);
 long idax_checkpoint_ioctl(struct idax_device *, unsigned int, void __user *);
 #endif

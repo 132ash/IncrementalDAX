@@ -20,7 +20,7 @@ LIBC.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
 
 
 class StagedUpper:
-    def __init__(self, service, budget=8 << 20, *, strict=False):
+    def __init__(self, service, budget=8 << 20, *, strict=False, prepare=None):
         require(isinstance(budget, int) and budget >= 0, 'invalid upper warmup budget')
         self.service, self.budget, self.strict = service, budget, strict
         self.ranges = {}
@@ -32,20 +32,26 @@ class StagedUpper:
         self.cold_heap, self.warm_heap = [], []
         self.warm_version, self.mapped_version = 0, -1
         self.cursor = None
+        self.layout_cursor = None
+        self.layout_members = {}
+        self.write_sequence = 0
+        self.prepare = prepare
+        self.prepared = None
         self.prepared_identity = None
         self.error = None
         self.stop = threading.Event()
         self.metrics = dict(polls=0, prepared_bytes=0, peak_locked_bytes=0, cpu_seconds=0,
-                            next_upper_ms=0, receipt_pages=0, payload_bytes=0,
+                            next_upper_ms=0, index_prepare_ms=0, receipt_pages=0, payload_bytes=0,
                             warmed_bytes=0, unwarmed_bytes=0, warmup_failures=0,
                             full_polls=0, incremental_polls=0, received_receipts=0,
-                            cursor_resets=0)
+                            cursor_resets=0, layout_polls=0, received_chunks=0)
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
     def _reset(self, identity):
         self._release()
         self.latest.clear()
+        self.layout_members.clear()
         self.offset_owners.clear()
         self.warm_offsets.clear()
         self.cold_heap.clear()
@@ -203,9 +209,88 @@ class StagedUpper:
         restart = cursor is not None and self.cursor is not None and cursor['session'] != self.cursor['session']
         self._apply(status, reset=restart, full=True)
         self.cursor = cursor
+        self.layout_cursor = status.get('layout_cursor')
+        self.write_sequence = status['sequence']
+        if self.layout_cursor is not None:
+            self.layout_members.clear()
+            for page in status['pages']:
+                chunk, member = divmod(page['logical'] // 4096, 64)
+                self.layout_members[chunk * 64 * 4096] = self.layout_members.get(chunk * 64 * 4096, 0) | (1 << member)
         self.metrics['full_polls'] += 1
 
+    def _poll_layout(self):
+        status = self.service.call('layout_changes', cursor=self.layout_cursor, compact_directory=not self.stop.is_set())
+        cursor, reset = status['layout_cursor'], status['reset']
+        revision, sequence = status['layout_revision'], status['sequence']
+        require(isinstance(reset, bool) and cursor['identity'] == status['identity'] and
+                cursor['revision'] == revision and status['chunk_pages'] == 64,
+                'invalid layout cursor response')
+        require(reset or (cursor['identity'] == self.layout_cursor['identity'] and
+                          cursor['session'] == self.layout_cursor['session'] and
+                          revision >= self.layout_cursor['revision'] and
+                          sequence >= self.write_sequence), 'layout cursor moved backwards')
+        start = 0 if reset else self.layout_cursor['revision']
+        require(status['from_revision'] == start, 'layout response skipped cursor')
+        pages, members, previous = [], {}, (start, -1)
+        for chunk in status['chunks']:
+            logical, version, mask = chunk['logical'], chunk['revision'], chunk['members']
+            require(isinstance(logical, int) and logical >= 0 and logical % (64 * 4096) == 0 and
+                    logical not in members and start < version <= revision and
+                    previous < (version, logical), 'invalid layout chunk revision')
+            require(isinstance(mask, int) and 0 < mask < (1 << 64), 'invalid chunk membership')
+            old_mask = 0 if reset else self.layout_members.get(logical, 0)
+            require(mask & old_mask == old_mask, 'layout lost registered members')
+            seen, end = 0, 0
+            for run in chunk['runs']:
+                first, count, offset = run['first'], run['pages'], run['offset']
+                require(isinstance(first, int) and isinstance(count, int) and
+                        first >= end and count > 0 and first + count <= 64,
+                        'invalid layout run')
+                require(offset is None or (isinstance(offset, int) and offset >= 4096 and offset % 4096 == 0),
+                        'invalid payload location')
+                seen |= ((1 << count) - 1) << first
+                end = first + count
+                for page in range(first, end):
+                    address = logical + page * 4096
+                    require(address + 4096 <= status['length'], 'layout exceeds device')
+                    physical = None if offset is None else offset + (page - first) * 4096
+                    old = None if reset else self.latest.get(address)
+                    if old is not None and old['offset'] == physical:
+                        continue
+                    # Older uppers may still contain ZERO overrides; their first
+                    # write registers a physical slot. DATA slots stay stable.
+                    require(old is None or old['offset'] is None, 'stable layout slot changed')
+                    pages.append(dict(identity=status['identity'], logical=address, offset=physical,
+                                      sequence=sequence,
+                                      allocation_generation=1 if old is None else old.get('allocation_generation', 1) + 1))
+            require(seen == mask, 'layout runs differ from membership')
+            members[logical] = mask
+            previous = (version, logical)
+        require(previous[0] == revision, 'incomplete layout revision stream')
+        self._apply(dict(status, pages=pages), reset=reset)
+        self.layout_members.update(members)
+        require(len(self.latest) == status['receipt_pages'] and
+                len(self.layout_members) == status['layout_chunks'], 'incomplete incremental layout set')
+        if self.prepare and (members or reset):
+            started = time.perf_counter_ns()
+            self.prepared = self.prepare(status)
+            self.metrics["index_prepare_ms"] += (time.perf_counter_ns() - started) / 1e6
+        if self.prepared:
+            status['prepared'] = self.prepared
+        self.layout_cursor = cursor
+        self.write_sequence = sequence
+        self.metrics['layout_polls'] += 1
+        self.metrics['received_chunks'] += len(members)
+        self.metrics['cursor_resets'] += int(reset)
+        return status
+
     def _poll(self):
+        if self.prepare is None:
+            self.prepare = getattr(self.service, 'prepare_layout', None)
+            if self.prepare is not None:
+                self.layout_cursor = None  # Bootstrap the worker with the full layout once.
+        if self.layout_cursor is not None or self.prepare:
+            return self._poll_layout()
         # A full bootstrap also negotiates old services without receipt cursors.
         if self.cursor is None:
             status = self.service.call('status')
@@ -239,13 +324,13 @@ class StagedUpper:
             finally:
                 self.metrics['cpu_seconds'] += time.thread_time() - started
 
-    def finalize(self):
+    def finalize(self, *, compact=False):
         self.stop.set()
         self.thread.join(timeout=65)
         require(not self.thread.is_alive(), 'staging worker did not drain')
         if self.error:
             raise self.error
-        if self.cursor is not None:
+        if self.cursor is not None or self.layout_cursor is not None or self.prepare or getattr(self.service, 'prepare_layout', None):
             # Stop writers before this final cursor exchange. Sequence, epoch,
             # session and complete-set count are checked by _poll; begin also
             # compares all logical keys with the guest and seal checks the
@@ -254,7 +339,7 @@ class StagedUpper:
                 status = self._poll()
             except ValueError as error:
                 raise ValueError('incomplete final receipt set: ' + str(error)) from error
-            return dict(status, pages=[self.latest[k] for k in sorted(self.latest)])
+            return status if compact else dict(status, pages=[self.latest[k] for k in sorted(self.latest)])
         status = self.service.call('status')
         self._update(status)
         require(self.latest == {p['logical']: p for p in status['pages']}, 'incomplete final receipt set')

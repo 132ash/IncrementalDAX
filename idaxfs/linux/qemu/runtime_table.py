@@ -37,8 +37,11 @@ class RuntimeTable:
     def apply(self, delta):
         if delta['length'] != self.length or delta['generation'] < self.generation:
             raise ValueError('stale or mismatched delta')
+        extents = delta['extents']
+        if delta.get('compact_extents'):
+            extents = [dict(zip(('logical', 'offset', 'length', 'binding', 'generation'), e)) for e in extents]
         end = 0
-        for e in delta['extents']:
+        for e in extents:
             if (e['logical'] < end or e['length'] <= 0 or
                     (e['logical'] | e['offset'] | e['length']) % PAGE or
                     e['logical'] + e['length'] > self.length):
@@ -50,7 +53,7 @@ class RuntimeTable:
                             e, logical=e['logical'] + off, offset=e['offset'] + off, length=PAGE):
                         raise ValueError('conflicting generation retry')
         # Only delta pages are visited. Validation precedes any mutation.
-        for e in delta['extents']:
+        for e in extents:
             for off in range(0, e['length'], PAGE):
                 self.overrides[e['logical'] + off] = dict(
                     e, logical=e['logical'] + off, offset=e['offset'] + off, length=PAGE)

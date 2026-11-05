@@ -13,6 +13,7 @@ ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'Cargo.toml').is
 sys.path.insert(0, str(ROOT / 'tests/guest/shared'))
 from run import VM, initrd, save
 from overlaybd import OverlayService
+from snapshot_sources import load_manifests
 
 
 def report(vm, marker):
@@ -41,8 +42,7 @@ def main():
     args.validation_dir.mkdir(parents=True, exist_ok=True)
     work = ROOT / 'runtime/runs' / f's14-{time.time_ns()}'
     work.mkdir()
-    manifest = json.loads((args.source / 'normalized/manifest.json').read_text())
-    sources = [manifest] + [json.loads((args.source / f'checkpoint/delta-{g}.json').read_text()) for g in (2, 3)]
+    sources = load_manifests(args.source, ROOT / 'target/debug/idax-control', subprocess.run)
     vms, services, reports = [], [], []
     try:
         for child, generation in enumerate((2, 3, 3, 3)):

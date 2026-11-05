@@ -34,16 +34,45 @@ void idax_upper_unlock(struct idax_upper *u)
     up_write(&u->lock);
 }
 
+/* Cache hits hold a range only around bounded, no-fault copies. */
+static bool range_spin = true;
+module_param(range_spin, bool, 0444);
+MODULE_PARM_DESC(range_spin, "Use rw spinlocks for bounded cached copies");
+struct idax_range_lock {
+    union {
+        rwlock_t spin;
+        struct rw_semaphore sem;
+    };
+};
+static void range_read_lock(struct idax_range_lock *lock)
+{
+    if (range_spin) read_lock(&lock->spin); else down_read(&lock->sem);
+}
+static void range_read_unlock(struct idax_range_lock *lock)
+{
+    if (range_spin) read_unlock(&lock->spin); else up_read(&lock->sem);
+}
+static void range_write_lock(struct idax_range_lock *lock)
+{
+    if (range_spin) write_lock(&lock->spin); else down_write(&lock->sem);
+}
+static void range_write_unlock(struct idax_range_lock *lock)
+{
+    if (range_spin) write_unlock(&lock->spin); else up_write(&lock->sem);
+}
+
 struct private_page {
     struct folio *folio;
     struct list_head resident_node;
     struct list_head reclaim_node;
     union {
         struct mutex lock; /* per-page access_mode 0/1 */
-        struct rw_semaphore *range; /* logical chunk, access_mode 2 */
+        struct idax_range_lock *range; /* logical chunk, access_mode 2 */
     } access;
     u64 offset;
     u64 sequence;
+    u64 registered_offset;
+    bool registered;
     unsigned long dirty_since;
     bool dirty;
     bool mapped_writable;
@@ -98,7 +127,7 @@ struct page_state {
     const void *shared;
 };
 struct state_chunk {
-    struct rw_semaphore access_lock;
+    struct idax_range_lock access_lock;
     struct page_state pages[IDAX_CACHE_PAGES] ____cacheline_aligned_in_smp;
 };
 static struct kmem_cache *state_cache;
@@ -119,7 +148,7 @@ static void free_state_chunk(struct state_chunk *chunk)
         kfree(chunk);
 }
 
-static struct rw_semaphore *state_access_lock(struct page_state *state, u64 logical)
+static struct idax_range_lock *state_access_lock(struct page_state *state, u64 logical)
 {
     unsigned int slot = (logical >> PAGE_SHIFT) & (IDAX_CACHE_PAGES - 1);
     struct state_chunk *chunk = container_of(state - slot, struct state_chunk, pages[0]);
@@ -148,7 +177,10 @@ static struct page_state *page_state(struct idax_upper *u, u64 offset, bool crea
                          kzalloc(sizeof(*c), GFP_NOIO);
         if (!c)
             return NULL;
-        init_rwsem(&c->access_lock);
+        if (range_spin)
+            rwlock_init(&c->access_lock.spin);
+        else
+            init_rwsem(&c->access_lock.sem);
         if (xa_err(xa_store(&u->states, index >> IDAX_CACHE_SHIFT, c, GFP_NOIO))) {
             free_state_chunk(c);
             return NULL;
@@ -575,7 +607,7 @@ static noinline ssize_t cached_rw_general(struct idax_upper *u, struct address_s
     while (done < len) {
         struct file_chunk *chunk = NULL;
         pgoff_t chunk_index = 0;
-        struct rw_semaphore *range = NULL;
+        struct idax_range_lock *range = NULL;
         struct rw_semaphore *gate = &u->cache_gates[
             (unsigned int)raw_smp_processor_id() & (IDAX_CACHE_GATES - 1)].lock;
         struct private_page *locked_page = NULL;
@@ -622,7 +654,7 @@ static noinline ssize_t cached_rw_general(struct idax_upper *u, struct address_s
                         break;
                     n += min_t(size_t, PAGE_SIZE, len - done - n);
                 }
-                if (range) { up_read(range); range = NULL; }
+                if (range) { range_read_unlock(range); range = NULL; }
                 up_read(gate);
                 copied = _copy_mc_to_iter(address + within, n, iter);
                 stats.copy_calls++;
@@ -634,17 +666,17 @@ static noinline ssize_t cached_rw_general(struct idax_upper *u, struct address_s
             }
             if (!p->folio) { stop = true; goto unlock_upper; }
             if (access_mode == 2) {
-                struct rw_semaphore *next = direct_lock ? p->access.range :
+                struct idax_range_lock *next = direct_lock ? p->access.range :
                                             state_access_lock(state, p->offset);
                 if (range != next) {
                     if (range) {
-                        if (write) up_write(range); else up_read(range);
+                        if (write) range_write_unlock(range); else range_read_unlock(range);
                     }
                     range = next;
                     if (write)
-                        down_write(range);
+                        range_write_lock(range);
                     else {
-                        down_read(range);
+                        range_read_lock(range);
                         stats.range_read_locks++;
                     }
                 }
@@ -680,7 +712,7 @@ static noinline ssize_t cached_rw_general(struct idax_upper *u, struct address_s
             /* An aliased or faulting destination consumes a stable snapshot
              * after releasing every cache/data lock. Reuse it for this call. */
             if (!buffer)
-                buffer = kmalloc(PAGE_SIZE, GFP_NOIO);
+                buffer = kmalloc(PAGE_SIZE, range && range_spin ? GFP_ATOMIC : GFP_NOIO);
             if (!buffer) { ret = -ENOMEM; stop = true; goto unlock_upper; }
             memcpy(buffer, folio_address(p->folio) + within, n);
             stats.snapshot_bytes += n;
@@ -688,7 +720,7 @@ static noinline ssize_t cached_rw_general(struct idax_upper *u, struct address_s
                 mutex_unlock(&locked_page->access.lock);
                 locked_page = NULL;
             }
-            if (range) { up_read(range); range = NULL; }
+            if (range) { range_read_unlock(range); range = NULL; }
             up_read(gate);
             copied = copy_to_iter(buffer, n, iter);
             stats.copy_calls++;
@@ -703,7 +735,7 @@ unlock_upper:
         if (locked_page)
             mutex_unlock(&locked_page->access.lock);
         if (range) {
-            if (write) up_write(range); else up_read(range);
+            if (write) range_write_unlock(range); else range_read_unlock(range);
         }
         up_read(gate);
         if (stop)
@@ -732,7 +764,8 @@ static ssize_t cached_rw_single(struct idax_upper *u, struct address_space *mapp
                                 loff_t pos, size_t len, struct iov_iter *iter,
                                 u64 cookie)
 {
-    struct rw_semaphore *gate, *range;
+    struct rw_semaphore *gate;
+    struct idax_range_lock *range;
     struct file_chunk *chunk;
     struct page_state *state;
     struct private_page *p;
@@ -773,18 +806,18 @@ static ssize_t cached_rw_single(struct idax_upper *u, struct address_space *mapp
         goto unlock_gate;
     range = direct_lock ? p->access.range : state_access_lock(state, p->offset);
     if (write)
-        down_write(range);
+        range_write_lock(range);
     else
-        down_read(range);
+        range_read_lock(range);
     copied = copy_nofault(u, p, within, len, iter, write);
     if (!write && unlikely(copied != len)) {
         /* Faulting destinations consume a snapshot after dropping the cache
          * locks, just as in the batched path. Preserve any copied prefix. */
         size_t left = len - copied;
-        void *buffer = kmalloc(left, GFP_NOIO);
+        void *buffer = kmalloc(left, range_spin ? GFP_ATOMIC : GFP_NOIO);
         if (buffer)
             memcpy(buffer, folio_address(p->folio) + within + copied, left);
-        up_read(range);
+        range_read_unlock(range);
         up_read(gate);
         if (buffer) {
             size_t tail = copy_to_iter(buffer, left, iter);
@@ -797,9 +830,9 @@ static ssize_t cached_rw_single(struct idax_upper *u, struct address_space *mapp
         return copied ? copied : ret;
     }
     if (write)
-        up_write(range);
+        range_write_unlock(range);
     else {
-        up_read(range);
+        range_read_unlock(range);
         account_read(u, copied);
     }
     ret = copied;
@@ -1098,6 +1131,46 @@ void idax_upper_detach(struct idax_upper *u)
     u->bdev = NULL;
 }
 
+/* Membership is monotonic within an epoch. Validate each new member once;
+ * registration changes no data-path offset and remains valid across rewrites. */
+void idax_upper_reset_registration(struct idax_upper *u)
+{
+    struct private_page *p;
+    unsigned long index;
+    if (!u) return;
+    idax_upper_lock(u);
+    xa_for_each(&u->pages, index, p) p->registered = false;
+    idax_upper_unlock(u);
+}
+int idax_upper_register(struct idax_upper *u, const struct idax_stage_range *r,
+                        u32 count, u64 *added)
+{
+    u32 i;
+    u64 n;
+    struct private_page *p;
+    int ret = -EINVAL;
+    *added = 0;
+    idax_upper_lock(u);
+    for (i = 0; i < count; i++) {
+        for (n = 0; n < r[i].extent.length; n += PAGE_SIZE) {
+            p = xa_load(&u->pages, (r[i].extent.logical + n) >> PAGE_SHIFT);
+            if (!p || (p->registered && p->registered_offset != r[i].physical + n))
+                goto out;
+        }
+    }
+    for (i = 0; i < count; i++) {
+        for (n = 0; n < r[i].extent.length; n += PAGE_SIZE) {
+            p = xa_load(&u->pages, (r[i].extent.logical + n) >> PAGE_SHIFT);
+            if (!p->registered) { p->registered = true; (*added)++; }
+            p->registered_offset = r[i].physical + n;
+        }
+    }
+    ret = 0;
+out:
+    idax_upper_unlock(u);
+    return ret;
+}
+
 int idax_upper_dump(struct idax_upper *u, struct idax_change *out, u32 count)
 {
     struct private_page *p;
@@ -1121,7 +1194,7 @@ void idax_upper_quiesce(struct idax_upper *u, bool quiesced)
     u->quiesced = quiesced;
     if (!quiesced)
         u->io_frozen = false;
-    if (quiesced)
+    if (quiesced && !u->lazy_handoff)
         retire_cache(u);
     idax_upper_unlock(u);
     /* PREPARE calls this before freeze_super. Dropping a deleted inode after
@@ -1307,13 +1380,13 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
     unsigned int count = 0, allocated = 0;
     int ret = 0;
 
-    idax_upper_lock(u);
+    down_write(&u->lock);
     ret = u->error;
     if (ret || !xa_marked(&u->pages, XA_MARK_0)) {
-        idax_upper_unlock(u);
+        up_write(&u->lock);
         return ret;
     }
-    idax_upper_unlock(u);
+    up_write(&u->lock);
     batch = kcalloc(window, sizeof(*batch), GFP_NOIO);
     if (!batch)
         return -ENOMEM;
@@ -1325,7 +1398,7 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
             unsigned int nr = 0, end;
             bool mapped = false;
 
-            idax_upper_lock(u);
+            down_write(&u->lock);
             ret = u->error;
             while (!ret && nr < min_t(unsigned int, IDAX_WRITEBACK_BATCH,
                                       min(window, budget - count) - n) &&
@@ -1333,7 +1406,7 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
                 batch[n + nr].page = p;
                 batch[n + nr++].index = index++;
             }
-            idax_upper_unlock(u);
+            up_write(&u->lock);
             if (ret || !nr)
                 break;
             end = n + nr;

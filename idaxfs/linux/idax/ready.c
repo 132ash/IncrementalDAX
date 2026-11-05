@@ -32,7 +32,7 @@ long idax_ready_ioctl(struct idax_device *d, void __user *arg)
     mutex_lock(&d->lock);
     if (a.id >= IDAX_MAX_VIEWS || !(v = d->views[a.id]))
         goto out;
-    if (v->dying || v->configuring || v->paused || v->checkpoint_state ||
+    if (v->dying || v->configuring || v->candidate || v->paused || v->checkpoint_state ||
         a.view_generation != v->generation || a.extent.logical >= v->length)
         goto out;
     /* Serialize against a complete-page write that needs no old source data. */

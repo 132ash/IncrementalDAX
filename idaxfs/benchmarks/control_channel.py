@@ -17,14 +17,21 @@ class Channel:
         self.on_event = None
         self.wait_ns = 0
 
-    def send(self, name, value):
-        message = dict(name=name, value=value)
-        data = memoryview((json.dumps(message, separators=(',', ':')) + '\n').encode())
+    def _write(self, data):
+        data = memoryview(data)
         while data:
             written = self.stream.write(data)
             if not written:
                 raise RuntimeError('checkpoint control write made no progress')
             data = data[written:]
+
+    def send(self, name, value):
+        message = dict(name=name, value=value)
+        if isinstance(value, bytes):
+            message = dict(name=name, binary_bytes=len(value))
+        self._write((json.dumps(message, separators=(',', ':')) + '\n').encode())
+        if isinstance(value, bytes):
+            self._write(value)
         self.stream.flush()
         self._record('send', message)
 
@@ -37,12 +44,25 @@ class Channel:
                     raise RuntimeError('checkpoint control channel closed or oversized message')
                 message = json.loads(line)
                 key = message['name']
-                if self.on_event and self.on_event(key, message['value']):
+                value = message.get('value')
+                if 'binary_bytes' in message:
+                    size = message['binary_bytes']
+                    if type(size) is not int or not 0 <= size <= 64 << 20:
+                        raise RuntimeError('invalid checkpoint binary size')
+                    chunks, remaining = [], size
+                    while remaining:
+                        chunk = self.stream.read(remaining)
+                        if not chunk:
+                            raise RuntimeError('truncated checkpoint binary message')
+                        chunks.append(chunk)
+                        remaining -= len(chunk)
+                    value = b''.join(chunks)
+                if self.on_event and self.on_event(key, value):
                     self._record('receive', message)
                     continue
                 if key in self.pending or len(self.pending) >= 8:
                     raise RuntimeError('duplicate or out-of-order checkpoint message')
-                self.pending[key] = message['value']
+                self.pending[key] = value
                 self._record('receive', message)
             return self.pending.pop(name)
         finally:

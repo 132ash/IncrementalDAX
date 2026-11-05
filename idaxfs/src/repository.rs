@@ -12,13 +12,27 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, Weak},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, Weak,
+    },
     time::Instant,
 };
 
 pub(crate) struct NodeLease {
     _children: Vec<Arc<NodeLease>>,
     _layers: Vec<Arc<Layer>>,
+    pending: Vec<Arc<AtomicBool>>,
+}
+pub struct PreparedView {
+    _view: ViewIndex,
+    _lease: Option<Arc<NodeLease>>,
+    root: Vec<u8>,
+}
+impl PreparedView {
+    pub fn root_record(&self) -> &[u8] {
+        &self.root
+    }
 }
 #[derive(Default, serde::Serialize)]
 pub struct PinStats {
@@ -62,6 +76,36 @@ impl ViewRepository {
     pub fn pin(&self, view: &ViewIndex) -> Result<ViewHandle> {
         self.pin_counted(view).map(|(handle, _)| handle)
     }
+    pub fn prepare_view(
+        &self,
+        view: &ViewIndex,
+        source: &Arc<Layer>,
+    ) -> Result<(PreparedView, SaveStats)> {
+        let _transaction = self.transaction()?;
+        self.layers
+            .lock()
+            .unwrap()
+            .insert(source.record().id, Arc::downgrade(source));
+        let mut stats = SaveStats::default();
+        let start = Instant::now();
+        let lease = self.pin_node(&view.root, &mut stats.pin)?;
+        stats.pin_ms = start.elapsed().as_secs_f64() * 1000.0;
+        let start = Instant::now();
+        let (stored, index) = view.persist_profiled(self.catalog.root())?;
+        stats.index = index;
+        stats.index_ms = start.elapsed().as_secs_f64() * 1000.0;
+        Ok((
+            PreparedView {
+                _view: view.clone(),
+                _lease: lease,
+                root: serde_json::to_vec(&stored)?,
+            },
+            stats,
+        ))
+    }
+    pub fn load_prepared(&self, bytes: &[u8]) -> Result<ViewIndex> {
+        serde_json::from_slice::<StoredView>(bytes)?.load(self.catalog.root())
+    }
     pub fn pin_counted(&self, view: &ViewIndex) -> Result<(ViewHandle, PinStats)> {
         let _transaction = self.transaction()?;
         self.layers
@@ -70,6 +114,12 @@ impl ViewRepository {
             .retain(|_, layer| layer.strong_count() > 0);
         let mut stats = PinStats::default();
         let lease = self.pin_node(&view.root, &mut stats)?;
+        ensure!(
+            lease
+                .as_ref()
+                .is_none_or(|l| l.pending.iter().all(|r| r.load(Ordering::Acquire))),
+            "view references an unpublished candidate"
+        );
         Ok((
             ViewHandle {
                 view: view.clone(),
@@ -112,9 +162,20 @@ impl ViewRepository {
                 layers.push(layer);
             }
         }
+        let mut pending = Vec::new();
+        for flag in children
+            .iter()
+            .flat_map(|c| c.pending.iter())
+            .chain(layers.iter().map(|l| &l.ready))
+        {
+            if !flag.load(Ordering::Acquire) && !pending.iter().any(|p| Arc::ptr_eq(p, flag)) {
+                pending.push(flag.clone());
+            }
+        }
         let lease = Arc::new(NodeLease {
             _children: children,
             _layers: layers,
+            pending,
         });
         leases.insert(self.catalog.root().into(), Arc::downgrade(&lease));
         Ok(Some(lease))

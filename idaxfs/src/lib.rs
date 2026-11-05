@@ -9,6 +9,7 @@ mod index_store;
 pub mod instance;
 #[cfg(feature = "overlaybd")]
 pub mod overlay_upper;
+pub mod prepared;
 pub mod repository;
 #[cfg(feature = "overlaybd")]
 pub mod runtime_layers;

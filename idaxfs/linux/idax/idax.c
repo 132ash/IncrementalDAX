@@ -110,6 +110,9 @@ const struct idax_extent *idax_base_lookup(struct idax_view *v, u64 offset)
 
 const struct idax_extent *idax_lookup(struct idax_view *v, u64 offset)
 {
+    struct idax_map_chunk *chunk = xa_load(&v->chunks, offset >> 18);
+    if (chunk && (chunk->members & BIT_ULL((offset >> PAGE_SHIFT) & 63)))
+        return &chunk->pages[(offset >> PAGE_SHIFT) & 63];
     const struct idax_extent *ready = xa_load(&v->ready_pages, offset >> PAGE_SHIFT);
     return ready ?: idax_base_lookup(v, offset);
 }
@@ -179,6 +182,14 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
             if (n > PAGE_SIZE - offset_in_page(pos) &&
                 xa_find(&v->ready_pages, &next, ULONG_MAX, XA_PRESENT))
                 n = min_t(u64, n, ((u64)next << PAGE_SHIFT) - pos);
+            if (!xa_empty(&v->chunks)) {
+                struct idax_map_chunk *c = xa_load(&v->chunks, pos >> 18);
+                unsigned page = (pos >> PAGE_SHIFT) & 63;
+                u64 members = c && page < 63 ? c->members & (~0ULL << (page + 1)) : 0;
+                u64 boundary = ((pos >> 18) + 1) << 18;
+                if (members) boundary = (pos & ~((1ULL << 18) - 1)) + (__ffs64(members) << PAGE_SHIFT);
+                n = min_t(u64, n, boundary - pos);
+            }
             address = v->dev->address + e->offset + pos - e->logical;
             if (v->upper)
                 idax_upper_cache_shared(v->upper, mapping, file_pos + done,
@@ -484,6 +495,8 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
         return -ENOMEM;
     }
     xa_init(&v->ready_pages);
+    xa_init(&v->chunks);
+    INIT_WORK(&v->retire_work, idax_retire_work);
     init_rwsem(&v->fault_gate);
     mutex_init(&v->upper_lifetime);
     v->io_queue = alloc_ordered_workqueue("idax%u", WQ_MEM_RECLAIM, id);
@@ -587,11 +600,14 @@ static int destroy_view(struct idax_device *d, unsigned int id)
     kill_dax(v->dax); /* waits for kernel direct-access readers */
     put_dax(v->dax);
     put_disk(v->disk);
+    flush_work(&v->retire_work);
+    idax_cancel_stage(v);
     idax_upper_close(v->upper);
     mutex_lock(&d->lock);
     d->views[id] = NULL;
     idax_view_release(v);
     idax_release_ready(v);
+    idax_release_chunks(v);
     kvfree(v->extents);
     kvfree(v->bindings);
     kfree(v);
@@ -727,7 +743,21 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return -EPERM;
     if (cmd == IDAX_READY_PAGE)
         return idax_ready_ioctl(d, arg);
-    if ((_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12) || cmd == IDAX_RECEIPTS)
+    if (cmd == IDAX_CHECKPOINT_STATS) {
+        struct idax_checkpoint_stats a;
+        struct idax_view *v;
+        if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
+        mutex_lock(&d->lock);
+        if (a.id >= IDAX_MAX_VIEWS || !(v = d->views[a.id])) { mutex_unlock(&d->lock); return -ENOENT; }
+        a.retired_bytes = v->retired_bytes;
+        a.retire_ns = READ_ONCE(v->retire_ns);
+        a.retired_epochs = READ_ONCE(v->retired_view) ? 1 : 0;
+        a.tail_pages = v->tail_pages;
+        a.tail_chunks = v->tail_chunks;
+        mutex_unlock(&d->lock);
+        return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
+    }
+    if ((_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12) || cmd == IDAX_RECEIPTS || (_IOC_NR(cmd) >= 20 && _IOC_NR(cmd) <= 22) || cmd == IDAX_PREPARE_RANGES)
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {

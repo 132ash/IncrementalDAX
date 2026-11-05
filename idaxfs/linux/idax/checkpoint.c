@@ -4,9 +4,25 @@
 #include <linux/file.h>
 #include <linux/fs/super.h>
 #include <linux/uaccess.h>
+#include <linux/rcupdate.h>
+#include <linux/moduleparam.h>
 #include "view.h"
 #include "protocol.h"
 #include "handoff.h"
+
+/* GPL-exported by kernel/rcu/update.c; the declarations live in RCU's
+ * internal header in this kernel. Tiny RCU already has immediate GPs. */
+#ifdef CONFIG_TREE_RCU
+extern void rcu_expedite_gp(void);
+extern void rcu_unexpedite_gp(void);
+#else
+static inline void rcu_expedite_gp(void) { }
+static inline void rcu_unexpedite_gp(void) { }
+#endif
+
+static bool expedited_freeze = true;
+module_param(expedited_freeze, bool, 0444);
+MODULE_PARM_DESC(expedited_freeze, "Expedite RCU grace periods during checkpoint freeze");
 
 static int prepare(struct idax_view *v, struct idax_checkpoint *a)
 {
@@ -25,12 +41,22 @@ static int prepare(struct idax_view *v, struct idax_checkpoint *a)
         ret = -EINVAL;
         goto put;
     }
+    /* Retired caches can drop the last inode reference and enter ext4
+     * eviction. Drain them before freezing that filesystem, including cuts
+     * that had no runtime STAGE call. */
+    flush_work(&v->retire_work);
     ret = v->upper->resident ? idax_capture(v->upper, &v->scanned_inodes) :
         dax_private_quiesce(sb, &v->scanned_inodes);
     if (ret)
         goto put;
     idax_upper_quiesce(v->upper, true);
+    /* All three freeze levels still drain their writers in VFS order. Only
+     * their RCU grace periods use the expedited implementation during PREPARE. */
+    if (expedited_freeze)
+        rcu_expedite_gp();
     ret = freeze_super(sb, FREEZE_HOLDER_USERSPACE, NULL);
+    if (expedited_freeze)
+        rcu_unexpedite_gp();
     if (ret) {
         idax_upper_quiesce(v->upper, false);
         goto put;
@@ -103,6 +129,8 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
         return 0;
     if (v->checkpoint_state == 4)
         return restore_aliases(v);
+    if (v->upper->lazy_handoff || !xa_empty(&v->chunks))
+        return -EOPNOTSUPP;
     if (v->checkpoint_state != 2 || a->count != v->upper->count ||
         a->count > IDAX_MAX_EXTENTS)
         return -EINVAL;
@@ -237,6 +265,8 @@ static int resume(struct idax_view *v, bool abort)
     fput(v->checkpoint_mount);
     v->checkpoint_mount = NULL;
     v->checkpoint_state = 0;
+    if (v->retired_view)
+        queue_work(system_unbound_wq, &v->retire_work);
     return 0;
 }
 
@@ -256,7 +286,7 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
         ret = -EBUSY;
         goto unlock;
     }
-    if (cmd != IDAX_PREPARE && cmd != IDAX_CHECKPOINT_STATUS &&
+    if (cmd != IDAX_PREPARE && cmd != IDAX_PREPARE_RANGES && cmd != IDAX_STAGE && cmd != IDAX_CANCEL_STAGE && cmd != IDAX_CHECKPOINT_STATUS &&
         a.generation != v->checkpoint_generation) {
         ret = -ESTALE;
         goto unlock;
@@ -278,7 +308,14 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
         }
         break;
     }
-    case IDAX_PREPARE: ret = prepare(v, &a); break;
+    case IDAX_STAGE: ret = idax_stage(v, &a); break;
+    case IDAX_ACTIVATE: ret = idax_activate(v, &a); break;
+    case IDAX_CANCEL_STAGE: idax_cancel_stage(v); ret = 0; break;
+    case IDAX_PREPARE:
+    case IDAX_PREPARE_RANGES:
+        if (v->upper && !v->checkpoint_state) v->upper->lazy_handoff = cmd == IDAX_PREPARE_RANGES;
+        ret = prepare(v, &a);
+        break;
     case IDAX_DETACH:
         if (v->checkpoint_state == 1) {
             idax_upper_detach(v->upper);
@@ -296,7 +333,7 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
     v->configuring = false;
     a.state = v->checkpoint_state;
     a.generation = v->checkpoint_generation;
-    a.scanned_inodes = v->scanned_inodes;
+    a.scanned_inodes = cmd == IDAX_STAGE || cmd == IDAX_ACTIVATE ? v->staged_revision : v->scanned_inodes;
     if (cmd != IDAX_DUMP && v->upper)
         a.count = v->upper->count;
 unlock:

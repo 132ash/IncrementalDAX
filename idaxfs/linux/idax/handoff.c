@@ -30,6 +30,7 @@ struct idax_alias {
 struct idax_mapping {
     struct list_head node, aliases;
     struct hlist_node by_offset, by_page;
+    struct rb_node order;
     struct inode *inode;
     pgoff_t index;
     u64 logical;
@@ -138,6 +139,20 @@ static void request_mapping_scan(struct idax_upper *u)
     spin_unlock_irqrestore(&u->candidate_lock, flags);
 }
 
+static void order_insert(struct idax_upper *u, struct idax_mapping *m)
+{
+    struct rb_node **link = &u->mapping_order.rb_node, *parent = NULL;
+    while (*link) {
+        struct idax_mapping *old = rb_entry(*link, struct idax_mapping, order);
+        bool left = m->inode != old->inode ? (unsigned long)m->inode < (unsigned long)old->inode :
+            m->index != old->index ? m->index < old->index : (unsigned long)m < (unsigned long)old;
+        parent = *link;
+        link = left ? &parent->rb_left : &parent->rb_right;
+    }
+    rb_link_node(&m->order, parent, link);
+    rb_insert_color(&m->order, &u->mapping_order);
+}
+
 int idax_track(struct idax_upper *u, struct address_space *mapping,
                pgoff_t index, struct page *page, u64 logical)
 {
@@ -181,6 +196,7 @@ int idax_track(struct idax_upper *u, struct address_space *mapping,
         request_mapping_scan(u);
     }
     list_add_tail(&m->node, &u->mappings);
+    order_insert(u, m);
     hash_add(u->mapping_offsets, &m->by_offset, offset_key(mapping, index));
     hash_add(u->mapping_pages, &m->by_page, (unsigned long)page);
     u->mapping_count++;
@@ -200,6 +216,7 @@ static void retire_mapping(struct idax_upper *u, struct idax_mapping *m,
     if (hash_hashed(&m->by_offset))
         hash_del(&m->by_offset);
     hash_del(&m->by_page);
+    rb_erase(&m->order, &u->mapping_order);
     list_move_tail(&m->node, retired);
     u->mapping_count--;
 }
@@ -510,25 +527,14 @@ void idax_wrprotect(struct idax_upper *u, struct page *page)
     mutex_unlock(&u->mapping_lock);
 }
 
-static int mapping_order(void *unused, const struct list_head *a,
-                         const struct list_head *b)
-{
-    const struct idax_mapping *x = list_entry(a, struct idax_mapping, node);
-    const struct idax_mapping *y = list_entry(b, struct idax_mapping, node);
-    if (x->inode != y->inode)
-        return (unsigned long)x->inode > (unsigned long)y->inode ? 1 : -1;
-    return (x->index > y->index) - (x->index < y->index);
-}
-
 int idax_capture(struct idax_upper *u, u64 *scanned)
 {
     struct idax_mapping *m;
     int ret = 0;
     *scanned = 0;
-    idax_prune(u);
+    if (!u->lazy_handoff) idax_prune(u);
     mutex_lock(&u->mapping_lock);
     u->mapping_frozen = true;
-    list_sort(NULL, &u->mappings, mapping_order);
     mutex_unlock(&u->mapping_lock);
     /* Never hold the registry lock while acquiring mapping locks: a fault
      * takes invalidate_lock before registering its private offset. The frozen
@@ -538,9 +544,11 @@ int idax_capture(struct idax_upper *u, u64 *scanned)
         struct address_space *mapping = m->inode->i_mapping;
         forget_aliases(m);
         if (folio_maybe_dma_pinned(page_folio(m->page))) { ret = -EBUSY; break; }
-        i_mmap_lock_read(mapping);
-        ret = walk_page_mapping(mapping, m->index, 1, &capture_ops, m);
-        i_mmap_unlock_read(mapping);
+        if (!u->lazy_handoff) {
+            i_mmap_lock_read(mapping);
+            ret = walk_page_mapping(mapping, m->index, 1, &capture_ops, m);
+            i_mmap_unlock_read(mapping);
+        }
         if (ret)
             break;
         (*scanned)++;
@@ -548,13 +556,15 @@ int idax_capture(struct idax_upper *u, u64 *scanned)
     if (!ret) {
         struct address_space *mapping = NULL;
         pgoff_t first = 0, last = 0;
+        struct rb_node *node;
 
         /* Consecutive private offsets of one file share one native unmap:
          * notifier and TLB work is batched without touching an intervening
          * shared offset. The captured aliases still retain page identity. */
-        list_for_each_entry(m, &u->mappings, node) {
-            if (mapping == m->inode->i_mapping && m->index == last + 1) {
-                last = m->index;
+        for (node = rb_first(&u->mapping_order); node; node = rb_next(node)) {
+            m = rb_entry(node, struct idax_mapping, order);
+            if (mapping == m->inode->i_mapping && m->index <= last + 1) {
+                last = max(last, m->index);
                 continue;
             }
             if (mapping) {
@@ -633,6 +643,7 @@ void idax_forget(struct idax_upper *u)
     hash_init(u->mapping_offsets);
     hash_init(u->mapping_pages);
     u->mapping_count = 0;
+    u->mapping_order = RB_ROOT;
     mutex_unlock(&u->mapping_lock);
     list_for_each_entry_safe(m, next, &retired, node) {
         list_del(&m->node);

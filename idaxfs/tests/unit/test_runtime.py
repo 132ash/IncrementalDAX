@@ -30,8 +30,11 @@ class RuntimeTests(unittest.TestCase):
             changes = sorted(rng.sample(range(512), rng.randrange(1, 48)))
             delta = dict(length=length, generation=generation,
                          extents=[page(n * PAGE, generation, i * PAGE) for i, n in enumerate(changes)])
-            table.apply(delta)
-            table.apply(delta)
+            wire = dict(delta, compact_extents=True, extents=[
+                tuple(e[k] for k in ('logical', 'offset', 'length', 'binding', 'generation'))
+                for e in delta['extents']]) if generation % 2 else delta
+            table.apply(wire)
+            table.apply(wire)
             for e in delta['extents']:
                 oracle[e['logical'] // PAGE] = e
             exported = table.export()
@@ -116,6 +119,17 @@ class BindingTests(unittest.TestCase):
             for original, mapped in zip(extents, table['extents']):
                 self.assertEqual(original['file_offset'], mapped['offset'])
             self.assertEqual(manager.publish(manifest), table)
+            compact = dict(manifest, version=2,
+                sources=[dict(layer=1, path=str(path), device=st.st_dev, inode=st.st_ino)],
+                extents=[[e['logical'], e['length'], 0, e['file_offset']] for e in extents])
+            self.assertEqual(manager.publish(compact), table)
+            packed = manager.publish(compact, compact=True)
+            self.assertEqual(packed['extents'], [tuple(e[k] for k in
+                ('logical', 'offset', 'length', 'binding', 'generation')) for e in table['extents']])
+            for row in ([0, PAGE, -1, 0], [0, PAGE, 1, 0], [1, PAGE, 0, 0],
+                        [0, PAGE, 0, -PAGE], [0, 0, 0, 0]):
+                with self.assertRaises(ValueError):
+                    manager.publish(dict(compact, extents=[row]))
             self.assertEqual(qmp.calls.count('getfd'), 2)
             # An acknowledged middle page survives replay; missing sides bind
             # in one batch with two ranges, preserving its address/generation.

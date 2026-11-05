@@ -13,7 +13,8 @@
 #include "idax-protocol.h"
 
 typedef struct Binding {
-    bool ready;
+    bool ready, prepared;
+    void *staging;
     uint64_t generation, layer, offset, length, file_offset, refs;
     uint64_t device, inode;
     int fd, lease;
@@ -42,7 +43,7 @@ static IDaxState *device(Error **errp)
 
 static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
                       uint64_t layer, uint64_t offset, uint64_t length,
-                      uint64_t file_offset, int fd, int lease, Error **errp)
+                      uint64_t file_offset, int fd, int lease, bool prepared, Error **errp)
 {
     Binding *b;
     struct stat st;
@@ -50,14 +51,14 @@ static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
     if (index >= IDAX_MAX_BINDINGS || !generation || !layer || !length ||
         ((offset | length | file_offset) & 4095) ||
         offset >= IDAX_CAPACITY || length > IDAX_CAPACITY - offset ||
-        fstat(fd, &st) || !S_ISREG(st.st_mode) || (st.st_mode & 0222) ||
+        fstat(fd, &st) || !S_ISREG(st.st_mode) || (!prepared && (st.st_mode & 0222)) ||
         (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDONLY ||
         file_offset > st.st_size || length > st.st_size - file_offset) {
         error_setg(errp, "invalid, writable, unaligned or out-of-range binding");
         goto out;
     }
     b = &s->bindings[index];
-    if (b->ready && b->generation == generation && b->layer == layer &&
+    if ((b->ready || b->prepared) && b->generation == generation && b->layer == layer &&
         b->offset == offset && b->length == length &&
         b->file_offset == file_offset && b->device == st.st_dev &&
         b->inode == st.st_ino) {
@@ -65,13 +66,13 @@ static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
         close(lease);
         return 0; /* exact retry */
     }
-    if (b->ready || generation <= b->generation) {
+    if (b->ready || b->prepared || generation <= b->generation) {
         error_setg(errp, "binding occupied or stale generation");
         goto out;
     }
     for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
         Binding *other = &s->bindings[i];
-        if (other->ready && offset < other->offset + other->length &&
+        if ((other->ready || other->prepared) && offset < other->offset + other->length &&
             other->offset < offset + length) {
             error_setg(errp, "address overlaps a live binding");
             goto out;
@@ -80,7 +81,14 @@ static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
     /* The entire slot always has backing. Only unused zero placeholders are
      * replaced; mmap's MMU notifier invalidates any KVM placeholder mapping.
      * Existing file mappings never move. No body bytes are copied here. */
-    if (mmap(s->address + offset, length, PROT_READ,
+    void *staging = NULL;
+    if (prepared) {
+        staging = mmap(NULL, length, PROT_READ, MAP_SHARED, fd, file_offset);
+        if (staging == MAP_FAILED) {
+            error_setg_errno(errp, errno, "prepare source range");
+            goto out;
+        }
+    } else if (mmap(s->address + offset, length, PROT_READ,
              MAP_SHARED | MAP_FIXED, fd, file_offset) == MAP_FAILED) {
         int saved_errno = errno;
         /* A failed MAP_FIXED must never leave an unbacked KVM slot. */
@@ -92,7 +100,7 @@ static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
         error_setg_errno(errp, saved_errno, "map immutable range");
         goto out;
     }
-    *b = (Binding) { .ready = true, .generation = generation, .layer = layer,
+    *b = (Binding) { .ready = !prepared, .prepared = prepared, .staging = staging, .generation = generation, .layer = layer,
         .offset = offset, .length = length, .file_offset = file_offset,
         .device = st.st_dev, .inode = st.st_ino, .fd = fd, .lease = lease };
     return 1;
@@ -122,7 +130,7 @@ void qmp_x_idax_bind(uint64_t index, uint64_t generation, uint64_t layer,
         return;
     }
     bind_owned(s, index, generation, layer, offset, length, file_offset,
-               fd, lease, errp);
+               fd, lease, false, errp);
 }
 
 void qmp_x_idax_unbind(uint64_t index, uint64_t generation, Error **errp)
@@ -141,9 +149,15 @@ void qmp_x_idax_unbind(uint64_t index, uint64_t generation, Error **errp)
         error_setg(errp, "stale generation or guest references still live");
         return;
     }
-    if (!b->ready) {
+    if (b->prepared) {
+        munmap(b->staging, b->length);
+        b->prepared = false;
+        b->staging = NULL;
+        close(b->fd);
+        close(b->lease);
         return;
     }
+    if (!b->ready) { return; }
     if (mmap(s->address + b->offset, b->length, PROT_READ,
              MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) {
         int saved_errno = errno;
@@ -179,7 +193,7 @@ IdaxBindingList *qmp_x_query_idax(bool has_include_retired, bool include_retired
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = b->ready };
+            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared };
         QAPI_LIST_APPEND(tail, out);
     }
     return head;
@@ -188,29 +202,15 @@ IdaxBindingList *qmp_x_query_idax(bool has_include_retired, bool include_retired
 /* One descriptor pair and one command per source object. A failed batch
  * rolls back only newly installed records; exact retries remain untouched.
  * Retired generations stay monotonic, including rollback generations. */
-IdaxBindingList *qmp_x_idax_bind_ranges(uint64_t layer, const char *fdname,
-                                      const char *lease_fdname,
-                                      IdaxBindRangeList *ranges, Error **errp)
+static IdaxBindingList *bind_ranges_fds(IDaxState *s, bool prepared, uint64_t layer,
+    int fd, int lease, IdaxBindRangeList *ranges, Error **errp)
 {
-    IDaxState *s = device(errp);
     IdaxBindRangeList *r;
     IdaxBindingList *head = NULL, **tail = &head;
     uint64_t created[IDAX_MAX_BINDINGS];
     bool seen[IDAX_MAX_BINDINGS] = { false };
     unsigned n = 0, count = 0;
-    int fd, lease, copy_fd, copy_lease, ret;
-    if (!s) {
-        return NULL;
-    }
-    fd = monitor_get_fd(monitor_cur(), fdname, errp);
-    if (fd < 0) {
-        return NULL;
-    }
-    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
-    if (lease < 0) {
-        close(fd);
-        return NULL;
-    }
+    int copy_fd, copy_lease, ret;
     for (r = ranges; r; r = r->next) {
         IdaxBindRange *e = r->value;
         if (++count > IDAX_MAX_BINDINGS || e->index >= IDAX_MAX_BINDINGS || seen[e->index]) {
@@ -234,7 +234,7 @@ IdaxBindingList *qmp_x_idax_bind_ranges(uint64_t layer, const char *fdname,
             goto rollback;
         }
         ret = bind_owned(s, e->index, e->generation, layer, e->offset,
-                         e->length, e->file_offset, copy_fd, copy_lease, errp);
+                         e->length, e->file_offset, copy_fd, copy_lease, prepared, errp);
         if (ret < 0) {
             goto rollback;
         }
@@ -249,7 +249,7 @@ IdaxBindingList *qmp_x_idax_bind_ranges(uint64_t layer, const char *fdname,
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = b->ready };
+            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared };
         QAPI_LIST_APPEND(tail, out);
     }
     close(fd);
@@ -268,6 +268,125 @@ rollback:
     close(fd);
     close(lease);
     return NULL;
+}
+
+static IdaxBindingList *bind_ranges(bool prepared, uint64_t layer, const char *fdname,
+    const char *lease_fdname, IdaxBindRangeList *ranges, Error **errp)
+{
+    IDaxState *s = device(errp);
+    int fd, lease;
+    if (!s) { return NULL; }
+    fd = monitor_get_fd(monitor_cur(), fdname, errp);
+    if (fd < 0) { return NULL; }
+    lease = monitor_get_fd(monitor_cur(), lease_fdname, errp);
+    if (lease < 0) { close(fd); return NULL; }
+    return bind_ranges_fds(s, prepared, layer, fd, lease, ranges, errp);
+}
+
+IdaxBindingList *qmp_x_idax_prepare_more(uint64_t layer, uint64_t source_binding,
+    uint64_t source_generation, IdaxBindRangeList *ranges, Error **errp)
+{
+    IDaxState *s = device(errp);
+    Binding *b;
+    int fd, lease;
+    if (!s) { return NULL; }
+    if (source_binding >= IDAX_MAX_BINDINGS) {
+        error_setg(errp, "invalid prepared source binding");
+        return NULL;
+    }
+    b = &s->bindings[source_binding];
+    if ((!b->prepared && !b->ready) || b->layer != layer || b->generation != source_generation) {
+        error_setg(errp, "stale prepared source binding");
+        return NULL;
+    }
+    /* Reuse the already validated source and shared lease. Each added range
+     * still passes the same identity, EOF, alignment and aperture checks. */
+    fd = dup(b->fd);
+    lease = dup(b->lease);
+    if (fd < 0 || lease < 0) {
+        if (fd >= 0) { close(fd); }
+        if (lease >= 0) { close(lease); }
+        error_setg_errno(errp, errno, "duplicate prepared source");
+        return NULL;
+    }
+    return bind_ranges_fds(s, true, layer, fd, lease, ranges, errp);
+}
+
+IdaxBindingList *qmp_x_idax_bind_ranges(uint64_t layer, const char *fdname,
+    const char *lease_fdname, IdaxBindRangeList *ranges, Error **errp)
+{
+    return bind_ranges(false, layer, fdname, lease_fdname, ranges, errp);
+}
+IdaxBindingList *qmp_x_idax_prepare_ranges(uint64_t layer, const char *fdname,
+    const char *lease_fdname, IdaxBindRangeList *ranges, Error **errp)
+{
+    return bind_ranges(true, layer, fdname, lease_fdname, ranges, errp);
+}
+IdaxBindingList *qmp_x_idax_activate(uint64_t layer, uint64_t device_id, uint64_t inode, Error **errp)
+{
+    IDaxState *s = device(errp);
+    IdaxBindingList *head = NULL, **tail = &head;
+    unsigned i;
+    struct stat st;
+    bool found = false;
+    if (!s) { return NULL; }
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        Binding *b = &s->bindings[i];
+        if ((!b->ready && !b->prepared) || b->layer != layer) { continue; }
+        found = true;
+        if (b->device != device_id || b->inode != inode || fstat(b->fd, &st) ||
+            st.st_dev != device_id || st.st_ino != inode || (st.st_mode & 0222) ||
+            b->file_offset > st.st_size || b->length > st.st_size - b->file_offset) {
+            error_setg(errp, "prepared source is not immutable or identity changed");
+            return NULL;
+        }
+    }
+    if (!found) { error_setg(errp, "unknown prepared source"); return NULL; }
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        Binding *b = &s->bindings[i];
+        if (!b->prepared || b->layer != layer) { continue; }
+        if (mremap(b->staging, b->length, b->length, MREMAP_MAYMOVE | MREMAP_FIXED,
+                   s->address + b->offset) == MAP_FAILED) {
+            int saved_errno = errno;
+            /* MREMAP_FIXED may unmap the destination before failing to move
+             * the source. Keep every byte of the KVM slot backed on retry. */
+            if (mmap(s->address + b->offset, b->length, PROT_READ,
+                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) {
+                error_report("idax: cannot restore backing after failed activation");
+                exit(EXIT_FAILURE);
+            }
+            error_setg_errno(errp, saved_errno, "activate prepared mapping");
+            return NULL; /* successfully moved ranges remain queryable on retry */
+        }
+        b->staging = NULL;
+        b->prepared = false;
+        b->ready = true;
+    }
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        Binding *b = &s->bindings[i];
+        IdaxBinding *out;
+        if (!b->ready || b->layer != layer) { continue; }
+        out = g_new0(IdaxBinding, 1);
+        *out = (IdaxBinding) { .index = i, .generation = b->generation,
+            .layer = b->layer, .offset = b->offset, .length = b->length,
+            .file_offset = b->file_offset, .device = b->device,
+            .inode = b->inode, .refs = b->refs, .ready = true, .prepared = false };
+        QAPI_LIST_APPEND(tail, out);
+    }
+    return head;
+}
+void qmp_x_idax_cancel(uint64_t layer, Error **errp)
+{
+    IDaxState *s = device(errp);
+    unsigned i;
+    if (!s) { return; }
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        Binding *b = &s->bindings[i];
+        if (b->prepared && b->layer == layer) {
+            qmp_x_idax_unbind(i, b->generation, errp);
+            if (*errp) { return; }
+        }
+    }
 }
 
 static uint64_t control_read(void *opaque, hwaddr addr, unsigned size)

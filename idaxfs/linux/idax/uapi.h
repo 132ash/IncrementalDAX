@@ -109,6 +109,18 @@ struct idax_writeback_stats {
     struct idax_writeback_source source[IDAX_WB_SOURCES];
 };
 #define IDAX_WRITEBACK_STATS _IOWR('I', 19, struct idax_writeback_stats)
+/* Incremental, stable range registration. scanned_inodes carries the layout
+ * revision for STAGE/ACTIVATE. A stage acknowledges only exact upper members. */
+struct idax_stage_range { struct idax_extent extent; __u64 physical; };
+#define IDAX_STAGE _IOWR('I', 20, struct idax_checkpoint)
+#define IDAX_ACTIVATE _IOWR('I', 21, struct idax_checkpoint)
+#define IDAX_CANCEL_STAGE _IOWR('I', 22, struct idax_checkpoint)
+struct idax_checkpoint_stats {
+    __u32 id, reserved;
+    __u64 retired_bytes, retire_ns, retired_epochs, tail_pages, tail_chunks;
+};
+#define IDAX_CHECKPOINT_STATS _IOWR('I', 23, struct idax_checkpoint_stats)
+#define IDAX_PREPARE_RANGES _IOWR('I', 24, struct idax_checkpoint)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

@@ -61,10 +61,51 @@ impl Clone for Node {
 pub struct ViewIndex {
     pub(crate) length: u64,
     pub(crate) root: Option<Arc<Node>>,
+    #[serde(default)]
+    pub(crate) chunk_bits: u32,
 }
 impl ViewIndex {
     pub fn empty(length: u64) -> Self {
-        Self { length, root: None }
+        Self {
+            length,
+            root: None,
+            chunk_bits: 0,
+        }
+    }
+    /// Range leaves keep at most 64 pages of spans in each radix leaf.
+    pub fn chunked(length: u64) -> Self {
+        Self {
+            length,
+            root: None,
+            chunk_bits: 6,
+        }
+    }
+    pub fn to_chunked(&self) -> Result<Self> {
+        if self.chunk_bits == 6 {
+            return Ok(self.clone());
+        }
+        fn visit(
+            node: &Option<Arc<Node>>,
+            bits: u32,
+            base: u64,
+            out: &mut ViewIndex,
+        ) -> Result<()> {
+            if let Some(n) = node {
+                if bits == 0 {
+                    for span in &n.spans {
+                        *out =
+                            out.apply(base * PAGE_SIZE + span.offset, span.length, span.address)?;
+                    }
+                } else {
+                    visit(&n.left, bits - 1, base, out)?;
+                    visit(&n.right, bits - 1, base | (1 << (bits - 1)), out)?;
+                }
+            }
+            Ok(())
+        }
+        let mut out = Self::chunked(self.length);
+        visit(&self.root, BITS, 0, &mut out)?;
+        Ok(out)
     }
     pub fn len(&self) -> u64 {
         self.length
@@ -78,12 +119,13 @@ impl ViewIndex {
             range(u64::MAX, offset, length)?;
         }
         let mut next = self.clone();
+        let block = PAGE_SIZE << self.chunk_bits;
         let mut cursor = offset;
         while cursor < offset + length {
-            let page = cursor / PAGE_SIZE;
-            let start = cursor % PAGE_SIZE;
-            let count = (offset + length - cursor).min(PAGE_SIZE - start);
-            let (old, _) = leaf(&next.root, page);
+            let page = cursor / block;
+            let start = cursor % block;
+            let count = (offset + length - cursor).min(block - start);
+            let (old, _) = leaf(&next.root, page, BITS - self.chunk_bits);
             let mut spans = Vec::new();
             for span in old.into_iter().flat_map(|n| n.spans.iter()) {
                 if span.offset < start {
@@ -120,7 +162,7 @@ impl ViewIndex {
                     push(&mut merged, s);
                 }
             }
-            next.root = replace(&next.root, page, BITS, merged);
+            next.root = replace(&next.root, page, BITS - self.chunk_bits, merged);
             cursor += count;
         }
         Ok(next)
@@ -142,7 +184,8 @@ impl ViewIndex {
         }
         Ok(Self {
             length: self.length,
-            root: replace_pages(&self.root, BITS, changes),
+            root: replace_pages(&self.root, BITS - self.chunk_bits, self.chunk_bits, changes),
+            chunk_bits: self.chunk_bits,
         })
     }
     pub fn lookup(&self, offset: u64, length: u64) -> Result<Vec<Extent>> {
@@ -153,11 +196,12 @@ impl ViewIndex {
         range(self.length, offset, length)?;
         let mut result = Vec::new();
         let mut visits = 0;
+        let block = PAGE_SIZE << self.chunk_bits;
         let mut cursor = offset;
         while cursor < offset + length {
-            let base = cursor / PAGE_SIZE * PAGE_SIZE;
-            let end = (offset + length - base).min(PAGE_SIZE);
-            let (node, count) = leaf(&self.root, cursor / PAGE_SIZE);
+            let base = cursor / block * block;
+            let end = (offset + length - base).min(block);
+            let (node, count) = leaf(&self.root, cursor / block, BITS - self.chunk_bits);
             visits += count;
             let mut pos = cursor - base;
             for span in node.into_iter().flat_map(|n| n.spans.iter()) {
@@ -220,17 +264,25 @@ impl ViewIndex {
         ids
     }
     pub fn shares_page_index(&self, other: &Self, page: u64) -> bool {
-        match (leaf(&self.root, page).0, leaf(&other.root, page).0) {
+        match (
+            leaf(&self.root, page >> self.chunk_bits, BITS - self.chunk_bits).0,
+            leaf(
+                &other.root,
+                page >> other.chunk_bits,
+                BITS - other.chunk_bits,
+            )
+            .0,
+        ) {
             (Some(a), Some(b)) => std::ptr::eq(a, b),
             (None, None) => true,
             _ => false,
         }
     }
 }
-fn leaf(root: &Option<Arc<Node>>, page: u64) -> (Option<&Node>, usize) {
+fn leaf(root: &Option<Arc<Node>>, page: u64, bits: u32) -> (Option<&Node>, usize) {
     let mut current = root.as_deref();
     let mut visits = 0;
-    for bit in (0..BITS).rev() {
+    for bit in (0..bits).rev() {
         match current {
             Some(n) => {
                 visits += 1;
@@ -280,30 +332,68 @@ fn replace(
 fn replace_pages(
     root: &Option<Arc<Node>>,
     bits: u32,
+    chunk_bits: u32,
     changes: &[(u64, Address)],
 ) -> Option<Arc<Node>> {
     if changes.is_empty() {
         return root.clone();
     }
     if bits == 0 {
-        let address = changes[0].1;
-        return (address != Address::Zero).then(|| {
-            Arc::new(Node {
-                spans: vec![Extent {
-                    offset: 0,
+        let block = PAGE_SIZE << chunk_bits;
+        let mut spans = root.as_ref().map_or_else(Vec::new, |n| n.spans.clone());
+        for &(logical, address) in changes {
+            let start = logical % block;
+            let end = start + PAGE_SIZE;
+            let mut next = Vec::new();
+            for span in spans {
+                let stop = span.offset + span.length;
+                if span.offset < start {
+                    push(
+                        &mut next,
+                        Extent {
+                            length: span.length.min(start - span.offset),
+                            ..span.clone()
+                        },
+                    );
+                }
+                if stop > end {
+                    let first = span.offset.max(end);
+                    push(
+                        &mut next,
+                        Extent {
+                            offset: first,
+                            length: stop - first,
+                            address: span.address.advance(first - span.offset),
+                        },
+                    );
+                }
+            }
+            if address != Address::Zero {
+                next.push(Extent {
+                    offset: start,
                     length: PAGE_SIZE,
                     address,
-                }],
+                });
+            }
+            next.sort_by_key(|s| s.offset);
+            spans = Vec::new();
+            for span in next {
+                push(&mut spans, span);
+            }
+        }
+        return (!spans.is_empty()).then(|| {
+            Arc::new(Node {
+                spans,
                 ..Node::default()
             })
         });
     }
-    let split =
-        changes.partition_point(|(logical, _)| (logical / PAGE_SIZE >> (bits - 1)) & 1 == 0);
+    let split = changes
+        .partition_point(|(logical, _)| (logical / PAGE_SIZE >> (chunk_bits + bits - 1)) & 1 == 0);
     let mut next = root.as_deref().cloned().unwrap_or_default();
     next.saved = Default::default();
-    next.left = replace_pages(&next.left, bits - 1, &changes[..split]);
-    next.right = replace_pages(&next.right, bits - 1, &changes[split..]);
+    next.left = replace_pages(&next.left, bits - 1, chunk_bits, &changes[..split]);
+    next.right = replace_pages(&next.right, bits - 1, chunk_bits, &changes[split..]);
     (next.left.is_some() || next.right.is_some()).then(|| Arc::new(next))
 }
 fn push(out: &mut Vec<Extent>, span: Extent) {

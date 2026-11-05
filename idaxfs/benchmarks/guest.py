@@ -31,7 +31,7 @@ def queue_snapshot(stage):
 
 
 def emit(marker, value):
-    if marker == 'PREPARED' and 'changes' in value:
+    if marker == 'PREPARED' and isinstance(value, dict) and 'changes' in value:
         value = dict(value)
         changes = value.pop('changes')
         value.update(change_runs=encode(changes), change_count=len(changes))
@@ -44,7 +44,7 @@ def attach(control, view, *args, **kwargs):
 
 
 def ioctl(control, command, value, *args, **kwargs):
-    if command == 14:
+    if command == 14 and 'resident_mib' in config:
         value.capacity = min(config['resident_mib'], config['mib']) * 256
     return original_ioctl(control, command, value, *args, **kwargs)
 
@@ -76,7 +76,12 @@ def run(args, *a, **kw):
         from diagnostics import memory_snapshot, profile_symbols
         metadata_before = memory_snapshot(attached, 'before_probe')
     try:
+        cold = ''
+        if config.get('cold_read'):
+            cold = original_run(['/host/build/stream-read', args[1]],
+                check=True, capture_output=True, text=True).stdout
         result = original_run(command, *a, **kw)
+        result.stdout += cold
         result.stdout += json.dumps(queue_before) + '\n'
         result.stdout += json.dumps(queue_snapshot('after_probe')) + '\n'
         if diagnostics:

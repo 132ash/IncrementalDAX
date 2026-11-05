@@ -199,3 +199,189 @@ fn concurrent_branches_grandchild_and_delayed_start() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn prepared_chunks_are_hidden_replayable_and_publish_without_appending() -> anyhow::Result<()> {
+    use incremental_dax::{
+        prepared::{Candidate, Chunk, Identity, Run},
+        repository::ViewRepository,
+        PAGE_SIZE,
+    };
+    let dir = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(dir.path().join("catalog"))?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let path = dir.path().join("upper");
+    fs::write(&path, vec![19u8; 65 * PAGE_SIZE as usize])?;
+    let meta = fs::metadata(&path)?;
+    let identity = Identity {
+        owner: "test".into(),
+        epoch: 1,
+        device: meta.dev(),
+        inode: meta.ino(),
+    };
+    let record = dir.path().join("prepared.json");
+    let mut candidate = Candidate::create(
+        &catalog,
+        "base",
+        ViewIndex::empty(128 * PAGE_SIZE),
+        identity.clone(),
+        &path,
+    )?;
+    let chunks = vec![Chunk {
+        logical: 0,
+        revision: 1,
+        members: u64::MAX,
+        runs: vec![Run {
+            first: 0,
+            pages: 64,
+            offset: Some(PAGE_SIZE),
+        }],
+    }];
+    let prepared = candidate.advance(&repo, "base", 0, 1, chunks.clone(), &record)?;
+    let layer = incremental_dax::catalog::LayerId(prepared["layer"].as_u64().unwrap());
+    assert!(catalog.open_layer(layer).is_err());
+    assert!(candidate
+        .publish(&catalog, &repo, "snapshot", &identity, 1, 2)
+        .is_err());
+    assert!(repo.collect()?.is_empty());
+    assert_eq!(
+        candidate.advance(&repo, "base", 1, 1, vec![], &record)?["prepared_nodes"],
+        prepared["prepared_nodes"]
+    );
+    let mut moved = chunks;
+    moved[0].revision = 2;
+    moved[0].runs[0].offset = Some(0);
+    assert!(candidate
+        .advance(&repo, "base", 1, 2, moved, &record)
+        .is_err());
+    drop(candidate);
+    let repo = ViewRepository::new(catalog.clone())?;
+    let candidate = Candidate::reopen(&catalog, &repo, &record)?;
+    let before = fs::metadata(catalog.root().join("nodes.data"))?.len();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+    let result = candidate.publish(&catalog, &repo, "snapshot", &identity, 1, 2)?;
+    assert_eq!(result["save_detail"]["index"]["appended_nodes"], 0);
+    assert_eq!(result["save_detail"]["pin"]["visited_nodes"], 1);
+    assert_eq!(
+        before,
+        fs::metadata(catalog.root().join("nodes.data"))?.len()
+    );
+    candidate.publish(&catalog, &repo, "snapshot", &identity, 1, 2)?;
+    let restored = repo.load_view("snapshot")?;
+    for p in 0..64 {
+        assert_eq!(
+            restored.view().lookup(p * PAGE_SIZE, PAGE_SIZE)?[0].address,
+            Address::Layer {
+                id: layer,
+                offset: (p + 1) * PAGE_SIZE
+            }
+        );
+    }
+    assert_eq!(
+        restored.view().lookup(64 * PAGE_SIZE, PAGE_SIZE)?[0].address,
+        Address::Zero
+    );
+    Ok(())
+}
+
+#[test]
+fn chunk_migration_partial_updates_and_cancel() -> anyhow::Result<()> {
+    use incremental_dax::{
+        prepared::{Candidate, Chunk, Identity, Run},
+        repository::ViewRepository,
+        PAGE_SIZE,
+    };
+    let tmp = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(tmp.path().join("catalog"))?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let path = tmp.path().join("upper");
+    fs::write(&path, vec![0; 4 * PAGE_SIZE as usize])?;
+    let meta = fs::metadata(&path)?;
+    let identity = Identity {
+        owner: "cancel".into(),
+        epoch: 1,
+        device: meta.dev(),
+        inode: meta.ino(),
+    };
+    let record = tmp.path().join("prepared.json");
+    let mut c = Candidate::create(
+        &catalog,
+        "base",
+        ViewIndex::empty(100 * PAGE_SIZE),
+        identity,
+        &path,
+    )?;
+    let first = Chunk {
+        logical: 0,
+        revision: 1,
+        members: 1,
+        runs: vec![Run {
+            first: 0,
+            pages: 1,
+            offset: Some(PAGE_SIZE),
+        }],
+    };
+    c.advance(&repo, "base", 0, 1, vec![first.clone()], &record)?;
+    let mut second = first.clone();
+    second.revision = 2;
+    second.members |= 1 << 3;
+    second.runs.push(Run {
+        first: 3,
+        pages: 1,
+        offset: Some(PAGE_SIZE),
+    });
+    assert!(c
+        .advance(&repo, "base", 1, 2, vec![second.clone()], &record)
+        .is_err());
+    second.runs[1].offset = Some(2 * PAGE_SIZE);
+    c.advance(&repo, "base", 1, 2, vec![second.clone()], &record)?;
+    drop(c);
+    let c = Candidate::reopen(&catalog, &repo, &record)?;
+    assert_eq!(c.description(&record)?["pages"], 2);
+    assert_eq!(
+        c.view().lookup(3 * PAGE_SIZE, PAGE_SIZE)?[0].address,
+        Address::Layer {
+            id: incremental_dax::catalog::LayerId(
+                c.description(&record)?["layer"].as_u64().unwrap()
+            ),
+            offset: 2 * PAGE_SIZE
+        }
+    );
+    let prior_root = fs::read(&record)?;
+    let identity = c.identity().clone();
+    drop(c);
+    // A restarted consumer can bootstrap at the same revision. Simulate a crash
+    // after its journal is synced but before its new root record is installed.
+    let mut c = Candidate::create(
+        &catalog,
+        "base",
+        ViewIndex::empty(100 * PAGE_SIZE),
+        identity,
+        &path,
+    )?;
+    c.advance(&repo, "base", 0, 2, vec![second], &record)?;
+    let replacement = fs::read(&record)?;
+    assert_ne!(replacement, prior_root);
+    drop(c);
+    fs::write(&record, prior_root)?;
+    let prior = Candidate::reopen(&catalog, &repo, &record)?;
+    assert_eq!(prior.description(&record)?["pages"], 2);
+    drop(prior);
+    fs::write(&record, replacement)?;
+    let c = Candidate::reopen(&catalog, &repo, &record)?;
+    assert_eq!(c.description(&record)?["pages"], 2);
+    c.cancel(&catalog, &record)?;
+    assert!(!record.exists());
+    assert_eq!(
+        fs::read_dir(tmp.path())?
+            .filter_map(Result::ok)
+            .filter(|e| e
+                .file_name()
+                .to_string_lossy()
+                .starts_with("prepared.json.chunks-"))
+            .count(),
+        0
+    );
+    assert_eq!(fs::read_dir(catalog.root().join("layers"))?.count(), 0);
+    Ok(())
+}

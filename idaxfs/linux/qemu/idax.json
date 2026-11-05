@@ -13,6 +13,7 @@
 # @device: Host st_dev.
 # @inode: Host st_ino.
 # @refs: Guest view references.
+# @prepared: Reserved outside the guest aperture until source activation.
 # @ready: True for a live mapping, false for a retired generation.
 #
 # Since: 8.2
@@ -20,7 +21,7 @@
 { 'struct': 'IdaxBinding',
   'data': { 'index': 'uint64', 'generation': 'uint64', 'layer': 'uint64',
             'offset': 'uint64', 'length': 'uint64', 'file-offset': 'uint64',
-            'device': 'uint64', 'inode': 'uint64', 'refs': 'uint64', 'ready': 'bool' } }
+            'device': 'uint64', 'inode': 'uint64', 'refs': 'uint64', 'ready': 'bool', 'prepared': 'bool' } }
 ##
 # @x-idax-bind:
 #
@@ -95,3 +96,52 @@
   'data': { 'layer': 'uint64', 'fdname': 'str', 'lease-fdname': 'str',
             'ranges': ['IdaxBindRange'] },
   'returns': ['IdaxBinding'] }
+
+##
+# @x-idax-prepare-ranges:
+#
+# Reserve ranges and map a candidate outside the guest aperture.
+# @layer: Candidate source identity.
+# @fdname: Read-only source descriptor.
+# @lease-fdname: Shared catalog lease.
+# @ranges: Authorized ranges.
+# Returns: Reserved records.
+# Since: 8.2
+##
+{ 'command': 'x-idax-prepare-ranges',
+  'data': { 'layer': 'uint64', 'fdname': 'str', 'lease-fdname': 'str',
+            'ranges': ['IdaxBindRange'] }, 'returns': ['IdaxBinding'] }
+##
+# @x-idax-prepare-more:
+#
+# Add ranges using an existing source descriptor and lease.
+# @layer: Candidate source identity.
+# @source-binding: Live binding retaining the source.
+# @source-generation: Expected binding generation.
+# @ranges: Additional authorized ranges.
+# Returns: Reserved records.
+# Since: 8.2
+##
+{ 'command': 'x-idax-prepare-more',
+  'data': { 'layer': 'uint64', 'source-binding': 'uint64', 'source-generation': 'uint64',
+            'ranges': ['IdaxBindRange'] }, 'returns': ['IdaxBinding'] }
+##
+# @x-idax-activate:
+#
+# Activate a prepared source after immutable identity validation.
+# @layer: Catalog identity.
+# @device-id: Expected st_dev.
+# @inode: Expected st_ino.
+# Returns: Activated records for this source.
+# Since: 8.2
+##
+{ 'command': 'x-idax-activate',
+  'data': { 'layer': 'uint64', 'device-id': 'uint64', 'inode': 'uint64' }, 'returns': ['IdaxBinding'] }
+##
+# @x-idax-cancel:
+#
+# Release unpublished reservations for one source.
+# @layer: Candidate identity.
+# Since: 8.2
+##
+{ 'command': 'x-idax-cancel', 'data': { 'layer': 'uint64' } }

@@ -1,80 +1,65 @@
 # 测试方案与复现
 
-测试由存储核心回归、真实 KVM 文件系统验证和少量配对性能实验组成。当前报告与历史基线统一位于 [优化目录](../performance/12-checkpoint-fsync/RESULTS.md)，原始证据归档见 [evidence](../performance/12-checkpoint-fsync/evidence/README.md)。每次新实验使用独立临时输出目录，归档核验后清理；`results/` 已忽略提交。
+当前完整评测位于 [performance/15-full-evaluation](../performance/15-full-evaluation/README.md)。所有性能结果由同一份当前源码和构建产物产生，对照为 OverlayBD 的 AgentENV ublk 服务，已应用 [FLUSH 修复](details/agentenv.md)。历史三步优化分别保存在 `performance/12-*`、`13-*`、`14-*`。
+
+## 关键测试矩阵
+
+| 类别 | 场景 | 样本安排 |
+| --- | --- | --- |
+| 热读 | 共享层、私有页；4 KiB 固定置换、64 KiB 顺序；1/4/16 线程 | 每系统一台 VM，12 项各 3 秒 |
+| 写与混合读写 | 同文件/多文件 4 KiB 随机写、64 KiB 顺序写、4 KiB 混合读写、写入＋fsync；1/4/16 线程 | 每系统一台 VM，15 项各 3 秒 |
+| 首次访问 | 64 MiB 文件第一遍与第二遍顺序读 | 随读测试执行 |
+| checkpoint | 64 页准备完成、65,536 页准备完成、65,536 页立即切分 | 每系统一台 VM，每场景连续三轮 |
+| 运行中 checkpoint | 持续写入、突发写入 | 每系统每场景一台 VM，各三轮 |
+| 实际内存 | 1/4 台 VM 共享同一 64 MiB 文件；四台各修改相同的 4 MiB 范围 | 每系统一组，三个阶段各采集一次 |
+
+性能 VM 顺序在场景之间交替。每项预热 0.25 秒后计时，关闭热路径剖析和宿主嵌套调用跟踪。固定置换表示按可复现的打乱顺序遍历同一组页。普通写在末尾 fsync 之前结束计时；同步负载每线程每写 1,024 页执行一次 fsync，吞吐包含同步等待。混合负载单线程交替读写，多线程由成对读写者访问同一区间，分别记录读、写完成率。
+
+读测试的私有页由全量覆盖并同步得到。首次访问指新挂载后的第一遍读取，记录其宿主缓存准备方式；内存测试在启动前逐文件执行 `fadvise(DONTNEED)`，移除镜像制作带来的宿主缓存驻留。
+
+## 资源与指标
+
+性能 guest 使用 16 vCPU、4 GiB RAM、1 GiB 设备，读写和持续轨迹工作集为 256 MiB、4 个文件。IDAX 私有页预算为 1 GiB。vCPU 固定到宿主 CPU 2、4、…、32，后端与控制器固定到 34、36、…、42。内存实验每 VM 为 4 vCPU / 1 GiB RAM，关闭 QEMU 的相同页合并。
+
+| 指标 | 含义 |
+| --- | --- |
+| MiB/s、Mops/s | 每秒完成的 MiB 数据量、百万次操作数 |
+| CPU ns/op | guest 探针的用户态与内核态 CPU 时间之和除以操作数，包含数据填充和校验 |
+| p50、p99 | 单次操作延迟的第 50、99 百分位；fsync 延迟单列 |
+| checkpoint 暂停 | guest 开始切分至完成解冻的墙钟时间 |
+| 持久化确认 | guest 收到 durable ack 的时刻；另列从写入结束开始计算的总等待 |
+| 准备等待、首次访问 | 切分前的 fsync/范围准备，以及解冻后的第一遍和第二遍访问 |
+| 唯一缓存占用 | 文件映射与宿主层文件缓存的实际 PFN 并集，每个物理页只计一次 |
+| PSS | 共享页按映射者分摊后的 QEMU 与后端进程内存 |
+
+PFN 是宿主物理页编号，采集路径见[内存计量](details/memory.md)。checkpoint 三轮全部纳入中位数与最小～最大值，完整表格保留逐轮暂停。持续/突发使用相同的应用活跃时间轨迹，先预运行 20 秒，再按轮次切分；暂停期间停止注入，记录暂停和恢复访问的成本。
 
 ## 正确性
 
-| 测试 | 覆盖 |
+| 层级 | 覆盖 |
 | --- | --- |
-| Rust | 层目录、索引持久化、视图、分支、checkpoint、引用回收、OverlayBD 和 NBD |
-| Python | 运行时映射、绑定范围、持久化顺序、回执轮询、预热预算 |
-| guest 功能 | read/write/mmap、非对齐和短复制、文件别名、fork、truncate、打洞、权限和时间戳 |
-| 生命周期 | 原 fd/VMA 跨两轮 checkpoint、控制器重启、四 VM 共享及独立 COW |
-| 持久化 | fsync 后终止 VM/服务，重开 upper、独立读取和 e2fsck |
-| 故障 | 分配失败后的重试、BIO 错误记录、映射登记失败、旧页引用与回收 |
-| 负载 | 五个 fsx 种子各 20,000 次操作；fsstress 8 个 worker 各 4,000 次 |
+| Rust / Python | 分层索引、持久化、分支、回收、NBD、二进制协议、绑定、预准备、事务重放 |
+| basic / KASAN guest | read/write/mmap、短复制、别名、fork、truncate、打洞、权限、时间戳；原 fd/VMA 跨两代 checkpoint |
+| 文件系统压力 | 每个 profile 执行五个 fsx 种子各 20,000 次操作，fsstress 八个 worker 各 4,000 次 |
+| 共享与恢复 | 四 VM 共享和独立 COW；同步后终止 VM/服务，再重开与独立读回 |
+| 故障与回收 | BIO 错误、分配失败重试、映射登记失败、被引用的旧页、缓存压力和退休任务等待 |
+| 异步索引 | 固定 1 MiB 重复覆盖 1/100 遍；零写、TRIM、服务重启与 epoch 切换 |
+| OverlayBD 同步 | 真实 ublk 上的 fsync、fdatasync、O_DSYNC，检查数据/索引同步和重开读回 |
+| 性能快照 | 每个封层由独立 OverlayBD reader 展开，检查内容和 e2fsck；读写工作集另做全量 SHA-256 校验 |
 
-KASAN 检查越界和释放后使用，lockdep 检查锁依赖，KCSAN 采样检测并发数据竞争。KCSAN 记录保留访问类型、宽度和调用位置，并与同内核原生 ext4 对照。
+KASAN 检查内存越界和释放后访问，lockdep 检查锁依赖。fsx 随机组合文件操作并校验内容，fsstress 并发执行文件系统操作。KCSAN 是采样式并发竞争检查，作为单独的扩展检查执行并与同内核原生 ext4 对照。
 
-```bash
-source env.sh
-bash tests/audit.sh --profiles basic kasan --output results/validation-local
-# 添加竞争检查及原生 ext4 对照
-bash tests/audit.sh --profiles kcsan --output results/validation-kcsan
-```
+## 执行
 
-`--build` 会先安装当前源码并构建内核和 QEMU。单项回归可运行 `cargo test --features overlaybd`、`python3 -m unittest discover -s tests/unit -v`，或 `tests/guest/` 下按功能命名的 runner。
-
-保持构建产物和参数相同时，`--resume` 接续原输出目录，复用已通过的命令；失败尝试保存在 `attempts/`。
-
-## 读写性能
-
-工作集为 256 MiB 非零数据、4 个文件，设备 1 GiB；guest 16 vCPU / 4 GiB RAM，IDAX 私有页预算 1 GiB。vCPU 绑定宿主 CPU 2、4、…、32，后端绑定 34、36、…、42。线程绑定 guest CPU，探针主线程自由调度。每项预热 0.25 秒后计时，关闭热路径剖析，保留批次边界写回计数。
-
-| 负载 | 代表配置 |
-| --- | --- |
-| 共享/私有热读 | 4 KiB 固定置换访问、64 KiB 顺序访问；1/16 线程 |
-| 普通写 | 同文件/多文件 4 KiB 随机写、多文件 64 KiB 顺序写；1/16 线程 |
-| 混合读写 | 4 KiB；单线程交替读写，多线程读写者成对访问；分别记录读、写完成率 |
-| fsync | 每线程每写 1,024 个 4 KiB 页执行一次 fsync；1/16 线程 |
-| checkpoint | 每次修改 64 页，三轮交接，取后两轮稳态结果 |
-
-共享读访问不可变来源；私有读在全量覆写、同步后测量。读写前后进行内容校验，每个封层由独立 OverlayBD reader 读取，检查 SHA-256 和 e2fsck。普通写耗时在每项末尾 fsync 之前结束，fsync 负载包含同步等待。
-
-吞吐以 Mops/s（每秒百万次操作）或 MiB/s 计量。CPU 成本为 guest 探针的 user + system 时间除以操作数，包含数据填充和校验。p50/p99 表示调用延迟的第 50/99 百分位。报告三次 VM 运行的中位数，波动较大的同步指标同时列范围。
+从仓库根目录开始；构建依赖及基础根盘见[构建环境](details/build.md)。
 
 ```bash
-python3 benchmarks/compare.py --suite read --seconds 10 --output results/read-local
-python3 benchmarks/compare.py --suite write --seconds 5 --output results/write-local
-python3 benchmarks/compare.py --suite checkpoint --output results/checkpoint-local
-python3 benchmarks/memory.py --output results/memory-local
+source incremental-dax/env.sh
+python3 performance/15-full-evaluation/validate.py --output results/full-local
+python3 performance/15-full-evaluation/measure.py \
+  --output results/full-local --seconds 3
 ```
 
-各性能命令依次执行，以保持相同机器资源条件。只比较 1/16 线程和上述代表负载。基线为[AgentENV（FLUSH 修复）](details/agentenv.md)；内存以[实际 PFN 和驻留页](details/memory.md)计量。
+审计和性能顺序执行。验证入口可加 `--build` 安装当前源码并构建内核/QEMU。性能入口保存源码与二进制 SHA-256；同目录重跑时核对指纹并复用已完成场景，失败尝试保存在 `attempts/`。通过独立快照校验后，保留控制记录并清理该场景运行盘。
 
-## 第 12 轮 checkpoint/fsync 优化
-
-```bash
-# 所有命令在 incremental-dax/，先 source env.sh 并构建当前源码。
-python3 benchmarks/compare.py --suite sustained --output results/p12-sustained
-python3 benchmarks/compare.py --suite burst --output results/p12-burst
-python3 benchmarks/compare.py --suite sustained --background off --repeats 1 --output results/p12-background-off
-python3 benchmarks/compare.py --suite checkpoint --warm-pages 64 --repeats 1 --output results/p12-warm
-# 已有本地固定 Docker 镜像时提取应用，不在计时中下载或安装依赖。
-python3 benchmarks/prepare_prettier.py
-python3 benchmarks/run.py --application-root build/prettier-6604 --rounds 4 --output results/p12-prettier
-# 串行运行完整性能矩阵，完成项可重用，失败尝试另存。
-python3 performance/12-checkpoint-fsync/measure.py --prune-runtime --output results/p12-all
-```
-
-持续轨迹默认预运行 20 秒，观测 120 秒（12 次交接）。突发轨迹每 10 秒前 2 秒 mmap 写，第一次交接在预运行后的第 8 秒；最后一轮交接后补齐 2 秒。使用固定应用活跃时间序列，也记录实际执行时间以识别跟不上注入速率的情况。首次/第二次完整映射遍历覆盖 65,536 页，热区遍历覆盖 8,192 页。同步内容校验和每个快照的独立热区 SHA-256 检查不计入暂停或访问时间。
-
-默认启用常驻 worker、8 MiB staging 和事件控制；`--no-preload`、`--no-stage` 可作消融。`--discard-verified-images` 只删除本次生成且完成独立校验的 raw 快照，保留结果和运行记录；配对入口默认使用它控制磁盘占用。后台写回故障注入单独关闭后台任务，以确保指定 fsync 消耗注入错误，持续轨迹另验证异步效果。
-
-Prettier 使用原来的 32 个 action 和 Node 16.20.2，将 `/tmp` 输入放入被测挂载的 `app-tmp`，保留自然缓存及跨轮改码。每轮报告完整命令耗时和后台完成量，封层后独立核对 printer 文件；第四轮检查原 oracle。该复核使用文件系统 checkpoint，不保存进程内存映像。
-
-`performance/12-checkpoint-fsync/retain.py` 保留压缩原始记录及源文件哈希，`summarize.py` 从这些记录重新计算统计。checkpoint p95 使用最近秩分位数：报告同时保存逐次运行 p95，主表 p95 汇总所有纳入轮次。三轮小变化实验只取后两轮（单次 p95 等于这两轮最大值）；持续轨迹使用全部 12 轮。如此小的样本不能解释为大量请求的稳定尾延迟。fsync 另保留每次运行内调用样本的 p95。
-
-完整矩阵可加 `--prune-runtime`：在一个套件全部通过后，保留控制通道和 delta 记录，再删除该套件生成的临时运行磁盘。该选项不删除结果目录或失败运行；AgentENV 的 root 所有缓存需要已有的 `sudo -n` 权限。独立使用 `prune.py --results <本轮输出目录>` 具有相同行为。
-
-`compare.py --background-mib-per-sec 64` 显式记录普通后台速率，达到脏页高水位时允许超过该值。初始不限速实现曾使热写性能回退，最终测量必须使用第 3 版方法和有水位的限速策略，不能混合早期试验的数据。
+额外范围、同步验证、证据归档与表格生成命令见[完整评测入口](../performance/15-full-evaluation/README.md)。`results/`、`build/`、`runtime/` 为本地产物，提交的测量证据位于实验目录 `evidence/`。

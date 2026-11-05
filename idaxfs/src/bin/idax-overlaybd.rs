@@ -34,16 +34,23 @@ struct RequestStats {
 // unchanged and old clients still receive complete Receipt objects.
 fn receipt_values(pages: &[incremental_dax::overlay_upper::Receipt], compact: bool) -> Value {
     if compact {
-        json!(pages.iter().map(|p| (p.logical, p.offset, p.allocation_generation, p.sequence))
-              .collect::<Vec<_>>())
+        json!(pages
+            .iter()
+            .map(|p| (p.logical, p.offset, p.allocation_generation, p.sequence))
+            .collect::<Vec<_>>())
     } else {
         json!(pages)
     }
 }
-fn sealed_value(sealed: &incremental_dax::overlay_upper::SealedUpper, compact: bool) -> Result<Value> {
-    Ok(json!({"path": sealed.path, "fence": sealed.fence,
+fn sealed_value(
+    sealed: &incremental_dax::overlay_upper::SealedUpper,
+    compact: bool,
+) -> Result<Value> {
+    Ok(
+        json!({"path": sealed.path, "fence": sealed.fence, "layout_revision": sealed.layout_revision,
         "pages": receipt_values(&sealed.pages, compact), "compact_receipts": compact,
-        "body_copy_bytes": sealed.body_copy_bytes, "index_trailer_bytes": sealed.index_trailer_bytes}))
+        "body_copy_bytes": sealed.body_copy_bytes, "index_trailer_bytes": sealed.index_trailer_bytes}),
+    )
 }
 
 struct Backend {
@@ -51,6 +58,8 @@ struct Backend {
     upper: OverlayUpper,
     prepared: Option<OverlayUpper>,
     sealed: Option<SealedUpper>,
+    last_sealed: Option<SealedUpper>,
+    retired: Option<std::thread::JoinHandle<()>>,
     directory: PathBuf,
     owner: String,
     session: String,
@@ -81,6 +90,11 @@ impl Backend {
                "sequence": self.upper.sequence()})
     }
 
+    fn layout_cursor(&self) -> Value {
+        json!({"identity": self.upper.identity(), "session": self.session,
+               "revision": self.upper.layout_revision()})
+    }
+
     // Reserve the next owner/files while the old epoch is still abortable.
     fn next_upper(&self) -> Result<OverlayUpper> {
         let epoch = self.upper.identity().epoch + 1;
@@ -107,14 +121,46 @@ impl Backend {
 
     fn control(&mut self, request: Value) -> Result<Value> {
         let compact = request["compact_receipts"].as_bool().unwrap_or(false);
+        let descriptor = request["descriptor"].as_bool().unwrap_or(false);
         match request["operation"].as_str().context("missing operation")? {
             "metrics" => Ok(json!({"requests": self.stats,
-                "flush": self.upper.flush_stats(), "epoch": self.upper.identity().epoch})),
+                "flush": self.upper.flush_stats(), "writes": self.upper.write_stats(),
+                "layout_revision": self.upper.layout_revision(), "layout_chunks": self.upper.chunk_count(),
+                "write_sequence": self.upper.sequence(), "durable_sequence": self.upper.durable_sequence(),
+                "epoch": self.upper.identity().epoch})),
             "status" => Ok(
                 json!({"identity": self.upper.identity(), "sequence": self.upper.sequence(),
                 "length": self.upper.length(), "pages": receipt_values(&self.upper.delta(), compact), "compact_receipts": compact, "path": self.upper.path(),
-                "sealed": self.sealed, "cursor": self.cursor()}),
+                "sealed": self.sealed, "cursor": self.cursor(),
+                "layout_cursor": self.layout_cursor(), "layout_revision": self.upper.layout_revision()}),
             ),
+            "layout_changes" => {
+                if request["compact_directory"].as_bool().unwrap_or(false) {
+                    self.upper.compact_directory()?;
+                }
+                let cursor = &request["cursor"];
+                let since = if cursor.is_null() {
+                    0
+                } else {
+                    cursor["revision"]
+                        .as_u64()
+                        .context("invalid layout cursor revision")?
+                };
+                let reset = cursor.is_null()
+                    || cursor["session"].as_str() != Some(self.session.as_str())
+                    || cursor["identity"] != serde_json::to_value(self.upper.identity())?
+                    || since > self.upper.layout_revision();
+                let chunks = self.upper.layout_since(if reset { 0 } else { since })?;
+                Ok(
+                    json!({"identity": self.upper.identity(), "sequence": self.upper.sequence(),
+                    "durable_sequence": self.upper.durable_sequence(), "length": self.upper.length(),
+                    "path": self.upper.path(), "chunks": chunks, "chunk_pages": 64,
+                    "layout_revision": self.upper.layout_revision(), "layout_cursor": self.layout_cursor(),
+                    "from_revision": if reset { 0 } else { since }, "reset": reset,
+                    "receipt_pages": self.upper.receipt_count(), "layout_chunks": self.upper.chunk_count(),
+                    "sealed": self.sealed.is_some()}),
+                )
+            }
             "receipt_changes" => {
                 let cursor = &request["cursor"];
                 let since = if cursor.is_null() {
@@ -149,16 +195,40 @@ impl Backend {
                     // A controller may restart after rotation but before the
                     // guest ACK. Replay the terminal old object, never reopen
                     // it as an active writer or change the current epoch.
-                    let old = self.runtime.block_on(recover_seal(
-                        self.directory.join(format!("epoch-{requested}")),
-                    ))?;
+                    let old = if descriptor
+                        && self
+                            .last_sealed
+                            .as_ref()
+                            .is_some_and(|s| s.fence.identity.epoch == requested)
+                    {
+                        self.last_sealed.as_ref().unwrap().clone()
+                    } else {
+                        if let Some(retired) = self.retired.take() {
+                            retired
+                                .join()
+                                .map_err(|_| anyhow::anyhow!("metadata retirement failed"))?;
+                        }
+                        self.runtime.block_on(recover_seal(
+                            self.directory.join(format!("epoch-{requested}")),
+                        ))?
+                    };
                     ensure!(
                         old.fence.identity.owner == self.owner
                             && old.fence.identity.epoch == requested
                             && request["sequence"].as_u64() == Some(old.fence.sequence),
                         "stale terminal fence"
                     );
-                    return sealed_value(&old, compact);
+                    ensure!(
+                        request["layout_revision"].is_null()
+                            || request["layout_revision"].as_u64() == Some(old.layout_revision),
+                        "stale terminal layout revision"
+                    );
+                    let mut value = sealed_value(&old, compact)?;
+                    if descriptor {
+                        value.as_object_mut().unwrap().remove("pages");
+                        value["compact_receipts"] = false.into();
+                    }
+                    return Ok(value);
                 }
                 ensure!(
                     request["epoch"].as_u64() == Some(self.upper.identity().epoch),
@@ -168,13 +238,36 @@ impl Backend {
                     request["sequence"].as_u64() == Some(self.upper.sequence()),
                     "stale final sequence"
                 );
+                ensure!(
+                    request["layout_revision"].is_null()
+                        || request["layout_revision"].as_u64()
+                            == Some(self.upper.layout_revision()),
+                    "stale final layout revision"
+                );
                 if self.sealed.is_none() {
                     let fence = self.runtime.block_on(self.upper.flush())?;
-                    self.sealed = Some(self.runtime.block_on(self.upper.seal(&fence, None))?);
+                    self.sealed = Some(if descriptor {
+                        self.runtime.block_on(self.upper.seal_compact(&fence))?
+                    } else {
+                        self.runtime.block_on(self.upper.seal(&fence, None))?
+                    });
                 }
-                sealed_value(self.sealed.as_ref().unwrap(), compact)
+                if !descriptor && self.sealed.as_ref().unwrap().pages.is_empty() {
+                    self.sealed.as_mut().unwrap().pages = self.upper.delta();
+                }
+                let mut value = sealed_value(self.sealed.as_ref().unwrap(), compact)?;
+                if descriptor {
+                    value.as_object_mut().unwrap().remove("pages");
+                    value["compact_receipts"] = false.into();
+                }
+                Ok(value)
             }
             "prepare" => {
+                if let Some(retired) = self.retired.take() {
+                    retired
+                        .join()
+                        .map_err(|_| anyhow::anyhow!("metadata retirement failed"))?;
+                }
                 ensure!(
                     request["epoch"].as_u64() == Some(self.upper.identity().epoch + 1),
                     "wrong next epoch"
@@ -201,8 +294,14 @@ impl Backend {
                     None => self.next_upper()?,
                 };
                 publish_epoch(&self.directory, epoch)?;
-                self.upper = next;
-                self.sealed = None;
+                if let Some(retired) = self.retired.take() {
+                    retired
+                        .join()
+                        .map_err(|_| anyhow::anyhow!("metadata retirement failed"))?;
+                }
+                let old = std::mem::replace(&mut self.upper, next);
+                self.last_sealed = self.sealed.take();
+                self.retired = Some(std::thread::spawn(move || drop(old)));
                 Ok(json!({"identity": self.upper.identity(), "path": self.upper.path()}))
             }
             _ => anyhow::bail!("unknown operation"),
@@ -231,7 +330,9 @@ impl Backend {
     ) -> Result<Vec<u8>> {
         self.stats.requests += 1;
         let started = Instant::now();
-        let result = self.request_inner(command, flags, offset, length, bytes).await;
+        let result = self
+            .request_inner(command, flags, offset, length, bytes)
+            .await;
         let elapsed = started.elapsed().as_nanos() as u64;
         match command {
             0 => self.stats.read_ns += elapsed,
@@ -282,6 +383,11 @@ impl Backend {
             }
             3 => {
                 self.upper.flush().await?;
+                Ok(vec![])
+            }
+            4 => {
+                ensure!(flags == 0, "discard flags unsupported");
+                self.upper.discard_pages(offset, length as u64).await?;
                 Ok(vec![])
             }
             _ => anyhow::bail!("unsupported NBD command"),
@@ -368,7 +474,7 @@ fn nbd(mut stream: UnixStream, backend: &Mutex<Backend>) -> Result<()> {
     stream.write_all(b"NBDMAGIC")?;
     stream.write_all(&0x0000_4202_8186_1253u64.to_be_bytes())?;
     stream.write_all(&size.to_be_bytes())?;
-    stream.write_all(&13u32.to_be_bytes())?; // HAS_FLAGS | SEND_FLUSH | SEND_FUA
+    stream.write_all(&45u32.to_be_bytes())?; // HAS_FLAGS | SEND_FLUSH | SEND_FUA | SEND_TRIM
     stream.write_all(&[0; 124])?;
     let mut input = BufReader::with_capacity(64 * 1024, stream.try_clone()?);
     let mut output = BufWriter::with_capacity(64 * 1024, stream);
@@ -475,57 +581,63 @@ fn nbd_batch(
     backend.stats.batches += 1;
     let runtime = backend.runtime.handle().clone();
     let replies = runtime.block_on(async {
-    let mut first = 0;
-    let mut replies = Vec::new();
-    while first < requests.len() {
-        let request = &requests[first];
-        let mut end = first + 1;
-        let mut length = request.length;
-        if request.plain_write() {
-            while end < requests.len()
-                && requests[end].plain_write()
-                && request.offset.checked_add(length as u64) == Some(requests[end].offset)
-                && length + requests[end].length <= NBD_BATCH_BYTES
-                && request
-                    .offset
-                    .checked_add((length + requests[end].length) as u64)
-                    .is_some_and(|end| end <= backend.upper.length())
-            {
-                length += requests[end].length;
-                end += 1;
-            }
-        }
-        if end == first + 1 {
-            replies.push(backend.request_async(
-                request.command,
-                request.flags,
-                request.offset,
-                request.length,
-                &request.data,
-            ).await);
-        } else {
-            let mut payload = Vec::with_capacity(length);
-            for request in &requests[first..end] {
-                payload.extend_from_slice(&request.data);
-            }
-            let result = backend.request_async(1, 0, request.offset, length, &payload).await;
-            backend.stats.merged_writes += (end - first - 1) as u64;
-            match result {
-                Ok(_) => {
-                    for _ in first..end {
-                        replies.push(Ok(Vec::new()));
-                    }
-                }
-                Err(error) => {
-                    for _ in first..end {
-                        replies.push(Err(anyhow::anyhow!("{error:#}")));
-                    }
+        let mut first = 0;
+        let mut replies = Vec::new();
+        while first < requests.len() {
+            let request = &requests[first];
+            let mut end = first + 1;
+            let mut length = request.length;
+            if request.plain_write() {
+                while end < requests.len()
+                    && requests[end].plain_write()
+                    && request.offset.checked_add(length as u64) == Some(requests[end].offset)
+                    && length + requests[end].length <= NBD_BATCH_BYTES
+                    && request
+                        .offset
+                        .checked_add((length + requests[end].length) as u64)
+                        .is_some_and(|end| end <= backend.upper.length())
+                {
+                    length += requests[end].length;
+                    end += 1;
                 }
             }
+            if end == first + 1 {
+                replies.push(
+                    backend
+                        .request_async(
+                            request.command,
+                            request.flags,
+                            request.offset,
+                            request.length,
+                            &request.data,
+                        )
+                        .await,
+                );
+            } else {
+                let mut payload = Vec::with_capacity(length);
+                for request in &requests[first..end] {
+                    payload.extend_from_slice(&request.data);
+                }
+                let result = backend
+                    .request_async(1, 0, request.offset, length, &payload)
+                    .await;
+                backend.stats.merged_writes += (end - first - 1) as u64;
+                match result {
+                    Ok(_) => {
+                        for _ in first..end {
+                            replies.push(Ok(Vec::new()));
+                        }
+                    }
+                    Err(error) => {
+                        for _ in first..end {
+                            replies.push(Err(anyhow::anyhow!("{error:#}")));
+                        }
+                    }
+                }
+            }
+            first = end;
         }
-        first = end;
-    }
-    replies
+        replies
     });
     drop(backend);
     for (request, result) in requests.iter().zip(replies) {
@@ -561,7 +673,7 @@ fn main() -> Result<()> {
         let epoch: u64 = serde_json::from_slice(&fs::read(directory.join("active.json"))?)?;
         let path = directory.join(format!("epoch-{epoch}"));
         let state: Value = serde_json::from_slice(&fs::read(path.join("state.json"))?)?;
-        if !state["seal_eof"].is_null() {
+        if !state["seal_eof"].is_null() || path.join("seal-intent.json").exists() {
             let sealed = runtime.block_on(recover_seal(&path))?;
             (OverlayUpper::open_terminal(&path, 256)?, Some(sealed))
         } else {
@@ -586,6 +698,8 @@ fn main() -> Result<()> {
         runtime,
         upper,
         prepared: None,
+        last_sealed: None,
+        retired: None,
         sealed,
         directory,
         owner,
@@ -627,6 +741,56 @@ mod tests {
     use super::*;
 
     #[test]
+    fn layout_cursor_ignores_rewrites_but_seal_requires_final_data() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut backend = cursor_backend_with_length(directory.path(), 128 * 4096)?;
+        backend.request(1, 0, 0, 4096, &[7; 4096])?;
+        let first = backend.control(json!({"operation":"layout_changes"}))?;
+        let cursor = first["layout_cursor"].clone();
+        assert_eq!(first["chunks"][0]["members"], 1);
+        for value in [0, 9, 0] {
+            backend.request(1, 0, 0, 4096, &[value; 4096])?;
+            let next = backend.control(json!({"operation":"layout_changes", "cursor":cursor}))?;
+            assert_eq!(next["layout_cursor"], cursor);
+            assert!(next["chunks"].as_array().unwrap().is_empty());
+        }
+        backend.request(4, 0, 0, 4096, &[])?;
+        assert_eq!(backend.request(0, 0, 0, 4096, &[])?, vec![0; 4096]);
+        assert!(backend
+            .control(json!({"operation":"seal", "epoch":1,
+            "sequence":first["sequence"], "layout_revision":first["layout_revision"]}))
+            .is_err());
+        backend.request(1, 0, 63 * 4096, 8192, &[5; 8192])?;
+        let next = backend.control(json!({"operation":"layout_changes", "cursor":cursor}))?;
+        assert_eq!(next["chunks"].as_array().unwrap().len(), 2);
+        assert_eq!(next["chunks"][0]["members"], json!(1u64 | (1 << 63)));
+        assert!(backend
+            .control(json!({"operation":"seal", "epoch":1,
+            "sequence":next["sequence"], "layout_revision":first["layout_revision"]}))
+            .is_err());
+        let mut future = next["layout_cursor"].clone();
+        future["revision"] = json!(u64::MAX);
+        assert_eq!(
+            backend.control(json!({"operation":"layout_changes", "cursor":future}))?["reset"],
+            true
+        );
+        backend.session = "restarted".into();
+        let reset = backend
+            .control(json!({"operation":"layout_changes", "cursor":next["layout_cursor"]}))?;
+        assert_eq!(reset["reset"], true);
+        assert_eq!(reset["chunks"].as_array().unwrap().len(), 2);
+        let sealed = backend.control(json!({"operation":"seal", "epoch":1,
+            "sequence":next["sequence"], "layout_revision":next["layout_revision"]}))?;
+        assert_eq!(sealed["layout_revision"], next["layout_revision"]);
+        backend.control(json!({"operation":"rotate", "epoch":2}))?;
+        let reset = backend
+            .control(json!({"operation":"layout_changes", "cursor":reset["layout_cursor"]}))?;
+        assert_eq!(reset["reset"], true);
+        assert!(reset["chunks"].as_array().unwrap().is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn compact_receipts_preserve_zero_versions_and_final_fence() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let mut backend = cursor_backend(temp.path())?;
@@ -635,21 +799,39 @@ mod tests {
         let full = backend.control(json!({"operation":"status"}))?;
         let compact = backend.control(json!({"operation":"status", "compact_receipts":true}))?;
         let check = |full: &Value, compact: &Value| {
-            for (a, b) in full["pages"].as_array().unwrap().iter()
-                .zip(compact["pages"].as_array().unwrap()) {
-                assert_eq!(b, &json!([a["logical"], a["offset"], a["allocation_generation"], a["sequence"]]));
+            for (a, b) in full["pages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(compact["pages"].as_array().unwrap())
+            {
+                assert_eq!(
+                    b,
+                    &json!([
+                        a["logical"],
+                        a["offset"],
+                        a["allocation_generation"],
+                        a["sequence"]
+                    ])
+                );
             }
-            assert_eq!(full["pages"].as_array().unwrap().len(), compact["pages"].as_array().unwrap().len());
+            assert_eq!(
+                full["pages"].as_array().unwrap().len(),
+                compact["pages"].as_array().unwrap().len()
+            );
         };
         check(&full, &compact);
-        assert_eq!(compact["pages"][1][1], Value::Null);
-        let sealed = backend.control(json!({"operation":"seal", "epoch":1, "sequence":full["sequence"]}))?;
+        assert!(compact["pages"][1][1].is_u64());
+        let sealed =
+            backend.control(json!({"operation":"seal", "epoch":1, "sequence":full["sequence"]}))?;
         let compact_sealed = backend.control(json!({"operation":"seal", "epoch":1,
             "sequence":full["sequence"], "compact_receipts":true}))?;
         check(&sealed, &compact_sealed);
         assert_eq!(sealed["fence"], compact_sealed["fence"]);
-        assert!(backend.control(json!({"operation":"seal", "epoch":1,
-            "sequence":0, "compact_receipts":true})).is_err());
+        assert!(backend
+            .control(json!({"operation":"seal", "epoch":1,
+            "sequence":0, "compact_receipts":true}))
+            .is_err());
         Ok(())
     }
 
@@ -736,11 +918,18 @@ mod tests {
     #[test]
     fn large_nbd_requests_preserve_fua_reads_and_restart() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let backend = Mutex::new(cursor_backend_with_length(directory.path(), NBD_MAX_BYTES as u64)?);
+        let backend = Mutex::new(cursor_backend_with_length(
+            directory.path(),
+            NBD_MAX_BYTES as u64,
+        )?);
         let (mut client, server) = UnixStream::pair()?;
         client.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
-        let send_header = |client: &mut UnixStream, command: u16, flags: u16,
-                           handle: u64, length: usize| -> Result<()> {
+        let send_header = |client: &mut UnixStream,
+                           command: u16,
+                           flags: u16,
+                           handle: u64,
+                           length: usize|
+         -> Result<()> {
             let mut header = [0; 28];
             header[..4].copy_from_slice(&0x2560_9513u32.to_be_bytes());
             header[4..6].copy_from_slice(&flags.to_be_bytes());
@@ -760,14 +949,19 @@ mod tests {
                 client.write_all(&payload)?;
                 read_reply(&mut client, n as u64 * 2, 0, 0)?;
                 send_header(&mut client, 0, 0, n as u64 * 2 + 1, length)?;
-                assert_eq!(read_reply(&mut client, n as u64 * 2 + 1, 0, length)?, payload);
+                assert_eq!(
+                    read_reply(&mut client, n as u64 * 2 + 1, 0, length)?,
+                    payload
+                );
             }
             // Both headers are already queued; the read replies must still be
             // processed in separate batches rather than retaining 64 MiB.
             send_header(&mut client, 0, 0, 4, NBD_MAX_BYTES)?;
             send_header(&mut client, 0, 0, 5, NBD_MAX_BYTES)?;
             for handle in [4, 5] {
-                assert!(read_reply(&mut client, handle, 0, NBD_MAX_BYTES)?.iter().all(|v| *v == 7));
+                assert!(read_reply(&mut client, handle, 0, NBD_MAX_BYTES)?
+                    .iter()
+                    .all(|v| *v == 7));
             }
             send_header(&mut client, 2, 0, 6, 0)?;
             worker.join().unwrap()
@@ -836,6 +1030,8 @@ mod tests {
             runtime,
             upper,
             prepared: None,
+            last_sealed: None,
+            retired: None,
             sealed: None,
             directory: directory.path().to_owned(),
             owner: "test".into(),
@@ -921,6 +1117,8 @@ mod tests {
             runtime,
             upper,
             prepared: None,
+            last_sealed: None,
+            retired: None,
             sealed: None,
             directory: directory.to_owned(),
             owner: "cursor".into(),
@@ -947,7 +1145,7 @@ mod tests {
         let change = backend.control(json!({"operation":"receipt_changes", "cursor":old}))?;
         assert_eq!(change["receipt_pages"], 2);
         assert_eq!(change["pages"].as_array().unwrap().len(), 2);
-        assert!(change["pages"][1]["offset"].is_null());
+        assert!(change["pages"][1]["offset"].is_u64());
         assert_eq!(
             change,
             backend.control(json!({"operation":"receipt_changes", "cursor":old}))?
@@ -1020,7 +1218,7 @@ mod tests {
             backend.control(json!({"operation":"receipt_changes", "cursor":reset["cursor"]}))?;
         assert_eq!(zero["reset"], false);
         assert_eq!(zero["pages"].as_array().unwrap().len(), 1);
-        assert!(zero["pages"][0]["offset"].is_null());
+        assert!(zero["pages"][0]["offset"].is_u64());
         Ok(())
     }
 }

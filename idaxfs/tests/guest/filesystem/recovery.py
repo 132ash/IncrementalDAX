@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / 'tests/guest/shared'))
 from run import VM, initrd, save
 from overlaybd import OverlayService
 from runtime_table import RuntimeTable
+from snapshot_sources import load_manifests
 
 
 def completed(vm, marker):
@@ -34,8 +35,8 @@ def main():
     (args.validation_dir / 'summary.json').unlink(missing_ok=True)
     work = ROOT / 'runtime/runs' / f'a14-cr-{time.time_ns()}'
     work.mkdir()
-    manifest = json.loads((args.source / 'normalized/manifest.json').read_text())
-    sources = [manifest] + [json.loads((args.source / f'checkpoint/delta-{g}.json').read_text()) for g in (2, 3)]
+    sources = load_manifests(args.source, ROOT / 'target/debug/idax-control', subprocess.run)
+    manifest = sources[0]
     layout = json.loads((args.source / 'layout-3.json').read_text())
     table = json.loads((args.source / 'child-3.json').read_text())
     vm = service = None

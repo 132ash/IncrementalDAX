@@ -10,6 +10,21 @@ from control_channel import Channel
 
 
 class ControlTests(unittest.TestCase):
+    def test_binary_and_json_share_ordered_stream(self):
+        stream = io.BytesIO()
+        channel = Channel(stream)
+        payload = bytes(range(256)) * 4096
+        channel.send('handoff', payload)
+        channel.send('next', {'generation': 3})
+        stream.seek(0)
+        self.assertEqual(channel.receive('next'), {'generation': 3})
+        self.assertEqual(channel.receive('handoff'), payload)
+        for data in (b'{"name":"bad","binary_bytes":-1}\n',
+                     b'{"name":"bad","binary_bytes":67108865}\n',
+                     b'{"name":"bad","binary_bytes":8}\nshort'):
+            with self.assertRaises(RuntimeError):
+                Channel(io.BytesIO(data)).receive('bad')
+
     def test_fragmented_large_messages_and_early_receipts(self):
         a, b = socket.socketpair()
         a.settimeout(5)

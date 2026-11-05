@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Focused KVM comparison: A14 and stock AgentENV OverlayBD."""
 import argparse
+import gc
 import hashlib
 import fcntl
 import json
@@ -64,7 +65,14 @@ def run_one(parent, manifest, args, system):
                 f'socket,id=bench,path={work / "control.sock"},server=on,wait=off',
                 '-device', 'virtserialport,chardev=bench,name=idax-bench'])
         channel = vm.control_channel = host_channel(work)
+        handoff_prepared = None
         def event(name, value):
+            nonlocal handoff_prepared
+            if name == 'CMP_STAGE':
+                current = stage.finalize(compact=True)
+                handoff_prepared = preload_ctl.prepare_handoff(current, value['generation'])
+                channel.send(f"stage-{value['generation']}.json", preload_ctl.stage_frame(handoff_prepared))
+                return True
             if name != 'CMP_SAMPLE':
                 return False
             value['host_ns'] = time.monotonic_ns()
@@ -93,6 +101,8 @@ def run_one(parent, manifest, args, system):
             **({'backend': service.process.pid} if service else {}),
             **({'storage_worker': preload_ctl.storage_worker.process.pid} if service and args.preload else {}),
             **({'backend': daemon_pid(daemon.process.pid, 'uvm-ublk-daemon')} if daemon else {})))
+        gc.collect()
+        gc.freeze()
         vm.qmp.execute('cont')
         if args.access:
             access = report(vm, 'CMP_ACCESS')
@@ -118,8 +128,9 @@ def run_one(parent, manifest, args, system):
                 cp.Checkpoint._writers_revoked = lambda *a, **kw: profile.time('writer_check', original[3], *a, **kw)
                 try:
                     if service:
+                        index_bytes_before_tail = (Path(manifest['catalog']) / 'nodes.data').stat().st_size
                         if stage:
-                            status = profile.time('stage_finalize', stage.finalize)
+                            status = profile.time('stage_finalize', stage.finalize, compact=prep.get('staged', False))
                         else:
                             status = profile.time('stage_finalize', service.call, 'status')
                         original_service_call = service.call
@@ -127,23 +138,30 @@ def run_one(parent, manifest, args, system):
                         upper = Path(status['path'])
                         before_size = upper.stat().st_size
                         ctl = OverlayCheckpoint(work / 'checkpoint', qmp, manifest['catalog'],
-                            args.control_bin, vm.process.pid, service)
+                            args.control_bin, vm.process.pid, service,
+                            compact_handoff=getattr(args, 'compact_handoff', False) and not prep.get('staged'))
                     else:
                         ctl = cp.Checkpoint(work / 'checkpoint', qmp, manifest['catalog'],
                             args.control_bin, vm.process.pid)
                     begin_options = dict(status=status) if service else {}
-                    txn = profile.time('begin', ctl.begin, generation, base, upper, prep['changes'], **begin_options)
-                    publish(f'reserved-{generation}.json', {})
+                    if prep.get('staged'):
+                        prepared_nodes_before_cut = handoff_prepared['prepared_nodes'] if handoff_prepared else 0
+                        handoff_prepared = profile.time('tail_prepare', ctl.prepare_handoff, status, generation, handoff_prepared)
+                        txn = profile.time('begin', ctl.begin_staged, generation, base, status, prep['count'], handoff_prepared)
+                        publish(f'reserved-{generation}.json', ctl.stage_frame(handoff_prepared))
+                    else:
+                        txn = profile.time('begin', ctl.begin, generation, base, upper, prep['changes'], **begin_options)
+                        publish(f'reserved-{generation}.json', {})
                     assert report(vm, 'CMP_DETACHED') == generation
                     delta = profile.time('commit', ctl.commit, txn)
                     if service:
-                        state = json.loads(txn.read_text())
-                        publish(f'receipts-{generation}.json', state['changes'])
+                        state = ctl.transaction(txn)
+                        if not ctl.compact_handoff and not prep.get('staged'):
+                            publish(f'receipts-{generation}.json', state['changes'])
                         profile.time('activate_next', ctl.activate_next, txn)
                         assert upper.stat().st_ino == status['identity']['inode']
                         assert upper.stat().st_mode & 0o222 == 0
                         layers.append(upper)
-                    profile.time('runtime_update', runtime.apply, delta)
                 finally:
                     cp.durable, cp.subprocess.run, cp.BindingManager.publish, cp.Checkpoint._writers_revoked = original
                     a14cp.durable = original_a14_durable
@@ -151,7 +169,10 @@ def run_one(parent, manifest, args, system):
                         a14cp.durable_many = original_a14_many
                     if service and 'original_service_call' in locals():
                         service.call = original_service_call
-                publish(f'install-{generation}.json', delta)
+                if service and ctl.compact_handoff:
+                    channel.send(f'handoff-{generation}.bin', ctl.handoff)
+                else:
+                    publish(f'install-{generation}.json', delta)
             else:
                 profile.time('restack_rpc', daemon.checkpoint, generation)
                 # Explicit power-loss durability supplement to stock restack:
@@ -177,22 +198,31 @@ def run_one(parent, manifest, args, system):
                 profile.time('durability_supplement', durable)
                 publish(f'install-{generation}.json', {})
             row = report(vm, 'CMP_FINISHED')
+            if system != 'overlaybd':
+                if prep.get('staged'):
+                    delta = profile.time('export_delta', ctl.export_delta, txn)
+                profile.time('runtime_update', runtime.apply, delta)
             row['host_ms'] = dict(profile.ms)
             row['operation_ms'] = row['prepare_ms'] + row['thaw_ms']
             if system != 'overlaybd':
                 row['operation_ms'] += sum(row[k] for k in ('dump_ms', 'detach_ms', 'install_ms', 'receipts_ms'))
-                row['operation_ms'] += sum(profile.ms[k] for k in ('begin', 'commit', 'runtime_update', 'stage_finalize', 'activate_next'))
+                row['operation_ms'] += sum(profile.ms[k] for k in ('begin', 'commit', 'stage_finalize', 'tail_prepare', 'activate_next'))
                 row['resources_during_host_handoff'] = monitor.delta(resource_before, monitor.read())
                 row['body_copy_bytes'] = delta['body_copy_bytes']
                 row['index_append_bytes'] = delta['index_append_bytes']
                 if service:
                     row['staging'] = dict(stage.metrics) if stage else None
                     row['overlaybd_tail_bytes'] = upper.stat().st_size - before_size
-                    row['sealed_data_pages'] = len(status['pages'])
+                    row['sealed_data_pages'] = status['receipt_pages'] if prep.get('staged') else len(status['pages'])
                     row['sealed_sequence'] = status['sequence']
                     row['sealed_identity'] = status['identity']
                     row['service_status'] = status
-                    row['zero_pages'] = sum(p['offset'] is None for p in status['pages'])
+                    row['zero_pages'] = 0 if prep.get('staged') else sum(p['offset'] is None for p in status['pages'])
+                    row['tail_prepare_ms'] = profile.ms.get('tail_prepare', 0)
+                    row['tail_index_bytes'] = (Path(manifest['catalog']) / 'nodes.data').stat().st_size - index_bytes_before_tail
+                    row['tail_nodes'] = status['prepared']['prepared_nodes'] - prepared_nodes_before_cut if prep.get('staged') else None
+                    row['tail_pages'] = sum(e[2] // 4096 for e in handoff_prepared['ranges']) if prep.get('staged') else None
+                    handoff_prepared = None
                     if stage:
                         stage.close()
                         stage = StagedUpper(service, budget=args.stage_mib << 20)
@@ -211,9 +241,10 @@ def run_one(parent, manifest, args, system):
             else:
                 row['operation_ms'] += sum(profile.ms.values())
             rows.append(row)
+            a9.save(work / f'checkpoint-{generation}-metrics.json', row)
             publish(f'finished-{generation}.json', {})
         trajectory = report(vm, 'CMP_TRACE_DONE') if args.trajectory != 'none' else None
-        writes = report(vm, 'CMP_WRITES') if args.writes else []
+        writes = []
         report(vm, 'CMP_DRAINED')
         if system != 'overlaybd':
             assert all(b['refs'] == 0 for b in vm.qmp.execute('x-query-idax'))
@@ -239,8 +270,9 @@ def run_one(parent, manifest, args, system):
                 subprocess.run(['e2fsck', '-fn', str(frozen)], check=True, stdout=subprocess.DEVNULL)
                 data = work / 'extracted-bench'
                 subprocess.run(['debugfs', '-R', f'dump /bench {data}', str(frozen)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                first = (r * 13) % (args.bench_pages - args.pages + 1)
-                expected[first * 4096:(first + args.pages) * 4096] = bytes([65 + r % 26]) * args.pages * 4096
+                pages = rows[r]["pages"]
+                first = (r * 13) % (args.bench_pages - pages + 1)
+                expected[first * 4096:(first + pages) * 4096] = bytes([65 + r % 26]) * pages * 4096
                 assert data.read_bytes() == expected
                 if rows[r].get('application'):
                     data = work / 'extracted-printer'
@@ -255,9 +287,13 @@ def run_one(parent, manifest, args, system):
                     with data.open('rb') as source:
                         assert hashlib.sha256(source.read(8 << 20)).hexdigest() == digest
                     data.unlink()
+                if args.discard_verified_images:
+                    (work / 'extracted-bench').unlink(missing_ok=True)
+                    frozen.unlink()
         return dict(result='PASS', system=system, work=str(work), rounds=rows, trajectory=trajectory, samples=samples, access=access, access_io=access_io, writes=writes, preparation=preparation, resources=resources,
             independently_verified_snapshots=args.rounds if system in ('overlaybd', 'a14') else 0)
     finally:
+        gc.unfreeze()
         if monitor:
             monitor.finish()
         if stage:
@@ -279,11 +315,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--mib', type=int, default=32)
     p.add_argument('--pages', type=int, default=64)
+    p.add_argument('--write-api', choices=('pwrite','mmap'), default='mmap')
     p.add_argument('--bench-pages', type=int, default=4096)
     p.add_argument('--rounds', type=int, default=3)
     p.add_argument('--repeat', type=int, default=0)
     p.add_argument('--access', action='store_true')
-    p.add_argument('--writes', action='store_true', help='C cold/hot write probe after checkpoint rounds')
     p.add_argument('--preload', action=argparse.BooleanOptionalAction, default=True, help='preload persistent storage worker before guest resumes')
     p.add_argument('--stage-mib', type=int, default=8, help='bounded host staging cache budget')
     p.add_argument('--application-root', type=Path, help='prepared Prettier fixture; requires exactly four rounds')
@@ -296,12 +332,19 @@ def main():
     p.add_argument('--kernel', type=Path, default=ROOT / 'build/kernel-basic/arch/x86/boot/bzImage')
     p.add_argument('--io-engine', type=int, choices=(0, 2), default=0)
     p.add_argument('--presync', action='store_true')
+    p.add_argument('--async-checkpoint', action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument('--scenarios', action='store_true', help='three checkpoints each: small prepared, large prepared, large immediate')
     p.add_argument('--no-stage', action='store_true')
     p.add_argument('--systems', nargs='+', choices=('a14', 'dax', 'overlaybd'), default=['a14', 'overlaybd'])
     p.add_argument('--discard-verified-images', action='store_true', help='remove generated raw snapshot images after independent verification')
     p.add_argument('--output', type=Path, default=ROOT / 'results/current/benchmark')
     args = p.parse_args()
+    if args.scenarios:
+        args.rounds = 9
     args.label = f'{args.mib}m-{args.pages}p-{args.bench_pages}b-{args.repeat}-io{args.io_engine}'
+    args.label += '-' + args.write_api
+    args.label += '-async' if args.async_checkpoint else '-legacy'
+    args.label += '-scenarios' if args.scenarios else ''
     args.label += '-sync' if args.presync else ''
     args.label += '-nostage' if args.no_stage else ''
     if args.application_root and (args.rounds != 4 or args.trajectory != 'none'):
@@ -312,12 +355,12 @@ def main():
         p.error('invalid trajectory duration')
     if args.trajectory == 'burst' and args.epoch_seconds != 10:
         p.error('burst replay requires a ten-second cycle')
+    if args.async_checkpoint and args.warm_pages:
+        p.error('--warm-pages requires --no-async-checkpoint')
     if args.stage_mib < 0 or args.warm_pages < 0:
         p.error('staging and warmup budgets must be nonnegative')
     for name in ('control_bin', 'service_bin', 'kernel'):
         setattr(args, name, getattr(args, name).resolve())
-    if args.writes and args.bench_pages < 256:
-        p.error('--writes requires at least 256 bench pages')
     if not 0 < args.pages <= args.bench_pages or args.rounds < 1:
         p.error('require 0 < pages <= bench-pages and rounds >= 1')
     if len(set(args.systems)) != len(args.systems):

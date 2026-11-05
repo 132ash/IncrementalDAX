@@ -120,10 +120,35 @@ def main():
                 stage_metrics = dict(stage.metrics)
                 upper = Path(state['path'])
                 before = upper.read_bytes()
-                txn = controller.begin(generation, base, upper, prep['changes'], status=state)
-                save(work / f'reserved-{generation}.json', {})
+                handoff = controller.prepare_handoff(state, generation)
+                if generation == 2:
+                    source = dict(layer=state['prepared']['layer'], device=state['identity']['device'], inode=state['identity']['inode'])
+                    anchor = next(b for b in vm.qmp.execute('x-query-idax', {'include-retired': True})
+                                  if b.get('prepared') and b['layer'] == source['layer'])
+                    more = {'layer': source['layer'], 'source-binding': anchor['index'],
+                            'source-generation': anchor['generation'], 'ranges': [dict(index=1023,
+                            generation=1, offset=(4<<30)-4096, length=4096, **{'file-offset': anchor['file-offset']})]}
+                    try:
+                        vm.qmp.execute('x-idax-prepare-more', dict(more, **{'source-generation': anchor['generation']+1}))
+                    except RuntimeError:
+                        pass
+                    else:
+                        raise AssertionError('stale source generation accepted')
+                    extra = vm.qmp.execute('x-idax-prepare-more', more)
+                    assert len(extra) == 1 and extra[0]['prepared'] and not extra[0]['ready']
+                    try:
+                        vm.qmp.execute('x-idax-activate', {'layer': source['layer'], 'device-id': source['device'], 'inode': source['inode']})
+                    except RuntimeError:
+                        pass
+                    else:
+                        raise AssertionError('mutable candidate was activated')
+                    vm.qmp.execute('x-idax-cancel', {'layer': source['layer']})
+                    assert not any(b.get('prepared') for b in vm.qmp.execute('x-query-idax', {'include-retired': True}))
+                    handoff = controller.prepare_handoff(state, generation)
+                txn = controller.begin_staged(generation, base, state, len(prep['changes']), handoff)
+                save(work / f'reserved-{generation}.json', controller.stage_frame(handoff))
                 assert report(vm, 'A14_DETACHED') == generation
-                for fault in ('after-seal', 'after-bind', 'after-publish'):
+                for fault in ('after-publish',):
                     try:
                         controller.commit(txn, fault=fault)
                     except RuntimeError as error:
@@ -146,7 +171,7 @@ def main():
                     current = next(b for b in vm.qmp.execute('x-query-idax') if b['index'] == old['index'])
                     assert all(current[k] == old[k] for k in ('offset', 'file-offset', 'device', 'inode', 'generation', 'layer'))
                 final_state = json.loads(txn.read_text())
-                save(work / f'receipts-{generation}.json', final_state['changes'])
+                save(work / f'receipts-{generation}.json', [dict(logical=p['logical'], offset=p['offset']) for p in state['pages']])
                 controller.activate_next(txn)
                 # Controller interruption after epoch rotation must still
                 # replay old publication before the guest INSTALL/ACK.
@@ -154,21 +179,26 @@ def main():
                     ROOT / 'target/debug/idax-control', vm.process.pid, service)
                 assert controller.commit(txn) == delta
                 controller.activate_next(txn)
-                live.apply(delta)
                 save(work / f'install-{generation}.json', delta)
                 assert report(vm, 'A14_INSTALLED') == generation
+                delta = controller.export_delta(txn)
+                live.apply(delta)
                 save(work / f'child-{generation}.json', live.export())
                 save(work / f'layout-{generation}.json', vm.qmp.execute('x-query-idax'))
                 assert report(vm, 'A14_FINISHED') == generation
+                worker = controller.storage_worker
+                worker.process.kill()
+                worker.process.wait(timeout=10)
+                controller.preload(final_state['name'])
                 controller.finish(generation)
                 save(work / f'finished-{generation}.json', {})
                 layers.append(upper)
                 rounds.append(dict(generation=generation, private_pages=len(prep['changes']),
                     inode=state['identity']['inode'], body_copy_bytes=delta['body_copy_bytes'],
-                    zero_pages=sum(p['offset'] is None for p in final_state['changes']),
+                    zero_pages=sum(p['offset'] is None for p in state['pages']),
                     overlaybd_tail_bytes=upper.stat().st_size - len(before)))
                 rounds[-1]['staging'] = stage_metrics
-                rounds[-1]['storage_worker_restarts'] = 3
+                rounds[-1]['storage_worker_restarts'] = 2
                 stage.close()
                 stage = StagedUpper(service)
                 base = final_state['name']

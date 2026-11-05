@@ -4,7 +4,7 @@
 
 - [文件系统入口](incremental-dax/README.md)
 - [总体实现](incremental-dax/docs/ARCHITECTURE.md) · [主要改动](incremental-dax/docs/CHANGES.md)
-- [测试方案](incremental-dax/docs/TESTING.md) · [与 AgentENV 的关键性能和内存结果](incremental-dax/docs/RESULTS.md)
+- [测试方案](incremental-dax/docs/TESTING.md) · [与 OverlayBD 的性能、内存和 checkpoint 对比](incremental-dax/docs/RESULTS.md)
 
 ```text
 incremental-dax/        当前文件系统实现、测试、基准与分级文档

@@ -35,6 +35,8 @@ pub(crate) struct StoredRoot {
     format: u32,
     length: u64,
     root: Option<u64>,
+    #[serde(default)]
+    chunk_bits: u32,
 }
 #[derive(Serialize, Deserialize)]
 struct StoredNode {
@@ -77,7 +79,8 @@ impl ViewIndex {
         }
         Ok((
             StoredView::Reference(StoredRoot {
-                format: 2,
+                format: if self.chunk_bits == 0 { 2 } else { 3 },
+                chunk_bits: self.chunk_bits,
                 length: self.length,
                 root,
             }),
@@ -119,13 +122,18 @@ impl StoredView {
             Self::Legacy(view) => return Ok(view.clone()),
             Self::Reference(root) => root,
         };
-        ensure!(root.format == 2, "unsupported index format");
+        ensure!(
+            (root.format == 2 && root.chunk_bits == 0)
+                || (root.format == 3 && root.chunk_bits == 6),
+            "unsupported index format"
+        );
         let path = directory.join("nodes.data");
         let file = File::open(&path)?;
         let mapping = NodeMapping::new(&file)?;
         Ok(ViewIndex {
             length: root.length,
-            root: load_node(root.root, mapping.bytes(), &path, 52)?,
+            root: load_node(root.root, mapping.bytes(), &path, 52 - root.chunk_bits)?,
+            chunk_bits: root.chunk_bits,
         })
     }
 }

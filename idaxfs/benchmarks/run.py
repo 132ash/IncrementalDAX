@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Current filesystem/AgentENV comparison with pinned CPUs and snapshot verification."""
 import hashlib
+from array import array
 import json
 import os
 import shutil
@@ -28,6 +29,7 @@ SETTINGS = dict(dataset_mib=int(setting('DATA_MIB', 256)), files=int(setting('FI
     read_seconds=float(setting('SECONDS', 5)), read_layouts=['many'],
     p09_suite=setting('SUITE', 'read'), write_modes=setting('WRITE_MODES', '4,5,6,7,8'),
     initial_zero_mib=0, window_kib=0, profile=False, single_page_semantics=False,
+    compact_handoff=True, cold_read=False,
     metadata_test=setting('METADATA', 0) == '1',
     track_failure_test=setting('TRACK_FAILURE', 0) == '1',
     track_failure_pages=int(setting('TRACK_FAILURE_PAGES', 256)),
@@ -85,6 +87,14 @@ class MeasuredService(original_service):
 def report(vm, marker):
     global host_metrics
     result = original_report(vm, marker)
+    if marker == 'CMP_PREPARED' and isinstance(result, bytes):
+        if len(result) < 8 or (len(result) - 8) % 16:
+            raise ValueError('invalid prepared frame')
+        words = array('Q')
+        words.frombytes(result)
+        if sys.byteorder != 'little':
+            words.byteswap()
+        result = dict(generation=words[0], changes=words[1::2])
     if marker == 'CMP_PREPARED' and 'change_runs' in result:
         result['changes'] = decode(result.pop('change_runs'), result.pop('change_count'))
     if marker == 'CMP_ACCESS_IO':
@@ -98,6 +108,8 @@ def report(vm, marker):
 def fixture(work, **kwargs):
     original = bench.a9.run
     def command(*args, **options):
+        if Path(args[0]).name == 'idax-shared-fixture':
+            args = (ROOT / 'target/release/idax-shared-fixture', *args[1:])
         if str(args[0]) == 'mkfs.ext4':
             if SETTINGS.get('application_root'):
                 fixture = ROOT / SETTINGS['application_root']
@@ -123,14 +135,24 @@ def run_one(parent, manifest, args, system):
     baseline_state.clear()
     for key, value in SETTINGS.items():
         setattr(args, key, value)
-    args.method_version = 'checkpoint-fsync-3'
+    args.method_version = 'async-checkpoint-5' if args.async_checkpoint else 'checkpoint-batching-4'
+    args.control_transport = ('virtio-serial-json-ranges-v1' if args.async_checkpoint
+                              else 'virtio-serial-json-binary-v1')
     if args.application_root:
         args.application_root = str(Path(args.application_root).resolve().relative_to(ROOT))
     args.cpu_affinity = dict(vcpu_host_cpus=CPUS[:16], other_host_cpus=CPUS[16:], guest_main_cpu=None)
     args.artifact_sha256 = {str(path): digest(path) for path in
         (args.kernel, args.control_bin, args.service_bin, selected, ROOT / 'build/qemu/qemu-system-x86_64')}
     args.harness_sha256 = {str(p.relative_to(ROOT)): digest(p) for p in HERE.glob('*') if p.is_file()}
-    result = original_run_one(parent, manifest, args, system)
+    os.sync()
+    discard_verified_images = args.discard_verified_images
+    # The dataset oracle below needs the snapshot after transaction-level checks.
+    if args.access:
+        args.discard_verified_images = False
+    try:
+        result = original_run_one(parent, manifest, args, system)
+    finally:
+        args.discard_verified_images = discard_verified_images
     work = Path(result['work'])
     if args.access:
         hashes = [entry for entry in result['access'] if entry['test'] == 'dataset_sha256']
@@ -158,6 +180,8 @@ def main():
     os.sched_setaffinity(0, CPUS[16:])
     sources = [(HERE / 'batched_access.c', 'p11-batched-access'),
                (HERE / 'timed_write.c', 'p11-timed-write')]
+    if SETTINGS['cold_read']:
+        sources.append((HERE / 'stream_read.c', 'stream-read'))
     for flag, source, binary in (
         ('reclaim_test', 'reclaim.c', 'p09-reclaim'),
         ('reclaim_test', 'read_semantics.c', 'p09-read-semantics'),
@@ -175,6 +199,9 @@ def main():
         str(HERE / 'continuous.c'), '-o', str(ROOT / 'build/continuous.so')], check=True)
     subprocess.run(['cc', '-O2', '-shared', '-fPIC', str(HERE / 'touch.c'),
         '-o', str(ROOT / 'build/comparison-touch.so')], check=True)
+    subprocess.run(['cc', '-O2', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror',
+        '-I', str(ROOT / 'linux/idax'), str(HERE / 'handoff.c'),
+        '-o', str(ROOT / 'build/checkpoint-handoff.so')], check=True)
     bench.a9.VM = PinnedVM
     bench.a9.initrd = lambda work, suite, guest_init=None: original_initrd(work, suite, 'benchmarks/guest_init.sh')
     bench.a9.fixture = fixture
