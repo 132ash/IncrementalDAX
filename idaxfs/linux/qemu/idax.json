@@ -15,13 +15,15 @@
 # @refs: Guest view references.
 # @prepared: Reserved outside the guest aperture until source activation.
 # @ready: True for a live mapping, false for a retired generation.
+# @pool: Shared epoch memory.
+# @writable: Producer write permission.
 #
 # Since: 8.2
 ##
 { 'struct': 'IdaxBinding',
   'data': { 'index': 'uint64', 'generation': 'uint64', 'layer': 'uint64',
             'offset': 'uint64', 'length': 'uint64', 'file-offset': 'uint64',
-            'device': 'uint64', 'inode': 'uint64', 'refs': 'uint64', 'ready': 'bool', 'prepared': 'bool' } }
+            'device': 'uint64', 'inode': 'uint64', 'refs': 'uint64', 'ready': 'bool', 'prepared': 'bool', 'pool': 'bool', 'writable': 'bool' } }
 ##
 # @x-idax-bind:
 #
@@ -145,3 +147,29 @@
 # Since: 8.2
 ##
 { 'command': 'x-idax-cancel', 'data': { 'layer': 'uint64' } }
+
+##
+# @x-idax-pool:
+#
+# Map one shared epoch at a stable guest address.
+# @index: Binding record.
+# @generation: Slot generation.
+# @layer: Runtime source identity.
+# @offset: Aperture offset.
+# @length: Pool length.
+# @fdname: Shared memory descriptor.
+# @writable: Enable writes for the producing guest.
+# Since: 8.2
+##
+{ 'command': 'x-idax-pool',
+  'data': { 'index': 'uint64', 'generation': 'uint64', 'layer': 'uint64',
+            'offset': 'uint64', 'length': 'uint64', 'fdname': 'str', 'writable': 'bool' } }
+##
+# @x-idax-seal-pool:
+#
+# Protect an epoch without moving its pages.
+# @index: Pool binding record.
+# @generation: Expected slot generation.
+# Since: 8.2
+##
+{ 'command': 'x-idax-seal-pool', 'data': { 'index': 'uint64', 'generation': 'uint64' } }

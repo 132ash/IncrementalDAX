@@ -25,6 +25,14 @@ BIO 是 Linux 提交给块设备的一组 I/O。fence 是已完成持久化的�
 
 [第 16 轮方案](../performance/16-checkpoint-handoff/README.md)同时观察暂停、运行期登记收尾和首次遍历，结果见[表格](../performance/16-checkpoint-handoff/TABLES.md)，原始记录见[证据索引](../performance/16-checkpoint-handoff/evidence/README.md)。
 
+## 第 17 轮：durable 原地封存
+
+新增共享设备页分配、独占池绑定、连续范围写保护和同页来源交接。后续覆盖沿用 upper 优先的查询顺序；原有批量读写、增量登记、fsync 屏障和持久根发布继续工作。宿主通过范围保护保留 KVM 内存槽；池路径关闭 staging 正文预热，并在解冻后释放已持久化正文的文件缓存。
+
+首次创建封存页的 DAX 索引项时保留原 PTE；卸载时先排空旧 upper 回收，让被旧缓存引用的已删除 inode 在 ext4 日志关闭前释放。后者同时修复原缓存路径的卸载回归。
+
+[实现与阶段范围](../performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md) · [测试复现](../performance/17-inplace-dax-seal/docs/REPRODUCE.md)
+
 ## 最终实现
 
 | 方面 | 当前做法 | 作用 |
@@ -40,14 +48,14 @@ BIO 是 Linux 提交给块设备的一组 I/O。fence 是已完成持久化的�
 | 宿主写回 | 批量接收 NBD、稳定槽覆写、独立数据与布局序号 | 重复覆盖复用映射，首次覆盖注册 chunk 成员 |
 | checkpoint | chunk 候选根预写、运行期增量登记与确认、绑定核验缓存、固定封层描述、来源激活与根切换 | 暂停内补齐新增成员，复用已持久化节点 |
 | 解冻后维护 | 共享读缺页最多映射 64 页、首次写 COW、旧 upper 与缓存异步回收 | 降低首次访问处理次数，将缓存回收和完整范围导出移到运行期 |
-| mmap 回收 | 关闭映射后登记候选，检查映射与引用再写回释放 | 让私有页随实际使用情况退出驻留 |
+| mmap 回收 | 关闭映射后登记候选，检查映射与引用再写回释放 | 原 RAM 路径释放物理页；池路径释放缓存引用，池页按代持有 |
 | 恢复 | 完整状态、增量记录、同步 fence 与事务重放 | 恢复活动 upper 和未完成的发布 |
 
 层文件身份在来源表中统一记录，运行时表在解冻后更新。全零覆盖与 discard 复用稳定槽。QEMU 在 guest 可见地址窗口之外准备候选映射，封层后激活；guest 切换已核验的 chunk 根和 upper。下一次冻结前等待上一代缓存回收完成。
 
 具体算法和同步顺序见[读写路径](details/data-path.md)、[存储与索引](details/storage.md)及 [checkpoint 与恢复](details/checkpoint.md)。
 
-## 本轮整理
+## 评测工具整理
 
 当前实现以一套测试入口统一读写、实际缓存、checkpoint 和正确性验证。分层文档描述最终路径，各优化阶段保留原始设计与测量证据。移除依赖旧二进制的 `--writes` 入口，写性能统一使用当前探针。
 

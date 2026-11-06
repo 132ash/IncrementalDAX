@@ -59,7 +59,7 @@ def digest(path):
 
 class PinnedVM(original_vm):
     def __init__(self, *args, **kwargs):
-        kwargs['extra_args'] = list(kwargs.get('extra_args', ())) + ['-smp', '16', '-m', '4096']
+        kwargs['extra_args'] = list(kwargs.get('extra_args', ())) + ['-smp', '16', '-m', str(SETTINGS['ram_mib'])]
         kwargs['kernel_append'] = SETTINGS['kernel_append']
         super().__init__(*args, **kwargs)
         try:

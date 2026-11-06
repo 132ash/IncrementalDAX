@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Epoch slots use logical block offsets. Page references protect native users;
+ * binding references protect the shared backing object and its guest address. */
+#include <linux/pagemap.h>
+#include "view.h"
+#include "protocol.h"
+
+struct idax_pool_hold {
+    struct delayed_work release;
+    struct idax_device *dev;
+    struct idax_extent extent;
+};
+
+static void release_pool(struct work_struct *work)
+{
+    struct idax_pool_hold *hold = container_of(to_delayed_work(work),
+                                                struct idax_pool_hold, release);
+    struct idax_device *d = hold->dev;
+    u64 offset;
+    /* Keep the binding while any PTE, pipe or GUP user holds a native page
+     * reference. Device pages outlive both the upper and its inode registry. */
+    for (offset = 0; offset < hold->extent.length; offset += PAGE_SIZE) {
+        struct page *page = pfn_to_page(PHYS_PFN(d->physical + hold->extent.offset + offset));
+        if (page_ref_count(page)) {
+            schedule_delayed_work(&hold->release, msecs_to_jiffies(100));
+            return;
+        }
+        cond_resched();
+    }
+    mutex_lock(&d->lock);
+    WARN_ON(idax_binding_ref(d, &hold->extent, false));
+    mutex_unlock(&d->lock);
+    kfree(hold);
+}
+
+int idax_pool_attach(struct idax_device *d, const struct idax_pool_attach *a)
+{
+    struct idax_extent e = { .binding = a->binding, .generation = a->generation };
+    struct idax_view *v;
+    struct idax_upper *u;
+    u64 start, length, flags;
+    struct idax_pool_hold *hold;
+    int ret;
+    if (a->reserved || a->id >= IDAX_MAX_VIEWS || a->binding >= IDAX_MAX_BINDINGS ||
+        !(v = d->views[a->id]) || !(u = v->upper) || v->configuring || v->dying ||
+        !u->resident || u->count || (v->openers && v->checkpoint_state != 3))
+        return -EINVAL;
+    if (u->pool_dev)
+        return u->pool_binding == a->binding && u->pool_generation == a->generation ? 0 : -EBUSY;
+    flags = idax_binding_read(d, a->binding, IDAX_FLAGS);
+    start = idax_binding_read(d, a->binding, IDAX_OFFSET);
+    length = idax_binding_read(d, a->binding, IDAX_LENGTH);
+    if (flags != (IDAX_BINDING_POOL | IDAX_BINDING_WRITABLE) || length != v->length ||
+        start >= d->capacity || length > d->capacity - start)
+        return -EINVAL;
+    if (idax_binding_read(d, a->binding, IDAX_REFS))
+        return -EBUSY;
+    hold = kzalloc(sizeof(*hold), GFP_KERNEL);
+    if (!hold) return -ENOMEM;
+    ret = idax_binding_ref(d, &e, true);
+    if (ret) { kfree(hold); return ret; }
+    INIT_DELAYED_WORK(&hold->release, release_pool);
+    hold->dev = d;
+    hold->extent = e;
+    hold->extent.offset = start;
+    hold->extent.length = length;
+    u->pool_hold = hold;
+    u->pool_dev = d;
+    u->pool_binding = a->binding;
+    u->pool_generation = a->generation;
+    u->pool_start = start;
+    u->pool_length = length;
+    return 0;
+}
+
+struct folio *idax_pool_alloc(struct idax_upper *u, u64 logical)
+{
+    struct folio *folio;
+    if (!u->pool_dev)
+        return folio_alloc(GFP_NOIO, 0);
+    if (WARN_ON(logical >= u->pool_length))
+        return NULL;
+    folio = page_folio(pfn_to_page(PHYS_PFN(u->pool_dev->physical +
+                                  u->pool_start + (logical & PAGE_MASK))));
+    /* FS_DAX starts at zero; the upper owns one reference until handoff. */
+    if (WARN_ON(folio_ref_count(folio)))
+        return NULL;
+    folio_ref_inc(folio);
+    return folio;
+}
+
+void idax_pool_close(struct idax_upper *u)
+{
+    if (!u->pool_dev) return;
+    schedule_delayed_work(&u->pool_hold->release, 0);
+    u->pool_hold = NULL;
+}

@@ -329,6 +329,9 @@ static void idax_private_unmap(struct dax_device *dax, struct address_space *map
 static void idax_private_release(struct dax_device *dax)
 {
     struct idax_view *v = dax_get_private(dax);
+    /* Retired epochs can hold the last reference to an unlinked inode.
+     * Finish their iput while ext4 still has its journal and orphan state. */
+    flush_work(&v->retire_work);
     idax_forget_candidates(v->upper);
     idax_forget(v->upper);
     idax_upper_forget_files(v->upper);
@@ -761,6 +764,11 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_ATTACH_POOL: {
+        struct idax_pool_attach pool;
+        ret = copy_from_user(&pool, arg, sizeof(pool)) ? -EFAULT : idax_pool_attach(d, &pool);
+        break;
+    }
     case IDAX_WRITEBACK_STATS:
         ret = -EFAULT;
         if (copy_from_user(&wb, arg, sizeof(wb)))

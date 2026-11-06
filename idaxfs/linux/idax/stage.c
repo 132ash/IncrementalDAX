@@ -148,9 +148,22 @@ int idax_stage(struct idax_view *v, struct idax_checkpoint *a)
     counts = kvmemdup(p->bindings, IDAX_MAX_BINDINGS * sizeof(*counts), GFP_KERNEL);
     if (!updates || !counts) { ret = -ENOMEM; goto free_updates; }
     bitmap_zero(acquired, IDAX_MAX_BINDINGS);
+    if (v->upper->pool_dev) {
+        u64 slot = v->upper->pool_binding;
+        checked[slot] = (struct idax_binding_usage) {
+            .start = v->upper->pool_start, .length = v->upper->pool_length,
+            .generation = v->upper->pool_generation,
+            .layer = idax_binding_read(v->dev, slot, IDAX_LAYER),
+        };
+    }
     for (i = 0; i < a->count; i++) {
         struct idax_extent e = r[i].extent;
         u64 off;
+        if (v->upper->pool_dev) {
+            e.binding = v->upper->pool_binding;
+            e.generation = v->upper->pool_generation;
+            e.offset = v->upper->pool_start + e.logical;
+        }
         for (off = 0; off < r[i].extent.length; off += PAGE_SIZE) {
             unsigned long chunk_index = e.logical >> 18;
             unsigned page = (e.logical >> PAGE_SHIFT) & 63;
@@ -270,6 +283,9 @@ int idax_activate(struct idax_view *v, struct idax_checkpoint *a)
     }
     mutex_unlock(&v->dev->lock);
     if (ret) return ret;
+    if (v->upper->pool_dev && (idax_binding_read(v->dev, v->upper->pool_binding,
+                                                IDAX_FLAGS) & IDAX_BINDING_WRITABLE))
+        return -EBUSY;
     file = fget(a->fd);
     if (!file) return -EBADF;
     if (!S_ISBLK(file_inode(file)->i_mode) || !(file->f_mode & FMODE_WRITE)) { fput(file); return -EINVAL; }

@@ -2,23 +2,25 @@
 
 checkpoint 将当前 upper 封存为不可变来源，持久化新视图，再让父实例接入下一代 upper。应用恢复时，快照已经可以独立打开，原 fd、挂载和 VMA 继续使用。
 
-upper 是实例的当前写入文件；epoch 是两次 checkpoint 之间的一代写入；chunk 是连续 64 个 4 KiB 页组成的索引块。候选根保存本代准备发布的视图，发布后成为可独立打开的快照入口。
+upper 是实例的当前可写层，包含缓存和写回目标；epoch 是两次 checkpoint 之间的一代写入；chunk 是连续 64 个 4 KiB 页组成的索引块。候选根保存本代准备发布的视图，发布后成为可独立打开的快照入口。
 
 ## 运行期准备与暂停内发布
 
 | 时段 | 接口与工作 |
 | --- | --- |
 | 运行期 | `layout_changes` 消费新增成员，worker 预写 chunk 索引和候选根；QEMU 准备来源映射，guest STAGE 核对并登记成员，宿主收到确认后推进游标 |
-| PREPARE_RANGES | 排空写入者，冻结 ext4，补写脏页，撤销旧 epoch 文件映射并同步 TLB |
+| PREPARE_RANGES | 排空写入者，冻结 ext4，补写脏页；原 RAM 路径撤销映射，池路径对原页写保护，随后同步 TLB |
 | 收敛 | 消费最后的布局增量，STAGE 补齐尾部，持久化事务意图 |
 | DETACH | 关闭 guest 的旧 upper 写入口 |
 | SEAL / PUBLISH | 后端关闭来源写描述符，核对身份、布局版本和数据 fence，原 inode 封层，激活只读来源，持久化根与发布记录 |
 | ACTIVATE / FINISH | 切换候选 chunk 根和 upper，解冻，排队回收旧 epoch |
-| 解冻后 | 共享读缺页一次最多建立 64 页映射，首次写执行 COW；导出完整范围表，更新宿主运行时表，回收旧缓存 |
+| 解冻后 | 新共享读缺页一次最多建立 64 页映射，池路径的既有映射继续有效；首次写执行 COW，更新宿主运行时表并回收旧缓存 |
 
 首次覆盖逻辑页时分配稳定物理槽。256 KiB chunk 保存精确的 64 位成员集合与物理子区间；重复覆盖只更新数据进度。`layout_revision` 表示布局进度，`write_sequence` / `durable_sequence` 表示数据写入与持久化进度。普通全零写和设备 discard 在稳定槽内写零。
 
-宿主 staging 默认每 50 ms 消费一次增量，层文件缓存预热预算为 8 MiB。布局游标包含 upper 身份、服务 session 和版本；服务重启或 epoch 变化时重新注册。下一 upper、候选索引和租约在应用运行期间准备。首次读取旧页级索引时转换为 chunk 索引，后续 checkpoint 复用已转换的根。
+宿主 staging 默认每 50 ms 消费一次增量，原 RAM 路径的层文件缓存预热预算为 8 MiB。池路径将正文预热预算设为零，保留索引和范围准备，并在解冻后释放正文写回缓存。布局游标包含 upper 身份、服务 session 和版本；服务重启或 epoch 变化时重新注册。下一 upper、候选索引和租约在应用运行期间准备。首次读取旧页级索引时转换为 chunk 索引，后续 checkpoint 复用已转换的根。
+
+池路径在持久发布前保护宿主区间，ACTIVATE 核验只读状态并交接同一设备页。详细顺序和恢复边界见[第 17 轮实现](../../performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md)。
 
 后台轮询负责布局目录压缩，将累积增量合并为完整目录。同步 STAGE 请求只消费布局增量，保持准备路径的工作量集中在新增成员上。
 

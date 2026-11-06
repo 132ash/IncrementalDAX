@@ -129,7 +129,7 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
         return 0;
     if (v->checkpoint_state == 4)
         return restore_aliases(v);
-    if (v->upper->lazy_handoff || !xa_empty(&v->chunks))
+    if (v->upper->pool_dev || v->upper->lazy_handoff || !xa_empty(&v->chunks))
         return -EOPNOTSUPP;
     if (v->checkpoint_state != 2 || a->count != v->upper->count ||
         a->count > IDAX_MAX_EXTENTS)
@@ -247,6 +247,8 @@ static int resume(struct idax_view *v, bool abort)
         return abort ? -EINVAL : 0; /* repeated finish */
     if (v->checkpoint_state != (abort ? 1 : 3))
         return -EPERM;
+    if (!abort && v->retired_view && v->retired_view->upper->pool_dev && !v->upper->pool_dev)
+        return -ENXIO;
     if (abort && v->upper->resident) {
         WRITE_ONCE(v->installer, current);
         ret = idax_restore(v->upper);

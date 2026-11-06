@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Independent immutable files in one fixed, read-only KVM memory region. */
+/* Immutable files and sealable shared epochs in a fixed device aperture. */
 #include "qemu/osdep.h"
 #include "qapi/error.h"
 #include "qapi/qapi-commands-idax.h"
@@ -14,6 +14,8 @@
 
 typedef struct Binding {
     bool ready, prepared;
+    bool pool, writable;
+    MemoryRegion *region;
     void *staging;
     uint64_t generation, layer, offset, length, file_offset, refs;
     uint64_t device, inode;
@@ -22,7 +24,7 @@ typedef struct Binding {
 
 typedef struct IDaxState {
     PCIDevice parent;
-    MemoryRegion control, data;
+    MemoryRegion control, data, backing;
     void *address;
     Binding bindings[IDAX_MAX_BINDINGS];
     uint64_t selected, generation, result;
@@ -39,6 +41,92 @@ static IDaxState *device(Error **errp)
         error_setg(errp, "incremental-dax device is absent");
     }
     return obj ? IDAX(obj) : NULL;
+}
+
+/* Each epoch has one KVM slot. Protection changes leave its host address and
+ * backing object intact, so guest PTEs keep the same PFNs at publication. */
+void qmp_x_idax_pool(uint64_t index, uint64_t generation, uint64_t layer,
+                    uint64_t offset, uint64_t length, const char *fdname,
+                    bool writable, Error **errp)
+{
+    IDaxState *s = device(errp);
+    struct stat st;
+    Binding *b;
+    unsigned i;
+    int fd, mode;
+    if (!s) { return; }
+    fd = monitor_get_fd(monitor_cur(), fdname, errp);
+    if (fd < 0) { return; }
+    mode = writable ? PROT_READ | PROT_WRITE : PROT_READ;
+    if (index >= IDAX_MAX_BINDINGS || !generation || !layer || !length ||
+        ((offset | length) & 4095) || offset >= IDAX_CAPACITY ||
+        length > IDAX_CAPACITY - offset || fstat(fd, &st) ||
+        !S_ISREG(st.st_mode) || length != st.st_size ||
+        (writable && (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDWR) ||
+        (!writable && ((st.st_mode & 0222) || (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDONLY))) {
+        error_setg(errp, "invalid pool descriptor or range");
+        goto out;
+    }
+    b = &s->bindings[index];
+    if (b->ready && b->pool && b->generation == generation &&
+        b->layer == layer && b->offset == offset && b->length == length &&
+        b->device == st.st_dev && b->inode == st.st_ino && b->writable == writable)
+        goto out;
+    if (b->ready || b->prepared || generation <= b->generation) {
+        error_setg(errp, "pool binding occupied or stale generation");
+        goto out;
+    }
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        Binding *other = &s->bindings[i];
+        if ((other->ready || other->prepared) && offset < other->offset + other->length &&
+            other->offset < offset + length) {
+            error_setg(errp, "pool overlaps a live binding");
+            goto out;
+        }
+    }
+    if (mmap(s->address + offset, length, mode, MAP_SHARED | MAP_FIXED,
+             fd, 0) == MAP_FAILED) {
+        int saved = errno;
+        if (mmap(s->address + offset, length, PROT_READ,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
+            abort();
+        error_setg_errno(errp, saved, "map pool");
+        goto out;
+    }
+    *b = (Binding) { .ready = true, .pool = true, .writable = writable,
+        .generation = generation, .layer = layer, .offset = offset, .length = length,
+        .device = st.st_dev, .inode = st.st_ino, .fd = fd, .lease = -1 };
+    b->region = g_new0(MemoryRegion, 1);
+    memory_region_init_ram_ptr(b->region, OBJECT(s), "idax-epoch", length,
+                               s->address + offset);
+    memory_region_set_readonly(b->region, !writable);
+    memory_region_add_subregion_overlap(&s->data, offset, b->region, 1);
+    return;
+out:
+    close(fd);
+}
+
+void qmp_x_idax_seal_pool(uint64_t index, uint64_t generation, Error **errp)
+{
+    IDaxState *s = device(errp);
+    Binding *b;
+    if (!s) { return; }
+    if (index >= IDAX_MAX_BINDINGS || !(b = &s->bindings[index])->ready ||
+        !b->pool || b->generation != generation) {
+        error_setg(errp, "unknown pool generation");
+        return;
+    }
+    if (!b->writable) { return; }
+    /* mprotect synchronously invalidates this HVA range through KVM's MMU
+     * notifier. Subsequent KVM faults obtain read-only pages because FOLL_WRITE
+     * fails on the protected VMA. Keep the memory slot: toggling its READONLY
+     * flag requires deleting/recreating it and discards unrelated translations.
+     * The read-only consumer mapping is registered as READONLY at creation. */
+    if (mprotect(s->address + b->offset, b->length, PROT_READ)) {
+        error_setg_errno(errp, errno, "protect sealed pool");
+        return;
+    }
+    b->writable = false;
 }
 
 static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
@@ -161,13 +249,19 @@ void qmp_x_idax_unbind(uint64_t index, uint64_t generation, Error **errp)
     if (mmap(s->address + b->offset, b->length, PROT_READ,
              MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) {
         int saved_errno = errno;
-        if (mmap(s->address + b->offset, b->length, PROT_READ,
+        if (mmap(s->address + b->offset, b->length, b->writable ? PROT_READ | PROT_WRITE : PROT_READ,
                  MAP_SHARED | MAP_FIXED, b->fd, b->file_offset) == MAP_FAILED) {
             error_report("idax: cannot restore backing after failed unbind");
             exit(EXIT_FAILURE);
         }
         error_setg_errno(errp, saved_errno, "restore zero placeholder");
         return;
+    }
+    if (b->region) {
+        memory_region_del_subregion(&s->data, b->region);
+        object_unparent(OBJECT(b->region));
+        g_free(b->region);
+        b->region = NULL;
     }
     b->ready = false;
     close(b->fd);
@@ -193,7 +287,7 @@ IdaxBindingList *qmp_x_query_idax(bool has_include_retired, bool include_retired
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared };
+            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared, .pool = b->pool, .writable = b->writable };
         QAPI_LIST_APPEND(tail, out);
     }
     return head;
@@ -249,7 +343,7 @@ static IdaxBindingList *bind_ranges_fds(IDaxState *s, bool prepared, uint64_t la
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared };
+            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared, .pool = b->pool, .writable = b->writable };
         QAPI_LIST_APPEND(tail, out);
     }
     close(fd);
@@ -370,7 +464,7 @@ IdaxBindingList *qmp_x_idax_activate(uint64_t layer, uint64_t device_id, uint64_
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = true, .prepared = false };
+            .inode = b->inode, .refs = b->refs, .ready = true, .prepared = false, .pool = b->pool, .writable = b->writable };
         QAPI_LIST_APPEND(tail, out);
     }
     return head;
@@ -415,6 +509,8 @@ static uint64_t control_read(void *opaque, hwaddr addr, unsigned size)
     case IDAX_LAYER: return b->layer;
     case IDAX_REFS: return b->refs;
     case IDAX_FILE_OFFSET: return b->file_offset;
+    case IDAX_FLAGS: return (b->pool ? IDAX_BINDING_POOL : 0) |
+                           (b->writable ? IDAX_BINDING_WRITABLE : 0);
     default: return 0;
     }
 }
@@ -466,9 +562,11 @@ static void realize(PCIDevice *pci, Error **errp)
         error_setg_errno(errp, errno, "reserve DAX address space");
         return;
     }
-    memory_region_init_ram_ptr(&s->data, OBJECT(s), "idax-data",
+    memory_region_init(&s->data, OBJECT(s), "idax-data", IDAX_CAPACITY);
+    memory_region_init_ram_ptr(&s->backing, OBJECT(s), "idax-sources",
                                IDAX_CAPACITY, s->address);
-    memory_region_set_readonly(&s->data, true);
+    memory_region_set_readonly(&s->backing, true);
+    memory_region_add_subregion(&s->data, 0, &s->backing);
     memory_region_init_io(&s->control, OBJECT(s), &control_ops, s,
                          "idax-control", IDAX_CTRL_SIZE);
     pci_register_bar(pci, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->control);

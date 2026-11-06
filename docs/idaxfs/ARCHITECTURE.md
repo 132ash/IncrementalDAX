@@ -4,7 +4,7 @@ Incremental DAX 是由 ext4 文件语义、分层存储和定制 DAX 设备组�
 
 ## 数据组织
 
-**层**是一份具有稳定编号的不可变数据对象；**视图**是一棵从逻辑地址到层内位置的索引；**upper** 是当前实例接收写入的私有文件。一个 checkpoint 发布一个新视图，新旧视图共用未变化的层与索引节点。
+**层**是一份具有稳定编号的不可变数据对象；**视图**是一棵从逻辑地址到层内位置的索引；**upper** 是当前实例的可写层，包含私有页缓存及写回目标。一个 checkpoint 发布一个新视图，新旧视图共用未变化的层与索引节点。
 
 ```mermaid
 flowchart LR
@@ -20,6 +20,8 @@ flowchart LR
 DAX（Direct Access，直接访问）让虚拟机的共享文件页直接映射到宿主层文件的物理页。QEMU 定制设备提供映射窗口，数据保存在普通宿主文件中。多个虚拟机访问同一层的同一偏移时，共用宿主页缓存中的物理页。
 
 folio 是 Linux 管理内存页的对象，本实现的私有数据 folio 为 4 KiB。只读来源直接使用 DAX；已修改数据放入实例独占 folio，再写回 upper。普通 I/O 和 `MAP_SHARED` 映射访问同一份文件数据；`MAP_PRIVATE` 的改动由进程匿名内存承接。
+
+`--inplace-seal` 将这些独占页改为宿主 tmpfs 对象中的设备页。可写缓存和封存来源使用同一物理页，checkpoint 通过写保护和索引交接切换角色。每代对应固定地址区间；持久文件继续使用 OverlayBD 格式。详见[原地封存](../performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md)。
 
 ## 写时复制
 

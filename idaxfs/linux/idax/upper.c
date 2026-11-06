@@ -973,7 +973,7 @@ static int load_private(struct idax_upper *u, struct private_page *p, bool read_
     ret = resident_room(u);
     if (ret)
         return ret;
-    folio = folio_alloc(GFP_NOIO, 0);
+    folio = idax_pool_alloc(u, p->offset);
     if (!folio)
         return -ENOMEM;
     if (read_old) {
@@ -1115,6 +1115,7 @@ void idax_upper_close(struct idax_upper *u)
         kfree(p);
     }
     xa_destroy(&u->pages);
+    idax_pool_close(u);
     if (u->file)
         fput(u->file);
     free_percpu(u->access_counters);
@@ -1840,7 +1841,7 @@ static int update_locked(struct idax_upper *u, u64 offset, size_t size,
         return ret;
     /* Every byte is initialized below, either from the lower/current page
      * or by the full-page update; an additional zero-fill is unnecessary. */
-    scratch = folio_alloc(GFP_NOIO, 0);
+    scratch = idax_pool_alloc(u, offset);
     if (!scratch)
         return -ENOMEM;
     bytes = folio_address(scratch);

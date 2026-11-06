@@ -121,6 +121,8 @@ struct idax_checkpoint_stats {
 };
 #define IDAX_CHECKPOINT_STATS _IOWR('I', 23, struct idax_checkpoint_stats)
 #define IDAX_PREPARE_RANGES _IOWR('I', 24, struct idax_checkpoint)
+struct idax_pool_attach { __u32 id, reserved; __u64 binding, generation; };
+#define IDAX_ATTACH_POOL _IOW('I', 25, struct idax_pool_attach)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

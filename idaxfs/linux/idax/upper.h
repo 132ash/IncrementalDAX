@@ -24,6 +24,9 @@ struct idax_access_counters {
 /* A private page has one owner, outside every inode's DAX entry array.
  * The index lives for the view's lifetime, as in A5's unsealed write layer. */
 struct idax_upper {
+    struct idax_device *pool_dev;
+    struct idax_pool_hold *pool_hold;
+    u64 pool_binding, pool_generation, pool_start, pool_length;
     struct file *file;
     struct block_device *bdev;
     struct rw_semaphore lock; /* serializes metadata mutations */
@@ -121,4 +124,6 @@ void idax_upper_retain(struct idax_upper *, u64);
 void idax_upper_access_counters(struct idax_upper *, struct idax_access_counters *);
 int idax_upper_resident(struct idax_upper *, u64 capacity);
 int idax_upper_receipts(struct idax_upper *, const struct idax_change *, u32 count);
+struct folio *idax_pool_alloc(struct idax_upper *, u64);
+void idax_pool_close(struct idax_upper *);
 #endif

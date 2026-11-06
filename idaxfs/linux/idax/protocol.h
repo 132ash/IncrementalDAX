@@ -23,6 +23,9 @@
 #define IDAX_LAYER 32
 #define IDAX_REFS 40
 #define IDAX_FILE_OFFSET 48
+#define IDAX_FLAGS 56
+#define IDAX_BINDING_POOL 1
+#define IDAX_BINDING_WRITABLE 2
 #define IDAX_ACQUIRE 1
 #define IDAX_RELEASE 2
 #endif

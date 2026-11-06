@@ -40,6 +40,12 @@ def main():
     dax = config['system'] != 'overlaybd'
     resident = config['system'] == 'a14'
     control = os.open('/dev/idax-control', os.O_RDWR) if dax else None
+    inplace = resident and config.get('inplace_seal', False)
+    def attach_pool(binding):
+        class Pool(C.Structure):
+            _fields_ = [('id', C.c_uint32), ('reserved', C.c_uint32),
+                        ('binding', C.c_uint64), ('generation', C.c_uint64)]
+        ioctl(control, 25, Pool(view, 0, binding['index'], binding['generation']), False)
     if dax:
         view = create(control, wait_file(work / 'table1.json'))
         a10.attach(control, view, '/dev/vdb')
@@ -47,6 +53,8 @@ def main():
             class Resident(C.Structure):
                 _fields_ = [('id', C.c_uint32), ('reserved', C.c_uint32), ('capacity', C.c_uint64)]
             ioctl(control, 14, Resident(view, 0, min(config['mib'], 1024) * 256), False)
+            if inplace:
+                attach_pool(wait_file(work / 'pool1.json'))
         device = f'/dev/idax{view}'
     else:
         device = '/dev/vdb'
@@ -183,6 +191,9 @@ def main():
                         fd=fresh, count=delta['pages'], scanned_inodes=delta['revision'], sealed_layer=delta['sealed_layer']))
                 finally:
                     os.close(fresh)
+                if inplace:
+                    _, pool_attach_ms = perf.timed(lambda: attach_pool(delta['next_pool']))
+                    install_ms += pool_attach_ms
                 receipts_ms = tail_stage_ms
             elif install_handoff:
                 payload = channel.receive(f'handoff-{generation}.bin')
@@ -248,10 +259,15 @@ def main():
                 assert present == size // PAGE, 'INSTALL left previously mapped pages absent'
             assert all(previous_ptes[p] == new_ptes[p] for p in unchanged), 'unchanged shared PTE changed'
             mask = (1 << 55) - 1
-            assert all((previous_ptes[p] & mask) != (new_ptes[p] & mask) for p in range(first, first + pages) if previous_ptes[p] >> 63)
+            if inplace:
+                assert all((previous_ptes[p] >> 63 == 0) or
+                    (new_ptes[p] >> 63 and previous_ptes[p] & mask == new_ptes[p] & mask)
+                    for p in range(size // PAGE)), 'in-place seal moved a present PFN'
+            else:
+                assert all((previous_ptes[p] & mask) != (new_ptes[p] & mask) for p in range(first, first + pages) if previous_ptes[p] >> 63)
             assert remaining == 0
             handoff = dict(present_before_first_access=present, unchanged_ptes=len(unchanged),
-                changed_pfns=pages, private_pages_after_install=remaining)
+                changed_pfns=0 if inplace else pages, private_pages_after_install=remaining)
         if dax: extra['handoff'] = handoff
         # Separate faults from copying a whole Python bytes object.
         def touch():

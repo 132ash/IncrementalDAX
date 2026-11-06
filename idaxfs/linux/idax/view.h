@@ -77,4 +77,5 @@ int idax_activate(struct idax_view *, struct idax_checkpoint *);
 void idax_cancel_stage(struct idax_view *);
 void idax_retire_work(struct work_struct *);
 long idax_checkpoint_ioctl(struct idax_device *, unsigned int, void __user *);
+int idax_pool_attach(struct idax_device *, const struct idax_pool_attach *);
 #endif

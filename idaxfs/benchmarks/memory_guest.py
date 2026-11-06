@@ -22,6 +22,12 @@ if idax:
     class Resident(C.Structure):
         _fields_ = [('id', C.c_uint32), ('reserved', C.c_uint32), ('capacity', C.c_uint64)]
     ioctl(control, 14, Resident(view, 0, 32768), False)
+    if config.get('inplace_seal'):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('seal_api', '/host/tests/guest/seal/guest_test.py')
+        seal = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(seal)
+        seal.attach(control, view, wait_file(work / 'pool1.json'))
 device = f'/dev/idax{view}' if idax else '/dev/vdb'
 root = a10.mount(device, 'memory', reference=not idax)
 fd = os.open(root / 'bench', os.O_RDWR)
@@ -60,6 +66,37 @@ data = mapping.read()
 assert data[:4 << 20] == value * 1024 and data[4 << 20:] == b'Q' * (size - (4 << 20))
 del data
 report('PRIVATE')
+if config.get('inplace_seal'):
+    wait_file(work / 'seal.json')
+    before = [mapping.pfn(i) for i in range(size // PAGE)]
+    prep = seal.command(control, 24, view, 2, fd=fd)
+    print('MEMORY_PREPARED', json.dumps(dict(count=prep.count)), flush=True)
+    frame = wait_file(work / 'reserved.json')
+    class Range(C.Structure):
+        _fields_ = [('extent', seal.Extent), ('physical', C.c_uint64)]
+    ranges = (Range * len(frame['ranges']))(*[Range(seal.Extent(*r[:5]), r[5]) for r in frame['ranges']])
+    seal.command(control, 20, view, 2, entries=C.addressof(ranges), count=len(ranges),
+        scanned_inodes=frame['revision'], sealed_layer=frame['layer'])
+    seal.command(control, 7, view, 2)
+    print('MEMORY_DETACHED {}', flush=True)
+    delta = wait_file(work / 'install.json')
+    fresh = os.open('/dev/vdb', os.O_RDWR)
+    seal.command(control, 21, view, 2, fd=fresh, count=prep.count,
+        scanned_inodes=frame['revision'], sealed_layer=delta['sealed_layer'])
+    os.close(fresh)
+    seal.attach(control, view, delta['next_pool'])
+    seal.command(control, 10, view, 2)
+    assert [mapping.pfn(i) for i in range(size // PAGE)] == before
+    report('SEALED')
+    wait_file(work / 'next.json')
+    for offset in range(0, 4 << 20, PAGE):
+        assert os.pwrite(fd, bytes([97 + config['child']]) * PAGE, offset) == PAGE
+    os.fsync(fd)
+    data = mapping.read()
+    assert data[:4 << 20] == bytes([97 + config['child']]) * (4 << 20)
+    assert data[4 << 20:] == b'Q' * (size - (4 << 20))
+    del data
+    report('NEXT')
 wait_file(work / 'done.json')
 mapping.close()
 os.close(fd)

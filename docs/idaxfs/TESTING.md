@@ -1,8 +1,23 @@
 # 测试方案与复现
 
-当前 checkpoint 专项位于 [performance/16-checkpoint-handoff](../performance/16-checkpoint-handoff/README.md)，覆盖运行期增量登记和共享页批量缺页处理。完整读写与多 VM 内存对照保留在[第 15 轮](../performance/15-full-evaluation/README.md)。对照为 OverlayBD 的 AgentENV ublk 服务，已应用 [FLUSH 修复](details/agentenv.md)。
+第 17 轮的[同页封存验证](../performance/17-inplace-dax-seal/docs/REPRODUCE.md)覆盖 durable 封存、P/Q 隔离、fork/新 mmap、pipe 引用、发布重试、生产 VM 退出、四 VM 宿主页共享以及 basic/KASAN 压力。阶段范围和新增测试入口见[实现说明](../performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md)。
+
+当前专项位于 [performance/17-inplace-dax-seal](../performance/17-inplace-dax-seal/README.md)。对照为同构建的原 RAM 路径及 OverlayBD 的 AgentENV ublk 服务，后者已应用 [FLUSH 修复](details/agentenv.md)。
 
 ## 当前专项
+
+| 类别 | 本轮执行 |
+| --- | --- |
+| Checkpoint | 五类 pwrite/mmap 场景、持续与突发写入，每项三个新 VM；受测 mmap 页保留率 100% |
+| 普通 I/O | 共享/私有读及五类写，1/4/16 线程，每项三秒；变化超过 10% 的项目补做一秒配对复测 |
+| 内存 | 1/4 VM 共享 64 MiB，各写 4 MiB，封存 P 后继续写 Q；计入池、持久数据和索引元数据的物理页并集及进程 PSS |
+| 正确性 | Rust/Python、basic/KASAN/KCSAN 两代切分、basic/KASAN 压力、原路径回归、引用和发布重试、生产 VM 退出后的四 VM 共享 |
+| 独立读回 | 正式 66 个性能快照和四个内存快照，均展开 OverlayBD、校验全部内容并执行 e2fsck |
+| 补充 | KVM 二级缺页计数、宿主 PFN 观察探针、第 16 轮独立内核/QEMU 的三个关键场景各三轮 |
+
+源码、构建指纹和原始记录按阶段保存；完整结果与命令见[本轮结果](../performance/17-inplace-dax-seal/docs/RESULTS.md)和[复现说明](../performance/17-inplace-dax-seal/docs/REPRODUCE.md)。
+
+## 第 16 轮专项
 
 | 类别 | 本轮执行 |
 | --- | --- |

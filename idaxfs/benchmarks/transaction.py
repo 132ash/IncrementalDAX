@@ -22,6 +22,7 @@ from runtime_table import RuntimeTable
 import overlaybd as a14cp
 from overlaybd import OverlayService, OverlayCheckpoint
 from staging import StagedUpper
+from pool import Pool
 from metrics import ProcessMonitor, daemon_pid
 from control_channel import host_channel
 spec = importlib.util.spec_from_file_location('stock_overlaybd', ROOT / 'benchmarks/baseline.py')
@@ -52,6 +53,8 @@ def run_one(parent, manifest, args, system):
     work.mkdir()
     a9.save(work / 'config.json', {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()} | dict(system=system))
     vm = daemon = service = stage = monitor = channel = None
+    pools = []
+    pool = pool_binding = next_pool = next_binding = None
     layers, preparation = [], {}
     rows, access, access_io = [], [], {}
     samples = []
@@ -118,8 +121,16 @@ def run_one(parent, manifest, args, system):
             runtime = RuntimeTable(table)
             a9.save(work / 'table1.json', table)
             a9.save(work / 'layout-1.json', vm.qmp.execute('x-query-idax'))
+        if system == 'a14' and getattr(args, 'inplace_seal', False):
+            pool = Pool(manifest['length'])
+            pools.append(pool)
+            pool_binding = pool.bind(vm.qmp, writable=True)
+            a9.save(work / 'pool1.json', pool_binding)
+            next_pool = Pool(manifest['length'])
+            pools.append(next_pool)
+            next_binding = next_pool.bind(vm.qmp, writable=True)
         if service and not args.no_stage:
-            stage = StagedUpper(service, budget=args.stage_mib << 20)
+            stage = StagedUpper(service, budget=0 if pool else args.stage_mib << 20)
         if service and args.preload:
             preload_ctl = OverlayCheckpoint(work / 'checkpoint', vm.qmp, manifest['catalog'],
                 args.control_bin, vm.process.pid, service)
@@ -184,7 +195,11 @@ def run_one(parent, manifest, args, system):
                         txn = profile.time('begin', ctl.begin, generation, base, upper, prep['changes'], **begin_options)
                         publish(f'reserved-{generation}.json', {})
                     assert report(vm, 'CMP_DETACHED') == generation
+                    if pool:
+                        profile.time('seal_pool', pool.seal, qmp, pool_binding)
                     delta = profile.time('commit', ctl.commit, txn)
+                    if pool:
+                        delta['next_pool'] = next_binding
                     if service:
                         state = ctl.transaction(txn)
                         if not ctl.compact_handoff and not prep.get('staged'):
@@ -229,15 +244,25 @@ def run_one(parent, manifest, args, system):
                 profile.time('durability_supplement', durable)
                 publish(f'install-{generation}.json', {})
             row = report(vm, 'CMP_FINISHED')
+            if pool:
+                # Publication and application resume are complete. Releasing
+                # the redundant file cache belongs to post-cut maintenance.
+                profile.time('release_writeback_cache', pool.release_writeback_cache, upper)
             if system != 'overlaybd':
                 if prep.get('staged'):
                     delta = profile.time('export_delta', ctl.export_delta, txn)
+                if pool:
+                    positions = [logical + page * 4096
+                        for logical, members in sorted(handoff_prepared['members'].items())
+                        for page in range(64) if members & (1 << page)]
+                    delta.update(pool.delta(generation, pool_binding, positions))
                 profile.time('runtime_update', runtime.apply, delta)
             row['host_ms'] = dict(profile.ms)
             row['operation_ms'] = row['prepare_ms'] + row['thaw_ms']
             if system != 'overlaybd':
                 row['operation_ms'] += sum(row[k] for k in ('dump_ms', 'detach_ms', 'install_ms', 'receipts_ms'))
-                row['operation_ms'] += sum(profile.ms[k] for k in ('begin', 'commit', 'stage_finalize', 'tail_prepare', 'activate_next'))
+                row['operation_ms'] += sum(profile.ms[k] for k in ('begin', 'commit', 'stage_finalize', 'tail_prepare', 'activate_next', 'seal_pool'))
+                row['post_resume_cache_release_ms'] = profile.ms.get('release_writeback_cache', 0)
                 row['resources_during_host_handoff'] = monitor.delta(resource_before, monitor.read())
                 row['body_copy_bytes'] = delta['body_copy_bytes']
                 row['index_append_bytes'] = delta['index_append_bytes']
@@ -257,7 +282,7 @@ def run_one(parent, manifest, args, system):
                     handoff_prepared = None
                     if stage:
                         stage.close()
-                        stage = StagedUpper(service, budget=args.stage_mib << 20)
+                        stage = StagedUpper(service, budget=0 if pool else args.stage_mib << 20)
                 row['qmp_calls'] = dict(qmp.profile.calls)
                 row['qmp_ms'] = dict(qmp.profile.ms)
                 storage = json.loads((work / f'checkpoint/delta-{generation}.json').read_text())
@@ -270,6 +295,12 @@ def run_one(parent, manifest, args, system):
                 if not service:
                     upper = Path(state['new_upper'])
                 base = state['name']
+                if pool:
+                    pool, pool_binding = next_pool, next_binding
+                    if generation < args.rounds + 1:
+                        next_pool = Pool(manifest['length'])
+                        pools.append(next_pool)
+                        next_binding = next_pool.bind(vm.qmp, writable=True)
             else:
                 row['operation_ms'] += sum(profile.ms.values())
             rows.append(row)
@@ -279,6 +310,12 @@ def run_one(parent, manifest, args, system):
         writes = []
         report(vm, 'CMP_DRAINED')
         if system != 'overlaybd':
+            if pools:
+                deadline = time.monotonic() + 10
+                while any(b['refs'] for b in vm.qmp.execute('x-query-idax')):
+                    if time.monotonic() >= deadline:
+                        raise AssertionError('pool references did not drain')
+                    time.sleep(.05)
             assert all(b['refs'] == 0 for b in vm.qmp.execute('x-query-idax'))
         publish('done.json', {})
         resources = monitor.finish()
@@ -338,6 +375,8 @@ def run_one(parent, manifest, args, system):
         if service:
             service.close()
             shutil.copy2(work / 'overlay/service.log', args.output / f'{args.label}-a14-service.log')
+        for pool in pools:
+            pool.close()
         if daemon:
             daemon.close()
             shutil.copy2(work / 'ublk.log', args.output / f'{args.label}-ublk.log')
@@ -365,6 +404,7 @@ def main():
     p.add_argument('--io-engine', type=int, choices=(0, 2), default=0)
     p.add_argument('--presync', action='store_true')
     p.add_argument('--async-checkpoint', action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument('--inplace-seal', action='store_true', help='write into shared epoch pages and preserve PTEs at durable publication')
     p.add_argument('--runtime-stage', action=argparse.BooleanOptionalAction, default=True,
                    help='stage checkpoint ranges once per second during active trajectories')
     p.add_argument('--scenarios', action='store_true', help='three checkpoints each: small prepared, large prepared, large immediate')
@@ -373,11 +413,14 @@ def main():
     p.add_argument('--discard-verified-images', action='store_true', help='remove generated raw snapshot images after independent verification')
     p.add_argument('--output', type=Path, default=ROOT / 'results/current/benchmark')
     args = p.parse_args()
+    if args.inplace_seal and (not args.async_checkpoint or args.no_stage or not args.preload):
+        p.error('--inplace-seal requires staged checkpoint and preload')
     if args.scenarios:
         args.rounds = 9
     args.label = f'{args.mib}m-{args.pages}p-{args.bench_pages}b-{args.repeat}-io{args.io_engine}'
     args.label += '-' + args.write_api
     args.label += '-async' if args.async_checkpoint else '-legacy'
+    args.label += '-inplace' if args.inplace_seal else ''
     args.label += '-scenarios' if args.scenarios else ''
     args.label += '-sync' if args.presync else ''
     args.label += '-nostage' if args.no_stage else ''

@@ -543,7 +543,11 @@ int idax_capture(struct idax_upper *u, u64 *scanned)
     list_for_each_entry(m, &u->mappings, node) {
         struct address_space *mapping = m->inode->i_mapping;
         forget_aliases(m);
-        if (folio_maybe_dma_pinned(page_folio(m->page))) { ret = -EBUSY; break; }
+        if (folio_maybe_dma_pinned(page_folio(m->page)) ||
+            (u->pool_dev && page_ref_count(m->page) > folio_mapcount(page_folio(m->page)) + 1)) {
+            ret = -EBUSY;
+            break;
+        }
         if (!u->lazy_handoff) {
             i_mmap_lock_read(mapping);
             ret = walk_page_mapping(mapping, m->index, 1, &capture_ops, m);
@@ -557,6 +561,31 @@ int idax_capture(struct idax_upper *u, u64 *scanned)
         struct address_space *mapping = NULL;
         pgoff_t first = 0, last = 0;
         struct rb_node *node;
+
+        if (u->pool_dev) {
+            unsigned long pfn = 0;
+            /* The upper reference keeps each FS_DAX page alive while the
+             * source index takes over. Contiguous file/PFN runs share rmap
+             * and notifier work, retaining the batching from earlier cuts. */
+            down_write(u->fault_gate);
+            for (node = rb_first(&u->mapping_order); node; node = rb_next(node)) {
+                m = rb_entry(node, struct idax_mapping, order);
+                if (mapping == m->inode->i_mapping && m->index == last + 1 &&
+                    page_to_pfn(m->page) == pfn + m->index - first) {
+                    last = m->index;
+                    continue;
+                }
+                if (mapping)
+                    mapping_wrprotect_range(mapping, first, pfn, last - first + 1);
+                mapping = m->inode->i_mapping;
+                first = last = m->index;
+                pfn = page_to_pfn(m->page);
+            }
+            if (mapping)
+                mapping_wrprotect_range(mapping, first, pfn, last - first + 1);
+            up_write(u->fault_gate);
+            return 0;
+        }
 
         /* Consecutive private offsets of one file share one native unmap:
          * notifier and TLB work is batched without touching an intervening
