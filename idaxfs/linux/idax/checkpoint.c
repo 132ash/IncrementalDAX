@@ -24,15 +24,19 @@ static bool expedited_freeze = true;
 module_param(expedited_freeze, bool, 0444);
 MODULE_PARM_DESC(expedited_freeze, "Expedite RCU grace periods during checkpoint freeze");
 
-static int prepare(struct idax_view *v, struct idax_checkpoint *a)
+static int prepare(struct idax_view *v, struct idax_checkpoint *a, bool memory)
 {
     struct super_block *sb;
     struct file *file;
     int ret;
     if (v->checkpoint_state)
         return a->generation == v->checkpoint_generation ? 0 : -ESTALE;
+    if (v->memory_generation)
+        return -EBUSY;
     if (!v->upper || a->generation != v->generation + 1)
         return -ESTALE;
+    if (memory && !v->upper->pool_dev)
+        return -EOPNOTSUPP;
     file = fget(a->fd);
     if (!file)
         return -EBADF;
@@ -54,19 +58,24 @@ static int prepare(struct idax_view *v, struct idax_checkpoint *a)
      * their RCU grace periods use the expedited implementation during PREPARE. */
     if (expedited_freeze)
         rcu_expedite_gp();
-    ret = freeze_super(sb, FREEZE_HOLDER_USERSPACE, NULL);
+    if (memory)
+        WRITE_ONCE(v->memory_generation, a->generation);
+    ret = memory ? freeze_super_memory(sb) :
+        freeze_super(sb, FREEZE_HOLDER_USERSPACE, NULL);
     if (expedited_freeze)
         rcu_unexpedite_gp();
     if (ret) {
+        WRITE_ONCE(v->memory_generation, 0);
         idax_upper_quiesce(v->upper, false);
         goto put;
     }
     flush_workqueue(v->io_queue);
     WRITE_ONCE(v->upper->io_frozen, true);
-    ret = idax_upper_flush(v->upper);
+    ret = memory ? READ_ONCE(v->upper->error) : idax_upper_flush(v->upper);
     if (ret) {
         idax_upper_quiesce(v->upper, false);
         thaw_super(sb, FREEZE_HOLDER_USERSPACE, NULL);
+        WRITE_ONCE(v->memory_generation, 0);
         goto put;
     }
     WRITE_ONCE(v->paused, true);
@@ -79,23 +88,28 @@ put:
     return ret;
 }
 
-static int dump(struct idax_view *v, struct idax_checkpoint *a)
+static int dump(struct idax_view *v, struct idax_checkpoint *a, bool memory, bool live)
 {
     struct idax_change *changes;
     int count, ret = 0;
-    if (v->checkpoint_state != 1 && v->checkpoint_state != 2)
+    if (!v->upper || (live ? v->checkpoint_state != 0 || a->generation != v->generation + 1 :
+        v->checkpoint_state != 1 && v->checkpoint_state != 2))
         return -EINVAL;
-    if (a->count < v->upper->count)
+    if (a->count > IDAX_MAX_EXTENTS)
+        return -E2BIG;
+    if (a->count < READ_ONCE(v->upper->count))
         return -ENOSPC;
-    changes = kvmalloc_array(v->upper->count, sizeof(*changes), GFP_KERNEL);
+    changes = kvmalloc_array(a->count, sizeof(*changes), GFP_KERNEL);
     if (!changes)
         return -ENOMEM;
-    count = idax_upper_dump(v->upper, changes, a->count);
+    count = memory ? idax_upper_memory_dump(v->upper, changes, a->count) :
+        idax_upper_dump(v->upper, changes, a->count);
     if (count < 0)
         ret = count;
     else if (copy_to_user(u64_to_user_ptr(a->entries), changes, count * sizeof(*changes)))
         ret = -EFAULT;
-    a->count = v->upper->count;
+    if (count >= 0)
+        a->count = count;
     kvfree(changes);
     return ret;
 }
@@ -267,6 +281,8 @@ static int resume(struct idax_view *v, bool abort)
     fput(v->checkpoint_mount);
     v->checkpoint_mount = NULL;
     v->checkpoint_state = 0;
+    if (abort)
+        WRITE_ONCE(v->memory_generation, 0);
     if (v->retired_view)
         queue_work(system_unbound_wq, &v->retire_work);
     return 0;
@@ -288,7 +304,7 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
         ret = -EBUSY;
         goto unlock;
     }
-    if (cmd != IDAX_PREPARE && cmd != IDAX_PREPARE_RANGES && cmd != IDAX_STAGE && cmd != IDAX_CANCEL_STAGE && cmd != IDAX_CHECKPOINT_STATUS &&
+    if (cmd != IDAX_PREPARE && cmd != IDAX_PREPARE_MEMORY && cmd != IDAX_MEMORY_MEMBERS && cmd != IDAX_PREPARE_RANGES && cmd != IDAX_STAGE && cmd != IDAX_CANCEL_STAGE && cmd != IDAX_CHECKPOINT_STATUS &&
         a.generation != v->checkpoint_generation) {
         ret = -ESTALE;
         goto unlock;
@@ -315,8 +331,14 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
     case IDAX_CANCEL_STAGE: idax_cancel_stage(v); ret = 0; break;
     case IDAX_PREPARE:
     case IDAX_PREPARE_RANGES:
-        if (v->upper && !v->checkpoint_state) v->upper->lazy_handoff = cmd == IDAX_PREPARE_RANGES;
-        ret = prepare(v, &a);
+    case IDAX_PREPARE_MEMORY:
+        if (v->upper && !v->checkpoint_state) v->upper->lazy_handoff = cmd != IDAX_PREPARE;
+        ret = prepare(v, &a, cmd == IDAX_PREPARE_MEMORY);
+        break;
+    case IDAX_DURABLE_ACK:
+        ret = v->checkpoint_state ? -EBUSY : 0;
+        if (!ret)
+            WRITE_ONCE(v->memory_generation, 0);
         break;
     case IDAX_DETACH:
         if (v->checkpoint_state == 1) {
@@ -325,7 +347,9 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
         }
         ret = v->checkpoint_state == 2 ? 0 : -EINVAL;
         break;
-    case IDAX_DUMP: ret = dump(v, &a); break;
+    case IDAX_DUMP: ret = dump(v, &a, false, false); break;
+    case IDAX_DUMP_MEMORY: ret = dump(v, &a, true, false); break;
+    case IDAX_MEMORY_MEMBERS: ret = dump(v, &a, true, true); break;
     case IDAX_INSTALL: ret = install(v, &a); break;
     case IDAX_FINISH: ret = resume(v, false); break;
     case IDAX_ABORT: ret = resume(v, true); break;
@@ -336,7 +360,7 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
     a.state = v->checkpoint_state;
     a.generation = v->checkpoint_generation;
     a.scanned_inodes = cmd == IDAX_STAGE || cmd == IDAX_ACTIVATE ? v->staged_revision : v->scanned_inodes;
-    if (cmd != IDAX_DUMP && v->upper)
+    if (cmd != IDAX_DUMP && cmd != IDAX_DUMP_MEMORY && cmd != IDAX_MEMORY_MEMBERS && v->upper)
         a.count = v->upper->count;
 unlock:
     mutex_unlock(&d->lock);

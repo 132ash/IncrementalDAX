@@ -20,8 +20,10 @@ def daemon_pid(launcher, name):
 
 
 class ProcessMonitor:
-    def __init__(self, pids):
+    def __init__(self, pids, retain_last=False):
         self.pids = pids
+        self.retain_last = retain_last
+        self.last = {}
         self.started = time.monotonic()
         self.stop = threading.Event()
         self.peak = {}
@@ -54,6 +56,8 @@ class ProcessMonitor:
     def sample(self):
         while not self.stop.wait(.05):
             for role, data in self.read().items():
+                if self.retain_last and 'cpu_ms' in data:
+                    self.last[role] = dict(data, observed_seconds=time.monotonic()-self.started)
                 peak = self.peak.setdefault(role, {})
                 for key in ('rss_bytes', 'swap_bytes'):
                     peak[key] = max(peak.get(key, 0), data.get(key, 0))
@@ -68,5 +72,9 @@ class ProcessMonitor:
         self.stop.set()
         self.thread.join(timeout=5)
         end = self.read()
+        if self.retain_last:
+            for role, data in end.items():
+                if 'unavailable' in data and role in self.last:
+                    end[role] = dict(self.last[role], final_observation='last-live-sample')
         return dict(pids=self.pids, metrics_version=2, elapsed_seconds=time.monotonic() - self.started, start=self.start, end=end, delta=self.delta(self.start, end),
             sampled_peak=self.peak, sample_interval_ms=50)

@@ -8,7 +8,7 @@ from bindings import BindingManager, require
 
 
 class Pool:
-    def __init__(self, length, directory=None):
+    def __init__(self, length, directory=None, *, preserve_ept=False):
         self.identity = uuid.uuid4().hex
         self.directory = Path(tempfile.mkdtemp(prefix='idax-pool-', dir=directory or '/dev/shm'))
         self.path = self.directory / self.identity
@@ -17,6 +17,7 @@ class Pool:
         self.length = length
         self.layer = (1 << 63) | (int(self.identity[:16], 16) >> 1)
         self.sealed = False
+        self.preserve_ept = preserve_ept
 
     def bind(self, qmp, *, writable=False):
         require(not writable or not self.sealed, 'sealed epoch is read-only')
@@ -34,8 +35,14 @@ class Pool:
         return next(b for b in qmp.execute('x-query-idax') if b['index'] == index)
 
     def seal(self, qmp, binding):
-        qmp.execute('x-idax-seal-pool', dict(index=binding['index'], generation=binding['generation']))
+        request = dict(index=binding['index'], generation=binding['generation'])
+        if self.preserve_ept:
+            request['preserve-ept'] = True
+        qmp.execute('x-idax-seal-pool', request)
         os.fchmod(self.fd, 0o400)
+        readonly = os.open(self.path, os.O_RDONLY | os.O_CLOEXEC)
+        os.close(self.fd)
+        self.fd = readonly
         self.sealed = True
 
     def delta(self, generation, binding, logical_pages):

@@ -8,7 +8,9 @@ ext4 先将文件偏移解析为逻辑块。文件缓存保存已经解析的范
 
 前台批处理在本次系统调用内合并连续页，默认单页命中直接走短路径。批次上限对照与锁开销采样见[第 13 轮排查](../../performance/13-checkpoint-batching/DIAGNOSIS.md#2-单线程是否被-batch-拖慢)。
 
-私有覆盖写复用已分配 folio。完整页写入直接覆盖；部分页首次写入先读取旧来源。已分配、未扩展且没有 mmap 的覆盖写取得共享 inode 锁。时间戳、i_version 或安全位需要更新时，进入短时互斥锁并重新检查；i_version 是 inode 的修改版本计数。
+私有覆盖写复用已分配 folio。完整页写入直接覆盖；部分页首次写入先读取旧来源。已分配且未扩展的覆盖写取得共享 inode 锁，驻留模式下已建立 mmap 的文件也可命中缓存。时间戳、i_version 或安全位需要更新时，进入短时互斥锁并重新检查；i_version 是 inode 的修改版本计数。
+
+第 17 轮让 Q 的重复写保留共享映射，首次 P→Q 更新当前文件的共享别名。锁序和错误边界见[映射衔接](../../performance/17-inplace-dax-seal/docs/details/MAPPINGS.md)。
 
 ## checkpoint 后的读取
 

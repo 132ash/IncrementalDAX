@@ -16,6 +16,10 @@ use std::{
     time::Instant,
 };
 
+#[path = "support/memory_save.rs"]
+mod memory_save;
+use memory_save::{MemorySave, Task as MemoryTask};
+
 #[derive(Default, Serialize)]
 struct RequestStats {
     batches: u64,
@@ -64,6 +68,7 @@ struct Backend {
     owner: String,
     session: String,
     stats: RequestStats,
+    memory: Option<Arc<MemorySave>>,
 }
 
 fn new_session() -> Result<String> {
@@ -123,6 +128,59 @@ impl Backend {
         let compact = request["compact_receipts"].as_bool().unwrap_or(false);
         let descriptor = request["descriptor"].as_bool().unwrap_or(false);
         match request["operation"].as_str().context("missing operation")? {
+            "memory_identity" => {
+                Ok(json!({"identity":self.upper.identity(), "length":self.upper.length()}))
+            }
+            "memory_status" => Ok(self.memory.as_ref().context("no memory task")?.status()),
+            "memory_retry" => {
+                let old = self.memory.as_ref().context("no memory task")?;
+                ensure!(
+                    request["request_id"].as_str() == Some(&old.task.request_id),
+                    "stale memory retry"
+                );
+                if old.status()["state"] == "failed" {
+                    self.memory = Some(MemorySave::start(
+                        old.path.clone(),
+                        self.directory.clone(),
+                        None,
+                    )?);
+                }
+                Ok(self.memory.as_ref().unwrap().status())
+            }
+            "memory_cut" => {
+                let source = PathBuf::from(request["task"].as_str().context("missing task path")?);
+                let task: MemoryTask = serde_json::from_slice(&fs::read(&source)?)?;
+                task.validate()?;
+                if let Some(old) = &self.memory {
+                    if old.task.request_id == task.request_id {
+                        ensure!(
+                            serde_json::to_value(&old.task)? == serde_json::to_value(&task)?,
+                            "memory replay changed"
+                        );
+                        return Ok(
+                            json!({"identity":self.upper.identity(), "path":self.upper.path()}),
+                        );
+                    }
+                    old.wait()?;
+                }
+                ensure!(
+                    task.epoch == self.upper.identity().epoch
+                        && task.length == self.upper.length()
+                        && self.sealed.is_none(),
+                    "stale memory cut"
+                );
+                let next = match self.prepared.take() {
+                    Some(next) => next,
+                    None => self.next_upper()?,
+                };
+                let path = self.directory.join(format!("memory-{}.json", task.epoch));
+                memory_save::save(&path, &task)?;
+                memory_save::save(&self.directory.join("memory-current.json"), &path)?;
+                publish_epoch(&self.directory, task.epoch + 1)?;
+                let old = std::mem::replace(&mut self.upper, next);
+                self.memory = Some(MemorySave::start(path, self.directory.clone(), Some(old))?);
+                Ok(json!({"identity":self.upper.identity(), "path":self.upper.path()}))
+            }
             "metrics" => Ok(json!({"requests": self.stats,
                 "flush": self.upper.flush_stats(), "writes": self.upper.write_stats(),
                 "layout_revision": self.upper.layout_revision(), "layout_chunks": self.upper.chunk_count(),
@@ -186,9 +244,14 @@ impl Backend {
                     "receipt_pages": self.upper.receipt_count()}),
                 )
             }
-            "flush" => Ok(serde_json::to_value(
-                self.runtime.block_on(self.upper.flush())?,
-            )?),
+            "flush" => {
+                if let Some(memory) = &self.memory {
+                    memory.wait()?;
+                }
+                Ok(serde_json::to_value(
+                    self.runtime.block_on(self.upper.flush())?,
+                )?)
+            }
             "seal" => {
                 let requested = request["epoch"].as_u64().context("missing epoch")?;
                 if requested < self.upper.identity().epoch {
@@ -576,7 +639,28 @@ fn nbd_batch(
     output: &mut impl Write,
 ) -> Result<()> {
     let started = Instant::now();
-    let mut backend = backend.lock().unwrap();
+    let mut guard = backend.lock().unwrap();
+    if requests.iter().any(|r| r.command == 3 || r.flags & 1 != 0) {
+        loop {
+            let dependency = guard.memory.clone();
+            drop(guard);
+            if let Some(memory) = &dependency {
+                if let Err(error) = memory.wait() {
+                    for request in requests {
+                        request.reply(output, Err(anyhow::anyhow!("{error:#}")))?;
+                    }
+                    return Ok(());
+                }
+            }
+            guard = backend.lock().unwrap();
+            if guard.memory.as_ref().map(|m| &m.task.request_id)
+                == dependency.as_ref().map(|m| &m.task.request_id)
+            {
+                break;
+            }
+        }
+    }
+    let mut backend = guard;
     backend.stats.lock_wait_ns += started.elapsed().as_nanos() as u64;
     backend.stats.batches += 1;
     let runtime = backend.runtime.handle().clone();
@@ -669,6 +753,18 @@ fn main() -> Result<()> {
     fs::create_dir_all(&directory)?;
     let runtime = tokio::runtime::Runtime::new()?;
     let owner = fs::canonicalize(&directory)?.display().to_string();
+    let memory_path: Option<PathBuf> = if directory.join("memory-current.json").exists() {
+        let path: PathBuf =
+            serde_json::from_slice(&fs::read(directory.join("memory-current.json"))?)?;
+        let task: MemoryTask = serde_json::from_slice(&fs::read(&path)?)?;
+        let active: u64 = serde_json::from_slice(&fs::read(directory.join("active.json"))?)?;
+        if active == task.epoch {
+            publish_epoch(&directory, task.epoch + 1)?;
+        }
+        Some(path)
+    } else {
+        None
+    };
     let (upper, sealed) = if directory.join("active.json").exists() {
         let epoch: u64 = serde_json::from_slice(&fs::read(directory.join("active.json"))?)?;
         let path = directory.join(format!("epoch-{epoch}"));
@@ -694,6 +790,9 @@ fn main() -> Result<()> {
         upper.length() == args[4].parse::<u64>()? && upper.identity().owner == owner,
         "service identity/length mismatch"
     );
+    let memory = memory_path
+        .map(|path| MemorySave::start(path, directory.clone(), None))
+        .transpose()?;
     let backend = Arc::new(Mutex::new(Backend {
         runtime,
         upper,
@@ -705,6 +804,7 @@ fn main() -> Result<()> {
         owner,
         session: new_session()?,
         stats: RequestStats::default(),
+        memory,
     }));
     let data_listener = UnixListener::bind(&args[2])?;
     let control_listener = UnixListener::bind(&args[3])?;
@@ -850,6 +950,58 @@ mod tests {
             length: data.len(),
             data: if command == 1 { data } else { Vec::new() },
         }
+    }
+
+    #[test]
+    fn failed_memory_dependency_rejects_fua_before_writing_next_epoch() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut backend = cursor_backend(directory.path())?;
+        let task = directory.path().join("request.json");
+        let pool = directory.path().join("pool");
+        fs::write(&pool, vec![3; 16 * 4096])?;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        fs::set_permissions(&pool, fs::Permissions::from_mode(0o400))?;
+        let meta = fs::metadata(&pool)?;
+        memory_save::save(
+            &task,
+            &MemoryTask {
+                request_id: "failed-dependency".into(),
+                generation: 2,
+                epoch: 1,
+                length: 16 * 4096,
+                pool,
+                pool_device: meta.dev(),
+                pool_inode: meta.ino(),
+                pages: vec![0],
+                dirty: vec![0],
+                catalog: directory.path().join("catalog"),
+                base: "base".into(),
+                name: "next".into(),
+                storage_tool: "unused".into(),
+                output: directory.path().join("manifest.json"),
+                requested_ns: memory_save::now(),
+                hold: None,
+                fault: Some("after-memory".into()),
+            },
+        )?;
+        let mut invalid: MemoryTask = serde_json::from_slice(&fs::read(&task)?)?;
+        invalid.dirty = vec![4096];
+        let bad = directory.path().join("invalid.json");
+        memory_save::save(&bad, &invalid)?;
+        assert!(backend.control(json!({"operation":"memory_cut", "task":bad})).is_err());
+        assert_eq!(backend.upper.identity().epoch, 1);
+        assert!(backend.memory.is_none());
+        assert!(!directory.path().join("memory-current.json").exists());
+        backend.control(json!({"operation":"memory_cut", "task":task}))?;
+        assert!(backend.memory.as_ref().unwrap().wait().is_err());
+        let backend = Mutex::new(backend);
+        let (mut client, mut server) = UnixStream::pair()?;
+        let request = queued_request(1, 1, 1, 0, vec![9; 4096]);
+        nbd_batch(&backend, &[request], &mut server)?;
+        read_reply(&mut client, 1, 5, 0)?;
+        assert_eq!(backend.lock().unwrap().upper.sequence(), 0);
+        assert_eq!(fs::read(directory.path().join("pool"))?, vec![3; 16 * 4096]);
+        Ok(())
     }
 
     fn read_reply(
@@ -1037,6 +1189,7 @@ mod tests {
             owner: "test".into(),
             session: "session-test".into(),
             stats: RequestStats::default(),
+            memory: None,
         };
         let next = backend.control(json!({"operation": "prepare", "epoch": 2}))?;
         assert_eq!(
@@ -1124,6 +1277,7 @@ mod tests {
             owner: "cursor".into(),
             session: "first-process".into(),
             stats: RequestStats::default(),
+            memory: None,
         })
     }
 

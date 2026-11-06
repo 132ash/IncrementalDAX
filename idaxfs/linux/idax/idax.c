@@ -144,6 +144,12 @@ static bool idax_has_private(struct dax_device *dax)
     return v->upper != NULL;
 }
 
+static bool idax_private_inplace(struct dax_device *dax)
+{
+    struct idax_view *v = dax_get_private(dax);
+    return v->upper && v->upper->resident;
+}
+
 static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
                                struct iov_iter *iter, struct address_space *mapping,
                                loff_t file_pos, u64 cookie)
@@ -307,6 +313,8 @@ static int idax_private_sync(struct dax_device *dax, u64 pos, u64 len, bool sync
         return -EBUSY;
     if (pos > v->length || len > v->length - pos)
         return -EINVAL;
+    if (sync && READ_ONCE(v->memory_generation))
+        return v->upper ? idax_upper_flush(v->upper) : 0;
     return v->upper ? idax_upper_sync_range(v->upper, pos, len, sync) : 0;
 }
 
@@ -355,6 +363,7 @@ static const struct dax_operations idax_dax_ops = {
     .private_zero = idax_private_zero,
     .private_page = idax_private_page,
     .private_flush = idax_private_flush,
+    .private_inplace = idax_private_inplace,
     .private_sync = idax_private_sync,
     .private_track = idax_private_track,
     .private_unmap = idax_private_unmap,
@@ -760,7 +769,7 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         mutex_unlock(&d->lock);
         return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
     }
-    if ((_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12) || cmd == IDAX_RECEIPTS || (_IOC_NR(cmd) >= 20 && _IOC_NR(cmd) <= 22) || cmd == IDAX_PREPARE_RANGES)
+    if ((_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12) || cmd == IDAX_RECEIPTS || (_IOC_NR(cmd) >= 20 && _IOC_NR(cmd) <= 22) || cmd == IDAX_PREPARE_RANGES || cmd == IDAX_PREPARE_MEMORY || cmd == IDAX_DURABLE_ACK || cmd == IDAX_DUMP_MEMORY || cmd == IDAX_MEMORY_MEMBERS)
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {

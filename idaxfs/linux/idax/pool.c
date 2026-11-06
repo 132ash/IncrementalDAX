@@ -2,8 +2,16 @@
 /* Epoch slots use logical block offsets. Page references protect native users;
  * binding references protect the shared backing object and its guest address. */
 #include <linux/pagemap.h>
+#include <linux/moduleparam.h>
+#include <linux/sched.h>
 #include "view.h"
 #include "protocol.h"
+
+#ifdef CONFIG_FAULT_INJECTION
+static int pool_fail_pid;
+module_param(pool_fail_pid, int, 0600);
+MODULE_PARM_DESC(pool_fail_pid, "Fail one pool allocation by this guest PID (0 disables)");
+#endif
 
 struct idax_pool_hold {
     struct delayed_work release;
@@ -76,6 +84,11 @@ int idax_pool_attach(struct idax_device *d, const struct idax_pool_attach *a)
 struct folio *idax_pool_alloc(struct idax_upper *u, u64 logical)
 {
     struct folio *folio;
+#ifdef CONFIG_FAULT_INJECTION
+    if (u->pool_dev && READ_ONCE(pool_fail_pid) == task_pid_nr(current) &&
+        cmpxchg(&pool_fail_pid, task_pid_nr(current), 0) == task_pid_nr(current))
+        return NULL;
+#endif
     if (!u->pool_dev)
         return folio_alloc(GFP_NOIO, 0);
     if (WARN_ON(logical >= u->pool_length))

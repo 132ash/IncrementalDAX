@@ -16,6 +16,7 @@
 # @prepared: Reserved outside the guest aperture until source activation.
 # @ready: True for a live mapping, false for a retired generation.
 # @pool: Shared epoch memory.
+# @ept-sealed: Existing secondary mappings retained by KVM sealing.
 # @writable: Producer write permission.
 #
 # Since: 8.2
@@ -23,7 +24,7 @@
 { 'struct': 'IdaxBinding',
   'data': { 'index': 'uint64', 'generation': 'uint64', 'layer': 'uint64',
             'offset': 'uint64', 'length': 'uint64', 'file-offset': 'uint64',
-            'device': 'uint64', 'inode': 'uint64', 'refs': 'uint64', 'ready': 'bool', 'prepared': 'bool', 'pool': 'bool', 'writable': 'bool' } }
+            'device': 'uint64', 'inode': 'uint64', 'refs': 'uint64', 'ready': 'bool', 'prepared': 'bool', 'pool': 'bool', 'writable': 'bool', 'ept-sealed': 'bool' } }
 ##
 # @x-idax-bind:
 #
@@ -170,6 +171,7 @@
 # Protect an epoch without moving its pages.
 # @index: Pool binding record.
 # @generation: Expected slot generation.
+# @preserve-ept: Require the host KVM slot-seal operation.
 # Since: 8.2
 ##
-{ 'command': 'x-idax-seal-pool', 'data': { 'index': 'uint64', 'generation': 'uint64' } }
+{ 'command': 'x-idax-seal-pool', 'data': { 'index': 'uint64', 'generation': 'uint64', '*preserve-ept': 'bool' } }

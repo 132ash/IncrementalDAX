@@ -13,13 +13,14 @@ from pool import Pool
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--output',type=Path,required=True)
+p.add_argument('--preserve-ept',action='store_true')
 a=p.parse_args()
 a.output.mkdir(parents=True,exist_ok=True)
 work=ROOT/'runtime/runs'/f'p17-protect-{time.time_ns()}'
 work.mkdir()
 script=(ROOT/'tests/guest/seal/guest_init.sh').read_text().replace('tests/guest/seal/guest_test.py','tests/guest/seal/protect_guest.py')
 (work/'init.sh').write_text(script)
-pool=Pool(4096)
+pool=Pool(4096,preserve_ept=a.preserve_ept)
 vm=None
 resource.setrlimit(resource.RLIMIT_CORE,(0,0))
 try:
@@ -34,6 +35,15 @@ try:
  after=(work/'main-kvm.log').read_text()
  assert before==after,'sealing reconfigured KVM slots'
  save(work/'sealed.json',{})
+ if a.preserve_ept:
+  # QEMU's readonly RAM dispatch ignores the emulated write.
+  vm.wait('PROTECT_WRITE_RETURNED 90')
+  assert pool.path.read_bytes()[0]==0x5a
+  save(a.output/'protection.json',dict(result='PASS',work=str(work),
+      preserve_ept=True,unchanged_byte=0x5a,kvm_slot_updates=0,
+      writable_alias_before_seal=True,software_write_blocked=True))
+  print('PROTECTION_PASS',work,flush=True)
+  sys.exit(0)
  # The failed access can stop all vCPUs before the UART drains the marker.
  deadline=time.monotonic()+10
  while True:

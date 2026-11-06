@@ -33,7 +33,7 @@ class Commands:
         return subprocess.Popen(command, *args, **kwargs)
 
 
-def install(bench, root, selected):
+def install(bench, root, selected, *, fingerprint=True):
     selected = selected.resolve()
     original = bench.OverlayBD
     bench.stock.subprocess = Commands(root/'build/agentenv-target/release/uvm-ublk-daemon', selected)
@@ -44,7 +44,8 @@ def install(bench, root, selected):
             super().__init__(*args, **kwargs)
             state['instance'] = self
             state['executable'] = str(selected)
-            state['executable_sha256'] = hashlib.sha256(selected.read_bytes()).hexdigest()
+            if fingerprint:
+                state['executable_sha256'] = hashlib.sha256(selected.read_bytes()).hexdigest()
             state['before_vm'] = queue_snapshot(self.device)
 
     bench.OverlayBD = MeasuredBaseline

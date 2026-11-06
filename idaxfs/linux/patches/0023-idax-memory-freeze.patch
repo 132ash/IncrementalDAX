@@ -1,0 +1,259 @@
+--- a/fs/ext4/fsync.c
++++ b/fs/ext4/fsync.c
+@@ -183,8 +183,7 @@
+ 	 * journal required none, the device fence still covers private data.
+ 	 * Doing this before the journal would force an unnecessary extra FLUSH.
+ 	 */
+-	if (!ret && IS_DAX(inode) && S_ISREG(inode->i_mode) &&
+-	    dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev))
++	if (!ret && dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev))
+ 		ret = dax_private_sync(EXT4_SB(inode->i_sb)->s_daxdev, 0, 0, true);
+ 
+ out:
+--- a/fs/ext4/super.c
++++ b/fs/ext4/super.c
+@@ -77,6 +77,7 @@
+ static int ext4_statfs(struct dentry *dentry, struct kstatfs *buf);
+ static int ext4_unfreeze(struct super_block *sb);
+ static int ext4_freeze(struct super_block *sb);
++static int ext4_memory_freeze(struct super_block *sb, bool enter);
+ static inline int ext2_feature_set_ok(struct super_block *sb);
+ static inline int ext3_feature_set_ok(struct super_block *sb);
+ static void ext4_unregister_li_request(struct super_block *sb);
+@@ -1639,6 +1640,7 @@
+ 	.put_super	= ext4_put_super,
+ 	.sync_fs	= ext4_sync_fs,
+ 	.freeze_fs	= ext4_freeze,
++	.memory_freeze	= ext4_memory_freeze,
+ 	.unfreeze_fs	= ext4_unfreeze,
+ 	.statfs		= ext4_statfs,
+ 	.show_options	= ext4_show_options,
+@@ -6278,7 +6280,7 @@
+ 	clear_buffer_dirty(sbh);
+ 	sbh->b_end_io = end_buffer_write_sync;
+ 	submit_bh(REQ_OP_WRITE | REQ_SYNC |
+-		  (test_opt(sb, BARRIER) ? REQ_FUA : 0), sbh);
++		  (test_opt(sb, BARRIER) && !READ_ONCE(sb->s_memory_freezer) ? REQ_FUA : 0), sbh);
+ 	wait_on_buffer(sbh);
+ 	if (buffer_write_io_error(sbh)) {
+ 		ext4_msg(sb, KERN_ERR, "I/O error while writing "
+@@ -6409,7 +6411,8 @@
+ 	 */
+ 	if (sbi->s_journal) {
+ 		target = jbd2_get_latest_transaction(sbi->s_journal);
+-		if (wait && sbi->s_journal->j_flags & JBD2_BARRIER &&
++		if (wait && current != READ_ONCE(sb->s_memory_freezer) &&
++		    sbi->s_journal->j_flags & JBD2_BARRIER &&
+ 		    !jbd2_trans_will_send_data_barrier(sbi->s_journal, target))
+ 			needs_barrier = true;
+ 
+@@ -6438,6 +6441,20 @@
+  * state independently. It relies on upper layer to stop all data & metadata
+  * modifications.
+  */
++static int ext4_memory_freeze(struct super_block *sb, bool enter)
++{
++	journal_t *journal = EXT4_SB(sb)->s_journal;
++	if (!journal || !dax_private_inplace(EXT4_SB(sb)->s_daxdev))
++		return -EOPNOTSUPP;
++	write_lock(&journal->j_state_lock);
++	if (enter)
++		journal->j_flags |= JBD2_MEMORY_CUT;
++	else
++		journal->j_flags &= ~JBD2_MEMORY_CUT;
++	write_unlock(&journal->j_state_lock);
++	return 0;
++}
++
+ static int ext4_freeze(struct super_block *sb)
+ {
+ 	int error = 0;
+--- a/fs/jbd2/checkpoint.c
++++ b/fs/jbd2/checkpoint.c
+@@ -335,7 +335,7 @@
+ 	 * need this to guarantee correctness.  Fortunately
+ 	 * jbd2_cleanup_journal_tail() doesn't get called all that often.
+ 	 */
+-	if (journal->j_flags & JBD2_BARRIER)
++	if (jbd2_persistent_barrier(journal))
+ 		blkdev_issue_flush(journal->j_fs_dev);
+ 
+ 	return __jbd2_update_log_tail(journal, first_tid, blocknr);
+--- a/fs/jbd2/commit.c
++++ b/fs/jbd2/commit.c
+@@ -149,7 +149,7 @@
+ 	set_buffer_uptodate(bh);
+ 	bh->b_end_io = journal_end_buffer_io_sync;
+ 
+-	if (journal->j_flags & JBD2_BARRIER &&
++	if (jbd2_persistent_barrier(journal) &&
+ 	    !jbd2_has_feature_async_commit(journal))
+ 		write_flags |= REQ_PREFLUSH | REQ_FUA;
+ 
+@@ -774,7 +774,7 @@
+ 	 */
+ 	if ((commit_transaction->t_need_data_flush || update_tail) &&
+ 	    (journal->j_fs_dev != journal->j_dev) &&
+-	    (journal->j_flags & JBD2_BARRIER))
++	    jbd2_persistent_barrier(journal))
+ 		blkdev_issue_flush(journal->j_fs_dev);
+ 
+ 	/* Done it all: now write the commit record asynchronously. */
+@@ -881,7 +881,7 @@
+ 		err = journal_wait_on_commit_record(journal, cbh);
+ 	stats.run.rs_blocks_logged++;
+ 	if (jbd2_has_feature_async_commit(journal) &&
+-	    journal->j_flags & JBD2_BARRIER) {
++	    jbd2_persistent_barrier(journal)) {
+ 		blkdev_issue_flush(journal->j_dev);
+ 	}
+ 
+--- a/fs/jbd2/journal.c
++++ b/fs/jbd2/journal.c
+@@ -605,7 +605,7 @@
+ 	int ret = 0;
+ 	transaction_t *commit_trans, *running_trans;
+ 
+-	if (!(journal->j_flags & JBD2_BARRIER))
++	if (!jbd2_persistent_barrier(journal))
+ 		return 0;
+ 	read_lock(&journal->j_state_lock);
+ 	/* Transaction already committed? */
+@@ -1799,7 +1799,7 @@
+ 	 * QOS policies, e.g. writeback throttle.
+ 	 */
+ 	write_flags |= JBD2_JOURNAL_REQ_FLAGS;
+-	if (!(journal->j_flags & JBD2_BARRIER))
++	if (!jbd2_persistent_barrier(journal))
+ 		write_flags &= ~(REQ_FUA | REQ_PREFLUSH);
+ 
+ 	trace_jbd2_write_superblock(journal, write_flags);
+--- a/fs/super.c
++++ b/fs/super.c
+@@ -2064,7 +2064,8 @@
+  * Return: If the freeze was successful zero is returned. If the freeze
+  *         failed a negative error code is returned.
+  */
+-int freeze_super(struct super_block *sb, enum freeze_holder who, const void *freeze_owner)
++static int do_freeze_super(struct super_block *sb, enum freeze_holder who,
++			   const void *freeze_owner, bool memory)
+ {
+ 	int ret;
+ 
+@@ -2076,7 +2077,7 @@
+ 
+ retry:
+ 	if (sb->s_writers.frozen == SB_FREEZE_COMPLETE) {
+-		if (may_freeze(sb, who, freeze_owner))
++		if (!memory && !READ_ONCE(sb->s_memory_freezer) && may_freeze(sb, who, freeze_owner))
+ 			ret = !!WARN_ON_ONCE(freeze_inc(sb, who) == 1);
+ 		else
+ 			ret = -EBUSY;
+@@ -2116,8 +2117,18 @@
+ 	sb_wait_write(sb, SB_FREEZE_PAGEFAULT);
+ 
+ 	/* All writers are done so after syncing there won't be dirty data */
+-	ret = sync_filesystem(sb);
++	ret = 0;
++	if (memory) {
++		WRITE_ONCE(sb->s_memory_freezer, current);
++		ret = sb->s_op->memory_freeze(sb, true);
++	}
++	if (!ret)
++		ret = sync_filesystem(sb);
+ 	if (ret) {
++		if (memory) {
++			sb->s_op->memory_freeze(sb, false);
++			WRITE_ONCE(sb->s_memory_freezer, NULL);
++		}
+ 		sb->s_writers.frozen = SB_UNFROZEN;
+ 		sb_freeze_unlock(sb, SB_FREEZE_PAGEFAULT);
+ 		wake_up_var(&sb->s_writers.frozen);
+@@ -2134,6 +2145,10 @@
+ 		if (ret) {
+ 			printk(KERN_ERR
+ 				"VFS:Filesystem freeze failed\n");
++			if (memory) {
++				sb->s_op->memory_freeze(sb, false);
++				WRITE_ONCE(sb->s_memory_freezer, NULL);
++			}
+ 			sb->s_writers.frozen = SB_UNFROZEN;
+ 			sb_freeze_unlock(sb, SB_FREEZE_FS);
+ 			wake_up_var(&sb->s_writers.frozen);
+@@ -2153,7 +2168,21 @@
+ 	super_unlock_excl(sb);
+ 	return 0;
+ }
++int freeze_super(struct super_block *sb, enum freeze_holder who, const void *owner)
++{
++	return do_freeze_super(sb, who, owner, false);
++}
+ EXPORT_SYMBOL(freeze_super);
++
++/* The filesystem callback brackets only the frozen memory cut. Ordinary
++ * block flushes and explicit fsync retain their persistent completion. */
++int freeze_super_memory(struct super_block *sb)
++{
++	if (!sb->s_op->memory_freeze || sb_rdonly(sb))
++		return -EOPNOTSUPP;
++	return do_freeze_super(sb, FREEZE_HOLDER_USERSPACE, NULL, true);
++}
++EXPORT_SYMBOL_GPL(freeze_super_memory);
+ 
+ /*
+  * Undoes the effect of a freeze_super_locked call.  If the filesystem is
+@@ -2198,6 +2227,10 @@
+ 		}
+ 	}
+ 
++	if (READ_ONCE(sb->s_memory_freezer)) {
++		sb->s_op->memory_freeze(sb, false);
++		WRITE_ONCE(sb->s_memory_freezer, NULL);
++	}
+ 	sb->s_writers.frozen = SB_UNFROZEN;
+ 	sb->s_writers.freeze_owner = NULL;
+ 	wake_up_var(&sb->s_writers.frozen);
+--- a/include/linux/fs/super.h
++++ b/include/linux/fs/super.h
+@@ -232,6 +232,7 @@
+ 
+ int freeze_super(struct super_block *super, enum freeze_holder who,
+ 		 const void *freeze_owner);
++int freeze_super_memory(struct super_block *super);
+ int thaw_super(struct super_block *super, enum freeze_holder who,
+ 	       const void *freeze_owner);
+ 
+--- a/include/linux/fs/super_types.h
++++ b/include/linux/fs/super_types.h
+@@ -92,6 +92,7 @@
+ 	int (*freeze_super)(struct super_block *sb, enum freeze_holder who,
+ 			    const void *owner);
+ 	int (*freeze_fs)(struct super_block *sb);
++	int (*memory_freeze)(struct super_block *sb, bool enter);
+ 	int (*thaw_super)(struct super_block *sb, enum freeze_holder who,
+ 			  const void *owner);
+ 	int (*unfreeze_fs)(struct super_block *sb);
+@@ -170,6 +171,7 @@
+ 	struct quota_info			s_dquot;	/* Diskquota specific options */
+ 
+ 	struct sb_writers			s_writers;
++	struct task_struct		*s_memory_freezer;
+ 
+ 	/*
+ 	 * Keep s_fs_info, s_time_gran, s_fsnotify_mask, and
+--- a/include/linux/jbd2.h
++++ b/include/linux/jbd2.h
+@@ -1391,6 +1391,13 @@
+ 						 * logging area */
+ #define JBD2_FAST_COMMIT_ONGOING	0x100	/* Fast commit is ongoing */
+ #define JBD2_FULL_COMMIT_ONGOING	0x200	/* Full commit is ongoing */
++#define JBD2_MEMORY_CUT	0x400	/* Frozen resident block view */
++
++static inline bool jbd2_persistent_barrier(journal_t *journal)
++{
++	unsigned long flags = READ_ONCE(journal->j_flags);
++	return (flags & (JBD2_BARRIER | JBD2_MEMORY_CUT)) == JBD2_BARRIER;
++}
+ #define JBD2_JOURNAL_FLUSH_DISCARD	0x0001
+ #define JBD2_JOURNAL_FLUSH_ZEROOUT	0x0002
+ #define JBD2_JOURNAL_FLUSH_VALID	(JBD2_JOURNAL_FLUSH_DISCARD | \

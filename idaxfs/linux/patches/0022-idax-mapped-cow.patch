@@ -1,0 +1,250 @@
+--- a/include/linux/mm.h
++++ b/include/linux/mm.h
+@@ -3938,6 +3938,7 @@
+ 		    unsigned long pfn, unsigned long size, pgprot_t pgprot);
+ 
+ int vm_insert_page(struct vm_area_struct *, unsigned long addr, struct page *);
++int mapping_replace_file_page(struct address_space *, pgoff_t, struct page *);
+ int vm_insert_pages(struct vm_area_struct *vma, unsigned long addr,
+ 			struct page **pages, unsigned long *num);
+ int vm_map_pages(struct vm_area_struct *vma, struct page **pages,
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -41,6 +41,7 @@
+ 
+ #include <linux/kernel_stat.h>
+ #include <linux/mm.h>
++#include <linux/pagewalk.h>
+ #include <linux/mm_inline.h>
+ #include <linux/sched/mm.h>
+ #include <linux/sched/numa_balancing.h>
+@@ -2312,6 +2313,87 @@
+ 	return 0;
+ }
+ 
++struct file_page_replace {
++	struct page *page;
++	struct mmu_notifier_range range;
++	bool fallback;
++};
++
++static int file_page_replace_begin(unsigned long start, unsigned long end,
++				   struct mm_walk *walk)
++{
++	struct file_page_replace *r = walk->private;
++
++	mmu_notifier_range_init(&r->range, MMU_NOTIFY_CLEAR, 0, walk->mm, start, end);
++	mmu_notifier_invalidate_range_start(&r->range);
++	return 0;
++}
++
++static void file_page_replace_end(struct mm_walk *walk)
++{
++	struct file_page_replace *r = walk->private;
++
++	mmu_notifier_invalidate_range_end(&r->range);
++}
++
++static int file_page_replace_pte(pte_t *ptep, unsigned long addr,
++				unsigned long end, struct mm_walk *walk)
++{
++	struct file_page_replace *r = walk->private;
++	struct vm_area_struct *vma = walk->vma;
++	struct page *old;
++	pte_t entry = ptep_get(ptep);
++
++	if (!pte_present(entry))
++		return 0;
++	old = vm_normal_page(vma, addr, entry);
++	if (!old) {
++		r->fallback = true;
++		return 0;
++	}
++	if (old == r->page || PageAnon(old))
++		return 0;
++
++	/* inode invalidate_lock fixes the file offset; i_mmap_rwsem fixes the
++	 * VMA interval; the walker holds the PTE lock. Preserve the actual PTE
++	 * protection, including a concurrent mprotect/uffd write-protect.
++	 * Both pages are file-backed, so the mm file-page count is unchanged.
++	 */
++	flush_cache_page(vma, addr, pte_pfn(entry));
++	entry = ptep_clear_flush(vma, addr, ptep);
++	folio_get(page_folio(r->page));
++	folio_remove_rmap_pte(page_folio(old), old, vma);
++	folio_add_file_rmap_pte(page_folio(r->page), r->page, vma);
++	set_pte_at(walk->mm, addr, ptep, mk_pte(r->page, pte_pgprot(entry)));
++	update_mmu_cache(vma, addr, ptep);
++	put_page(old);
++	return 0;
++}
++
++/* Replace file-supported 4K aliases after a hybrid DAX COW publication.
++ * Anonymous MAP_PRIVATE copies stay private. Special PFNs request range
++ * invalidation from the caller. The new page already has an owner reference.
++ */
++int mapping_replace_file_page(struct address_space *mapping, pgoff_t index,
++			      struct page *page)
++{
++	struct file_page_replace r = { .page = page };
++	const struct mm_walk_ops ops = {
++		.pre_vma = file_page_replace_begin,
++		.post_vma = file_page_replace_end,
++		.pte_entry = file_page_replace_pte,
++	};
++	int ret;
++
++	lockdep_assert_held_write(&mapping->invalidate_lock);
++	flush_dcache_folio(page_folio(page));
++	i_mmap_lock_read(mapping);
++	ret = walk_page_mapping(mapping, index, 1, &ops, &r);
++	i_mmap_unlock_read(mapping);
++	return ret ?: (r.fallback ? -EAGAIN : 0);
++}
++EXPORT_SYMBOL_GPL(mapping_replace_file_page);
++
+ static int insert_page(struct vm_area_struct *vma, unsigned long addr,
+ 			struct page *page, pgprot_t prot, bool mkwrite)
+ {
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -1649,10 +1649,48 @@
+ 	vec.iov_len = copied;
+ 	iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, copied);
+ 	filemap_invalidate_lock(mapping);
+-	ret = dax_private_invalidate(mapping, iomi->pos, copied);
+-	if (!ret)
+-		ret = dax_private_rw(iomi->iomap.dax_dev, device_pos, copied, &staged,
++	if (!dax_private_inplace(iomi->iomap.dax_dev)) {
++		ret = dax_private_invalidate(mapping, iomi->pos, copied);
++		if (!ret)
++			ret = dax_private_rw(iomi->iomap.dax_dev, device_pos, copied,
++				&staged, mapping, iomi->pos, iomi->iomap.validity_cookie);
++		goto unlock;
++	}
++	dax_private_fault(iomi->iomap.dax_dev, true);
++	{
++		struct dax_device *dev = iomi->iomap.dax_dev;
++		struct page *before = NULL, *after = NULL;
++		u64 logical = round_down(device_pos, PAGE_SIZE);
++		bool mapped = mapping_mapped(mapping);
++
++		if (mapped)
++			dax_private_page(dev, logical, false, &before);
++		dax_private_fault(dev, false);
++		ret = dax_private_rw(dev, device_pos, copied, &staged,
+ 				mapping, iomi->pos, iomi->iomap.validity_cookie);
++		dax_private_fault(dev, true);
++		if (ret > 0 && mapped) {
++			int err = dax_private_page(dev, logical, false, &after);
++			if (!err && before != after) {
++				err = dax_private_track(dev, mapping, iomi->pos >> PAGE_SHIFT,
++						after, logical);
++				if (!err)
++					err = mapping_replace_file_page(mapping,
++							iomi->pos >> PAGE_SHIFT, after);
++			}
++			if (err)
++				dax_private_invalidate(mapping, iomi->pos, ret);
++		}
++		/* Drop the old immutable index after aliases reference Q. */
++		if (ret > 0)
++			__dax_invalidate_entry(mapping, iomi->pos >> PAGE_SHIFT, false);
++		if (before)
++			put_page(before);
++		if (after)
++			put_page(after);
++	}
++	dax_private_fault(iomi->iomap.dax_dev, false);
++unlock:
+ 	filemap_invalidate_unlock(mapping);
+ 	if (ret < 0)
+ 		iov_iter_revert(from, copied);
+@@ -2293,15 +2331,19 @@
+ 		iter.len = dax_hybrid_fault_length(vmf, iter.inode);
+ 	if (write) {
+ 		iter.flags |= IOMAP_WRITE;
+-		error = dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
+-		if (error)
+-			return dax_fault_return(error);
+ 	}
+ 	while ((error = iomap_iter(&iter, ops)) > 0) {
+ 		struct page *page = NULL;
+ 		int ret = -ENODATA;
+ 		bool mapped = iter.iomap.type == IOMAP_MAPPED;
+ 		if (mapped) {
++			if (write && !dax_private_inplace(iter.iomap.dax_dev)) {
++				ret = dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
++				if (ret) {
++					iter.status = ret;
++					continue;
++				}
++			}
+ 			dax_private_fault(iter.iomap.dax_dev, true);
+ 			ret = dax_private_page(iter.iomap.dax_dev,
+ 				PFN_PHYS(dax_iomap_pgoff(&iter.iomap, iter.pos)), write, &page);
+@@ -2328,6 +2370,11 @@
+ 				if (!result)
+ 					result = VM_FAULT_DONE_COW;
+ 			} else {
++				if (write) {
++					if (mapping_replace_file_page(mapping, vmf->pgoff, page))
++						dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
++					__dax_invalidate_entry(mapping, vmf->pgoff, false);
++				}
+ 				result = vmf_insert_page_mkwrite(vmf, page, write);
+ 			}
+ 			put_page(page);
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -692,8 +692,7 @@
+ 	size = i_size_read(inode);
+ 	disksize = READ_ONCE(EXT4_I(inode)->i_disksize);
+ 	if (!IS_NOSEC(inode) || pos >= size || count > size - pos ||
+-	    pos >= disksize || count > disksize - pos ||
+-	    mapping_mapped(inode->i_mapping))
++	    pos >= disksize || count > disksize - pos)
+ 		goto out;
+ 
+ 	/* These checks only change this call's iocb/iterator. i_rwsem keeps
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -46,6 +46,7 @@
+ 			loff_t, size_t, struct iov_iter *, u64);
+ 	int (*private_zero)(struct dax_device *, u64, size_t);
+ 	bool (*has_private)(struct dax_device *);
++	bool (*private_inplace)(struct dax_device *);
+ 	int (*private_page)(struct dax_device *, u64, bool, struct page **);
+ 	int (*private_flush)(struct dax_device *);
+ 	int (*private_sync)(struct dax_device *, u64, u64, bool);
+@@ -80,6 +81,7 @@
+ void set_dax_nomc(struct dax_device *dax_dev);
+ void set_dax_synchronous(struct dax_device *dax_dev);
+ bool dax_has_private(struct dax_device *dax_dev);
++bool dax_private_inplace(struct dax_device *dax_dev);
+ ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
+ 		struct iov_iter *iter, struct address_space *, loff_t, u64);
+ ssize_t dax_private_cached_rw(struct dax_device *, struct address_space *,
+@@ -161,6 +163,7 @@
+ {
+ 	return false;
+ }
++static inline bool dax_private_inplace(struct dax_device *dev) { return false; }
+ static inline void dax_private_release(struct dax_device *dev) { }
+ static inline int dax_private_flush(struct dax_device *dev)
+ {
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -236,6 +236,12 @@
+ }
+ EXPORT_SYMBOL_GPL(dax_has_private);
+ 
++bool dax_private_inplace(struct dax_device *dev)
++{
++	return dev && dev->ops->private_inplace && dev->ops->private_inplace(dev);
++}
++EXPORT_SYMBOL_GPL(dax_private_inplace);
++
+ ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
+ 		struct iov_iter *iter, struct address_space *mapping,
+ 		loff_t file_pos, u64 cookie)

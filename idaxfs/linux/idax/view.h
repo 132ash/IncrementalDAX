@@ -36,6 +36,7 @@ struct idax_view {
     bool dying, configuring, paused;
     unsigned int checkpoint_state;
     u64 checkpoint_generation, scanned_inodes;
+    u64 memory_generation;
     struct file *checkpoint_mount;
     struct idax_upper *upper;
     struct mutex upper_lifetime; /* close notification versus epoch replacement */

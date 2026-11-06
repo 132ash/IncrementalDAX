@@ -131,6 +131,11 @@ def run(args, *a, **kw):
     pages = config['dataset_mib'] * 256 // config['files']
     assert len(oracle) == pages * config['files'] * 4
     for file in range(config['files']):
+        if config.get('direct_verify'):
+            versions = [struct.unpack_from('<I', oracle, (file*pages+page)*4)[0] for page in range(pages)]
+            result.stdout += json.dumps(dict(test='dataset_versions', file=f'p08-data-{file}',
+                file_number=file, bytes=pages*4096, versions=versions)) + '\n'
+            continue
         h = hashlib.sha256()
         for page in range(pages):
             version, = struct.unpack_from('<I', oracle, (file * pages + page) * 4)

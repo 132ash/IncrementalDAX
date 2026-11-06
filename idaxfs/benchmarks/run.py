@@ -30,6 +30,7 @@ SETTINGS = dict(dataset_mib=int(setting('DATA_MIB', 256)), files=int(setting('FI
     p09_suite=setting('SUITE', 'read'), write_modes=setting('WRITE_MODES', '4,5,6,7,8'),
     initial_zero_mib=0, window_kib=0, profile=False, single_page_semantics=False,
     compact_handoff=True, cold_read=False,
+    direct_verify=setting('DIRECT_VERIFY', 0) == '1',
     metadata_test=setting('METADATA', 0) == '1',
     track_failure_test=setting('TRACK_FAILURE', 0) == '1',
     track_failure_pages=int(setting('TRACK_FAILURE_PAGES', 256)),
@@ -47,7 +48,7 @@ original_vm, original_initrd = bench.a9.VM, bench.a9.initrd
 original_fixture, original_run_one, original_report = bench.a9.fixture, bench.run_one, bench.report
 original_service = bench.OverlayService
 selected = Path(setting('BASELINE_BIN', ROOT / 'build/agentenv-durable-target/release/uvm-ublk-daemon'))
-baseline_state = install(bench, ROOT, selected)
+baseline_state = install(bench, ROOT, selected, fingerprint=not SETTINGS['direct_verify'])
 service = None
 host_metrics = None
 
@@ -141,9 +142,10 @@ def run_one(parent, manifest, args, system):
     if args.application_root:
         args.application_root = str(Path(args.application_root).resolve().relative_to(ROOT))
     args.cpu_affinity = dict(vcpu_host_cpus=CPUS[:16], other_host_cpus=CPUS[16:], guest_main_cpu=None)
-    args.artifact_sha256 = {str(path): digest(path) for path in
-        (args.kernel, args.control_bin, args.service_bin, selected, ROOT / 'build/qemu/qemu-system-x86_64')}
-    args.harness_sha256 = {str(p.relative_to(ROOT)): digest(p) for p in HERE.glob('*') if p.is_file()}
+    if not getattr(args, 'direct_verify', False):
+        args.artifact_sha256 = {str(path): digest(path) for path in
+            (args.kernel, args.control_bin, args.service_bin, selected, ROOT / 'build/qemu/qemu-system-x86_64')}
+        args.harness_sha256 = {str(p.relative_to(ROOT)): digest(p) for p in HERE.glob('*') if p.is_file()}
     os.sync()
     discard_verified_images = args.discard_verified_images
     # The dataset oracle below needs the snapshot after transaction-level checks.
@@ -155,14 +157,23 @@ def run_one(parent, manifest, args, system):
         args.discard_verified_images = discard_verified_images
     work = Path(result['work'])
     if args.access:
-        hashes = [entry for entry in result['access'] if entry['test'] == 'dataset_sha256']
+        direct = getattr(args, 'direct_verify', False)
+        hashes = [entry for entry in result['access'] if entry['test'] == ('dataset_versions' if direct else 'dataset_sha256')]
         assert len(hashes) == SETTINGS['files']
         with tempfile.TemporaryDirectory(prefix='verify-', dir=work) as temporary:
             for entry in hashes:
                 path = Path(temporary) / entry['file']
                 subprocess.run(['debugfs', '-R', f'dump /{entry["file"]} {path}', str(work / 'frozen-2.ext4')],
                     check=True, capture_output=True)
-                assert path.stat().st_size == entry['bytes'] and digest(path) == entry['sha256']
+                assert path.stat().st_size == entry['bytes']
+                if direct:
+                    with path.open('rb') as data:
+                        for page, version in enumerate(entry['versions']):
+                            token = (0xA5 << 56) | (entry['file_number'] << 48) | (page << 24) | version
+                            assert data.read(4096) == struct.pack('<Q', token)*512
+                    entry.pop('versions')
+                else:
+                    assert digest(path) == entry['sha256']
         result['dataset_verification'] = dict(result='PASS', bytes=sum(e['bytes'] for e in hashes), files=hashes)
     if host_metrics is not None:
         result['host_metrics_after_access'] = host_metrics

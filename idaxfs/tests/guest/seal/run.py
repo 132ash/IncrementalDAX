@@ -27,6 +27,9 @@ def main():
     p.add_argument('--profile', choices=('basic', 'kasan', 'kcsan'), default='basic')
     p.add_argument('--output', type=Path, default=ROOT / 'results/p17-prototype')
     p.add_argument('--stress', action='store_true')
+    p.add_argument('--preserve-ept', action='store_true')
+    p.add_argument('--mapping-checks', action='store_true')
+    p.add_argument('--core-stress', action='store_true')
     args = p.parse_args()
     subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                     str(ROOT / 'tests/guest/seal/touch.c'), '-o', str(ROOT / 'build/seal-probe.so')], check=True)
@@ -47,12 +50,14 @@ def main():
         service = OverlayService(ROOT / 'target/debug/idax-overlaybd', work / 'overlay', manifest['length'])
         vm = VM(work, args.profile, initrd(work, 'P17', 'tests/guest/seal/guest_init.sh'),
                 suite='P17', drives=[service.drive],
-                kernel_append='i8042.nokbd i8042.noaux ' + ('idax.stress=1' if args.stress else ''),
+                kernel_append='i8042.nokbd i8042.noaux ' + ('idax.stress=1 ' if args.stress else '') +
+                    ('idax.mapping=1 ' if args.mapping_checks else '') +
+                    ('idax.core_stress=1 ' if args.core_stress else ''),
                 extra_args=['-machine', 'mem-merge=off'])
         table = vm.manager.publish(manifest)
         save(work / 'table1.json', table)
         live = RuntimeTable(table)
-        pool = Pool(manifest['length'])
+        pool = Pool(manifest['length'], preserve_ept=args.preserve_ept)
         pools.append(pool)
         binding = pool.bind(vm.qmp, writable=True)
         try:
@@ -87,6 +92,8 @@ def main():
                 raise AssertionError('referenced pool was unbound')
             pool.seal(vm.qmp, binding)
             pool.seal(vm.qmp, binding)  # Exact replay.
+            sealed = next(b for b in vm.qmp.execute('x-query-idax') if b['index'] == binding['index'])
+            assert sealed['ept-sealed'] == args.preserve_ept
             try:
                 controller.commit(txn, fault='after-publish')
             except RuntimeError as error:
@@ -100,7 +107,7 @@ def main():
             controller.activate_next(txn)
             live.apply(pool.delta(generation, binding, [r['logical'] for r in status['pages']]))
             save(work / f'child-{generation}.json', live.export())
-            pool = Pool(manifest['length'])
+            pool = Pool(manifest['length'], preserve_ept=args.preserve_ept)
             pools.append(pool)
             binding = pool.bind(vm.qmp, writable=True)
             saved_bindings.append(binding)
@@ -187,7 +194,8 @@ def main():
             consumer.reader.join(timeout=5)
             assert not re.search(r'WARNING:|BUG:|KASAN:|KCSAN:|Oops:', consumer.log.read_text())
         save(args.output / f'{args.profile}.json', dict(result='PASS', work=str(work), rounds=rounds,
-            stress=args.stress, producer_exit=True, pool_references_drained=True,
+            stress=args.stress or args.core_stress, mapping_checks=args.mapping_checks,
+            preserve_ept=args.preserve_ept, producer_exit=True, pool_references_drained=True,
             independent_overlaybd_content=True, e2fsck=True, sharing_vms=4, shared_host_pfn=sharing[0]['pages'][0]['pfn']))
     finally:
         if stage: stage.close()

@@ -14,7 +14,7 @@
 
 typedef struct Binding {
     bool ready, prepared;
-    bool pool, writable;
+    bool pool, writable, ept_sealed;
     MemoryRegion *region;
     void *staging;
     uint64_t generation, layer, offset, length, file_offset, refs;
@@ -106,7 +106,8 @@ out:
     close(fd);
 }
 
-void qmp_x_idax_seal_pool(uint64_t index, uint64_t generation, Error **errp)
+void qmp_x_idax_seal_pool(uint64_t index, uint64_t generation,
+                        bool has_preserve_ept, bool preserve_ept, Error **errp)
 {
     IDaxState *s = device(errp);
     Binding *b;
@@ -116,7 +117,41 @@ void qmp_x_idax_seal_pool(uint64_t index, uint64_t generation, Error **errp)
         error_setg(errp, "unknown pool generation");
         return;
     }
-    if (!b->writable) { return; }
+    if (!b->writable) {
+        if (has_preserve_ept && preserve_ept && !b->ept_sealed) {
+            error_setg(errp, "pool was sealed without EPT preservation");
+        }
+        return;
+    }
+    if (has_preserve_ept && preserve_ept) {
+        int ret, fd;
+        char path[64];
+        snprintf(path, sizeof(path), "/proc/self/fd/%d", b->fd);
+        fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) {
+            error_setg_errno(errp, errno, "open read-only pool descriptor");
+            return;
+        }
+        ret = kvm_idax_seal_memory(b->region, generation);
+        if (ret) {
+            if (b->region->readonly) {
+                /* A partial slot operation closes all guest write paths.
+                 * Keep that state visible; replay cannot claim preservation. */
+                close(b->fd);
+                b->fd = fd;
+                b->writable = false;
+            } else {
+                close(fd);
+            }
+            error_setg_errno(errp, -ret, "KVM pool seal");
+            return;
+        }
+        close(b->fd);
+        b->fd = fd;
+        b->writable = false;
+        b->ept_sealed = true;
+        return;
+    }
     /* mprotect synchronously invalidates this HVA range through KVM's MMU
      * notifier. Subsequent KVM faults obtain read-only pages because FOLL_WRITE
      * fails on the protected VMA. Keep the memory slot: toggling its READONLY
@@ -287,7 +322,7 @@ IdaxBindingList *qmp_x_query_idax(bool has_include_retired, bool include_retired
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared, .pool = b->pool, .writable = b->writable };
+            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared, .pool = b->pool, .writable = b->writable, .ept_sealed = b->ept_sealed };
         QAPI_LIST_APPEND(tail, out);
     }
     return head;
@@ -343,7 +378,7 @@ static IdaxBindingList *bind_ranges_fds(IDaxState *s, bool prepared, uint64_t la
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared, .pool = b->pool, .writable = b->writable };
+            .inode = b->inode, .refs = b->refs, .ready = b->ready, .prepared = b->prepared, .pool = b->pool, .writable = b->writable, .ept_sealed = b->ept_sealed };
         QAPI_LIST_APPEND(tail, out);
     }
     close(fd);
@@ -464,7 +499,7 @@ IdaxBindingList *qmp_x_idax_activate(uint64_t layer, uint64_t device_id, uint64_
         *out = (IdaxBinding) { .index = i, .generation = b->generation,
             .layer = b->layer, .offset = b->offset, .length = b->length,
             .file_offset = b->file_offset, .device = b->device,
-            .inode = b->inode, .refs = b->refs, .ready = true, .prepared = false, .pool = b->pool, .writable = b->writable };
+            .inode = b->inode, .refs = b->refs, .ready = true, .prepared = false, .pool = b->pool, .writable = b->writable, .ept_sealed = b->ept_sealed };
         QAPI_LIST_APPEND(tail, out);
     }
     return head;

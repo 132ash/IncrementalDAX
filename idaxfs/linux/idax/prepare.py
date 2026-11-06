@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """Install tracked sources and idempotently apply the small upstream patches."""
 from pathlib import Path
+import fcntl
 import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def copy_changed(source, destination):
+    if not destination.exists() or source.read_bytes() != destination.read_bytes():
+        shutil.copyfile(source, destination)
+        shutil.copymode(source, destination)
 
 
 def patch(tree, path):
@@ -66,16 +73,22 @@ def main():
         '0017-idax-range-fsync.patch',
         '0018-idax-fsync-final-fence.patch',
         '0019-idax-shared-fault-around.patch',
-        '0020-idax-sealed-first-entry.patch')])
+        '0020-idax-sealed-first-entry.patch',
+        '0022-idax-mapped-cow.patch',
+        '0023-idax-memory-freeze.patch')])
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
+    patch(qemu, ROOT / "linux/patches/0021-qemu-kvm-seal.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
     for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "protocol.h", "uapi.h", "Makefile"):
-        shutil.copy2(ROOT / "linux/idax" / name, target / name)
-    shutil.copy2(ROOT / "linux/qemu/idax.c", qemu / "hw/misc/idax.c")
-    shutil.copy2(ROOT / "linux/idax/protocol.h", qemu / "hw/misc/idax-protocol.h")
-    shutil.copy2(ROOT / "linux/qemu/idax.json", qemu / "qapi/idax.json")
+        copy_changed(ROOT / "linux/idax" / name, target / name)
+    copy_changed(ROOT / "linux/qemu/idax.c", qemu / "hw/misc/idax.c")
+    copy_changed(ROOT / "linux/idax/protocol.h", qemu / "hw/misc/idax-protocol.h")
+    copy_changed(ROOT / "linux/qemu/idax.json", qemu / "qapi/idax.json")
 
 
 if __name__ == "__main__":
-    main()
+    (ROOT / 'build').mkdir(exist_ok=True)
+    with (ROOT / 'build/source-prepare.lock').open('a+') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        main()

@@ -1,5 +1,7 @@
 # checkpoint 与恢复
 
+本文说明 durable 流程。第 17 轮新增的 memory 模式在一致内存版本发布后恢复应用，再由独立任务保存；双确认、日志边界和同步依赖见[内存切分](../../performance/17-inplace-dax-seal/docs/details/MEMORY.md)。
+
 checkpoint 将当前 upper 封存为不可变来源，持久化新视图，再让父实例接入下一代 upper。应用恢复时，快照已经可以独立打开，原 fd、挂载和 VMA 继续使用。
 
 upper 是实例的当前可写层，包含缓存和写回目标；epoch 是两次 checkpoint 之间的一代写入；chunk 是连续 64 个 4 KiB 页组成的索引块。候选根保存本代准备发布的视图，发布后成为可独立打开的快照入口。
@@ -54,7 +56,7 @@ PREPARE 到 DETACH 前可以取消并恢复写入。DETACH 后依据事务继续
 
 ## 映射与退休缓存
 
-可写映射按 inode 和文件偏移维护有序集合。切分时合并撤销范围，完成文件映射失效与 TLB 同步；TLB 是 CPU 缓存的地址转换，撤销映射时同步清除旧转换。MAP_PRIVATE 的匿名 COW 页保留；共享别名在下次访问时从新视图建立映射。新 upper 拥有独立的页缓存和代次，pread/pwrite 与 mmap 共享当前来源。
+可写映射按 inode 和文件偏移维护有序集合。原 RAM 路径在切分时合并撤销范围，完成文件映射失效与 TLB 同步；TLB 是 CPU 缓存的地址转换。池路径保留 PTE 与 PFN，只撤销写权限；使用 `--preserve-ept` 时同时保留 KVM 二级映射。MAP_PRIVATE 的匿名 COW 页保持私有。新 upper 拥有独立的页缓存和代次，pread/pwrite 与 mmap 共享当前来源。
 
 共享读缺页使用 fault-around：从当前页向后，一次最多建立 64 页（256 KiB）的只读页表项，复用 ext4 文件范围查询和锁。页表项保存虚拟地址到物理页的转换，这一步只建立映射，数据随应用实际访问读取。批次限制在同一文件区间、VMA、PMD 页表边界及文件结尾以内；VMA 是进程的一段虚拟地址映射，PMD 是管理一组页表项的上级目录。每页独立查询来源物理页，因此物理位置可以不连续。私有设备页与空洞沿用各自的缺页路径，已有页表项及匿名 COW 页保留。写缺页、COW 和 userfaultfd 管理的缺页继续按单页处理；userfaultfd 是由用户进程接管缺页处理的接口。
 

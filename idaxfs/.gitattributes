@@ -1,5 +1,7 @@
 # Unified-diff context prefixes intentionally precede kernel tabs/blank lines.
 linux/patches/*.patch -whitespace
+linux/host-kvm/*.patch -whitespace
 # Preserve the generated SVG paths and unified-diff evidence byte for byte.
 performance/17-inplace-dax-seal/docs/comparison.svg -whitespace
 performance/17-inplace-dax-seal/evidence/*.patch -whitespace
+performance/17-inplace-dax-seal/evidence/**/*.patch -whitespace

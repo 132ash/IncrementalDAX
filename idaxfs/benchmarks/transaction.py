@@ -49,6 +49,9 @@ def prepare_stage_handoff(stage, controller, generation, previous, *, mode):
 
 
 def run_one(parent, manifest, args, system):
+    if getattr(args, 'completion_mode', 'durable') == 'memory':
+        from memory_transaction import run_one as memory_run
+        return memory_run(parent, manifest, args, system)
     work = parent / system
     work.mkdir()
     a9.save(work / 'config.json', {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()} | dict(system=system))
@@ -122,11 +125,11 @@ def run_one(parent, manifest, args, system):
             a9.save(work / 'table1.json', table)
             a9.save(work / 'layout-1.json', vm.qmp.execute('x-query-idax'))
         if system == 'a14' and getattr(args, 'inplace_seal', False):
-            pool = Pool(manifest['length'])
+            pool = Pool(manifest['length'], preserve_ept=getattr(args, 'preserve_ept', False))
             pools.append(pool)
             pool_binding = pool.bind(vm.qmp, writable=True)
             a9.save(work / 'pool1.json', pool_binding)
-            next_pool = Pool(manifest['length'])
+            next_pool = Pool(manifest['length'], preserve_ept=getattr(args, 'preserve_ept', False))
             pools.append(next_pool)
             next_binding = next_pool.bind(vm.qmp, writable=True)
         if service and not args.no_stage:
@@ -140,7 +143,8 @@ def run_one(parent, manifest, args, system):
         monitor = ProcessMonitor(dict(qemu=vm.process.pid, controller=os.getpid(),
             **({'backend': service.process.pid} if service else {}),
             **({'storage_worker': preload_ctl.storage_worker.process.pid} if service and args.preload else {}),
-            **({'backend': daemon_pid(daemon.process.pid, 'uvm-ublk-daemon')} if daemon else {})))
+            **({'backend': daemon_pid(daemon.process.pid, 'uvm-ublk-daemon')} if daemon else {})),
+            retain_last=getattr(args, 'resource_detail', False))
         gc.collect()
         gc.freeze()
         vm.qmp.execute('cont')
@@ -298,7 +302,7 @@ def run_one(parent, manifest, args, system):
                 if pool:
                     pool, pool_binding = next_pool, next_binding
                     if generation < args.rounds + 1:
-                        next_pool = Pool(manifest['length'])
+                        next_pool = Pool(manifest['length'], preserve_ept=getattr(args, 'preserve_ept', False))
                         pools.append(next_pool)
                         next_binding = next_pool.bind(vm.qmp, writable=True)
             else:
@@ -405,6 +409,10 @@ def main():
     p.add_argument('--presync', action='store_true')
     p.add_argument('--async-checkpoint', action=argparse.BooleanOptionalAction, default=True)
     p.add_argument('--inplace-seal', action='store_true', help='write into shared epoch pages and preserve PTEs at durable publication')
+    p.add_argument('--preserve-ept', action='store_true', help='require host KVM sealing that retains secondary mappings')
+    p.add_argument('--resource-detail', action='store_true', help='retain the last live process CPU sample')
+    p.add_argument('--completion-mode', choices=('durable','memory'), default='durable')
+    p.add_argument('--post-resume-seconds', type=float, default=0)
     p.add_argument('--runtime-stage', action=argparse.BooleanOptionalAction, default=True,
                    help='stage checkpoint ranges once per second during active trajectories')
     p.add_argument('--scenarios', action='store_true', help='three checkpoints each: small prepared, large prepared, large immediate')
@@ -415,12 +423,17 @@ def main():
     args = p.parse_args()
     if args.inplace_seal and (not args.async_checkpoint or args.no_stage or not args.preload):
         p.error('--inplace-seal requires staged checkpoint and preload')
+    if args.preserve_ept and not args.inplace_seal:
+        p.error('--preserve-ept requires --inplace-seal')
+    if args.completion_mode == 'memory' and (args.systems != ['a14'] or not args.preserve_ept or args.presync or args.trajectory != 'none'):
+        p.error('memory requires a14, preserve-ept and an immediate isolated workload')
     if args.scenarios:
         args.rounds = 9
     args.label = f'{args.mib}m-{args.pages}p-{args.bench_pages}b-{args.repeat}-io{args.io_engine}'
     args.label += '-' + args.write_api
     args.label += '-async' if args.async_checkpoint else '-legacy'
     args.label += '-inplace' if args.inplace_seal else ''
+    args.label += '-memory' if args.completion_mode == 'memory' else ''
     args.label += '-scenarios' if args.scenarios else ''
     args.label += '-sync' if args.presync else ''
     args.label += '-nostage' if args.no_stage else ''

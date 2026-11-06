@@ -10,6 +10,7 @@ import time
 import subprocess
 import errno
 import multiprocessing as mp
+import mmap
 
 spec = importlib.util.spec_from_file_location('seal_mmap', '/host/tests/guest/mmap/guest_test.py')
 a11 = importlib.util.module_from_spec(spec)
@@ -55,6 +56,50 @@ def fork_reader(mapped, private, connection):
         assert mapped.read() == expected
         assert private.read()[11:15] == b'anon'
         connection.send([mapped.pfn(i) for i in range(8)])
+
+
+def mapped_boundaries(root):
+    fd = os.open(root / 'mapped-boundaries', os.O_CREAT | os.O_RDWR, 0o600)
+    assert os.pwrite(fd, b'Z' * (8*PAGE), 0) == 8*PAGE
+    mapped = a11.Shared(fd, 8*PAGE)
+    assert mapped.read() == b'Z' * (8*PAGE)
+    barrier = mp.Barrier(3)
+    children = [mp.Process(target=a11.race_writer, args=(fd, lane, barrier)) for lane in (0, 1)]
+    for child in children:
+        child.start()
+    barrier.wait()
+    for child in children:
+        child.join(30)
+        assert child.exitcode == 0
+    assert os.pread(fd, 32, 2*PAGE+32) == bytes([31])*32
+    assert os.pread(fd, 32, 2*PAGE+128) == bytes([95])*32
+    assert mapped.read() == os.pread(fd, 8*PAGE, 0)
+    libc = C.CDLL(None, use_errno=True)
+    libc.mprotect.argtypes = (C.c_void_p, C.c_size_t, C.c_int)
+    libc.pwrite.argtypes = (C.c_int, C.c_void_p, C.c_size_t, C.c_longlong)
+    libc.pwrite.restype = C.c_ssize_t
+    source = mmap.mmap(-1, 2*PAGE)
+    source[:] = b'X'*(2*PAGE)
+    address = C.addressof(C.c_char.from_buffer(source))
+    pfn = mapped.pfn(0)
+    assert libc.mprotect(address+PAGE, PAGE, 0) == 0
+    try:
+        assert libc.pwrite(fd, address+PAGE-32, 64, 0) == 32
+        assert mapped.pfn(0) == pfn
+        assert os.pread(fd, 64, 0) == b'X'*32 + b'Z'*32
+    finally:
+        assert libc.mprotect(address+PAGE, PAGE, 3) == 0
+        source.close()
+    a10.punch(fd, PAGE+7, 31)
+    assert mapped.read()[PAGE:PAGE+40] == b'Z'*7 + b'\0'*31 + b'Z'*2
+    os.ftruncate(fd, PAGE+57)
+    a11.sigbus(fd, 2*PAGE)
+    os.ftruncate(fd, 8*PAGE)
+    assert os.pread(fd, PAGE-57, PAGE+57) == b'\0'*(PAGE-57)
+    mapped.close()
+    os.close(fd)
+    emit('BOUNDARIES', dict(concurrent_disjoint_writes=64, short_copy=32,
+                           partial_hole=True, truncate=True, eof_sigbus=True))
 
 
 def main():
@@ -106,12 +151,52 @@ def main():
     touch.restype = None
     probe = Touch()
     touch(mapped.address, 8*PAGE, C.byref(probe))
+    mapping_checks = params.get('idax.mapping') == '1'
+    fail_pool = Path('/sys/module/pool/parameters/pool_fail_pid')
+    if mapping_checks and ('kasan' in os.uname().release or 'kcsan' in os.uname().release):
+        assert fail_pool.exists(), 'missing pool allocation failure injector'
+    if mapping_checks and fail_pool.exists():
+        assert mapped.read() == alias.read() == expected
+        pfns = [alias.pfn(i) for i in range(8)]
+        fail_pool.write_text(str(os.getpid()))
+        expect_error(lambda: os.pwrite(fd, b'!', 19), {errno.ENOMEM})
+        assert fail_pool.read_text().strip() == '0'
+        assert [alias.pfn(i) for i in range(8)] == pfns
+        assert mapped.read() == alias.read() == os.pread(fd, 8*PAGE, 0) == expected
+        emit('ALLOCATION', dict(failure='ENOMEM', original_source_preserved=True))
     for generation in (2, 3):
+        if mapping_checks:
+            assert mapped.read() == alias.read() == expected
+            fork_check()
+            start_pfns = [alias.pfn(i) for i in range(8)]
         value = bytes([generation + 64]) * PAGE
         mapped.write(PAGE, value)
         expected[PAGE:2*PAGE] = value
+        if mapping_checks:
+            # Inspect PTEs before reading data can hide a dropped mapping.
+            after_mmap = [alias.pfn(i) for i in range(8)]
+            assert all(after_mmap[i] == start_pfns[i] for i in range(8) if i != 1)
+            assert after_mmap[1] == mapped.pfn(1)
+            q = mapped.pfn(1)
+            assert os.pwrite(fd, value, PAGE) == PAGE
+            assert [alias.pfn(i) for i in range(8)] == after_mmap
+            assert mapped.pfn(1) == q
         assert os.pwrite(fd, b'partial', 2*PAGE + 37) == 7
         expected[2*PAGE + 37:2*PAGE + 44] = b'partial'
+        if mapping_checks:
+            after_pwrite = [alias.pfn(i) for i in range(8)]
+            assert all(after_pwrite[i] == after_mmap[i] for i in range(8) if i != 2)
+            assert after_pwrite[2] == mapped.pfn(2)
+            assert after_pwrite[2] != after_mmap[2]
+            assert os.pwrite(fd, b'partial', 2*PAGE + 37) == 7
+            assert [alias.pfn(i) for i in range(8)] == after_pwrite
+            # Stage an overlapping mmap source before updating Q.
+            libc_write = C.CDLL(None, use_errno=True).pwrite
+            libc_write.argtypes = (C.c_int, C.c_void_p, C.c_size_t, C.c_longlong)
+            libc_write.restype = C.c_ssize_t
+            assert libc_write(fd, mapped.address + PAGE, PAGE, PAGE) == PAGE
+            assert [alias.pfn(i) for i in range(8)] == after_pwrite
+            fork_check()
         assert mapped.read() == alias.read() == os.pread(fd, 8*PAGE, 0) == expected
         os.fsync(fd)
         before = [mapped.pfn(i) for i in range(8)]
@@ -198,7 +283,8 @@ def main():
             assert snapshot.read() == frozen
         emit('FINISHED', dict(generation=generation, present_pages=8, preserved_pfns=8,
                              alias_pages=8, pause_ms=pause_ms, minor_faults=minor,
-                             major_faults=major, before=before, after=after))
+                             major_faults=major, before=before, after=after,
+                             mapped_cow=mapping_checks, repeated_q=mapping_checks))
         wait_file(work / f'finished-{generation}.json')
     parent.send(None)
     child_process.join(30)
@@ -212,17 +298,21 @@ def main():
     alias.close()
     mapped.close()
     os.close(fd)
+    if mapping_checks:
+        mapped_boundaries(root)
     a10.random_io(root)
-    if params.get('idax.stress') == '1':
-        for seed in (321, 1024, 2026, 4096, 17017):
+    if params.get('idax.stress') == '1' or params.get('idax.core_stress') == '1':
+        seeds = (17017,) if params.get('idax.core_stress') == '1' else (321, 1024, 2026, 4096, 17017)
+        workers = 4 if params.get('idax.core_stress') == '1' else 8
+        for seed in seeds:
             subprocess.run(['/opt/xfstests/ltp/fsx', '-N', '20000', '-S', str(seed),
                             str(root / f'fsx-{seed}')], check=True, timeout=300)
         stress = root / 'fsstress'
         stress.mkdir()
         subprocess.run(['/opt/xfstests/ltp/fsstress', '-d', str(stress), '-n', '4000',
-                        '-p', '8', '-s', '17017'], check=True, timeout=600)
-        emit('STRESS', dict(fsx_seeds=5, fsx_operations=100000, fsstress_workers=8,
-                            fsstress_operations=32000))
+                        '-p', str(workers), '-s', '17017'], check=True, timeout=600)
+        emit('STRESS', dict(fsx_seeds=len(seeds), fsx_operations=20000*len(seeds),
+                            fsstress_workers=workers, fsstress_operations=4000*workers))
     run('umount', str(root))
     run('e2fsck', '-fn', f'/dev/idax{view}')
     destroy(control, view)

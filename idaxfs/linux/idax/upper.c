@@ -589,19 +589,17 @@ static noinline ssize_t cached_rw_general(struct idax_upper *u, struct address_s
     ssize_t ret = 0;
     bool write = iov_iter_rw(iter) == WRITE;
     void *buffer = NULL;
-    if (!u->resident || (write && !user_backed_iter(iter)))
+    if (!u->resident || (write && !user_backed_iter(iter) && !iov_iter_is_kvec(iter)))
         return 0;
     /* A concurrent insertion can safely be missed. */
     if (!READ_ONCE(u->files.xa_head))
         return 0;
     if (write) {
-        /* Mapped sources can alias the destination; preserve the regular
-         * path's staged snapshot and exclude PTE insertion during hot writes. */
-        if (mapping_mapped(mapping))
-            return 0;
+        /* Mapped callers pass staged kernel input. The shared invalidate
+         * lock excludes COW publication while an existing Q is updated. */
         filemap_invalidate_lock_shared(mapping);
         i_mmap_lock_read(mapping);
-        if (mapping_mapped(mapping))
+        if (mapping_mapped(mapping) && user_backed_iter(iter))
             goto unlock_mapping;
     }
     while (done < len) {
@@ -850,6 +848,32 @@ ssize_t idax_upper_cached_rw(struct idax_upper *u, struct address_space *mapping
                             loff_t pos, size_t len, struct iov_iter *iter, u64 cookie)
 {
     ssize_t ret;
+
+    if (iov_iter_rw(iter) == WRITE && user_backed_iter(iter) &&
+        mapping_mapped(mapping)) {
+        struct iov_iter staged;
+        struct kvec vec;
+        size_t copied;
+
+        /* The source can mmap this inode or overlap the destination. Fault
+         * and snapshot it before taking any mapping or content lock. */
+        if (len > PAGE_SIZE)
+            return 0;
+        vec.iov_base = kmalloc(len, GFP_NOFS);
+        if (!vec.iov_base)
+            return -ENOMEM;
+        copied = copy_from_iter(vec.iov_base, len, iter);
+        if (!copied) {
+            kfree(vec.iov_base);
+            return -EFAULT;
+        }
+        vec.iov_len = copied;
+        iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, copied);
+        ret = cached_rw_general(u, mapping, pos, copied, &staged, cookie);
+        iov_iter_revert(iter, copied - max_t(ssize_t, ret, 0));
+        kfree(vec.iov_base);
+        return ret;
+    }
 
     BUILD_BUG_ON(IDAX_CACHE_GATES & (IDAX_CACHE_GATES - 1));
     if (single_page && access_mode == 2 && !access_stats &&
@@ -1184,6 +1208,24 @@ int idax_upper_dump(struct idax_upper *u, struct idax_change *out, u32 count)
     return n;
 }
 
+int idax_upper_memory_dump(struct idax_upper *u, struct idax_change *out, u32 count)
+{
+    struct private_page *p;
+    unsigned long index;
+    u32 n = 0;
+    idax_upper_lock(u);
+    if (count < u->count) {
+        idax_upper_unlock(u);
+        return -ENOSPC;
+    }
+    xa_for_each(&u->pages, index, p)
+        out[n++] = (struct idax_change) {
+            index << PAGE_SHIFT, p->dirty || p->mapped_writable
+        };
+    idax_upper_unlock(u);
+    return n;
+}
+
 void idax_upper_quiesce(struct idax_upper *u, bool quiesced)
 {
     if (!quiesced) {
@@ -1197,6 +1239,27 @@ void idax_upper_quiesce(struct idax_upper *u, bool quiesced)
         u->io_frozen = false;
     if (quiesced && !u->lazy_handoff)
         retire_cache(u);
+    if (quiesced && u->lazy_handoff) {
+        struct idax_file_cache *f;
+        unsigned long index;
+        /* Closed unlinked files must finish ext4 eviction in P. Retaining
+         * their cache reference until Q would leave an orphan in the cut. */
+        xa_for_each(&u->files, index, f) {
+            if (READ_ONCE(f->inode->i_nlink))
+                continue;
+            invalidate_hints(u);
+            xa_erase(&u->files, index);
+            if (u->file_hint == f)
+                u->file_hint = NULL;
+            u->cache_file_chunks -= f->chunk_count;
+            u->cache_files--;
+            list_add_tail(&f->retired, &u->cache_retired);
+        }
+        if (!list_empty(&u->cache_retired)) {
+            u->cache_reclaiming = true;
+            schedule_work(&u->cache_reclaim);
+        }
+    }
     idax_upper_unlock(u);
     /* PREPARE calls this before freeze_super. Dropping a deleted inode after
      * freeze could wait for the journal while INSTALL waits for this worker. */

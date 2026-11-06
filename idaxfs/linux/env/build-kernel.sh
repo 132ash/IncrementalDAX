@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/../../env.sh"
+python3 linux/idax/prepare.py
 profile=${1:-basic}
 case "$profile" in basic|kasan|kcsan|kcsan-strict) ;; *) echo 'profile: basic | kasan | kcsan | kcsan-strict' >&2; exit 2;; esac
 output="$DAX_WORK/build/kernel-$profile"

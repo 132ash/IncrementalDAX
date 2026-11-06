@@ -121,6 +121,11 @@ struct idax_checkpoint_stats {
 };
 #define IDAX_CHECKPOINT_STATS _IOWR('I', 23, struct idax_checkpoint_stats)
 #define IDAX_PREPARE_RANGES _IOWR('I', 24, struct idax_checkpoint)
+#define IDAX_PREPARE_MEMORY _IOWR('I', 26, struct idax_checkpoint)
+#define IDAX_DURABLE_ACK _IOWR('I', 27, struct idax_checkpoint)
+/* DUMP_MEMORY returns logical members; offset is one when copying is needed. */
+#define IDAX_DUMP_MEMORY _IOWR('I', 28, struct idax_checkpoint)
+#define IDAX_MEMORY_MEMBERS _IOWR('I', 29, struct idax_checkpoint)
 struct idax_pool_attach { __u32 id, reserved; __u64 binding, generation; };
 #define IDAX_ATTACH_POOL _IOW('I', 25, struct idax_pool_attach)
 #define IDAX_MAX_VIEWS 16

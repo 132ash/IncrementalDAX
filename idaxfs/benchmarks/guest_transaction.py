@@ -41,6 +41,7 @@ def main():
     resident = config['system'] == 'a14'
     control = os.open('/dev/idax-control', os.O_RDWR) if dax else None
     inplace = resident and config.get('inplace_seal', False)
+    memory = config.get('completion_mode') == 'memory'
     def attach_pool(binding):
         class Pool(C.Structure):
             _fields_ = [('id', C.c_uint32), ('reserved', C.c_uint32),
@@ -95,6 +96,23 @@ def main():
                            count=len(entries), scanned_inodes=frame['revision'], sealed_layer=frame['layer'])
 
     runtime_stages = {}
+    def memory_prepare(generation):
+        while True:
+            capacity = a10.status(control, view)['private_pages'] + 64
+            members = (a12.Change * capacity)()
+            try:
+                result = a12.command(control, 29, view, generation, entries=C.addressof(members), count=capacity)
+                break
+            except OSError as error:
+                if error.errno != 28: raise
+        started = time.perf_counter_ns()
+        emit('MEMORY_STAGE', dict(generation=generation, pages=[p.logical for p in members[:result.count]]))
+        frame = channel.receive(f'memory-stage-{generation}.json')
+        stage_ranges(frame, generation)
+        stats = runtime_stages.setdefault(generation, dict(calls=0, elapsed_ms=0, added_pages=0))
+        stats['calls'] += 1
+        stats['elapsed_ms'] += (time.perf_counter_ns()-started)/1e6
+        stats['added_pages'] += sum(r[2]//PAGE for r in frame['ranges'])
     def prepare_ranges(generation, mode='runtime'):
         started, cpu = time.perf_counter_ns(), time.thread_time_ns()
         emit('STAGE', dict(generation=generation, mode=mode))
@@ -141,19 +159,22 @@ def main():
         first = (r * 13) % (size // PAGE - pages + 1)
         def write():
             for p in range(first, first + pages):
+                if memory and p > first and not (p-first) % 16384:
+                    memory_prepare(generation)
                 value = bytes([65 + r % 26]) * PAGE
                 if config.get('write_api', 'mmap') == 'pwrite':
                     assert os.pwrite(fd, value, p * PAGE) == PAGE
                 else:
                     mapping.write(p * PAGE, value)
                 expected[p * PAGE:(p + 1) * PAGE] = value
+        round_start = time.perf_counter_ns()
         _, write_ms = perf.timed(write)
         write_end = time.perf_counter_ns()
         fsync_ms = 0
         if presync:
             _, fsync_ms = perf.timed(lambda: os.fsync(fd))
         stage_wait_ms = 0
-        if fast and presync:
+        if fast and presync and not memory:
             stage_wait_ms = prepare_ranges(generation, 'prepared')
         # Diagnostics are outside the reported checkpoint operation time.
         previous_ptes = pagemap()
@@ -163,12 +184,19 @@ def main():
         start = time.perf_counter_ns()
         if dax:
             before = a10.status(control, view)
-            prep, prepare_ms = perf.timed(lambda: a12.command(control, 24 if fast else 6, view, generation, fd=fd))
+            prep, prepare_ms = perf.timed(lambda: a12.command(control, 26 if memory else 24 if fast else 6, view, generation, fd=fd))
             after = a10.status(control, view)
             wb_prepared = writeback_snapshot(control, view) if resident else None
             if fast:
                 dump_ms = 0
-                emit('PREPARED', dict(generation=generation, count=prep.count, staged=True))
+                memory_changes = {}
+                if memory:
+                    changes = (a12.Change * prep.count)()
+                    _, dump_ms = perf.timed(lambda: a12.command(control, 28, view, generation,
+                        entries=C.addressof(changes), count=len(changes)))
+                    memory_changes = dict(memory_pages=[p.logical for p in changes],
+                                          memory_dirty=[p.logical for p in changes if p.offset])
+                emit('PREPARED', dict(generation=generation, count=prep.count, staged=True, **memory_changes))
                 frame = channel.receive(f'reserved-{generation}.json')
                 _, tail_stage_ms = perf.timed(lambda: stage_ranges(frame, generation))
             else:
@@ -310,19 +338,46 @@ def main():
                     ('retired_bytes','retire_ns','retired_epochs','tail_pages','tail_chunks')]
             counters = ioctl(control, 23, Stats(id=view))
             retirement = {n: getattr(counters,n) for n,_ in Stats._fields_[2:]}
+        mixed = None
+        seconds = config.get('post_resume_seconds', 0)
+        if seconds:
+            import random
+            rng = random.Random(17017)
+            latencies = []
+            mixed_start = time.perf_counter_ns()
+            deadline = mixed_start + int(seconds * 1e9)
+            while time.perf_counter_ns() < deadline:
+                offset = rng.randrange(size // PAGE) * PAGE
+                value = bytes(expected[offset:offset+PAGE])
+                tick = time.perf_counter_ns()
+                if len(latencies) & 1:
+                    assert os.pwrite(fd, value, offset) == PAGE
+                else:
+                    assert os.pread(fd, PAGE, offset) == value
+                latencies.append(time.perf_counter_ns() - tick)
+            elapsed = time.perf_counter_ns() - mixed_start
+            latencies.sort()
+            mixed = dict(operations=len(latencies), seconds=elapsed/1e9,
+                mib_per_second=len(latencies)*PAGE/(1<<20)/(elapsed/1e9),
+                p50_ns=latencies[len(latencies)//2], p99_ns=latencies[len(latencies)*99//100])
         emit('FINISHED', dict(application=app_round, generation=generation, scenario=scenario, pages=pages,
+            trajectory_wall_ms=(time.perf_counter_ns()-round_start)/1e6,
+            post_resume_mixed=mixed,
             page_table=pte_state, runtime_stage=runtime_stages.get(generation,
                 dict(calls=0, elapsed_ms=0, cpu_ms=0, added_pages=0)),
             stage_wait_ms=stage_wait_ms, first_cow_ms=first_cow_ms, retirement=retirement,
             write_end_to_resume_ms=(start - write_end) / 1e6 + pause_wall_ms,
-            request_to_durable_ack_ms=durable_ack_ms if fast or not dax else None,
-            write_end_to_durable_ack_ms=(start - write_end) / 1e6 + durable_ack_ms if fast or not dax else None, write_ms=write_ms, fsync_ms=fsync_ms, prepare_ms=prepare_ms,
+            request_to_memory_ack_ms=durable_ack_ms if memory else None,
+            request_to_durable_ack_ms=durable_ack_ms if (fast or not dax) and not memory else None,
+            write_end_to_durable_ack_ms=(start - write_end) / 1e6 + durable_ack_ms if (fast or not dax) and not memory else None, write_ms=write_ms, fsync_ms=fsync_ms, prepare_ms=prepare_ms,
             thaw_ms=thaw_ms, pause_wall_ms=pause_wall_ms, refault_ms=refault_ms,
             warm_touch_ms=warm_touch_ms,
             guest_minor_faults=faults_after.ru_minflt - faults_before.ru_minflt,
             guest_major_faults=faults_after.ru_majflt - faults_before.ru_majflt, pause_plus_first_ms=pause_wall_ms + refault_ms,
             protocol_wait_ms=(channel.wait_ns - protocol_before) / 1e6, **extra))
         channel.receive(f'finished-{generation}.json')
+        if memory:
+            a12.command(control, 27, view, generation)
     if trajectory:
         if config['trajectory'] == 'burst':
             trajectory.run(2, config['rounds'] + 2)
