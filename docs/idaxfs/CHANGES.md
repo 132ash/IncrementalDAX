@@ -1,86 +1,27 @@
-# 当前实现的主要改动
+# 当前实现要点与源码
 
-当前实现整合 `performance/` 中的三步优化，并继续优化运行期交接和恢复后的首次访问。[当前结果](RESULTS.md)统一对比最新代码与 OverlayBD，阶段目录保存各轮设计和实验记录。
+本页按功能汇总截至 P20 的实现。状态与数据流见[总体架构](ARCHITECTURE.md)，实测结果见[实验目录](../performance/README.md)。
 
-## 三步优化
-
-| 步骤 | 主要改动 | 处理的开销 |
+| 功能 | 当前做法 | 主要源码 |
 | --- | --- | --- |
-| [12：写回与 fsync](../performance/12-checkpoint-fsync/RESULTS.md) | 后台按脏页积压和设备速率写回；文件范围 fsync；并发 BIO；持久化 fence；索引子树租约 | 暂停时集中刷脏、重复同步、未变化索引的遍历 |
-| [13：批量交接与请求路径](../performance/13-checkpoint-batching/RESULTS.md) | 紧凑二进制回执；C 批量安装；冻结期间 expedited RCU；私有页读写自旋锁 | 逐页控制消息、锁切换、冻结等待 |
-| [14：异步 checkpoint](../performance/14-async-checkpoint/docs/RESULTS.md) | 稳定槽；chunk 候选索引；运行期范围核验；固定封层描述；解冻后缓存回收 | 暂停内全量登记、索引构建、映射与缓存转换 |
+| 分层共享 | 不可变层与树形视图共享未修改节点，来源租约维持层文件存活 | `src/{catalog,index_store,view,repository,sources}.rs` |
+| 稳定持久槽 | 首次修改建立物理槽，重复写、全零写及 discard 复用槽；布局版本与数据序号分开 | `src/overlay_upper.rs` |
+| 待用页 | 提前取得池页引用，准备描述符、文件登记及索引位置；消费、取消、封存分别记账 | `linux/idax/{pool,upper,idax}.c`、`uapi.h` |
+| 首次转换 | 初始化内容后发布私有状态，直接激活登记并原位更新 DAX 索引 | `linux/idax/{upper,handoff}.c`、补丁 `0030`、`0032` |
+| 页表维护 | 最多 64 页共用 VMA 遍历，按区间刷新 TLB，刷新后释放旧引用 | 补丁 `0031`、`0032` |
+| 文件热访问 | 文件偏移缓存、每 CPU 提示、单页快路径；分片锁协调并发访问 | `linux/idax/upper.c` |
+| 写回与同步 | 有界 BIO 在途窗口、修改序号、持久屏障、共享后台写出队列 | `linux/idax/upper.c`、`src/overlay_upper.rs` |
+| 块传输 | NBD 与 ublk 复用同一存储、同步和恢复实现 | `src/bin/idax-overlaybd.rs`、`support/ublk.rs` |
+| 增量发布 | 64 页 chunk、候选根预写、常驻发布器和 64 KiB 元数据缓冲 | `src/{prepared,publication,durable}.rs` |
+| 运行期登记 | 成员增量、文件事件唤醒、范围确认、提前创建 Q | `linux/qemu/{staging,memory_members,memory_checkpoint}.py` |
+| 同页封存 | 写保护、保留 guest/KVM 映射、切换来源与 upper | `linux/idax/checkpoint.c`、`linux/qemu/`、`linux/host-kvm/` |
+| memory 保存 | 发布内存根后恢复应用；后台保存、双确认、依赖同步和重试 | `src/bin/support/memory_save.rs` |
+| 生命周期 | 同步清理索引、登记与页所有权，保留外部持页及旧快照 | `linux/idax/{handoff,upper}.c` |
 
-BIO 是 Linux 提交给块设备的一组 I/O。fence 是已完成持久化的进度标记。租约通过持有引用维持层文件存活。RCU 是让读者与对象更新并发执行的机制；冻结期间使用 expedited 模式加快等待旧读者退出。
+VMA 是进程的虚拟地址区间；BIO 是内核块 I/O 请求；TLB 是 CPU 地址翻译缓存。接口、引用和锁顺序分别见[准备对象](details/prepared-pages.md)、[DAX 转换](details/dax-transition.md)、[回收与封存](details/write-lifecycle.md)。
 
-## 第 16 轮：交接与恢复访问
+## 源码和文档布局
 
-| 改动 | 实现 | 处理的开销 |
-| --- | --- | --- |
-| 运行期增量登记 | 应用继续写入时准备 QEMU 来源映射，guest STAGE 登记后返回确认消息；宿主核对代次、布局版本和页数再推进游标 | 将已完成登记移出暂停，暂停内只补尾部 |
-| 后台目录维护 | 同步准备读取布局增量，目录压缩由后台执行；显式准备完成模式在冻结前排空后台维护 | 减少同步准备中的维护工作及冻结写回竞争 |
-| 绑定核验缓存 | 一次 STAGE 按绑定读取来源元数据，逐范围核对逻辑边界、物理偏移和代次 | 减少随机写产生的大量范围对同一 QEMU 控制寄存器的重复读取 |
-| 共享读 fault-around | 一次缺页最多安装 64 页只读页表项，共用文件查询和锁 | 减少 checkpoint 后首次遍历的缺页调用；数据随实际访问读取 |
+运行实现位于 `src/` 与 `linux/`，正确性测试位于 `tests/`，实验入口统一位于 `benchmarks/experiments/`。Cargo 的范围发布和元数据写入示例也放在该目录。`performance/` 保存当前配置、结果、证据与补测计划。
 
-绑定将一段 DAX 地址窗口关联到层文件区间。页表项记录虚拟地址到物理页的转换；fault-around 是在处理当前缺页时顺带映射相邻页。运行期登记确认与最终持久化确认分别记录，前者确认范围已登记，后者确认快照已持久化。首次访问优化可通过启动参数 `dax.idax_fault_around_pages=1` 切回逐页处理。
-
-[第 16 轮方案](../performance/16-checkpoint-handoff/README.md)同时观察暂停、运行期登记收尾和首次遍历，结果见[表格](../performance/16-checkpoint-handoff/TABLES.md)，原始记录见[证据索引](../performance/16-checkpoint-handoff/evidence/README.md)。
-
-## 第 17 轮：durable 原地封存
-
-新增共享设备页分配、独占池绑定、连续范围写保护和同页来源交接。后续覆盖沿用 upper 优先的查询顺序；原有批量读写、增量登记、fsync 屏障和持久根发布继续工作。宿主通过范围保护保留 KVM 内存槽；池路径关闭 staging 正文预热，并在解冻后释放已持久化正文的文件缓存。
-
-首次创建封存页的 DAX 索引项时保留原 PTE；卸载时先排空旧 upper 回收，让被旧缓存引用的已删除 inode 在 ext4 日志关闭前释放。后者同时修复原缓存路径的卸载回归。
-
-[实现与阶段范围](../performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md) · [测试复现](../performance/17-inplace-dax-seal/docs/REPRODUCE.md)
-
-## 第 18 轮：发布、同步与暂停
-
-持久发布器常驻并复用 64 页叶节点，后台写出期间推进候选根；元数据统一使用 64 KiB 缓冲。写回窗口按完成批次持续补充，宿主增加 ublk 和有界的异步提前写出。memory 协议传输成员增量及最终脏范围，Q 在暂停前准备，内存根与任务引用同一冻结描述。
-
-[实现与改动](../performance/18-checkpoint-pipeline/docs/IMPLEMENTATION.md) · [测试与结果](../performance/18-checkpoint-pipeline/docs/RESULTS.md)
-
-## 第 19 轮：首次写入与目标池准备
-
-首次私有化在同一次锁定中完成正文更新、状态发布、映射登记和页引用获取。ext4 与 DAX 共用输入暂存，连续写入最多 64 页共用映射遍历。已缓存的完整页首次覆盖直接向未发布池页复制，遇到输入缺页时回到锁外暂存。
-
-显式准备提前建立池页驻留和 KVM 二级映射，并预分配描述符与文件偏移登记项；文件正文复制和 PTE 替换在实际写入中完成。局部 2 MiB 大页缩短准备时间。后台各代共用有界写出队列，暂存线程按文件事件唤醒。
-
-[实现与改动](../performance/19-write-path/docs/IMPLEMENTATION.md) · [测试与结果](../performance/19-write-path/docs/RESULTS.md) · [差异与瓶颈](../performance/19-write-path/docs/details/BOTTLENECKS.md)
-
-## 第 20 轮：准备后的转换
-
-待用描述符提前持有目标池页引用，消费时直接转交活动私有页。文件候选登记通过双向指针激活，省去通用查询。DAX 新增借用 upper 引用的私有条目，已有位置原位转换；写回由 upper 负责，回收及封存清理匹配索引。
-
-连续页按 VMA 合并 TLB 刷新，刷新后释放旧页引用。准备增加取消及状态统计接口，部分写、mmap、布局变化、外部固定页、压力回收与跨代恢复共用完整生命周期。
-
-[实现与改动](../performance/20-write-transition/docs/IMPLEMENTATION.md) · [测试与结果](../performance/20-write-transition/docs/RESULTS.md)
-
-## 最终实现
-
-| 方面 | 当前做法 | 作用 |
-| --- | --- | --- |
-| 分层索引 | 按地址分段索引的 radix 树共享未修改节点，视图直接定位数据来源 | 读取成本由索引深度决定；封层只追加变化路径 |
-| 数据共享 | 镜像与 checkpoint 层统一绑定到 DAX 地址窗口 | 多个 VM 复用同一来源物理页 |
-| 私有写入 | 4 KiB 私有化、完整新页直接复制、稳定物理槽、连续映射批处理 | 减少重复暂存、元数据锁与页表遍历 |
-| 目标池准备 | 有界范围准备物理页、页引用、EPT、描述符、登记候选和文件索引位置，完整区间采用局部大页 | 将 KVM 缺页、资源分配和登记查询提前到显式准备阶段 |
-| 私有索引提交 | 原位转换 DAX 条目，按批次刷新 TLB，最后释放旧页引用 | 保留索引位置并减少重复刷新 |
-| 文件热访问 | 文件偏移缓存、每 CPU 查询提示、单页短路径 | 减少文件范围、缓存索引查询及批处理准备成本 |
-| 并发访问 | 16 个生命周期读锁分片，每逻辑 64 页块使用读写自旋锁 | 不同文件与区间可并发复制 |
-| 连续访问 | 默认 64 页一批，复用查询与锁 | 降低大请求的每页管理成本 |
-| 写检查 | 普通请求检查移出互斥锁，元数据有变化时锁内复核 | 缩短覆盖写的串行区间 |
-| 写回与 fsync | 积压/速率驱动后台预算、冻结后并发 BIO、inode 范围同步、独立 FLUSH fence | 减少暂停后补写与同步串行等待 |
-| 宿主写回 | NBD/ublk、稳定槽覆写、共享提前写出队列、独立数据与布局序号 | 减少执行线程，重复覆盖复用映射，首次覆盖注册 chunk 成员 |
-| checkpoint | chunk 候选根预写、运行期增量登记与确认、绑定核验缓存、固定封层描述、来源激活与根切换 | 暂停内补齐新增成员，复用已持久化节点 |
-| 解冻后维护 | 共享读缺页最多映射 64 页、首次写 COW、旧 upper 与缓存异步回收 | 降低首次访问处理次数，将缓存回收和完整范围导出移到运行期 |
-| mmap 回收 | 关闭映射后登记候选，检查映射与引用再写回释放 | 原 RAM 路径释放物理页；池路径释放缓存引用，池页按代持有 |
-| 恢复 | 完整状态、增量记录、同步 fence 与事务重放 | 恢复活动 upper 和未完成的发布 |
-
-层文件身份在来源表中统一记录，运行时表在解冻后更新。全零覆盖与 discard 复用稳定槽。QEMU 在 guest 可见地址窗口之外准备候选映射，封层后激活；guest 切换已核验的 chunk 根和 upper。下一次冻结前等待上一代缓存回收完成。
-
-具体算法和同步顺序见[读写路径](details/data-path.md)、[存储与索引](details/storage.md)及 [checkpoint 与恢复](details/checkpoint.md)。
-
-## 评测工具整理
-
-当前实现以一套测试入口统一读写、实际缓存、checkpoint 和正确性验证。分层文档描述最终路径，各优化阶段保留原始设计与测量证据。移除依赖旧二进制的 `--writes` 入口，写性能统一使用当前探针。
-
-QEMU 激活候选映射失败时恢复只读零页占位，保持整个 DAX 地址窗口有有效映射，再由控制器重试。[定向故障测试](../tests/functional/qemu_activation.py)在真实暂停 QEMU 中注入一次 `ENOMEM`，核对占位、准备状态及重试后的只读数据。
+旧阶段目录的脚本依赖已合并到稳定入口。历史设计及实验可从整理前提交 `754ece0` 查看；当前文档按功能维护。

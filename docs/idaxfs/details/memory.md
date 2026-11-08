@@ -1,39 +1,32 @@
-# 实际内存计量
+# 内存计量
 
-内存实验让 1 台、4 台 VM 读取同一个 64 MiB 文件，再让每台 VM 独立覆盖其中相同的 4 MiB 范围并 fsync。两种系统均使用 4 vCPU、1 GiB RAM 的 guest，相同内核、文件系统镜像和数据，QEMU 设置 `mem-merge=off`。
+内存实验分别观察目标池、文件数据共享、元数据和进程整体驻留。当前 P20 已有准备成本及进程 RSS 数据，见[内存结果](../../performance/details/MEMORY.md)；完整多实例采集见[后续实验](../../performance/NEXT_EXPERIMENTS.md)。
 
-backing 指供文件系统读取和写回的宿主层文件，其中 lower 为只读来源，upper 为实例私有写入层。
+## 指标定义
 
-## 三种指标
-
-| 指标 | 获取方法与含义 |
+| 指标 | 获取方法与意义 |
 | --- | --- |
-| 文件映射的唯一物理页 | guest `pagemap` 得到 GFN，经 QEMU 转成宿主地址，再读取宿主 `pagemap` 的 PFN，跨 VM 去重 |
-| 宿主 backing 页缓存 | 对实际 lower/upper/index 文件执行 `mincore`，只为已驻留页建立观察映射，记录 PFN 并去重 |
-| 同一运行阶段的 PSS | 各 QEMU 和后端进程的 `smaps_rollup`；共享页按映射者数量分摊 |
+| 池驻留 | tmpfs 池实际占用，表示已承载的目标页 |
+| 描述符与登记 | 对象数乘结构大小，表示页状态及文件关联元数据 |
+| 文件映射唯一页 | guest 页号经 QEMU 转换为宿主 PFN，跨 VM 去重 |
+| 层文件缓存 | 对 lower／upper／索引文件执行 mincore，采集已驻留页的 PFN |
+| RSS | 进程当前映射的驻留内存，共享页在各映射进程中分别计数 |
+| PSS | 按映射者数量分摊共享页后的进程内存 |
 
-GFN 是 guest 物理页编号，PFN 是宿主物理页编号。`mincore` 查询页面当前是否驻留内存。PSS 是按比例分摊共享页后的进程内存；RSS 则在每个映射进程中完整计算共享页。
+PFN 是物理页号，guest 页号到宿主地址的转换由 QEMU 提供。`mincore` 查询页面是否驻留。lower 是只读来源，upper 是本代写回目标。
 
-**唯一缓存占用**取“文件映射 PFN 集合 ∪ backing 文件驻留 PFN 集合”的大小，再乘以 4 KiB。DAX 文件映射和宿主 lower 页缓存会重合，集合运算只计一次。OverlayBD 的 guest 文件页与宿主 lower 页缓存分别记录。backing 统计包含实验层目录中的 `.data` 与 `.index` 文件；进程 PSS 展示 VM 运行环境与后端开销。
-
-结果同时列出文件映射页、宿主 backing 页、两者重合量和并集，便于解释共享收益。PSS 与唯一缓存占用各自报告。缓存节省率为 `1 − IDAX 唯一缓存占用 / OverlayBD 唯一缓存占用`。
+**唯一缓存占用**取“文件映射 PFN ∪ 宿主层文件 PFN ∪ 池文件 PFN”的并集，乘以 4 KiB。共享 DAX 页在多个集合中出现时计一次。分别列出各集合大小、交集和并集，PSS／RSS 单独展示运行环境及服务开销。
 
 ## 采集流程
 
-1. 生成相同镜像，Incremental DAX 的四个 VM 引用同一层文件；AgentENV 的四个私有 upper 共用同一 lower。
-2. 同步并逐文件 `fadvise(DONTNEED)`，移除 fixture 制作带来的缓存驻留。
-3. guest 完整校验数据，保留文件 mmap；记录实际驻留页。
-4. 每个 guest 物理地址逐个由 QEMU 翻译，读取宿主 PFN、文件身份和 KSM 标记。
-5. 采集全部 backing 驻留页与进程 PSS；四 VM 写入后重复采集，并校验各实例内容。
+1. 创建相同镜像，多个实例共用同一只读层，各自拥有 upper 和目标池。
+2. 同步并对层文件执行 `fadvise(DONTNEED)`，清理镜像制作带来的缓存驻留。
+3. 逐个启动 1 台、4 台 VM，完整读取 64 MiB 文件并保留 mmap。
+4. 让每台 VM 修改相同位置的 4 MiB，fsync 后再次采集；池路径继续观察封存和下一代覆盖。
+5. 保存 guest 文件驻留、宿主 PFN、池、层文件与进程 PSS，核对私有内容和剩余共享页。
 
-KSM 是 Linux 对相同匿名页面的合并功能；记录中保留每页的 `KPF_KSM` 标记。`pages.json.gz` 保存页级记录，`summary.json` 保存上述集合大小、PSS、带 `KPF_KSM` 标记的页数和数据校验结果。[当前结果](../RESULTS.md)链接本次实验数据，[测试方案](../TESTING.md)提供复现命令。
+QEMU 使用 `mem-merge=off`，同时记录 KSM 状态。KSM 是内核合并相同匿名页的功能。页级标志、系统 KSM 计数和 smaps 的 KSM 数据一起保留，共享占用按实际 PFN 集合计算。
 
-同一实验还记录首台 VM 的 64 MiB 文件首次读取与第二遍读取。首次读取前对层文件完成同步并执行 `fadvise(DONTNEED)`，第二遍紧接首次读取。两遍分别表示清理层文件缓存后的首次访问和已有缓存下的访问。
+`benchmarks/memory.py --inplace-seal` 的内存预算为 IDAX 每 VM 768 MiB 普通 RAM＋256 MiB 池窗口，OverlayBD 每 VM 1 GiB RAM；该脚本的文件工作集为 64 MiB。P20 写入实验另用 3 GiB RAM＋1 GiB 池窗口及 256 MiB 文件，两组分别报告。
 
-代码：[memory.py](../../benchmarks/memory.py)、[memory_guest.py](../../benchmarks/memory_guest.py)、[host_pages.py](../../benchmarks/host_pages.py)、[resident_files.py](../../benchmarks/resident_files.py)。
-
-## 本轮页级记录
-
-[第 15 轮原始证据](../../performance/15-full-evaluation/evidence/README.md)中的 `pages.json.gz` 保存各阶段数据。逐页复核使用当次采集的 `mapped_pages`、`backing_files` 和 `guest_file_resident_pages`；`guest` 数组保存该系统的会话报告。
-
-本机 Linux `6.19.9+` 的普通匿名页也带 `KPF_KSM` 标记；现场检查的 `smaps KSM`、系统 `pages_shared` 和 `pages_sharing` 均为零。原始标记与核对结果保存在验证归档的 `host-ksm-flags.json`。报告按实际 PFN 集合计算共享与占用。
+原始 `*-pages.json.gz` 保存页级观察，`summary.json` 保存集合大小、PSS、共享标志及验证结果。代码：[memory.py](../../benchmarks/memory.py)、[host_pages.py](../../benchmarks/host_pages.py)、[resident_files.py](../../benchmarks/resident_files.py)。

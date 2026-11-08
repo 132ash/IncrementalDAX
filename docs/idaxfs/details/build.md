@@ -37,7 +37,7 @@ bash linux/env/build-kernel.sh basic
 bash linux/env/build-kernel.sh kasan
 bash linux/env/build-kernel.sh kcsan
 bash linux/env/build-rootfs.sh
-cargo build --release --features overlaybd --bins
+cargo build --release --features ublk --bins
 ```
 
 `prepare.py` 将当前驱动复制到 guest 内核树，并应用维护中的补丁序列。内核默认并发 8，可设置 `DAX_BUILD_JOBS`。已生成的内核配置保存在对应 build 目录。
@@ -49,5 +49,14 @@ cargo build --release --features overlaybd --bins
 ```bash
 python3 linux/env/run-guest.py --profile basic --interactive
 ```
+
+池封存使用宿主 KVM 扩展。在 KVM 空闲时执行：
+
+```bash
+python3 linux/host-kvm/build.py --jobs 16
+bash linux/host-kvm/modules.sh load
+```
+
+完成 VM 测试后执行 `bash linux/host-kvm/modules.sh restore`。加载与恢复脚本检查 `/dev/kvm` 的活动使用者。
 
 项目只读挂载于 guest `/host`。环境检查与文件系统回归入口见[测试方案](../TESTING.md)。
