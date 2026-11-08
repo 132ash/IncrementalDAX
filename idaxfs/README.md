@@ -12,6 +12,7 @@ Incremental DAX 是一个由 ext4 文件语义、分层存储和定制 DAX 设�
 | 实验细节 | [内存计量](docs/details/memory.md) · [AgentENV 基线](docs/details/agentenv.md) · [构建环境](docs/details/build.md) |
 | 原 RAM 路径评测 | [16：checkpoint 交接与恢复访问](performance/16-checkpoint-handoff/README.md) · [结果表格](performance/16-checkpoint-handoff/TABLES.md) · [原始证据](performance/16-checkpoint-handoff/evidence/README.md) |
 | 原地封存与内存切分 | [17：映射保留与后台保存](performance/17-inplace-dax-seal/README.md) · [实现细节](performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md) · [复现](performance/17-inplace-dax-seal/docs/REPRODUCE.md) |
+| 下一轮优化计划 | [18：发布、写回同步与暂停控制](performance/18-checkpoint-pipeline/README.md) · [瓶颈分析](performance/18-checkpoint-pipeline/docs/ANALYSIS.md) · [实施计划](performance/18-checkpoint-pipeline/docs/PLAN.md) |
 | 完整评测基准 | [15：读写、内存与正确性](performance/15-full-evaluation/README.md) · [完整表格](performance/15-full-evaluation/TABLES.md) · [原始证据](performance/15-full-evaluation/evidence/README.md) |
 | 三步优化 | [12：写回与 fsync](performance/12-checkpoint-fsync/RESULTS.md) · [13：批量交接与请求路径](performance/13-checkpoint-batching/README.md) · [14：异步 checkpoint](performance/14-async-checkpoint/README.md) |
 

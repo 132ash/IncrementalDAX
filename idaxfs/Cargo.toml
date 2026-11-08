@@ -101,3 +101,8 @@ required-features = ["overlaybd"]
 name = "async-checkpoint-ranges"
 path = "performance/14-async-checkpoint/scripts/ranges.rs"
 required-features = ["overlaybd"]
+
+[[example]]
+name = "p18-publication-probe"
+path = "performance/18-checkpoint-pipeline/scripts/publication_probe.rs"
+required-features = ["overlaybd"]
