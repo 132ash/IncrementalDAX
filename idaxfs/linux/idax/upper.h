@@ -20,6 +20,7 @@ struct idax_access_counters {
     u64 page_locks, private_pages, shared_bytes, copy_calls;
     u64 snapshot_bytes, nofault_short;
 };
+struct dax_write_buffer;
 
 /* A private page has one owner, outside every inode's DAX entry array.
  * The index lives for the view's lifetime, as in A5's unsealed write layer. */
@@ -31,7 +32,7 @@ struct idax_upper {
     struct block_device *bdev;
     struct rw_semaphore lock; /* serializes metadata mutations */
     struct idax_cache_gate cache_gates[IDAX_CACHE_GATES];
-    struct xarray pages; /* XA_MARK_0 is the resident dirty set */
+    struct xarray pages; /* XA_MARK_0: prepared descriptors or resident dirty pages */
     struct list_head resident_pages;
     struct list_head reclaim_pages;
     u64 resident_count, resident_peak, evictions, reloads, pressure_write_pages;
@@ -58,8 +59,9 @@ struct idax_upper {
     struct mutex mapping_reclaim_lock; /* prune/forget only; never a data-path lock */
     struct list_head mappings;
     struct rb_root mapping_order;
+    struct rb_node *mapping_rightmost;
     bool lazy_handoff;
-    DECLARE_HASHTABLE(mapping_offsets, 12);
+    DECLARE_HASHTABLE(mapping_offsets, 16);
     DECLARE_HASHTABLE(mapping_pages, 12);
     spinlock_t candidate_lock;
     struct list_head reclaim_candidates;
@@ -74,7 +76,7 @@ struct idax_upper {
     bool mapping_frozen;
     struct delayed_work writeback;
     bool resident; /* logical OverlayBD device, delayed ordinary writes */
-    u64 count, capacity, cow_bytes, write_bytes, flushes;
+    u64 count, prepared_count, capacity, cow_bytes, write_bytes, flushes;
     atomic64_t read_bytes;
     struct idax_access_counters __percpu *access_counters;
     u64 durable_bytes; /* completed writes covered by the last device flush */
@@ -83,7 +85,8 @@ struct idax_upper {
     bool io_frozen; /* filesystem frozen and block queue drained */
     int error;
 };
-/* Mutations exclude every cache reader; hot copies acquire one CPU shard. */
+/* Structural changes drain cache readers; hot copies acquire one CPU shard.
+ * A complete fresh page can publish under u->lock with release/acquire. */
 void idax_upper_lock(struct idax_upper *);
 void idax_upper_unlock(struct idax_upper *);
 typedef int (*idax_lower_read)(void *context, u64 offset, void *buffer, size_t size);
@@ -109,12 +112,15 @@ ssize_t idax_upper_rw(struct idax_upper *upper, u64 offset, size_t size,
                      size_t *shared_length, struct address_space *mapping,
                      loff_t file_pos, u64 cookie);
 ssize_t idax_upper_cached_rw(struct idax_upper *, struct address_space *,
-                            loff_t, size_t, struct iov_iter *, u64);
+                            loff_t, size_t, struct iov_iter *, u64, struct dax_write_buffer *);
 void idax_upper_forget_files(struct idax_upper *);
 void idax_upper_cache_shared(struct idax_upper *, struct address_space *,
                              loff_t, u64, u64, const void *, size_t);
 int idax_upper_write(struct idax_upper *upper, u64 offset, const void *buffer,
                      size_t size, idax_lower_read lower, void *context);
+ssize_t idax_upper_write_mapped(struct idax_upper *, u64, const void *, size_t,
+                               idax_lower_read, void *, struct address_space *,
+                               loff_t, u64, struct page **, bool *);
 int idax_upper_zero(struct idax_upper *upper, u64 offset, size_t size,
                     idax_lower_read lower, void *context);
 void idax_upper_status(struct idax_upper *upper, struct idax_page_status *status);
@@ -126,6 +132,9 @@ void idax_upper_retain(struct idax_upper *, u64);
 void idax_upper_access_counters(struct idax_upper *, struct idax_access_counters *);
 int idax_upper_resident(struct idax_upper *, u64 capacity);
 int idax_upper_receipts(struct idax_upper *, const struct idax_change *, u32 count);
+bool idax_upper_has_page(struct idax_upper *, u64);
+int idax_upper_prepare_slot(struct idax_upper *, u64);
+int idax_upper_prepare_mappings(struct idax_upper *, u64, u64);
 struct folio *idax_pool_alloc(struct idax_upper *, u64);
 void idax_pool_close(struct idax_upper *);
 #endif

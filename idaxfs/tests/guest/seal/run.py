@@ -30,6 +30,8 @@ def main():
     p.add_argument('--preserve-ept', action='store_true')
     p.add_argument('--mapping-checks', action='store_true')
     p.add_argument('--core-stress', action='store_true')
+    p.add_argument('--resident-pages', type=int, default=8192)
+    p.add_argument('--prepare-pool', action='store_true')
     args = p.parse_args()
     subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                     str(ROOT / 'tests/guest/seal/touch.c'), '-o', str(ROOT / 'build/seal-probe.so')], check=True)
@@ -50,7 +52,8 @@ def main():
         service = OverlayService(ROOT / 'target/debug/idax-overlaybd', work / 'overlay', manifest['length'])
         vm = VM(work, args.profile, initrd(work, 'P17', 'tests/guest/seal/guest_init.sh'),
                 suite='P17', drives=[service.drive],
-                kernel_append='i8042.nokbd i8042.noaux ' + ('idax.stress=1 ' if args.stress else '') +
+                kernel_append=f'i8042.nokbd i8042.noaux idax.resident={args.resident_pages} ' + ('idax.stress=1 ' if args.stress else '') +
+                    ('idax.pool_prepare=1 ' if args.prepare_pool else '') +
                     ('idax.mapping=1 ' if args.mapping_checks else '') +
                     ('idax.core_stress=1 ' if args.core_stress else ''),
                 extra_args=['-machine', 'mem-merge=off'])
@@ -60,6 +63,17 @@ def main():
         pool = Pool(manifest['length'], preserve_ept=args.preserve_ept)
         pools.append(pool)
         binding = pool.bind(vm.qmp, writable=True)
+        if args.prepare_pool:
+            preparation = pool.prepare(vm.qmp, binding, [(0, pool.length)], huge=True)
+            save(work / 'pool-preparation.json', preparation)
+            for bad in (dict(generation=binding['generation']+1), dict(layer=pool.layer+1),
+                        dict(ranges=[dict(offset=0,length=(16<<20)+4096)]),
+                        dict(ranges=[dict(offset=pool.length,length=4096)])):
+                request = dict(index=binding['index'],generation=binding['generation'],layer=pool.layer,
+                               ranges=[dict(offset=0,length=4096)])
+                try: vm.qmp.execute('x-idax-prepare-pool', request | bad)
+                except RuntimeError: pass
+                else: raise AssertionError('invalid pool request accepted')
         try:
             vm.qmp.execute('x-idax-seal-pool', dict(index=binding['index'], generation=binding['generation']+1))
         except RuntimeError:
@@ -92,6 +106,12 @@ def main():
                 raise AssertionError('referenced pool was unbound')
             pool.seal(vm.qmp, binding)
             pool.seal(vm.qmp, binding)  # Exact replay.
+            if args.prepare_pool:
+                try:
+                    vm.qmp.execute('x-idax-prepare-pool', dict(index=binding['index'],generation=binding['generation'],
+                        layer=pool.layer,ranges=[dict(offset=0,length=4096)]))
+                except RuntimeError: pass
+                else: raise AssertionError('sealed pool preparation accepted')
             sealed = next(b for b in vm.qmp.execute('x-query-idax') if b['index'] == binding['index'])
             assert sealed['ept-sealed'] == args.preserve_ept
             try:
@@ -195,6 +215,8 @@ def main():
             assert not re.search(r'WARNING:|BUG:|KASAN:|KCSAN:|Oops:', consumer.log.read_text())
         save(args.output / f'{args.profile}.json', dict(result='PASS', work=str(work), rounds=rounds,
             stress=args.stress or args.core_stress, mapping_checks=args.mapping_checks,
+            resident_pages=args.resident_pages,
+            pool_preparation=args.prepare_pool,
             preserve_ept=args.preserve_ept, producer_exit=True, pool_references_drained=True,
             independent_overlaybd_content=True, e2fsck=True, sharing_vms=4, shared_host_pfn=sharing[0]['pages'][0]['pfn']))
     finally:

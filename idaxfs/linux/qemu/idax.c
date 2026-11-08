@@ -6,6 +6,7 @@
 #include "hw/pci/pci.h"
 #include "hw/pci/pci_device.h"
 #include "qemu/module.h"
+#include "qemu/timer.h"
 #include "qemu/error-report.h"
 #include "sysemu/kvm.h"
 #include "monitor/monitor.h"
@@ -104,6 +105,67 @@ void qmp_x_idax_pool(uint64_t index, uint64_t generation, uint64_t layer,
     return;
 out:
     close(fd);
+}
+
+IdaxPoolPrepared *qmp_x_idax_prepare_pool(uint64_t index, uint64_t generation,
+    uint64_t layer, IdaxPoolRangeList *ranges, bool has_huge, bool huge, Error **errp)
+{
+    IDaxState *s = device(errp);
+    Binding *b;
+    IdaxPoolRangeList *r;
+    IdaxPoolPrepared *result;
+    uint64_t total = 0, end = 0, started;
+    const uint64_t chunk = 2ULL << 20;
+    if (!s) { return NULL; }
+    if (index >= IDAX_MAX_BINDINGS || !(b = &s->bindings[index])->ready ||
+        !b->pool || !b->writable || b->generation != generation || b->layer != layer) {
+        error_setg(errp, "unknown writable pool identity");
+        return NULL;
+    }
+    for (r = ranges; r; r = r->next) {
+        uint64_t off = r->value->offset, len = r->value->length;
+        if (!len || ((off | len) & 4095) || off < end || off >= b->length ||
+            len > b->length - off || len > (16ULL << 20) - total) {
+            error_setg(errp, "invalid pool preparation range or batch size");
+            return NULL;
+        }
+        total += len;
+        end = off + len;
+    }
+    if (!total) {
+        error_setg(errp, "empty pool preparation");
+        return NULL;
+    }
+    result = g_new0(IdaxPoolPrepared, 1);
+    started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    for (r = ranges; r; r = r->next) {
+        void *address = s->address + b->offset + r->value->offset;
+        uint64_t len = r->value->length;
+        uintptr_t first = QEMU_ALIGN_UP((uintptr_t)address, chunk);
+        uintptr_t last = QEMU_ALIGN_DOWN((uintptr_t)address + len, chunk);
+        if (has_huge && huge && !((first - (uintptr_t)(s->address + b->offset)) & (chunk - 1))) {
+            for (; first < last; first += chunk) {
+                /* Seed one existing-or-zero page. Collapse fills the remaining
+                 * sparse slots directly, avoiding 512 small page allocations. */
+                if (!madvise((void *)first, 4096, MADV_POPULATE_WRITE) &&
+                    !madvise((void *)first, chunk, MADV_COLLAPSE)) {
+                    result->huge_bytes += chunk;
+                } else {
+                    result->huge_errors++;
+                    result->huge_errno = errno;
+                }
+            }
+        }
+        /* Populate edges and any range whose huge-page attempt failed. */
+        if (madvise(address, len, MADV_POPULATE_WRITE)) {
+            error_setg_errno(errp, errno, "populate pool mapping");
+            g_free(result);
+            return NULL;
+        }
+        result->bytes += len;
+    }
+    result->elapsed_ns = qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
+    return result;
 }
 
 void qmp_x_idax_seal_pool(uint64_t index, uint64_t generation,
@@ -587,16 +649,24 @@ static const MemoryRegionOps control_ops = {
 static void realize(PCIDevice *pci, Error **errp)
 {
     IDaxState *s = IDAX(pci);
+    void *reservation;
+    size_t head, alignment = 2 << 20;
     if (!kvm_enabled() || !kvm_readonly_mem_enabled()) {
         error_setg(errp, "incremental-dax requires KVM_CAP_READONLY_MEM");
         return;
     }
-    s->address = mmap(NULL, IDAX_CAPACITY, PROT_READ,
+    reservation = mmap(NULL, IDAX_CAPACITY + alignment, PROT_READ,
                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (s->address == MAP_FAILED) {
+    if (reservation == MAP_FAILED) {
         error_setg_errno(errp, errno, "reserve DAX address space");
         return;
     }
+    s->address = (void *)QEMU_ALIGN_UP((uintptr_t)reservation, alignment);
+    head = s->address - reservation;
+    if (head) {
+        munmap(reservation, head);
+    }
+    munmap(s->address + IDAX_CAPACITY, alignment - head);
     memory_region_init(&s->data, OBJECT(s), "idax-data", IDAX_CAPACITY);
     memory_region_init_ram_ptr(&s->backing, OBJECT(s), "idax-sources",
                                IDAX_CAPACITY, s->address);

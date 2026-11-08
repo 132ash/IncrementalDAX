@@ -175,3 +175,36 @@
 # Since: 8.2
 ##
 { 'command': 'x-idax-seal-pool', 'data': { 'index': 'uint64', 'generation': 'uint64', '*preserve-ept': 'bool' } }
+
+##
+# @IdaxPoolRange:
+# @offset: Pool-relative byte offset.
+# @length: Page-aligned byte count.
+# Since: 8.2
+##
+{ 'struct': 'IdaxPoolRange', 'data': { 'offset': 'uint64', 'length': 'uint64' } }
+##
+# @IdaxPoolPrepared:
+# @bytes: Prepared bytes.
+# @huge-bytes: Bytes successfully collapsed into local huge pages.
+# @huge-errors: Failed huge-page attempts.
+# @huge-errno: Last collapse errno, or zero.
+# @elapsed-ns: Caller-thread preparation time.
+# Since: 8.2
+##
+{ 'struct': 'IdaxPoolPrepared', 'data': { 'bytes': 'uint64', 'huge-bytes': 'uint64',
+  'huge-errors': 'uint64', 'huge-errno': 'int', 'elapsed-ns': 'uint64' } }
+##
+# @x-idax-prepare-pool:
+# Prepare at most 16 MiB in the caller thread, preserving file contents.
+# @index: Pool binding.
+# @generation: Expected binding generation.
+# @layer: Expected pool identity.
+# @ranges: Sorted, disjoint page ranges.
+# @huge: Attempt synchronous collapse of fully covered 2 MiB ranges.
+# Returns: Preparation costs and huge-page coverage.
+# Since: 8.2
+##
+{ 'command': 'x-idax-prepare-pool', 'data': { 'index': 'uint64',
+  'generation': 'uint64', 'layer': 'uint64', 'ranges': ['IdaxPoolRange'],
+  '*huge': 'bool' }, 'returns': 'IdaxPoolPrepared' }

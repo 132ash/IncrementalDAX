@@ -189,7 +189,10 @@ impl Backend {
                         && self.sealed.is_none(),
                     "stale memory cut"
                 );
-                let next = self.prepared.take().context("prepare the next upper before memory cut")?;
+                let next = self
+                    .prepared
+                    .take()
+                    .context("prepare the next upper before memory cut")?;
                 let path = self.directory.join(format!("memory-{}.json", task.epoch));
                 memory_save::save(&path, &task)?;
                 memory_save::save(&self.directory.join("memory-current.json"), &path)?;
@@ -201,13 +204,17 @@ impl Backend {
                     Some(old),
                     self.publisher.clone(),
                 )?);
-                Ok(json!({"identity":self.upper.identity(), "path":self.upper.path(), "q_created_during_cut":0}))
+                Ok(
+                    json!({"identity":self.upper.identity(), "path":self.upper.path(), "q_created_during_cut":0}),
+                )
             }
-            "metrics" => Ok(json!({"process_id":std::process::id(),"requests": self.stats,
+            "metrics" => Ok(
+                json!({"process_id":std::process::id(),"requests": self.stats,
                 "flush": self.upper.flush_stats(), "writes": self.upper.write_stats(),
                 "layout_revision": self.upper.layout_revision(), "layout_chunks": self.upper.chunk_count(),
                 "write_sequence": self.upper.sequence(), "durable_sequence": self.upper.durable_sequence(),
-                "epoch": self.upper.identity().epoch})),
+                "epoch": self.upper.identity().epoch}),
+            ),
             "status" => Ok(
                 json!({"identity": self.upper.identity(), "sequence": self.upper.sequence(),
                 "length": self.upper.length(), "pages": receipt_values(&self.upper.delta(), compact), "compact_receipts": compact, "path": self.upper.path(),
@@ -780,7 +787,9 @@ fn main() -> Result<()> {
     );
     let directory = PathBuf::from(&args[1]);
     fs::create_dir_all(&directory)?;
-    let runtime = tokio::runtime::Runtime::new()?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
     let owner = fs::canonicalize(&directory)?.display().to_string();
     let memory_path: Option<PathBuf> = if directory.join("memory-current.json").exists() {
         let path: PathBuf =
@@ -1044,7 +1053,9 @@ mod tests {
         assert_eq!(backend.upper.identity().epoch, 1);
         assert!(backend.memory.is_none());
         assert!(!directory.path().join("memory-current.json").exists());
-        assert!(backend.control(json!({"operation":"memory_cut", "task":task})).is_err());
+        assert!(backend
+            .control(json!({"operation":"memory_cut", "task":task}))
+            .is_err());
         backend.control(json!({"operation":"prepare", "epoch":2}))?;
         backend.control(json!({"operation":"memory_cut", "task":task}))?;
         assert!(backend.memory.as_ref().unwrap().wait().is_err());
@@ -1109,7 +1120,9 @@ mod tests {
         assert_eq!(backend.stats.merged_writes, 1);
         assert_eq!(backend.upper.flush_stats().calls, 4);
         drop(backend);
-        let runtime = tokio::runtime::Runtime::new()?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
         runtime.block_on(async {
             let upper = OverlayUpper::reopen(directory.path().join("epoch-1"), 256).await?;
             assert_eq!(
@@ -1177,11 +1190,14 @@ mod tests {
         assert_eq!(backend.stats.batches, 6);
         assert_eq!(backend.upper.flush_stats().calls, 3);
         drop(backend);
-        tokio::runtime::Runtime::new()?.block_on(async {
-            let upper = OverlayUpper::reopen(directory.path().join("epoch-1"), 256).await?;
-            assert!(upper.read(0, NBD_MAX_BYTES).await?.iter().all(|v| *v == 7));
-            Ok(())
-        })
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(async {
+                let upper = OverlayUpper::reopen(directory.path().join("epoch-1"), 256).await?;
+                assert!(upper.read(0, NBD_MAX_BYTES).await?.iter().all(|v| *v == 7));
+                Ok(())
+            })
     }
 
     #[test]
@@ -1224,7 +1240,9 @@ mod tests {
     #[test]
     fn prepared_upper_is_retained_until_durable_rotation() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let runtime = tokio::runtime::Runtime::new()?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
         let upper = runtime.block_on(OverlayUpper::create(
             directory.path().join("epoch-1"),
             "test",
@@ -1313,7 +1331,9 @@ mod tests {
     }
 
     fn cursor_backend_with_length(directory: &std::path::Path, length: u64) -> Result<Backend> {
-        let runtime = tokio::runtime::Runtime::new()?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
         let upper = runtime.block_on(OverlayUpper::create(
             directory.join("epoch-1"),
             "cursor",

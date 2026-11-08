@@ -213,16 +213,32 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
     return done ? done : ret;
 }
 
+static ssize_t idax_private_write(struct dax_device *dax, u64 pos, size_t len,
+                                  const void *buffer, struct address_space *mapping,
+                                  loff_t file_pos, u64 cookie, struct page **page,
+                                  bool *invalidate)
+{
+    struct idax_view *v = dax_get_private(dax);
+    if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
+        return -EBUSY;
+    if (pos >= v->length || len > v->length - pos ||
+        len > DAX_PRIVATE_WRITE_PAGES * PAGE_SIZE - offset_in_page(pos))
+        return -ERANGE;
+    return v->upper ? idax_upper_write_mapped(v->upper, pos, buffer, len,
+        read_lower, v, mapping, file_pos, cookie, page, invalidate) : -EROFS;
+}
+
 static ssize_t idax_private_cached_rw(struct dax_device *dax,
                                       struct address_space *mapping, loff_t pos,
-                                      size_t len, struct iov_iter *iter, u64 cookie)
+                                      size_t len, struct iov_iter *iter, u64 cookie,
+                                      struct dax_write_buffer *buffer)
 {
     struct idax_view *v = dax_get_private(dax);
     if (!dax_alive(dax))
         return -ENXIO;
     if (READ_ONCE(v->paused) && READ_ONCE(v->installer) != current)
         return -EBUSY;
-    return v->upper ? idax_upper_cached_rw(v->upper, mapping, pos, len, iter, cookie) : 0;
+    return v->upper ? idax_upper_cached_rw(v->upper, mapping, pos, len, iter, cookie, buffer) : 0;
 }
 
 static int idax_private_zero(struct dax_device *dax, u64 pos, size_t len)
@@ -353,12 +369,50 @@ static void idax_private_fault(struct dax_device *dax, bool enter)
     else
         up_read(&v->fault_gate);
 }
+/* Fault-around already resolved an immutable written file extent. Cache its
+ * logical offsets in one bounded call for subsequent full-page overwrites. */
+static void idax_private_cache_map(struct dax_device *dax, struct address_space *mapping,
+                                   loff_t pos, u64 cookie, u64 logical, size_t length)
+{
+    struct idax_view *v = dax_get_private(dax);
+    size_t done = 0;
+
+    if (!v->upper || logical >= v->length || length > v->length - logical)
+        return;
+    while (done < length) {
+        const struct idax_extent *e = idax_lookup(v, logical + done);
+        size_t n;
+        const void *address;
+        if (!e || e->binding == U64_MAX)
+            return;
+        address = v->dev->address + e->offset + logical + done - e->logical;
+        n = min_t(size_t, PAGE_SIZE, length - done);
+        /* A lower extent can span newer per-page overrides. Resolve each
+         * page before coalescing physically contiguous source addresses. */
+        while (n < length - done) {
+            const struct idax_extent *next = idax_lookup(v, logical + done + n);
+            const void *next_address;
+            if (!next || next->binding == U64_MAX)
+                break;
+            next_address = v->dev->address + next->offset + logical + done + n - next->logical;
+            if (next_address != address + n)
+                break;
+            n += min_t(size_t, PAGE_SIZE, length - done - n);
+        }
+        idax_upper_cache_shared(v->upper, mapping, pos + done, cookie,
+                                 logical + done, address, n);
+        done += n;
+    }
+}
+
 static const struct dax_operations idax_dax_ops = {
     .direct_access = idax_direct_access,
     .zero_page_range = idax_zero,
     .shared = true,
     .has_private = idax_has_private,
     .private_rw = idax_private_rw,
+    .private_write = idax_private_write,
+    .private_cache_map = idax_private_cache_map,
     .private_cached_rw = idax_private_cached_rw,
     .private_zero = idax_private_zero,
     .private_page = idax_private_page,
@@ -736,6 +790,19 @@ static int page_status(struct idax_device *d, struct idax_page_status *arg)
     return 0;
 }
 
+static noinline int prepare_pool_ioctl(struct idax_device *d, void __user *arg)
+{
+    struct idax_pool_prepare prep;
+    int ret;
+
+    if (copy_from_user(&prep, arg, sizeof(prep)))
+        return -EFAULT;
+    ret = idax_pool_prepare(d, &prep);
+    if (!ret && copy_to_user(arg, &prep, sizeof(prep)))
+        ret = -EFAULT;
+    return ret;
+}
+
 static long control_ioctl(struct file *file, unsigned int cmd, unsigned long value)
 {
     struct idax_device *d = container_of(file->private_data, struct idax_device, misc);
@@ -773,6 +840,9 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_PREPARE_POOL:
+        ret = prepare_pool_ioctl(d, arg);
+        break;
     case IDAX_ATTACH_POOL: {
         struct idax_pool_attach pool;
         ret = copy_from_user(&pool, arg, sizeof(pool)) ? -EFAULT : idax_pool_attach(d, &pool);

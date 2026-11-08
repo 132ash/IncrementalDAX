@@ -39,6 +39,9 @@ def main():
     params = dict(s.split('=', 1) for s in Path('/proc/cmdline').read_text().split() if '=' in s)
     work = Path('/host') / params['idax.run']
     config = wait_file(work / 'config.json')
+    cpu = config.get('write_diagnostics', {}).get('guest_cpu', -1)
+    if cpu >= 0:
+        os.sched_setaffinity(0, {cpu})
     dax = config['system'] != 'overlaybd'
     resident = config['system'] == 'a14'
     control = os.open('/dev/idax-control', os.O_RDWR) if dax else None
@@ -165,19 +168,22 @@ def main():
         presync = (r < 6) if config.get('scenarios') else config.get('presync')
         first = (r * 13) % (size // PAGE - pages + 1)
         def write():
-            for p in range(first, first + pages):
-                value = bytes([65 + r % 26]) * PAGE
+            batch = config.get('write_diagnostics', {}).get('write_bytes', PAGE) // PAGE
+            for p in range(first, first + pages, batch):
+                length = min(batch, first + pages - p) * PAGE
+                value = bytes([65 + r % 26]) * length
                 if config.get('write_api', 'mmap') == 'pwrite':
-                    assert os.pwrite(fd, value, p * PAGE) == PAGE
+                    assert os.pwrite(fd, value, p * PAGE) == length
                 else:
                     mapping.write(p * PAGE, value)
-                expected[p * PAGE:(p + 1) * PAGE] = value
-                if memory and not (p - first + 1) % 16384:
+                expected[p * PAGE:p * PAGE + length] = value
+                if memory and not (p - first + length // PAGE) % 16384:
                     memory_prepare(generation)
         diagnostic = None
         if config.get('write_diagnostics'):
             from write_diagnostics import WriteDiagnostic
-            diagnostic = WriteDiagnostic(work, config['write_diagnostics'], fd, mapping, size, dax, channel)
+            diagnostic = WriteDiagnostic(work, config['write_diagnostics'], fd, mapping, size, dax, channel,
+                                         control, view if dax else None)
             diagnostic.prepare()
         round_start = time.perf_counter_ns()
         _, write_ms = perf.timed(write)

@@ -7,6 +7,7 @@ import ctypes
 import heapq
 import mmap
 import os
+import select
 import threading
 import time
 
@@ -42,6 +43,7 @@ class StagedUpper:
         self.error = None
         self.lock = threading.RLock()
         self.stop = threading.Event()
+        self.wake = os.eventfd(0, os.EFD_NONBLOCK | os.EFD_CLOEXEC)
         self.metrics = dict(polls=0, prepared_bytes=0, peak_locked_bytes=0, cpu_seconds=0,
                             next_upper_ms=0, index_prepare_ms=0, receipt_pages=0, payload_bytes=0,
                             warmed_bytes=0, unwarmed_bytes=0, warmup_failures=0,
@@ -49,6 +51,7 @@ class StagedUpper:
                             cursor_resets=0, layout_polls=0, received_chunks=0,
                             handoff_calls=0, handoff_pages=0, handoff_ms=0,
                             handoff_cpu_seconds=0)
+        self.metrics['event_wakes'] = 0
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -321,6 +324,9 @@ class StagedUpper:
         return status
 
     def _run(self):
+        if hasattr(self.service, 'directory') and os.environ.get('IDAX_STAGE_POLLING') != '1':
+            self._run_events()
+            return
         while not self.stop.wait(.05):
             started = time.thread_time()
             with self.lock:
@@ -331,6 +337,66 @@ class StagedUpper:
                     break
                 finally:
                     self.metrics['cpu_seconds'] += time.thread_time() - started
+
+    def _run_events(self):
+        # A separate libc object keeps the mmap test double independent.
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.inotify_init1.argtypes = [ctypes.c_int]
+        libc.inotify_add_watch.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+        libc.inotify_rm_watch.argtypes = [ctypes.c_int, ctypes.c_int]
+        notify = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        path, watch = None, -1
+        last_poll = 0.0
+        try:
+            if notify < 0:
+                raise OSError(ctypes.get_errno(), 'inotify_init1')
+            if libc.inotify_add_watch(notify, os.fsencode(self.service.directory), 0x100 | 0x80) < 0:
+                raise OSError(ctypes.get_errno(), 'watch epoch directory')
+            while not self.stop.is_set():
+                started = time.thread_time()
+                with self.lock:
+                    status = self._poll()
+                    last_poll = time.monotonic()
+                    self.metrics['cpu_seconds'] += time.thread_time()-started
+                if status['path'] != path:
+                    if watch >= 0:
+                        libc.inotify_rm_watch(notify, watch)
+                    path = status['path']
+                    watch = libc.inotify_add_watch(notify, os.fsencode(path), 0x2 | 0x4 | 0x400 | 0x800)
+                    if watch < 0:
+                        raise OSError(ctypes.get_errno(), 'watch upper payload')
+                    # Close the interval between the first poll and installing
+                    # the watch; subsequent writes remain queued as events.
+                    continue
+                if self.stop.is_set():
+                    break
+                ready, _, _ = select.select([notify, self.wake], [], [])
+                if self.wake in ready:
+                    break
+                # Coalesce a busy writer's notifications to the existing 50 ms
+                # preparation cadence. Idle files stay asleep indefinitely.
+                delay = max(0, last_poll + .05 - time.monotonic())
+                if delay and select.select([self.wake], [], [], delay)[0]:
+                    break
+                try:
+                    os.read(notify, 65536)
+                except BlockingIOError:
+                    pass
+                self.metrics['event_wakes'] += 1
+        except Exception as error:
+            with self.lock:
+                self.error = error
+        finally:
+            if notify >= 0:
+                os.close(notify)
+
+    def _stop(self):
+        self.stop.set()
+        if self.wake is not None:
+            try:
+                os.eventfd_write(self.wake, 1)
+            except BlockingIOError:
+                pass
 
     def prepare_handoff(self, controller, generation, previous=None):
         """Prepare a coherent live prefix while writers and polling continue.
@@ -362,7 +428,7 @@ class StagedUpper:
             return handoff
 
     def finalize(self, *, compact=False):
-        self.stop.set()
+        self._stop()
         self.thread.join(timeout=65)
         require(not self.thread.is_alive(), 'staging worker did not drain')
         with self.lock:
@@ -393,8 +459,11 @@ class StagedUpper:
         self.locked_bytes = 0
 
     def close(self):
-        self.stop.set()
+        self._stop()
         self.thread.join(timeout=65)
         require(not self.thread.is_alive(), 'staging worker is still active')
+        if self.wake is not None:
+            os.close(self.wake)
+            self.wake = None
         with self.lock:
             self._release()

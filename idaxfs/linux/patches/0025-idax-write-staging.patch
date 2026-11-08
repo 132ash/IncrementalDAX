@@ -1,0 +1,175 @@
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -17,6 +17,11 @@
+ enum dax_access_mode {
+ 	DAX_ACCESS,
+ 	DAX_RECOVERY_WRITE,
++};
++
++struct dax_write_buffer {
++	void *data;
++	size_t length;
+ };
+ 
+ struct dax_operations {
+@@ -45,7 +50,7 @@
+ 			struct address_space *, loff_t, u64, struct page **, bool *);
+ 	/* File offset cache, valid only for the supplied filesystem layout cookie. */
+ 	ssize_t (*private_cached_rw)(struct dax_device *, struct address_space *,
+-			loff_t, size_t, struct iov_iter *, u64);
++			loff_t, size_t, struct iov_iter *, u64, struct dax_write_buffer *);
+ 	int (*private_zero)(struct dax_device *, u64, size_t);
+ 	bool (*has_private)(struct dax_device *);
+ 	bool (*private_inplace)(struct dax_device *);
+@@ -88,6 +93,8 @@
+ 		struct address_space *, loff_t, u64, struct page **, bool *);
+ ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
+ 		struct iov_iter *iter, struct address_space *, loff_t, u64);
++ssize_t dax_private_cached_staged_rw(struct dax_device *, struct address_space *,
++		loff_t, size_t, struct iov_iter *, u64, struct dax_write_buffer *);
+ ssize_t dax_private_cached_rw(struct dax_device *, struct address_space *,
+ 		loff_t, size_t, struct iov_iter *, u64);
+ int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len);
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -261,8 +261,9 @@
+ }
+ EXPORT_SYMBOL_GPL(dax_private_rw);
+ 
+-ssize_t dax_private_cached_rw(struct dax_device *dev, struct address_space *mapping,
+-		loff_t pos, size_t len, struct iov_iter *iter, u64 cookie)
++ssize_t dax_private_cached_staged_rw(struct dax_device *dev, struct address_space *mapping,
++		loff_t pos, size_t len, struct iov_iter *iter, u64 cookie,
++		struct dax_write_buffer *buffer)
+ {
+ 	ssize_t ret;
+ 	int id;
+@@ -270,9 +271,16 @@
+ 	if (!dev || !dev->ops->private_cached_rw || !len)
+ 		return 0;
+ 	id = dax_read_lock();
+-	ret = dev->ops->private_cached_rw(dev, mapping, pos, len, iter, cookie);
++	ret = dev->ops->private_cached_rw(dev, mapping, pos, len, iter, cookie, buffer);
+ 	dax_read_unlock(id);
+ 	return ret;
++}
++EXPORT_SYMBOL_GPL(dax_private_cached_staged_rw);
++
++ssize_t dax_private_cached_rw(struct dax_device *dev, struct address_space *mapping,
++		loff_t pos, size_t len, struct iov_iter *iter, u64 cookie)
++{
++	return dax_private_cached_staged_rw(dev, mapping, pos, len, iter, cookie, NULL);
+ }
+ EXPORT_SYMBOL_GPL(dax_private_cached_rw);
+ 
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -675,7 +675,7 @@
+  * Positive short copies finish this syscall rather than dropping i_rwsem and
+  * interleaving an exclusive remainder with another writer to the same page. */
+ static bool ext4_idax_cached_overwrite(struct kiocb *iocb, struct iov_iter *from,
+-				     ssize_t *result)
++				     ssize_t *result, struct dax_write_buffer *buffer)
+ {
+ 	struct inode *inode = file_inode(iocb->ki_filp);
+ 	size_t count = iov_iter_count(from);
+@@ -716,9 +716,9 @@
+ 	/* Only a valid cached private page can consume this write. A hole,
+ 	 * unwritten extent, stale cookie or absent page goes back to the
+ 	 * exclusive path; allocating iomap is never called under shared lock. */
+-	ret = dax_private_cached_rw(EXT4_SB(inode->i_sb)->s_daxdev,
++	ret = dax_private_cached_staged_rw(EXT4_SB(inode->i_sb)->s_daxdev,
+ 		inode->i_mapping, iocb->ki_pos, iov_iter_count(from), from,
+-		READ_ONCE(EXT4_I(inode)->i_es_seq));
++		READ_ONCE(EXT4_I(inode)->i_es_seq), buffer);
+ 	if (ret > 0)
+ 		iocb->ki_pos += ret;
+ 	handled = ret != 0;
+@@ -736,13 +736,14 @@
+ 	loff_t offset;
+ 	handle_t *handle;
+ 	bool extend = false;
++	struct dax_write_buffer buffer = {};
+ 	struct inode *inode = file_inode(iocb->ki_filp);
+ 
+ 	if (dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev)) {
+ 		if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_ATOMIC))
+ 			return -EOPNOTSUPP;
+-		if (ext4_idax_cached_overwrite(iocb, from, &ret))
+-			return ret > 0 ? generic_write_sync(iocb, ret) : ret;
++		if (ext4_idax_cached_overwrite(iocb, from, &ret, &buffer))
++			goto sync;
+ 	}
+ 
+ 	if (iocb->ki_flags & IOCB_NOWAIT) {
+@@ -776,7 +777,18 @@
+ 		ext4_journal_stop(handle);
+ 	}
+ 
+-	ret = ext4_dax_cached_io(iocb, from);
++	if (buffer.data) {
++		struct kvec vec = { .iov_base = buffer.data,
++			.iov_len = min(buffer.length, iov_iter_count(from)) };
++		struct iov_iter staged;
++
++		iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, vec.iov_len);
++		ret = ext4_dax_cached_io(iocb, &staged);
++		if (ret > 0)
++			iov_iter_advance(from, ret);
++	} else {
++		ret = ext4_dax_cached_io(iocb, from);
++	}
+ 
+ 	if (extend) {
+ 		if (ret > 0)
+@@ -785,6 +797,8 @@
+ 	}
+ out:
+ 	inode_unlock(inode);
++sync:
++	kfree(buffer.data);
+ 	if (ret > 0)
+ 		ret = generic_write_sync(iocb, ret);
+ 	return ret;
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -1638,13 +1638,22 @@
+ 	struct kvec vec;
+ 	ssize_t ret;
+ 	size_t copied;
+-	vec.iov_base = kmalloc(length, GFP_NOFS);
+-	if (!vec.iov_base)
+-		return -ENOMEM;
+-	copied = copy_from_iter(vec.iov_base, length, from);
+-	if (!copied) {
+-		kfree(vec.iov_base);
+-		return -EFAULT;
++	bool borrowed = iov_iter_is_kvec(from) &&
++		length <= iov_iter_single_seg_count(from);
++
++	if (borrowed) {
++		vec.iov_base = from->kvec->iov_base + from->iov_offset;
++		copied = length;
++		iov_iter_advance(from, copied);
++	} else {
++		vec.iov_base = kmalloc(length, GFP_NOFS);
++		if (!vec.iov_base)
++			return -ENOMEM;
++		copied = copy_from_iter(vec.iov_base, length, from);
++		if (!copied) {
++			kfree(vec.iov_base);
++			return -EFAULT;
++		}
+ 	}
+ 	vec.iov_len = copied;
+ 	iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, copied);
+@@ -1683,7 +1692,8 @@
+ 		iov_iter_revert(from, copied);
+ 	else if (ret < copied)
+ 		iov_iter_revert(from, copied - ret);
+-	kfree(vec.iov_base);
++	if (!borrowed)
++		kfree(vec.iov_base);
+ 	return ret;
+ }
+ 

@@ -1,6 +1,7 @@
 """Per-process observations; RSS includes VM infrastructure, not unique data pages."""
 import os
 import resource
+import subprocess
 from pathlib import Path
 import threading
 import time
@@ -27,11 +28,11 @@ class ProcessMonitor:
         self.started = time.monotonic()
         self.stop = threading.Event()
         self.peak = {}
-        self.start = self.read()
+        self.start = self.read(boundary=True)
         self.thread = threading.Thread(target=self.sample, daemon=True)
         self.thread.start()
 
-    def read(self):
+    def read(self, *, boundary=False):
         values = {}
         for role, pid in self.pids.items():
             base = Path(f'/proc/{pid}')
@@ -39,12 +40,17 @@ class ProcessMonitor:
                 stat = (base / 'stat').read_text().rsplit(')', 1)[1].split()
                 status = dict(line.split(':', 1) for line in (base / 'status').read_text().splitlines())
                 data = dict(cpu_ms=(int(stat[11]) + int(stat[12])) * 1000 / os.sysconf('SC_CLK_TCK'),
+                    threads=int(status['Threads']),
                     rss_bytes=int(status.get('VmRSS', '0 kB').split()[0]) * 1024,
                     swap_bytes=int(status.get('VmSwap', '0 kB').split()[0]) * 1024)
                 try:
                     data.update({k: int(v) for k, v in (line.split(':') for line in (base / 'io').read_text().splitlines())})
                 except PermissionError:
-                    data['io_unavailable'] = 'proc permission (root-owned stock daemon)'
+                    if boundary and os.environ.get('IDAX_METRICS_IO') == '1':
+                        observed = subprocess.check_output(['sudo', '-n', 'cat', str(base/'io')], text=True)
+                        data.update({k: int(v) for k, v in (line.split(':') for line in observed.splitlines())})
+                    else:
+                        data['io_unavailable'] = 'proc permission (root-owned stock daemon)'
                 if role == 'controller':
                     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
                     data['completed_child_cpu_ms'] = (usage.ru_utime + usage.ru_stime) * 1000
@@ -59,19 +65,19 @@ class ProcessMonitor:
                 if self.retain_last and 'cpu_ms' in data:
                     self.last[role] = dict(data, observed_seconds=time.monotonic()-self.started)
                 peak = self.peak.setdefault(role, {})
-                for key in ('rss_bytes', 'swap_bytes'):
+                for key in ('rss_bytes', 'swap_bytes', 'threads'):
                     peak[key] = max(peak.get(key, 0), data.get(key, 0))
 
     @staticmethod
     def delta(before, after):
         return {role: {k: v - before[role][k] for k, v in data.items()
-                if k in before[role] and isinstance(v, (int, float)) and k not in ('rss_bytes', 'swap_bytes')}
+                if k in before[role] and isinstance(v, (int, float)) and k not in ('rss_bytes', 'swap_bytes', 'threads')}
                 for role, data in after.items()}
 
     def finish(self):
         self.stop.set()
         self.thread.join(timeout=5)
-        end = self.read()
+        end = self.read(boundary=True)
         if self.retain_last:
             for role, data in end.items():
                 if 'unavailable' in data and role in self.last:

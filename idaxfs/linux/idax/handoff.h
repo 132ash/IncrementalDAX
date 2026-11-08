@@ -4,6 +4,8 @@
 #include <linux/fs.h>
 struct idax_upper;
 int idax_track(struct idax_upper *, struct address_space *, pgoff_t, struct page *, u64);
+int idax_track_locked(struct idax_upper *, struct address_space *, pgoff_t, struct page *, u64);
+u64 idax_mapping_metadata_bytes(struct idax_upper *);
 void idax_unmapped(struct idax_upper *, struct address_space *, pgoff_t, pgoff_t);
 unsigned int idax_reclaim_mappings(struct idax_upper *, bool);
 void idax_forget_candidates(struct idax_upper *);

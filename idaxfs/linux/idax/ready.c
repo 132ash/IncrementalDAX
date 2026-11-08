@@ -38,7 +38,7 @@ long idax_ready_ioctl(struct idax_device *d, void __user *arg)
     /* Serialize against a complete-page write that needs no old source data. */
     if (v->upper)
         idax_upper_lock(v->upper);
-    if (v->upper && xa_load(&v->upper->pages, a.extent.logical >> PAGE_SHIFT))
+    if (v->upper && idax_upper_has_page(v->upper, a.extent.logical))
         goto unlock_upper;
     old = idax_base_lookup(v, a.extent.logical);
     if (old->binding != U64_MAX || old->generation != a.token)

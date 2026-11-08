@@ -173,47 +173,136 @@ pub struct WriteStats {
     pub writeback_hint_ns: u64,
 }
 
-/// One coalescing writeback worker. The durable fence still waits for fsync.
-struct DataWriteback {
-    sender: Option<mpsc::SyncSender<()>>,
+#[derive(Default)]
+struct WritebackPending {
+    range: Option<(u64, u64)>,
+    queued: bool,
+}
+struct WritebackJob {
+    file: File,
+    pending: std::sync::Mutex<WritebackPending>,
+    done: std::sync::Condvar,
+    calls: Arc<AtomicU64>,
+    elapsed: Arc<AtomicU64>,
+    error: Arc<AtomicI32>,
+}
+struct WritebackExecutor {
+    sender: mpsc::SyncSender<Option<Arc<WritebackJob>>>,
     worker: Option<std::thread::JoinHandle<()>>,
+}
+impl WritebackExecutor {
+    fn start() -> Result<Arc<Self>> {
+        let (sender, receiver) = mpsc::sync_channel::<Option<Arc<WritebackJob>>>(64);
+        let again = sender.clone();
+        let worker = std::thread::Builder::new()
+            .name("idax-writeback".into())
+            .spawn(move || {
+                while let Ok(Some(job)) = receiver.recv() {
+                    let range = {
+                        let mut state = job.pending.lock().unwrap();
+                        state.range.take().map(|(start, end)| {
+                            let stop = end.min(start + (16 << 20));
+                            if stop < end {
+                                state.range = Some((stop, end));
+                            }
+                            (start, stop)
+                        })
+                    };
+                    if let Some((start, end)) = range {
+                        let now = Instant::now();
+                        let rc = unsafe {
+                            libc::sync_file_range(
+                                job.file.as_raw_fd(),
+                                start as i64,
+                                (end - start) as i64,
+                                libc::SYNC_FILE_RANGE_WRITE,
+                            )
+                        };
+                        job.calls.fetch_add(1, Ordering::Relaxed);
+                        job.elapsed
+                            .fetch_add(now.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                        if rc != 0 {
+                            job.error.store(
+                                std::io::Error::last_os_error()
+                                    .raw_os_error()
+                                    .unwrap_or(libc::EIO),
+                                Ordering::Release,
+                            );
+                        }
+                    }
+                    let mut state = job.pending.lock().unwrap();
+                    if job.error.load(Ordering::Acquire) == 0
+                        && state.range.is_some()
+                        && again.try_send(Some(job.clone())).is_ok()
+                    {
+                        continue;
+                    }
+                    state.queued = false;
+                    job.done.notify_all();
+                }
+            })?;
+        Ok(Arc::new(Self {
+            sender,
+            worker: Some(worker),
+        }))
+    }
+    fn shared() -> Result<Arc<Self>> {
+        static SHARED: std::sync::OnceLock<std::sync::Mutex<std::sync::Weak<WritebackExecutor>>> =
+            std::sync::OnceLock::new();
+        let mut saved = SHARED.get_or_init(Default::default).lock().unwrap();
+        if let Some(executor) = saved.upgrade() {
+            return Ok(executor);
+        }
+        let executor = Self::start()?;
+        *saved = Arc::downgrade(&executor);
+        Ok(executor)
+    }
+}
+impl Drop for WritebackExecutor {
+    fn drop(&mut self) {
+        let _ = self.sender.send(None);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+/// Epochs retain separate files, ranges and errors on a bounded shared queue.
+struct DataWriteback {
+    executor: Option<Arc<WritebackExecutor>>,
+    job: Arc<WritebackJob>,
     calls: Arc<AtomicU64>,
     elapsed: Arc<AtomicU64>,
     error: Arc<AtomicI32>,
 }
 impl DataWriteback {
     fn start(path: &Path) -> Result<Self> {
-        let file = File::open(path)?;
-        let (sender, receiver) = mpsc::sync_channel(1);
+        Self::with_mode(
+            path,
+            &std::env::var("IDAX_HOST_WRITEBACK").unwrap_or_else(|_| "shared".into()),
+        )
+    }
+    fn with_mode(path: &Path, mode: &str) -> Result<Self> {
+        let executor = match mode {
+            "shared" => Some(WritebackExecutor::shared()?),
+            "per-upper" => Some(WritebackExecutor::start()?),
+            "off" => None,
+            _ => anyhow::bail!("unknown host writeback mode: {mode}"),
+        };
         let calls = Arc::new(AtomicU64::new(0));
         let elapsed = Arc::new(AtomicU64::new(0));
         let error = Arc::new(AtomicI32::new(0));
-        let (c, t, e) = (calls.clone(), elapsed.clone(), error.clone());
-        let worker = std::thread::Builder::new()
-            .name("idax-writeback".into())
-            .spawn(move || {
-                while receiver.recv().is_ok() {
-                    let start = Instant::now();
-                    // Submit dirty data early. No durability is acknowledged here.
-                    let rc = unsafe {
-                        libc::sync_file_range(file.as_raw_fd(), 0, 0, libc::SYNC_FILE_RANGE_WRITE)
-                    };
-                    c.fetch_add(1, Ordering::Relaxed);
-                    t.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
-                    if rc != 0 {
-                        e.store(
-                            std::io::Error::last_os_error()
-                                .raw_os_error()
-                                .unwrap_or(libc::EIO),
-                            Ordering::Release,
-                        );
-                        break;
-                    }
-                }
-            })?;
+        let job = Arc::new(WritebackJob {
+            file: File::open(path)?,
+            pending: Default::default(),
+            done: Default::default(),
+            calls: calls.clone(),
+            elapsed: elapsed.clone(),
+            error: error.clone(),
+        });
         Ok(Self {
-            sender: Some(sender),
-            worker: Some(worker),
+            executor,
+            job,
             calls,
             elapsed,
             error,
@@ -228,22 +317,40 @@ impl DataWriteback {
         );
         Ok(())
     }
-    fn nudge(&self) -> Result<()> {
+    fn nudge(&self, start: u64, end: u64) -> Result<()> {
         self.check()?;
-        match self.sender.as_ref().unwrap().try_send(()) {
-            Ok(()) | Err(mpsc::TrySendError::Full(())) => Ok(()),
-            Err(mpsc::TrySendError::Disconnected(())) => {
-                anyhow::bail!("data writeback worker stopped")
+        let Some(executor) = &self.executor else {
+            return Ok(());
+        };
+        let mut state = self.job.pending.lock().unwrap();
+        state.range = Some(match state.range {
+            Some((first, last)) => (first.min(start), last.max(end)),
+            None => (start, end),
+        });
+        if !state.queued {
+            match executor.sender.try_send(Some(self.job.clone())) {
+                Ok(()) => state.queued = true,
+                // The next nudge can submit this coalesced range. fsync covers
+                // all data even when the optional early-write queue is full.
+                Err(mpsc::TrySendError::Full(_)) => (),
+                Err(mpsc::TrySendError::Disconnected(_)) => {
+                    anyhow::bail!("data writeback worker stopped")
+                }
             }
         }
+        Ok(())
+    }
+    fn drain(&self) -> Result<()> {
+        let mut state = self.job.pending.lock().unwrap();
+        while state.queued {
+            state = self.job.done.wait(state).unwrap();
+        }
+        self.check()
     }
 }
 impl Drop for DataWriteback {
     fn drop(&mut self) {
-        self.sender.take();
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
+        let _ = self.drain();
     }
 }
 
@@ -254,6 +361,8 @@ pub struct OverlayUpper {
     /// overwritten without rebuilding an unchanged logical mapping.
     payload: Option<Arc<LocalFile>>,
     data_writeback: Option<DataWriteback>,
+    writeback_start: u64,
+    writeback_end: u64,
     state: State,
     /// Coalesced bounded delivery queue; the epoch delta survives draining it.
     pending: BTreeMap<u64, Receipt>,
@@ -315,6 +424,8 @@ impl OverlayUpper {
             directory: directory.clone(),
             file: Some(file),
             data_writeback: Some(DataWriteback::start(&directory.join("upper.data"))?),
+            writeback_start: u64::MAX,
+            writeback_end: 0,
             payload: Some(data),
             state,
             pending: BTreeMap::new(),
@@ -598,6 +709,10 @@ impl OverlayUpper {
         };
         let mut receipts = Vec::with_capacity(if enqueue { pages } else { 0 });
         for (n, offset) in offsets.into_iter().enumerate() {
+            if let Some(offset) = offset {
+                self.writeback_start = self.writeback_start.min(offset);
+                self.writeback_end = self.writeback_end.max(offset + PAGE_SIZE);
+            }
             let logical = logical + n as u64 * PAGE_SIZE;
             self.state.sequence += 1;
             let receipt = match self.state.pages.entry(logical) {
@@ -652,16 +767,19 @@ impl OverlayUpper {
         }
         let before = self.write_stats.data_bytes >> 20;
         self.write_stats.data_bytes += bytes.len() as u64;
-        if self.write_stats.data_bytes >> 20 != before {
+        if self.write_stats.data_bytes >> 20 != before && self.writeback_end > self.writeback_start
+        {
             if let Err(error) = self
                 .data_writeback
                 .as_ref()
                 .context("writeback worker missing")?
-                .nudge()
+                .nudge(self.writeback_start, self.writeback_end)
             {
                 self.failed = true;
                 return Err(error);
             }
+            self.writeback_start = u64::MAX;
+            self.writeback_end = 0;
         }
         Ok(receipts)
     }
@@ -685,7 +803,7 @@ impl OverlayUpper {
     pub async fn flush(&mut self) -> Result<Fence> {
         self.writable()?;
         if let Some(worker) = &self.data_writeback {
-            if let Err(error) = worker.check() {
+            if let Err(error) = worker.drain() {
                 self.failed = true;
                 return Err(error);
             }
@@ -969,6 +1087,8 @@ impl OverlayUpper {
             directory: directory.clone(),
             file: Some(file),
             data_writeback: Some(DataWriteback::start(&directory.join("upper.data"))?),
+            writeback_start: u64::MAX,
+            writeback_end: 0,
             payload: Some(payload),
             durable_sequence: 0,
             fence_valid: false,
@@ -1004,6 +1124,8 @@ impl OverlayUpper {
             file: None,
             payload: None,
             data_writeback: None,
+            writeback_start: u64::MAX,
+            writeback_end: 0,
             durable_sequence: state.sequence,
             fence_valid: true,
             layout_dirty: false,
@@ -1172,6 +1294,45 @@ pub async fn recover_seal(directory: impl AsRef<Path>) -> Result<SealedUpper> {
 #[cfg(test)]
 mod receipt_cursor_tests {
     use super::*;
+
+    #[test]
+    fn shared_writeback_drains_epochs_and_isolates_errors() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut jobs = Vec::new();
+        for epoch in 0..4 {
+            let path = directory.path().join(format!("epoch-{epoch}"));
+            File::create(&path)?.set_len(32 << 20)?;
+            jobs.push(Arc::new(DataWriteback::with_mode(&path, "shared")?));
+        }
+        assert!(jobs.iter().all(|job| Arc::ptr_eq(
+            job.executor.as_ref().unwrap(),
+            jobs[0].executor.as_ref().unwrap()
+        )));
+        std::thread::scope(|scope| {
+            for job in &jobs {
+                scope.spawn(move || {
+                    for _ in 0..100 {
+                        job.nudge(0, 32 << 20).unwrap();
+                    }
+                    job.drain().unwrap();
+                });
+            }
+        });
+        for job in &jobs {
+            assert!(job.calls.load(Ordering::Relaxed) >= 2);
+            assert!(!job.job.pending.lock().unwrap().queued);
+        }
+        jobs[0].error.store(libc::EIO, Ordering::Release);
+        assert!(jobs[0].drain().is_err());
+        jobs.remove(0);
+        jobs[0].nudge(0, 4096)?;
+        jobs[0].drain()?;
+        let off = DataWriteback::with_mode(&directory.path().join("epoch-0"), "off")?;
+        off.nudge(0, 4096)?;
+        off.drain()?;
+        assert_eq!(off.calls.load(Ordering::Relaxed), 0);
+        Ok(())
+    }
 
     #[test]
     fn background_writeback_error_reaches_the_fence() -> Result<()> {

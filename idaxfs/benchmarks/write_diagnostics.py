@@ -14,19 +14,41 @@ import time
 from diagnostics import profile_symbols
 
 
-def host_boundary(vm, channel, value, backend_pid):
+def host_boundary(vm, channel, value, backend_pid, pool=None, binding=None):
     def counters(pid):
         fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
         ticks = os.sysconf('SC_CLK_TCK')
-        return dict(minor_faults=int(fields[7]), major_faults=int(fields[9]),
-                    user_ms=int(fields[11])*1000/ticks, system_ms=int(fields[12])*1000/ticks)
+        result = dict(minor_faults=int(fields[7]), major_faults=int(fields[9]),
+                    user_ms=int(fields[11])*1000/ticks, system_ms=int(fields[12])*1000/ticks,
+                    rss_bytes=int(fields[21])*os.sysconf('SC_PAGE_SIZE'))
+        switches = dict(voluntary_ctxt_switches=0, nonvoluntary_ctxt_switches=0)
+        for task in Path(f'/proc/{pid}/task').iterdir():
+            try:
+                status = dict(line.split(':', 1) for line in (task/'status').read_text().splitlines())
+            except FileNotFoundError:
+                continue
+            for key in switches:
+                switches[key] += int(status[key])
+        return result | switches
     names = ('exits', 'pf_taken', 'pf_fixed', 'pf_guest', 'mmio_exits',
              'insn_emulation', 'remote_tlb_flush')
     values = subprocess.check_output(['sudo', '-n', 'cat',
         *(f'/sys/kernel/debug/kvm/{name}' for name in names)], text=True).split()
-    channel.send('write-' + value['phase'] + '.json',
-                 dict(qemu=counters(vm.process.pid), backend=counters(backend_pid),
-                      kvm=dict(zip(names, map(int, values)))))
+    observation = dict(qemu=counters(vm.process.pid), backend=counters(backend_pid),
+                       kvm=dict(zip(names, map(int, values))))
+    if pool is not None:
+        observation['pool'] = dict(resident_bytes=os.fstat(pool.fd).st_blocks*512)
+    if value['phase'] == 'prepare':
+        started_cpu = time.process_time_ns()
+        mode = value['mode']
+        result = pool.prepare(vm.qmp, binding, value['ranges'],
+            target={'pool-host': 'host', 'pool-qemu': 'qemu', 'pool-range': 'guest',
+                    'pool-huge': 'qemu'}[mode], huge=mode == 'pool-huge')
+        result['before'] = observation
+        result['controller_cpu_ms'] = (time.process_time_ns()-started_cpu)/1e6
+        channel.send('write-prepare.json', result)
+        return
+    channel.send('write-' + value['phase'] + '.json', observation)
 
 
 def block_stats():
@@ -34,11 +56,12 @@ def block_stats():
 
 
 class WriteDiagnostic:
-    def __init__(self, work, options, fd, mapping, size, dax, channel):
+    def __init__(self, work, options, fd, mapping, size, dax, channel, control=None, view=None):
         self.work, self.options = work, options
         self.fd, self.mapping, self.size = fd, mapping, size
         self.dax = dax
         self.channel = channel
+        self.control, self.view = control, view
         self.latencies = []
         self.original = os.pwrite
         self.lib = None
@@ -47,6 +70,43 @@ class WriteDiagnostic:
     def prepare(self):
         mode = self.options['variant']
         self.pool_prefault = None
+        if mode in ('pool-host', 'pool-qemu', 'pool-range', 'pool-huge'):
+            prepare_cpu = time.thread_time_ns()
+            started = time.perf_counter_ns()
+            request = bytearray(32+256*56)
+            struct.pack_into('=QQIIII', request, 0, 0, self.size, 0, 0, 256, 0)
+            fcntl.ioctl(self.fd, 0xc020660b, request, True)
+            count = struct.unpack_from('=I', request, 20)[0]
+            assert 0 < count <= 256
+            extents = [struct.unpack_from('=QQQQQIIII', request, 32+i*56) for i in range(count)]
+            assert extents[-1][5] & 1 and sum(e[2] for e in extents) == self.size
+            binding = json.loads((self.work/'pool1.json').read_text())
+            before = bytearray(120)
+            struct.pack_into('=I', before, 0, self.view)
+            stats_ioctl = (3 << 30) | (120 << 16) | (ord('I') << 8) | 16
+            fcntl.ioctl(self.control, stats_ioctl, before, True)
+            self.channel.send('CMP_WRITE_BOUNDARY', dict(phase='prepare', mode=mode,
+                ranges=[[e[1],e[2]] for e in extents]))
+            host = self.channel.receive('write-prepare.json')
+            guest = []
+            if mode in ('pool-range', 'pool-huge'):
+                for batch in host['batches']:
+                    for r in batch['ranges']:
+                        data = bytearray(struct.pack('=II6Q', self.view, 0, binding['index'],
+                            binding['generation'], r['offset'], r['length'], 0, 0))
+                        fcntl.ioctl(self.control, (3<<30)|(56<<16)|(ord('I')<<8)|32, data, True)
+                        fields = struct.unpack('=II6Q', data)
+                        guest.append(dict(offset=r['offset'], length=r['length'],
+                            prepared_pages=fields[-2], elapsed_ms=fields[-1]/1e6))
+            after = bytearray(120)
+            struct.pack_into('=I', after, 0, self.view)
+            fcntl.ioctl(self.control, stats_ioctl, after, True)
+            assert struct.unpack_from('=Q', before, 32) == struct.unpack_from('=Q', after, 32)
+            self.pool_prefault = dict(bytes=self.size, extents=count, host=host, guest=guest,
+                elapsed_ms=(time.perf_counter_ns()-started)/1e6, private_pages_unchanged=True,
+                thread_cpu_ms=(time.thread_time_ns()-prepare_cpu)/1e6,
+                metadata_before_bytes=sum(struct.unpack_from('=2Q', before, 104)),
+                metadata_after_bytes=sum(struct.unpack_from('=2Q', after, 104)))
         if mode.startswith('pool-prefault'):
             started = time.perf_counter_ns()
             # FIEMAP gives the benchmark file's logical device ranges. Touch only
@@ -95,6 +155,12 @@ class WriteDiagnostic:
             assert libc.madvise(self.mapping.address, self.size, 4) == 0
         self.channel.send('CMP_WRITE_BOUNDARY', dict(phase='begin'))
         self.host_before = self.channel.receive('write-begin.json')
+        if self.pool_prefault and 'host' in self.pool_prefault:
+            first = self.pool_prefault['host']['before']
+            self.pool_prefault['host_delta'] = {
+                process: {key: value-first[process][key] for key,value in values.items()}
+                for process,values in self.host_before.items()}
+
         if self.options.get('profile'):
             self.lib = C.CDLL('/host/build/p18-write-profile.so')
             self.lib.write_profile_stop.argtypes = [C.c_char_p]
@@ -110,6 +176,28 @@ class WriteDiagnostic:
         self.block_before = block_stats()
         self.usage_before = resource.getrusage(resource.RUSAGE_SELF)
         self.cpu_before = time.thread_time_ns()
+        self.probes = []
+        if self.options.get('mechanism'):
+            trace = Path('/sys/kernel/debug/tracing')
+            available = Path('/proc/kallsyms').read_text()
+            for name in ('idax_upper_lock', 'cached_rw_general', 'idax_track_locked',
+                         'mapping_replace_file_page', 'mapping_replace_file_pages'):
+                if not any(line.split()[-1] == name for line in available.splitlines()):
+                    continue
+                descriptor = os.open(trace/'kprobe_events', os.O_WRONLY)
+                try:
+                    os.write(descriptor, f'p:p19/{name} {name}\n'.encode())
+                finally:
+                    os.close(descriptor)
+                (trace/f'events/p19/{name}/enable').write_text('1')
+                self.probes.append(name)
+            self.probe_before = self.probe_counts()
+
+    @staticmethod
+    def probe_counts():
+        return {fields[0].split('/')[-1]: int(fields[1]) for line in
+                Path('/sys/kernel/debug/tracing/kprobe_profile').read_text().splitlines()
+                if len(fields := line.split()) >= 2}
 
     def finish(self, generation, elapsed_ms):
         cpu = time.thread_time_ns() - self.cpu_before
@@ -120,7 +208,22 @@ class WriteDiagnostic:
         result['usage'] = {key: getattr(usage, key) - getattr(self.usage_before, key)
                            for key in ('ru_utime', 'ru_stime', 'ru_minflt', 'ru_majflt',
                                        'ru_nvcsw', 'ru_nivcsw', 'ru_inblock', 'ru_oublock')}
+        result['cpu_flags'] = next(line.partition(':')[2].strip() for line in
+                                   Path('/proc/cpuinfo').read_text().splitlines()
+                                   if line.startswith('flags'))
+        result['meltdown_status'] = Path('/sys/devices/system/cpu/vulnerabilities/meltdown').read_text().strip()
         result['block_delta'] = [a-b for a,b in zip(block_stats(), self.block_before)]
+        if self.probes:
+            after = self.probe_counts()
+            result['mechanism_calls'] = {name: after[name]-self.probe_before[name] for name in self.probes}
+            trace = Path('/sys/kernel/debug/tracing')
+            for name in self.probes:
+                (trace/f'events/p19/{name}/enable').write_text('0')
+                descriptor = os.open(trace/'kprobe_events', os.O_WRONLY)
+                try:
+                    os.write(descriptor, f'-:p19/{name}\n'.encode())
+                finally:
+                    os.close(descriptor)
         if self.lib:
             path = Path('/run') / f'write-profile-{generation}.json'
             error = self.lib.write_profile_stop(os.fsencode(path))

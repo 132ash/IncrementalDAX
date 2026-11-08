@@ -53,6 +53,10 @@ def run_one(parent, manifest, args, system):
         revision = 0
         def event(name, value):
             nonlocal revision
+            if name == 'CMP_WRITE_BOUNDARY':
+                from write_diagnostics import host_boundary
+                host_boundary(vm, channel, value, service.pid, pool, binding)
+                return True
             if name != 'CMP_MEMORY_STAGE': return False
             revision += 1
             added = members.apply(value)

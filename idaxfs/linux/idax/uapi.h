@@ -135,6 +135,11 @@ struct idax_memory_block { __u64 logical, members, dirty; };
 #define IDAX_FROZEN_BLOCKS _IOWR('I', 31, struct idax_checkpoint)
 struct idax_pool_attach { __u32 id, reserved; __u64 binding, generation; };
 #define IDAX_ATTACH_POOL _IOW('I', 25, struct idax_pool_attach)
+struct idax_pool_prepare {
+    __u32 id, reserved;
+    __u64 binding, generation, offset, length, prepared_pages, elapsed_ns;
+};
+#define IDAX_PREPARE_POOL _IOWR('I', 32, struct idax_pool_prepare)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

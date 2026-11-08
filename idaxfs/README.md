@@ -12,7 +12,8 @@ Incremental DAX 是一个由 ext4 文件语义、分层存储和定制 DAX 设�
 | 实验细节 | [内存计量](docs/details/memory.md) · [AgentENV 基线](docs/details/agentenv.md) · [构建环境](docs/details/build.md) |
 | 原 RAM 路径评测 | [16：checkpoint 交接与恢复访问](performance/16-checkpoint-handoff/README.md) · [结果表格](performance/16-checkpoint-handoff/TABLES.md) · [原始证据](performance/16-checkpoint-handoff/evidence/README.md) |
 | 原地封存与内存切分 | [17：映射保留与后台保存](performance/17-inplace-dax-seal/README.md) · [实现细节](performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md) · [复现](performance/17-inplace-dax-seal/docs/REPRODUCE.md) |
-| 当前发布与同步优化 | [18：发布、写回同步与暂停控制](performance/18-checkpoint-pipeline/README.md) · [实现与改动](performance/18-checkpoint-pipeline/docs/IMPLEMENTATION.md) · [结果](performance/18-checkpoint-pipeline/docs/RESULTS.md) |
+| 发布与同步优化 | [18：发布、写回同步与暂停控制](performance/18-checkpoint-pipeline/README.md) · [实现与改动](performance/18-checkpoint-pipeline/docs/IMPLEMENTATION.md) · [结果](performance/18-checkpoint-pipeline/docs/RESULTS.md) |
+| 当前写入优化 | [19：首次写入与目标池准备](performance/19-write-path/README.md) · [实现与改动](performance/19-write-path/docs/IMPLEMENTATION.md) · [结果](performance/19-write-path/docs/RESULTS.md) |
 | 完整评测基准 | [15：读写、内存与正确性](performance/15-full-evaluation/README.md) · [完整表格](performance/15-full-evaluation/TABLES.md) · [原始证据](performance/15-full-evaluation/evidence/README.md) |
 | 三步优化 | [12：写回与 fsync](performance/12-checkpoint-fsync/RESULTS.md) · [13：批量交接与请求路径](performance/13-checkpoint-batching/README.md) · [14：异步 checkpoint](performance/14-async-checkpoint/README.md) |
 
@@ -21,6 +22,8 @@ Incremental DAX 是一个由 ext4 文件语义、分层存储和定制 DAX 设�
 第 17 轮通过 `--inplace-seal --preserve-ept` 保留应用和 KVM 两层映射；`--completion-mode memory` 在一致内存版本发布后恢复应用，由后台保存数据与持久根。后续覆盖进入 Q，快照继续读 P。实现与测试见[阶段文档](performance/17-inplace-dax-seal/README.md)。
 
 第 18 轮复用常驻的分块发布器，增加 ublk 与后台提前写出，并用版本化范围/位图缩小 memory 暂停协议。构建与配对测试见[测试方案](performance/18-checkpoint-pipeline/docs/TESTING.md)。
+
+第 19 轮合并首次私有化、复用输入暂存、批量替换连续页映射，增加显式目标池及元数据准备，并共享后台写出执行者。准备后写入期 KVM 缺页为零；与 OverlayBD 的剩余差异见[瓶颈分析](performance/19-write-path/docs/details/BOTTLENECKS.md)。
 
 ## 代码
 

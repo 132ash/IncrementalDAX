@@ -4,12 +4,17 @@
 #include <linux/pagemap.h>
 #include <linux/moduleparam.h>
 #include <linux/sched.h>
+#include <linux/ktime.h>
+#include <linux/sizes.h>
 #include "view.h"
 #include "protocol.h"
 
 #ifdef CONFIG_FAULT_INJECTION
 static int pool_fail_pid;
+static unsigned int pool_fail_after;
 module_param(pool_fail_pid, int, 0600);
+module_param(pool_fail_after, uint, 0600);
+MODULE_PARM_DESC(pool_fail_after, "Successful allocations before the selected PID fails once");
 MODULE_PARM_DESC(pool_fail_pid, "Fail one pool allocation by this guest PID (0 disables)");
 #endif
 
@@ -85,9 +90,12 @@ struct folio *idax_pool_alloc(struct idax_upper *u, u64 logical)
 {
     struct folio *folio;
 #ifdef CONFIG_FAULT_INJECTION
-    if (u->pool_dev && READ_ONCE(pool_fail_pid) == task_pid_nr(current) &&
-        cmpxchg(&pool_fail_pid, task_pid_nr(current), 0) == task_pid_nr(current))
-        return NULL;
+    if (u->pool_dev && READ_ONCE(pool_fail_pid) == task_pid_nr(current)) {
+        if (READ_ONCE(pool_fail_after))
+            WRITE_ONCE(pool_fail_after, READ_ONCE(pool_fail_after) - 1);
+        else if (cmpxchg(&pool_fail_pid, task_pid_nr(current), 0) == task_pid_nr(current))
+            return NULL;
+    }
 #endif
     if (!u->pool_dev)
         return folio_alloc(GFP_NOIO, 0);
@@ -100,6 +108,50 @@ struct folio *idax_pool_alloc(struct idax_upper *u, u64 logical)
         return NULL;
     folio_ref_inc(folio);
     return folio;
+}
+
+/* The control mutex fixes the view and epoch. Empty slots have no file
+ * aliases; touching their backing leaves every logical page shared. */
+int idax_pool_prepare(struct idax_device *d, struct idax_pool_prepare *a)
+{
+    struct idax_view *v;
+    struct idax_upper *u;
+    u64 offset, start;
+    int ret = 0;
+
+    if (a->reserved || a->id >= IDAX_MAX_VIEWS || !(v = d->views[a->id]) ||
+        !(u = v->upper) || !u->pool_dev)
+        return -EINVAL;
+    if (v->dying || v->configuring || v->paused)
+        return -EBUSY;
+    if (a->binding != u->pool_binding || a->generation != u->pool_generation)
+        return -ESTALE;
+    if (!a->length || a->length > SZ_16M || (a->offset | a->length) & ~PAGE_MASK ||
+        a->offset >= u->pool_length || a->length > u->pool_length - a->offset)
+        return -ERANGE;
+    start = ktime_get_ns();
+    a->prepared_pages = 0;
+    down_read(&v->fault_gate);
+    mutex_lock(&u->mapping_lock);
+    idax_upper_lock(u);
+    for (offset = a->offset; offset < a->offset + a->length; offset += PAGE_SIZE) {
+        ret = idax_upper_prepare_slot(u, offset);
+        if (ret < 0)
+            break;
+        if (ret > 0) {
+            ret = 0;
+            continue;
+        }
+        WRITE_ONCE(*(u64 *)(d->address + u->pool_start + offset), 0);
+        a->prepared_pages++;
+    }
+    if (!ret)
+        ret = idax_upper_prepare_mappings(u, a->offset, a->length);
+    idax_upper_unlock(u);
+    mutex_unlock(&u->mapping_lock);
+    up_read(&v->fault_gate);
+    a->elapsed_ns = ktime_get_ns() - start;
+    return ret;
 }
 
 void idax_pool_close(struct idax_upper *u)

@@ -75,7 +75,13 @@ def main():
         '0019-idax-shared-fault-around.patch',
         '0020-idax-sealed-first-entry.patch',
         '0022-idax-mapped-cow.patch',
-        '0023-idax-memory-freeze.patch')])
+        '0023-idax-memory-freeze.patch',
+        '0024-idax-write-transition.patch',
+        '0025-idax-write-staging.patch',
+        '0026-idax-write-batches.patch',
+        '0027-idax-write-prefix.patch',
+        '0028-idax-shared-cache-write.patch',
+        '0029-idax-fault-cache-map.patch')])
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     patch(qemu, ROOT / "linux/patches/0021-qemu-kvm-seal.patch")
     target = kernel / "drivers/block/idax"

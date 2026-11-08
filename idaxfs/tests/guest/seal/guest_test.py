@@ -84,12 +84,22 @@ def mapped_boundaries(root):
     pfn = mapped.pfn(0)
     assert libc.mprotect(address+PAGE, PAGE, 0) == 0
     try:
+        C.set_errno(0)
+        before = os.pread(fd, PAGE, 0)
+        assert libc.pwrite(fd, address+PAGE, 64, 0) == -1
+        assert C.get_errno() == errno.EFAULT
+        assert mapped.read()[:PAGE] == before
         assert libc.pwrite(fd, address+PAGE-32, 64, 0) == 32
         assert mapped.pfn(0) == pfn
         assert os.pread(fd, 64, 0) == b'X'*32 + b'Z'*32
     finally:
         assert libc.mprotect(address+PAGE, PAGE, 3) == 0
         source.close()
+    snapshot = mapped.read()
+    assert libc.pwrite(fd, mapped.address, PAGE-64, 19) == PAGE-64
+    expected = bytearray(snapshot)
+    expected[19:PAGE-45] = snapshot[:PAGE-64]
+    assert mapped.read() == os.pread(fd, 8*PAGE, 0) == expected
     a10.punch(fd, PAGE+7, 31)
     assert mapped.read()[PAGE:PAGE+40] == b'Z'*7 + b'\0'*31 + b'Z'*2
     os.ftruncate(fd, PAGE+57)
@@ -99,7 +109,8 @@ def mapped_boundaries(root):
     mapped.close()
     os.close(fd)
     emit('BOUNDARIES', dict(concurrent_disjoint_writes=64, short_copy=32,
-                           partial_hole=True, truncate=True, eof_sigbus=True))
+                           partial_hole=True, truncate=True, eof_sigbus=True,
+                           efault_unchanged=True, overlapping_source=True))
 
 
 def main():
@@ -126,7 +137,8 @@ def main():
         os.close(control)
         return
     a10.attach(control, view, '/dev/vdb')
-    ioctl(control, 14, Resident(view, 0, 8192), False)
+    capacity = int(params.get('idax.resident', '8192'))
+    ioctl(control, 14, Resident(view, 0, capacity), False)
     attach(control, view, wait_file(work / 'pool1.json'))
     root = a10.mount(f'/dev/idax{view}', 'seal')
     fd = os.open(root / 'dir/payload', os.O_RDWR)
@@ -152,6 +164,8 @@ def main():
     probe = Touch()
     touch(mapped.address, 8*PAGE, C.byref(probe))
     mapping_checks = params.get('idax.mapping') == '1'
+    from write_ranges import RangeWrites
+    ranges_test = RangeWrites(root, a11.Shared, Mapping) if mapping_checks else None
     fail_pool = Path('/sys/module/pool/parameters/pool_fail_pid')
     if mapping_checks and ('kasan' in os.uname().release or 'kcsan' in os.uname().release):
         assert fail_pool.exists(), 'missing pool allocation failure injector'
@@ -164,6 +178,28 @@ def main():
         assert [alias.pfn(i) for i in range(8)] == pfns
         assert mapped.read() == alias.read() == os.pread(fd, 8*PAGE, 0) == expected
         emit('ALLOCATION', dict(failure='ENOMEM', original_source_preserved=True))
+    fail_track = Path('/sys/module/handoff/parameters/track_fail_after')
+    if mapping_checks and fail_track.exists():
+        fail_track.write_text('0')
+        try:
+            assert os.pwrite(fd, original[:PAGE], 0) == PAGE
+        finally:
+            fail_track.write_text('-1')
+        assert mapped.read() == alias.read() == os.pread(fd, 8*PAGE, 0) == expected
+        fork_check()
+        emit('REGISTRATION', dict(written_bytes=PAGE, aliases_refaulted=True))
+    if mapping_checks:
+        libc = C.CDLL(None, use_errno=True)
+        libc.madvise.argtypes = (C.c_void_p, C.c_size_t, C.c_int)
+        libc.pwrite.argtypes = (C.c_int, C.c_void_p, C.c_size_t, C.c_longlong)
+        libc.pwrite.restype = C.c_ssize_t
+        assert libc.madvise(mapped.address+3*PAGE, PAGE, 4) == 0
+        assert libc.pwrite(fd, mapped.address+3*PAGE, PAGE, 3*PAGE) == PAGE
+        assert mapped.read() == alias.read() == expected
+        emit('SOURCE_FAULT', dict(shared_source=True, same_file=True))
+    if params.get('idax.pool_prepare') == '1':
+        from pool_prepare import check
+        emit('POOL_PREPARE', check(control, view, wait_file(work/'pool1.json'), fd))
     for generation in (2, 3):
         if mapping_checks:
             assert mapped.read() == alias.read() == expected
@@ -286,6 +322,12 @@ def main():
                              major_faults=major, before=before, after=after,
                              mapped_cow=mapping_checks, repeated_q=mapping_checks))
         wait_file(work / f'finished-{generation}.json')
+        if generation == 2 and ranges_test:
+            if params.get('idax.pool_prepare') == '1':
+                emit('RANGE_PREPARE', ranges_test.prepare(control, view, delta['next_pool']))
+            emit('RANGE_WRITES', ranges_test.run())
+    if ranges_test:
+        ranges_test.close()
     parent.send(None)
     child_process.join(30)
     assert child_process.exitcode == 0
@@ -300,6 +342,9 @@ def main():
     os.close(fd)
     if mapping_checks:
         mapped_boundaries(root)
+        if capacity <= 1024:
+            from write_ranges import pressure_writes
+            emit('WRITE_PRESSURE', pressure_writes(root, capacity, control, view))
     a10.random_io(root)
     if params.get('idax.stress') == '1' or params.get('idax.core_stress') == '1':
         seeds = (17017,) if params.get('idax.core_stress') == '1' else (321, 1024, 2026, 4096, 17017)

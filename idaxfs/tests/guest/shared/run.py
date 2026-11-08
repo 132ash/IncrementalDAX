@@ -111,6 +111,7 @@ class VM:
             "-kernel", str(kernel_path or ROOT / f"build/kernel-{profile}/arch/x86/boot/bzImage"),
             "-initrd", str(ramdisk), "-append",
             f"console=ttyS0 panic=-1 nokaslr quiet idax.run={work.relative_to(ROOT)}" +
+            (" loglevel=7" if profile != "basic" else "") +
             (" idax.peer=1" if peer else "") + (" " + kernel_append if kernel_append else ""),
             "-nographic", "-no-reboot", "-nodefaults", "-serial", "stdio", "-monitor", "none",
             "-qmp", f"unix:{self.socket},server=on,wait=off", "-S",

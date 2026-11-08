@@ -286,7 +286,9 @@ impl MemorySave {
         self.inject("after-memory")?;
         let task = &self.task;
         let epoch = directory.join(format!("epoch-{}", task.epoch));
-        let runtime = tokio::runtime::Runtime::new()?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
         let started = now();
         let recovered = upper.is_none();
         let mut copied = 0u64;
@@ -505,7 +507,9 @@ mod tests {
             let repo = ViewRepository::new(catalog.clone())?;
             let length = 512 * 4096;
             repo.save_view("base", &ViewIndex::empty(length))?;
-            let runtime = tokio::runtime::Runtime::new()?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
             let publisher = Publisher::default();
             execute(
                 &publisher,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Full-page COW storage. No ext4, PCI, layer catalog or DAX entry knowledge. */
 #include <linux/bio.h>
+#include <linux/dax.h>
 #include <linux/completion.h>
 #include <linux/file.h>
 #include <linux/pagemap.h>
@@ -13,7 +14,8 @@
 #include "upper.h"
 #include "handoff.h"
 
-/* Each reader touches one cacheline; metadata publication drains all shards.
+/* Each cache reader touches one shard. Structural changes drain all shards;
+ * complete fresh pages use release/acquire publication under u->lock.
  * The serial lock gives writers a single acquisition order. Separate lockdep
  * classes describe that order without treating the shards as recursive locks. */
 static struct lock_class_key cache_gate_keys[IDAX_CACHE_GATES];
@@ -73,12 +75,76 @@ struct private_page {
     u64 sequence;
     u64 registered_offset;
     bool registered;
+    bool prepared; /* descriptor only; no private data until activation */
     unsigned long dirty_since;
     bool dirty;
     bool mapped_writable;
     bool mmap_retained; /* registered PFN, released after native references drain */
     bool reclaim_pending;
 };
+
+/* Reserved descriptors consume metadata, while their file slots stay shared.
+ * All lookups and activation are serialized by the upper metadata lock. */
+static struct private_page *private_lookup(struct idax_upper *u, unsigned long index)
+{
+    struct private_page *p = xa_load(&u->pages, index);
+    return p && !p->prepared ? p : NULL;
+}
+#define for_each_private(u, index, p) \
+    xa_for_each(&(u)->pages, index, p) if (!(p)->prepared)
+#define for_each_dirty(u, index, p) \
+    xa_for_each_marked(&(u)->pages, index, p, XA_MARK_0) if (!(p)->prepared)
+
+bool idax_upper_has_page(struct idax_upper *u, u64 logical)
+{
+    return private_lookup(u, logical >> PAGE_SHIFT) != NULL;
+}
+
+static struct private_page *new_private(u64 offset)
+{
+    struct private_page *p = kzalloc(sizeof(*p), GFP_NOIO);
+    if (!p)
+        return NULL;
+    /* Initialize the union's mutex here; publication selects its range lock. */
+    mutex_init(&p->access.lock);
+    INIT_LIST_HEAD(&p->resident_node);
+    INIT_LIST_HEAD(&p->reclaim_node);
+    p->offset = offset;
+    return p;
+}
+
+static int store_private(struct idax_upper *u, unsigned long index, struct private_page *p)
+{
+    XA_STATE(xas, &u->pages, index);
+    do {
+        xas_lock(&xas);
+        xas_store(&xas, p);
+        if (u->resident)
+            xas_set_mark(&xas, XA_MARK_0);
+        xas_unlock(&xas);
+    } while (xas_nomem(&xas, GFP_NOIO));
+    return xas_error(&xas);
+}
+
+int idax_upper_prepare_slot(struct idax_upper *u, u64 logical)
+{
+    struct private_page *p;
+    int ret;
+    lockdep_assert_held_write(&u->lock);
+    p = xa_load(&u->pages, logical >> PAGE_SHIFT);
+    if (p)
+        return p->prepared ? 0 : 1;
+    p = new_private(logical);
+    if (!p)
+        return -ENOMEM;
+    p->prepared = true;
+    ret = store_private(u, logical >> PAGE_SHIFT, p);
+    if (ret)
+        kfree(p);
+    else
+        u->prepared_count++;
+    return ret;
+}
 
 /* Metadata only: each chunk addresses 64 consecutive file pages. The folios
  * still have one owner in u->pages. A new upper starts with an empty cache. */
@@ -119,10 +185,12 @@ module_param_cb(read_batch_pages, &access_param_ops, &read_batch_pages, 0444);
 module_param_cb(access_mode, &access_param_ops, &access_mode, 0444);
 MODULE_PARM_DESC(read_batch_pages, "Maximum cached read batch in pages (1..256)");
 MODULE_PARM_DESC(access_mode, "0: per-page statistics; 1: local statistics; 2: batched range access");
-/* Stable until optional-cache retirement. Fields and publication are protected
- * by u->lock: NULL/NULL is unknown, shared != NULL is immutable, private !=
+/* Stable until optional-cache retirement. Metadata changes hold u->lock and
+ * private readers use acquire publication: NULL/NULL is unknown, shared !=
+ * NULL is immutable, private !=
  * NULL is canonical RAM. Every file alias points at this same logical slot. */
 struct page_state {
+    u64 logical;
     struct private_page *private;
     const void *shared;
 };
@@ -161,8 +229,8 @@ static void publish_private(struct page_state *state, struct private_page *p, u6
      * direct lock lookup adds no bytes to either metadata entry. */
     if (access_mode == 2)
         p->access.range = state_access_lock(state, logical);
-    state->private = p;
-    state->shared = NULL;
+    WRITE_ONCE(state->shared, NULL);
+    smp_store_release(&state->private, p);
 }
 struct file_chunk {
     struct page_state *pages[IDAX_CACHE_PAGES];
@@ -173,10 +241,13 @@ static struct page_state *page_state(struct idax_upper *u, u64 offset, bool crea
     unsigned long index = offset >> PAGE_SHIFT;
     struct state_chunk *c = xa_load(&u->states, index >> IDAX_CACHE_SHIFT);
     if (!c && create) {
+        unsigned int i;
         c = state_slab ? (state_cache ? kmem_cache_zalloc(state_cache, GFP_NOIO) : NULL) :
                          kzalloc(sizeof(*c), GFP_NOIO);
         if (!c)
             return NULL;
+        for (i = 0; i < IDAX_CACHE_PAGES; i++)
+            c->pages[i].logical = ((index & ~(IDAX_CACHE_PAGES - 1UL)) + i) << PAGE_SHIFT;
         if (range_spin)
             rwlock_init(&c->access_lock.spin);
         else
@@ -198,6 +269,36 @@ struct idax_file_cache {
     pgoff_t chunk_index;
     unsigned int chunk_count;
 };
+
+/* Reserve only registry metadata for cached file offsets in this device
+ * range. Activation rechecks the current file layout and supplies its PFN. */
+int idax_upper_prepare_mappings(struct idax_upper *u, u64 start, u64 length)
+{
+    struct idax_file_cache *file;
+    struct file_chunk *chunk;
+    unsigned long inode_index, chunk_index;
+    int ret;
+    lockdep_assert_held_write(&u->lock);
+    lockdep_assert_held(&u->mapping_lock);
+    xa_for_each(&u->files, inode_index, file) {
+        if (!mapping_mapped(file->inode->i_mapping))
+            continue;
+        xa_for_each(&file->chunks, chunk_index, chunk) {
+            unsigned int slot;
+            for (slot = 0; slot < IDAX_CACHE_PAGES; slot++) {
+                struct page_state *state = chunk->pages[slot];
+                if (!state || !state->shared || state->logical < start ||
+                    state->logical - start >= length)
+                    continue;
+                ret = idax_track_locked(u, file->inode->i_mapping,
+                        (chunk_index << IDAX_CACHE_SHIFT) + slot, NULL, state->logical);
+                if (ret)
+                    return ret;
+            }
+        }
+    }
+    return 0;
+}
 
 /* Hints own no references. A saved gate protects every cached pointer until
  * use finishes, including after migration. Invalidation advances a globally
@@ -478,7 +579,7 @@ void idax_upper_cache_shared(struct idax_upper *u, struct address_space *mapping
         state = page_state(u, logical, true);
         if (!state)
             break;
-        state->private = xa_load(&u->pages, logical >> PAGE_SHIFT);
+        state->private = private_lookup(u, logical >> PAGE_SHIFT);
         state->shared = state->private ? NULL : address;
         if (state->private)
             publish_private(state, state->private, logical);
@@ -639,16 +740,16 @@ static noinline ssize_t cached_rw_general(struct idax_upper *u, struct address_s
             if (fatal_signal_pending(current)) {
                 ret = -EINTR; stop = true; goto unlock_upper;
             }
-            p = state->private;
+            p = smp_load_acquire(&state->private);
             if (!p) {
-                const void *address = state->shared;
+                const void *address = READ_ONCE(state->shared);
                 unsigned int slot = index & (IDAX_CACHE_PAGES - 1);
                 if (write || !address) { stop = true; goto unlock_upper; }
                 /* Shared sources already coalesce; preserve that path for
                  * every mode and release metadata before a faulting copy. */
                 while (++slot < IDAX_CACHE_PAGES && n < len - done) {
                     struct page_state *next = c->pages[slot];
-                    if (!next || next->private || next->shared != address + within + n)
+                    if (!next || smp_load_acquire(&next->private) || READ_ONCE(next->shared) != address + within + n)
                         break;
                     n += min_t(size_t, PAGE_SIZE, len - done - n);
                 }
@@ -791,9 +892,9 @@ static ssize_t cached_rw_single(struct idax_upper *u, struct address_space *mapp
     if (!chunk || !(state = chunk->pages[index & (IDAX_CACHE_PAGES - 1)]))
         goto unlock_gate;
     if (fatal_signal_pending(current)) { ret = -EINTR; goto unlock_gate; }
-    p = state->private;
+    p = smp_load_acquire(&state->private);
     if (!p) {
-        const void *address = state->shared;
+        const void *address = READ_ONCE(state->shared);
         if (write || !address)
             goto unlock_gate;
         up_read(gate);
@@ -844,8 +945,38 @@ unlock_mapping:
     return ret;
 }
 
+static ssize_t cached_first_write(struct idax_upper *, struct address_space *,
+                                   loff_t, size_t, const void *, u64, struct iov_iter *);
+
+static int cached_write_present(struct idax_upper *u, struct address_space *mapping,
+                                  loff_t pos, size_t len, u64 cookie)
+{
+    struct rw_semaphore *gate = &u->cache_gates[
+        (unsigned int)raw_smp_processor_id() & (IDAX_CACHE_GATES - 1)].lock;
+    struct file_chunk *chunk;
+    struct page_state *state;
+    pgoff_t index = pos >> PAGE_SHIFT;
+    int hit = 0;
+
+    if (!u->resident || !READ_ONCE(u->files.xa_head))
+        return 0;
+    down_read(gate);
+    chunk = lookup_chunk(u, mapping->host, cookie, index >> IDAX_CACHE_SHIFT);
+    if (chunk && (state = chunk->pages[index & (IDAX_CACHE_PAGES - 1)])) {
+        struct private_page *p = smp_load_acquire(&state->private);
+        if (p && p->folio)
+            hit = 1;
+        else if (u->pool_dev && READ_ONCE(state->shared) &&
+                 !offset_in_page(pos) && len == PAGE_SIZE)
+            hit = 2;
+    }
+    up_read(gate);
+    return hit;
+}
+
 ssize_t idax_upper_cached_rw(struct idax_upper *u, struct address_space *mapping,
-                            loff_t pos, size_t len, struct iov_iter *iter, u64 cookie)
+                            loff_t pos, size_t len, struct iov_iter *iter, u64 cookie,
+                            struct dax_write_buffer *buffer)
 {
     ssize_t ret;
 
@@ -854,11 +985,20 @@ ssize_t idax_upper_cached_rw(struct idax_upper *u, struct address_space *mapping
         struct iov_iter staged;
         struct kvec vec;
         size_t copied;
+        int kind;
 
-        /* The source can mmap this inode or overlap the destination. Fault
-         * and snapshot it before taking any mapping or content lock. */
+        /* A full first write can copy directly into its unpublished page.
+         * Existing pages and faulting input use a snapshot outside locks. */
         if (len > PAGE_SIZE)
             return 0;
+        kind = cached_write_present(u, mapping, pos, len, cookie);
+        if (!kind)
+            return 0;
+        if (kind == 2) {
+            ret = cached_first_write(u, mapping, pos, len, NULL, cookie, iter);
+            if (ret)
+                return ret;
+        }
         vec.iov_base = kmalloc(len, GFP_NOFS);
         if (!vec.iov_base)
             return -ENOMEM;
@@ -870,8 +1010,15 @@ ssize_t idax_upper_cached_rw(struct idax_upper *u, struct address_space *mapping
         vec.iov_len = copied;
         iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, copied);
         ret = cached_rw_general(u, mapping, pos, copied, &staged, cookie);
+        if (!ret)
+            ret = cached_first_write(u, mapping, pos, copied, vec.iov_base, cookie, NULL);
         iov_iter_revert(iter, copied - max_t(ssize_t, ret, 0));
-        kfree(vec.iov_base);
+        if (!ret && buffer) {
+            buffer->data = vec.iov_base;
+            buffer->length = copied;
+        } else {
+            kfree(vec.iov_base);
+        }
         return ret;
     }
 
@@ -916,7 +1063,7 @@ static unsigned int reclaim_clean(struct idax_upper *u, unsigned int budget)
 /* Caller holds the fault gate, upper lock and reference from upper_page. */
 void idax_upper_retain(struct idax_upper *u, u64 logical)
 {
-    struct private_page *p = xa_load(&u->pages, logical >> PAGE_SHIFT);
+    struct private_page *p = private_lookup(u, logical >> PAGE_SHIFT);
     p->mmap_retained = true;
     if (p->reclaim_pending) {
         list_del_init(&p->reclaim_node);
@@ -929,7 +1076,7 @@ void idax_upper_retain(struct idax_upper *u, u64 logical)
  * only after their native TLB teardown; in-flight faults cannot acquire a PFN. */
 bool idax_upper_unretain(struct idax_upper *u, u64 logical, struct page *page)
 {
-    struct private_page *p = xa_load(&u->pages, logical >> PAGE_SHIFT);
+    struct private_page *p = private_lookup(u, logical >> PAGE_SHIFT);
     if (!p || !p->folio || folio_page(p->folio, 0) != page ||
         folio_mapped(p->folio) || folio_ref_count(p->folio) != 1)
         return false;
@@ -1164,7 +1311,7 @@ void idax_upper_reset_registration(struct idax_upper *u)
     unsigned long index;
     if (!u) return;
     idax_upper_lock(u);
-    xa_for_each(&u->pages, index, p) p->registered = false;
+    for_each_private(u, index, p) p->registered = false;
     idax_upper_unlock(u);
 }
 int idax_upper_register(struct idax_upper *u, const struct idax_stage_range *r,
@@ -1178,14 +1325,14 @@ int idax_upper_register(struct idax_upper *u, const struct idax_stage_range *r,
     idax_upper_lock(u);
     for (i = 0; i < count; i++) {
         for (n = 0; n < r[i].extent.length; n += PAGE_SIZE) {
-            p = xa_load(&u->pages, (r[i].extent.logical + n) >> PAGE_SHIFT);
+            p = private_lookup(u, (r[i].extent.logical + n) >> PAGE_SHIFT);
             if (!p || (p->registered && p->registered_offset != r[i].physical + n))
                 goto out;
         }
     }
     for (i = 0; i < count; i++) {
         for (n = 0; n < r[i].extent.length; n += PAGE_SIZE) {
-            p = xa_load(&u->pages, (r[i].extent.logical + n) >> PAGE_SHIFT);
+            p = private_lookup(u, (r[i].extent.logical + n) >> PAGE_SHIFT);
             if (!p->registered) { p->registered = true; (*added)++; }
             p->registered_offset = r[i].physical + n;
         }
@@ -1203,7 +1350,7 @@ int idax_upper_dump(struct idax_upper *u, struct idax_change *out, u32 count)
     u32 n = 0;
     if (count < u->count)
         return -ENOSPC;
-    xa_for_each(&u->pages, index, p)
+    for_each_private(u, index, p)
         out[n++] = (struct idax_change) { index << PAGE_SHIFT, p->offset };
     return n;
 }
@@ -1218,7 +1365,7 @@ int idax_upper_memory_dump(struct idax_upper *u, struct idax_change *out, u32 co
         idax_upper_unlock(u);
         return -ENOSPC;
     }
-    xa_for_each(&u->pages, index, p)
+    for_each_private(u, index, p)
         out[n++] = (struct idax_change) {
             index << PAGE_SHIFT, p->dirty || p->mapped_writable
         };
@@ -1234,7 +1381,7 @@ int idax_upper_memory_blocks(struct idax_upper *u, struct idax_memory_block *out
     u32 n = 0;
     int ret;
     idax_upper_lock(u);
-    xa_for_each(&u->pages, index, p) {
+    for_each_private(u, index, p) {
         u64 logical = (index & ~63UL) << PAGE_SHIFT;
         u64 bit = 1ULL << (index & 63);
         if (!n || out[n - 1].logical != logical) {
@@ -1327,7 +1474,7 @@ static int flush_quiesced(struct idax_upper *u)
     pages = kvmalloc_array(u->count, sizeof(*pages), GFP_NOIO);
     if (!pages)
         return -ENOMEM;
-    xa_for_each(&u->pages, index, p)
+    for_each_private(u, index, p)
         if (p->mapped_writable || p->dirty)
             pages[count++] = p;
     sort(pages, count, sizeof(*pages), by_offset, NULL);
@@ -1479,7 +1626,7 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
 
     down_write(&u->lock);
     ret = u->error;
-    if (ret || !xa_marked(&u->pages, XA_MARK_0)) {
+    if (ret || !atomic64_read(&u->dirty_count)) {
         up_write(&u->lock);
         return ret;
     }
@@ -1501,11 +1648,18 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
 
             down_write(&u->lock);
             ret = u->error;
+            /* Cached copies change dirty marks under xa_lock while metadata
+             * stays stable under u->lock. Snapshot the marks with both locks. */
+            xa_lock(&u->pages);
             while (!ret && nr < min_t(unsigned int, IDAX_WRITEBACK_BATCH, budget - count) &&
                    (p = xa_find(&u->pages, &index, last, XA_MARK_0))) {
+                unsigned long selected = index++;
+                if (p->prepared)
+                    continue;
                 batch[n + nr].page = p;
-                batch[n + nr++].index = index++;
+                batch[n + nr++].index = selected;
             }
+            xa_unlock(&u->pages);
             up_write(&u->lock);
             if (ret || !nr) {
                 exhausted = true;
@@ -1681,7 +1835,7 @@ static int pressure_writeback(struct idax_upper *u)
         goto unlock;
     batch = kcalloc(IDAX_WRITEBACK_BATCH, sizeof(*batch), GFP_NOIO);
     if (!batch) { ret = -ENOMEM; goto unlock; }
-    xa_for_each_marked(&u->pages, index, p, XA_MARK_0) {
+    for_each_dirty(u, index, p) {
         if (p->mmap_retained || folio_ref_count(p->folio) != 1)
             continue;
         if (n && index != batch[n - 1].index + 1)
@@ -1789,7 +1943,7 @@ int idax_upper_flush(struct idax_upper *u)
         idax_upper_lock(u);
     } else {
         /* Preserve the legacy A9-A13 synchronous mode. */
-        xa_for_each(&u->pages, index, p) {
+        for_each_private(u, index, p) {
             struct folio *scratch;
             if (ret || !p->mapped_writable)
                 continue;
@@ -1916,40 +2070,45 @@ int idax_upper_receipts(struct idax_upper *u, const struct idax_change *in, u32 
     u32 n = 0;
     if (!u->resident || u->file || count != u->count)
         return -EINVAL;
-    xa_for_each(&u->pages, index, p) {
+    for_each_private(u, index, p) {
         if (in[n].logical != (index << PAGE_SHIFT) ||
             (in[n].offset != U64_MAX && !PAGE_ALIGNED(in[n].offset)))
             return -EINVAL;
         n++;
     }
     n = 0;
-    xa_for_each(&u->pages, index, p)
+    for_each_private(u, index, p)
         p->offset = in[n++].offset;
     return 0;
 }
 
-/* Publish only a complete, successfully written page. User input is staged
- * before taking the lock; rewrites leave the canonical page intact on error.
+/* Publish only a complete, successfully written page. Fresh whole pages may
+ * copy no-fault input; staged rewrites retain the canonical page on error.
  * Media errors poison the upper: a failed in-place write may have reached disk. */
-static int update_locked(struct idax_upper *u, u64 offset, size_t size,
-                  const void *buffer, idax_lower_read lower, void *context)
+static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
+                  const void *buffer, idax_lower_read lower, void *context,
+                  struct iov_iter *source)
 {
     unsigned long index = offset >> PAGE_SHIFT;
     unsigned int within = offset_in_page(offset);
     struct private_page *p = xa_load(&u->pages, index);
     struct folio *scratch;
     void *bytes;
-    bool fresh = !p;
+    bool reserved = p && p->prepared;
+    bool fresh = !p || reserved;
+    size_t copied = 0;
     int ret;
 
     if (u->error)
         return u->error;
+    if (source && (!fresh || within || size != PAGE_SIZE))
+        return -EAGAIN;
     if (fresh && !u->resident && u->count == u->capacity)
         return -ENOSPC;
     /* User input is already staged and resident updates cannot fail media
      * I/O here. Reuse the canonical folio instead of allocating/copying a
      * whole temporary page for every small rewrite or journal update. */
-    if (p && u->resident) {
+    if (!fresh && u->resident) {
         ret = load_private(u, p, within || size != PAGE_SIZE);
         if (ret)
             return ret;
@@ -1971,7 +2130,7 @@ static int update_locked(struct idax_upper *u, u64 offset, size_t size,
         return -ENOMEM;
     bytes = folio_address(scratch);
     if (within || size != PAGE_SIZE) {
-        if (p)
+        if (!fresh)
             memcpy(bytes, folio_address(p->folio), PAGE_SIZE);
         else {
             ret = lower(context, offset & PAGE_MASK, bytes, PAGE_SIZE);
@@ -1980,23 +2139,28 @@ static int update_locked(struct idax_upper *u, u64 offset, size_t size,
             u->cow_bytes += PAGE_SIZE;
         }
     }
-    if (buffer)
+    if (source) {
+        /* A fresh unpublished pool page cannot alias the source. Faulting
+         * input is retried outside the mapping locks through staged I/O. */
+        pagefault_disable();
+        copied = copy_from_iter(bytes, size, source);
+        pagefault_enable();
+        if (copied != size) {
+            ret = -EAGAIN;
+            goto free_scratch;
+        }
+    } else if (buffer) {
         memcpy(bytes + within, buffer, size);
-    else
+    } else {
         memset(bytes + within, 0, size);
-    if (fresh) {
-        p = kzalloc(sizeof(*p), GFP_NOIO);
+    }
+    if (fresh && !reserved) {
+        p = new_private(u->resident ? offset & PAGE_MASK : u->count << PAGE_SHIFT);
         if (!p) {
             ret = -ENOMEM;
             goto free_scratch;
         }
-        if (access_mode != 2)
-            mutex_init(&p->access.lock);
-        INIT_LIST_HEAD(&p->resident_node);
-        INIT_LIST_HEAD(&p->reclaim_node);
-        p->offset = u->resident ? offset & PAGE_MASK : u->count << PAGE_SHIFT;
-        /* Reserve before I/O; lock excludes readers until publication. */
-        ret = xa_err(xa_store(&u->pages, index, p, GFP_NOIO));
+        ret = store_private(u, index, p);
         if (ret) {
             kfree(p);
             goto free_scratch;
@@ -2005,7 +2169,7 @@ static int update_locked(struct idax_upper *u, u64 offset, size_t size,
     ret = u->resident ? 0 : write_page(u, p, scratch);
     if (ret) {
         u->error = ret;
-        if (fresh) {
+        if (fresh && !reserved) {
             xa_erase(&u->pages, index);
             kfree(p);
         }
@@ -2013,8 +2177,18 @@ static int update_locked(struct idax_upper *u, u64 offset, size_t size,
     }
     if (fresh) {
         struct page_state *state;
+        if (reserved) {
+            p->prepared = false;
+            u->prepared_count--;
+        }
         add_resident(u, p, scratch);
         u->count++;
+        if (u->resident) {
+            p->dirty = true;
+            p->dirty_since = jiffies;
+            p->sequence = 1;
+            atomic64_inc(&u->dirty_count);
+        }
         /* This is the only shared -> private publication site, used by
          * syscall, mmap, zero and block I/O. Existing cached aliases change
          * together before releasing u->lock; no lookup invalidation sweep. */
@@ -2026,15 +2200,151 @@ static int update_locked(struct idax_upper *u, u64 offset, size_t size,
         memcpy(folio_address(p->folio), bytes, PAGE_SIZE);
         folio_put(scratch);
     }
-    if (u->resident)
-        dirty_page(u, p);
-    else {
+    if (u->resident) {
+        if (!fresh)
+            dirty_page(u, p);
+    } else {
         p->sequence++;
         p->dirty = false;
     }
     return 0;
 free_scratch:
+    if (source && copied)
+        iov_iter_revert(source, copied);
     folio_put(scratch);
+    return ret;
+}
+
+static int update_locked(struct idax_upper *u, u64 offset, size_t size,
+                  const void *buffer, idax_lower_read lower, void *context)
+{
+    return update_locked_source(u, offset, size, buffer, lower, context, NULL);
+}
+
+/* invalidate_lock and fault_gate protect the caller's PTE publication.
+ * Input is kernel memory staged before either lock. */
+ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
+                               const void *buffer, size_t size,
+                               idax_lower_read lower, void *context,
+                               struct address_space *mapping, loff_t pos,
+                               u64 cookie, struct page **pages, bool *invalidate)
+{
+    bool mapped = mapping_mapped(mapping);
+    size_t done = 0;
+    unsigned int slot = 0;
+    int ret = 0;
+
+    *invalidate = false;
+    if (mapped)
+        mutex_lock(&u->mapping_lock);
+    idax_upper_lock(u);
+    while (done < size) {
+        u64 logical = offset + done;
+        size_t n = min_t(size_t, size - done, PAGE_SIZE - offset_in_page(logical));
+        struct private_page *p = private_lookup(u, logical >> PAGE_SHIFT);
+        struct folio *before = p ? p->folio : NULL;
+
+        ret = update_locked(u, logical, n, buffer + done, lower, context);
+        if (ret == -EAGAIN && !done && u->resident && u->resident_count >= u->capacity) {
+            idax_upper_unlock(u);
+            if (mapped)
+                mutex_unlock(&u->mapping_lock);
+            up_read(u->fault_gate);
+            ret = pressure_writeback(u);
+            down_read(u->fault_gate);
+            if (mapped)
+                mutex_lock(&u->mapping_lock);
+            idax_upper_lock(u);
+            if (!ret)
+                continue;
+        }
+        if (ret)
+            break;
+        p = private_lookup(u, logical >> PAGE_SHIFT);
+        cache_page(u, mapping, pos + done, cookie, p);
+        if (mapped && before != p->folio) {
+            struct page *next = folio_page(p->folio, 0);
+            if (idax_track_locked(u, mapping, (pos + done) >> PAGE_SHIFT,
+                                  next, logical & PAGE_MASK)) {
+                *invalidate = true;
+            } else {
+                get_page(next);
+                pages[slot] = next;
+            }
+        }
+        done += n;
+        slot++;
+    }
+    idax_upper_unlock(u);
+    if (mapped)
+        mutex_unlock(&u->mapping_lock);
+    return done ? done : ret;
+}
+
+/* A cached immutable source fixes the physical offset of an existing extent.
+ * The inode's shared write lock fixes its layout cookie. A full-page source
+ * is staged or copied without faulting. Hole allocation uses the iomap path. */
+static ssize_t cached_first_write(struct idax_upper *u, struct address_space *mapping,
+                                   loff_t pos, size_t size, const void *buffer, u64 cookie,
+                                   struct iov_iter *source)
+{
+    struct file_chunk *chunk;
+    struct page_state *state;
+    struct page *page = NULL;
+    pgoff_t index = pos >> PAGE_SHIFT;
+    bool mapped, invalidate = false;
+    ssize_t ret = 0;
+
+    if (!u->pool_dev || size != PAGE_SIZE || offset_in_page(pos))
+        return 0;
+    filemap_invalidate_lock(mapping);
+    down_read(u->fault_gate);
+    mapped = mapping_mapped(mapping);
+    if (mapped)
+        mutex_lock(&u->mapping_lock);
+    /* Only a new page is published. Existing cached folios stay untouched;
+     * release/acquire publication keeps concurrent readers on valid data. */
+    down_write(&u->lock);
+    chunk = lookup_chunk(u, mapping->host, cookie, index >> IDAX_CACHE_SHIFT);
+    if (!chunk || !(state = chunk->pages[index & (IDAX_CACHE_PAGES - 1)]) ||
+        state->private || !state->shared ||
+        u->resident_count >= u->capacity ||
+        private_lookup(u, state->logical >> PAGE_SHIFT))
+        goto unlock;
+    ret = update_locked_source(u, state->logical, size, buffer, NULL, NULL, source);
+    if (ret == -EAGAIN) {
+        ret = 0; /* The regular path performs pressure writeback and retry. */
+        goto unlock;
+    }
+    if (ret)
+        goto unlock;
+    ret = size;
+    if (mapped) {
+        page = folio_page(state->private->folio, 0);
+        if (idax_track_locked(u, mapping, index, page, state->logical)) {
+            page = NULL;
+            invalidate = true;
+        } else {
+            get_page(page);
+        }
+    }
+unlock:
+    up_write(&u->lock);
+    if (mapped)
+        mutex_unlock(&u->mapping_lock);
+    if (ret > 0) {
+        if (page && mapping_replace_file_page(mapping, index, page))
+            invalidate = true;
+        if (invalidate) {
+            unmap_mapping_range(mapping, pos, PAGE_SIZE, 0);
+            invalidate_inode_pages2_range(mapping, index, index);
+        }
+        dax_invalidate_mapping_entry_sync(mapping, index);
+    }
+    if (page)
+        put_page(page);
+    up_read(u->fault_gate);
+    filemap_invalidate_unlock(mapping);
     return ret;
 }
 
@@ -2065,11 +2375,11 @@ int idax_upper_page(struct idax_upper *u, u64 offset, bool write,
     int ret;
     idax_upper_lock(u);
     ret = u->error;
-    p = xa_load(&u->pages, offset >> PAGE_SHIFT);
+    p = private_lookup(u, offset >> PAGE_SHIFT);
     if (!ret && !p && write) {
         /* A zero-length update preserves and writes the entire old page. */
         ret = update_context(u, offset, 0, NULL, lower, context, true);
-        p = xa_load(&u->pages, offset >> PAGE_SHIFT);
+        p = private_lookup(u, offset >> PAGE_SHIFT);
     }
     if (!ret && !p)
         ret = -ENODATA;
@@ -2095,7 +2405,7 @@ int idax_upper_read(struct idax_upper *u, u64 offset, void *buffer, size_t size)
     struct private_page *p;
     int ret;
     idax_upper_lock(u);
-    p = xa_load(&u->pages, offset >> PAGE_SHIFT);
+    p = private_lookup(u, offset >> PAGE_SHIFT);
     ret = u->error ?: (p ? 0 : -ENODATA);
     if (!ret)
         ret = ensure_private(u, p, false);
@@ -2130,7 +2440,7 @@ ssize_t idax_upper_rw(struct idax_upper *u, u64 offset, size_t size,
             ret = update(u, offset, size, buffer, lower, context);
             if (!ret)
                 cache_page(u, mapping, file_pos, cookie,
-                           xa_load(&u->pages, offset >> PAGE_SHIFT));
+                           private_lookup(u, offset >> PAGE_SHIFT));
             idax_upper_unlock(u);
             if (!ret)
                 iov_iter_advance(iter, size);
@@ -2148,7 +2458,7 @@ ssize_t idax_upper_rw(struct idax_upper *u, u64 offset, size_t size,
         ret = update(u, offset, copied, buffer, lower, context);
         if (!ret)
             cache_page(u, mapping, file_pos, cookie,
-                       xa_load(&u->pages, offset >> PAGE_SHIFT));
+                       private_lookup(u, offset >> PAGE_SHIFT));
         idax_upper_unlock(u);
         kfree(buffer);
         if (ret)
@@ -2157,14 +2467,19 @@ ssize_t idax_upper_rw(struct idax_upper *u, u64 offset, size_t size,
     }
 
     idax_upper_lock(u);
-    p = xa_load(&u->pages, offset >> PAGE_SHIFT);
+    p = private_lookup(u, offset >> PAGE_SHIFT);
     ret = u->error ?: (p ? 0 : -ENODATA);
     if (ret == -ENODATA && shared_length &&
         *shared_length > PAGE_SIZE - offset_in_page(offset)) {
         unsigned long next = (offset >> PAGE_SHIFT) + 1;
-        if (xa_find(&u->pages, &next, ULONG_MAX, XA_PRESENT))
-            *shared_length = min_t(u64, *shared_length,
-                                   ((u64)next << PAGE_SHIFT) - offset);
+        while ((p = xa_find(&u->pages, &next, ULONG_MAX, XA_PRESENT))) {
+            if (!p->prepared) {
+                *shared_length = min_t(u64, *shared_length,
+                                       ((u64)next << PAGE_SHIFT) - offset);
+                break;
+            }
+            next++;
+        }
     }
     if (ret) {
         idax_upper_unlock(u);
@@ -2210,7 +2525,7 @@ void idax_upper_status(struct idax_upper *u, struct idax_page_status *s)
     struct idax_access_counters counters;
     struct private_page *p;
     idax_upper_lock(u);
-    p = xa_load(&u->pages, s->logical >> PAGE_SHIFT);
+    p = private_lookup(u, s->logical >> PAGE_SHIFT);
     s->state = p ? 1 : 0;
     s->upper_offset = p ? p->offset : U64_MAX;
     s->private_pages = u->count;
@@ -2230,12 +2545,13 @@ void idax_upper_cache_stats(struct idax_upper *u, struct idax_cache_stats *s)
     unsigned long index;
     u32 id = s->id;
     *s = (struct idax_cache_stats) { .id = id };
+    mutex_lock(&u->mapping_lock);
     idax_upper_lock(u);
     s->resident_pages = u->resident_count;
     s->resident_limit = u->capacity;
     s->peak_resident_pages = u->resident_peak;
     s->changed_pages = u->count;
-    xa_for_each_marked(&u->pages, index, p, XA_MARK_0)
+    for_each_dirty(u, index, p)
         s->dirty_pages++;
     list_for_each_entry(p, &u->resident_pages, resident_node)
         if (p->mmap_retained)
@@ -2248,9 +2564,11 @@ void idax_upper_cache_stats(struct idax_upper *u, struct idax_cache_stats *s)
     s->state_chunks = u->cache_state_chunks;
     s->cache_metadata_bytes = (u64)u->cache_files * sizeof(struct idax_file_cache) +
         (u64)u->cache_file_chunks * sizeof(struct file_chunk) +
-        (u64)u->cache_state_chunks * sizeof(struct state_chunk);
-    s->private_metadata_bytes = u->count * sizeof(struct private_page);
+        (u64)u->cache_state_chunks * sizeof(struct state_chunk) +
+        idax_mapping_metadata_bytes(u);
+    s->private_metadata_bytes = (u->count + u->prepared_count) * sizeof(struct private_page);
     idax_upper_unlock(u);
+    mutex_unlock(&u->mapping_lock);
 }
 
 void idax_upper_writeback_stats(struct idax_upper *u, struct idax_writeback_stats *s)
@@ -2262,7 +2580,7 @@ void idax_upper_writeback_stats(struct idax_upper *u, struct idax_writeback_stat
     *s = u->wb;
     s->id = id;
     s->dirty_pages = atomic64_read(&u->dirty_count);
-    xa_for_each_marked(&u->pages, index, p, XA_MARK_0)
+    for_each_dirty(u, index, p)
         if (time_before(p->dirty_since, oldest))
             oldest = p->dirty_since;
     s->oldest_dirty_ms = jiffies_to_msecs(jiffies - oldest);
