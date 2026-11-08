@@ -174,9 +174,18 @@ def main():
                 expected[p * PAGE:(p + 1) * PAGE] = value
                 if memory and not (p - first + 1) % 16384:
                     memory_prepare(generation)
+        diagnostic = None
+        if config.get('write_diagnostics'):
+            from write_diagnostics import WriteDiagnostic
+            diagnostic = WriteDiagnostic(work, config['write_diagnostics'], fd, mapping, size, dax, channel)
+            diagnostic.prepare()
         round_start = time.perf_counter_ns()
         _, write_ms = perf.timed(write)
         write_end = time.perf_counter_ns()
+        write_diagnostic = diagnostic.finish(generation, write_ms) if diagnostic else None
+        if diagnostic and config['write_diagnostics']['variant'] in ('unmapped', 'pool-prefault-unmapped'):
+            mapping = a11.Shared(fd, size)
+            assert mapping.read() == expected
         fsync_ms = 0
         if presync:
             _, fsync_ms = perf.timed(lambda: os.fsync(fd))
@@ -367,7 +376,7 @@ def main():
                 p50_ns=latencies[len(latencies)//2], p99_ns=latencies[len(latencies)*99//100])
         emit('FINISHED', dict(application=app_round, generation=generation, scenario=scenario, pages=pages,
             trajectory_wall_ms=(time.perf_counter_ns()-round_start)/1e6,
-            post_resume_mixed=mixed,
+            post_resume_mixed=mixed, write_diagnostic=write_diagnostic,
             page_table=pte_state, runtime_stage=runtime_stages.get(generation,
                 dict(calls=0, elapsed_ms=0, cpu_ms=0, added_pages=0)),
             stage_wait_ms=stage_wait_ms, first_cow_ms=first_cow_ms, retirement=retirement,

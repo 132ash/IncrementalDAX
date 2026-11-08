@@ -93,6 +93,11 @@ def run_one(parent, manifest, args, system):
         live_stage = []
         def event(name, value):
             nonlocal handoff_prepared, handoff_pending
+            if name == 'CMP_WRITE_BOUNDARY':
+                from write_diagnostics import host_boundary
+                host_boundary(vm, channel, value,
+                              service.pid if service else daemon_pid(daemon.process.pid, 'uvm-ublk-daemon'))
+                return True
             if name == 'CMP_STAGE':
                 if handoff_pending is not None or value['generation'] != runtime.generation + 1:
                     raise ValueError('overlapping or stale runtime stage request')
