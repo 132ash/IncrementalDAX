@@ -1,0 +1,97 @@
+--- a/include/linux/mm.h
++++ b/include/linux/mm.h
+@@ -3938,6 +3938,7 @@
+ 		    unsigned long pfn, unsigned long size, pgprot_t pgprot);
+ 
+ int vm_insert_page(struct vm_area_struct *, unsigned long addr, struct page *);
++int mapping_replace_file_page_from(struct address_space *, pgoff_t, struct page *, struct page *);
+ int mapping_replace_file_page(struct address_space *, pgoff_t, struct page *);
+ int mapping_replace_file_pages(struct address_space *, pgoff_t, unsigned int, struct page **);
+ int vm_insert_pages(struct vm_area_struct *vma, unsigned long addr,
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -1796,7 +1796,6 @@
+ 			if (invalidate)
+ 				dax_private_invalidate(mapping, iomi->pos, ret);
+ 			for (i = 0; i < count; i++) {
+-				__dax_invalidate_entry(mapping, (iomi->pos >> PAGE_SHIFT) + i, false);
+ 				if (pages[i])
+ 					put_page(pages[i]);
+ 			}
+@@ -2491,11 +2490,16 @@
+ 				if (!result)
+ 					result = VM_FAULT_DONE_COW;
+ 			} else {
+-				if (write) {
+-					if (mapping_replace_file_page(mapping, vmf->pgoff, page))
+-						dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
++				int converted;
++				/* Faults with a ready index allocate nothing here. A first
++				 * unprepared fault may establish the missing index path. */
++				converted = dax_idax_transition(mapping, vmf->pgoff, page, NULL);
++				if (converted == -ENOENT && !dax_idax_prepare(mapping, vmf->pgoff))
++					converted = dax_idax_transition(mapping, vmf->pgoff, page, NULL);
++				if (write && mapping_replace_file_page(mapping, vmf->pgoff, page))
++					dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
++				if (converted)
+ 					__dax_invalidate_entry(mapping, vmf->pgoff, false);
+-				}
+ 				result = vmf_insert_page_mkwrite(vmf, page, write);
+ 			}
+ 			put_page(page);
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -2315,6 +2315,7 @@
+ 
+ struct file_page_replace {
+ 	struct page **pages;
++	struct page **expected;
+ 	struct page *retired[64];
+ 	unsigned int nr_retired;
+ 	unsigned long flush_start, flush_end;
+@@ -2368,6 +2369,10 @@
+ 	}
+ 	if (old == page || PageAnon(old))
+ 		return 0;
++	if (r->expected && old != r->expected[linear_page_index(vma, addr) - r->first]) {
++		r->fallback = true;
++		return 0;
++	}
+ 
+ 	/* inode invalidate_lock fixes the file offset; i_mmap_rwsem fixes the
+ 	 * VMA interval; the walker holds the PTE lock. Preserve the actual PTE
+@@ -2391,10 +2396,10 @@
+  * Anonymous MAP_PRIVATE copies stay private. Special PFNs request range
+  * invalidation from the caller. The new page already has an owner reference.
+  */
+-int mapping_replace_file_pages(struct address_space *mapping, pgoff_t index,
+-			       unsigned int count, struct page **pages)
+-{
+-	struct file_page_replace r = { .pages = pages, .first = index };
++static int replace_file_pages(struct address_space *mapping, pgoff_t index,
++		unsigned int count, struct page **pages, struct page **expected)
++{
++	struct file_page_replace r = { .pages = pages, .expected = expected, .first = index };
+ 	const struct mm_walk_ops ops = {
+ 		.pre_vma = file_page_replace_begin,
+ 		.post_vma = file_page_replace_end,
+@@ -2414,7 +2419,19 @@
+ 	i_mmap_unlock_read(mapping);
+ 	return ret ?: (r.fallback ? -EAGAIN : 0);
+ }
++int mapping_replace_file_pages(struct address_space *mapping, pgoff_t index,
++		unsigned int count, struct page **pages)
++{
++	return replace_file_pages(mapping, index, count, pages, NULL);
++}
+ EXPORT_SYMBOL_GPL(mapping_replace_file_pages);
++
++int mapping_replace_file_page_from(struct address_space *mapping, pgoff_t index,
++		struct page *page, struct page *expected)
++{
++	return replace_file_pages(mapping, index, 1, &page, &expected);
++}
++EXPORT_SYMBOL_GPL(mapping_replace_file_page_from);
+ 
+ int mapping_replace_file_page(struct address_space *mapping, pgoff_t index,
+ 			      struct page *page)

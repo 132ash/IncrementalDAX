@@ -81,7 +81,10 @@ def main():
         '0026-idax-write-batches.patch',
         '0027-idax-write-prefix.patch',
         '0028-idax-shared-cache-write.patch',
-        '0029-idax-fault-cache-map.patch')])
+        '0029-idax-fault-cache-map.patch',
+        '0030-idax-private-index.patch',
+        '0031-idax-batch-tlb.patch',
+        '0032-idax-transition-lifecycle.patch')])
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     patch(qemu, ROOT / "linux/patches/0021-qemu-kvm-seal.patch")
     target = kernel / "drivers/block/idax"

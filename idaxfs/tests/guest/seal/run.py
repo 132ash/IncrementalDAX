@@ -32,6 +32,7 @@ def main():
     p.add_argument('--core-stress', action='store_true')
     p.add_argument('--resident-pages', type=int, default=8192)
     p.add_argument('--prepare-pool', action='store_true')
+    p.add_argument('--kernel', type=Path, help='Use a separate diagnostic kernel')
     args = p.parse_args()
     subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                     str(ROOT / 'tests/guest/seal/touch.c'), '-o', str(ROOT / 'build/seal-probe.so')], check=True)
@@ -51,7 +52,7 @@ def main():
         manifest = filesystem.normalized_fixture(work)
         service = OverlayService(ROOT / 'target/debug/idax-overlaybd', work / 'overlay', manifest['length'])
         vm = VM(work, args.profile, initrd(work, 'P17', 'tests/guest/seal/guest_init.sh'),
-                suite='P17', drives=[service.drive],
+                suite='P17', drives=[service.drive], kernel_path=args.kernel,
                 kernel_append=f'i8042.nokbd i8042.noaux idax.resident={args.resident_pages} ' + ('idax.stress=1 ' if args.stress else '') +
                     ('idax.pool_prepare=1 ' if args.prepare_pool else '') +
                     ('idax.mapping=1 ' if args.mapping_checks else '') +
@@ -183,7 +184,7 @@ def main():
             child = work / f'child-{number}'
             child.mkdir()
             save(child / 'table1.json', live.export())
-            consumer = VM(child, args.profile, initrd(child, 'P17', 'tests/guest/seal/guest_init.sh'),
+            consumer = VM(child, args.profile, initrd(child, 'P17', 'tests/guest/seal/guest_init.sh'), kernel_path=args.kernel,
                     suite='P17', kernel_append='i8042.nokbd i8042.noaux idax.restore=1',
                     extra_args=['-machine', 'mem-merge=off'])
             consumers.append(consumer)

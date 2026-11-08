@@ -790,17 +790,36 @@ static int page_status(struct idax_device *d, struct idax_page_status *arg)
     return 0;
 }
 
-static noinline int prepare_pool_ioctl(struct idax_device *d, void __user *arg)
+static noinline int prepare_pool_ioctl(struct idax_device *d, void __user *arg, bool cancel)
 {
     struct idax_pool_prepare prep;
     int ret;
 
     if (copy_from_user(&prep, arg, sizeof(prep)))
         return -EFAULT;
-    ret = idax_pool_prepare(d, &prep);
+    ret = idax_pool_prepare(d, &prep, cancel);
     if (!ret && copy_to_user(arg, &prep, sizeof(prep)))
         ret = -EFAULT;
     return ret;
+}
+
+static noinline int transition_stats_ioctl(struct idax_device *d, void __user *arg)
+{
+    struct idax_transition_stats s;
+    struct idax_upper *u;
+    u32 id;
+    if (copy_from_user(&s, arg, sizeof(s)))
+        return -EFAULT;
+    if (s.reserved || s.id >= IDAX_MAX_VIEWS || !d->views[s.id] ||
+        !(u = d->views[s.id]->upper))
+        return -EINVAL;
+    id = s.id;
+    down_read(&u->lock);
+    s = u->transition;
+    s.id = id;
+    s.pending = u->prepared_count;
+    up_read(&u->lock);
+    return copy_to_user(arg, &s, sizeof(s)) ? -EFAULT : 0;
 }
 
 static long control_ioctl(struct file *file, unsigned int cmd, unsigned long value)
@@ -840,8 +859,12 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_TRANSITION_STATS:
+        ret = transition_stats_ioctl(d, arg);
+        break;
     case IDAX_PREPARE_POOL:
-        ret = prepare_pool_ioctl(d, arg);
+    case IDAX_CANCEL_POOL:
+        ret = prepare_pool_ioctl(d, arg, cmd == IDAX_CANCEL_POOL);
         break;
     case IDAX_ATTACH_POOL: {
         struct idax_pool_attach pool;

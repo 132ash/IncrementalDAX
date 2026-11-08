@@ -22,8 +22,8 @@ struct idax_access_counters {
 };
 struct dax_write_buffer;
 
-/* A private page has one owner, outside every inode's DAX entry array.
- * The index lives for the view's lifetime, as in A5's unsealed write layer. */
+/* The upper owns each private page; registered DAX entries borrow that owner.
+ * The private-page index lives for the view's lifetime. */
 struct idax_upper {
     struct idax_device *pool_dev;
     struct idax_pool_hold *pool_hold;
@@ -77,6 +77,7 @@ struct idax_upper {
     struct delayed_work writeback;
     bool resident; /* logical OverlayBD device, delayed ordinary writes */
     u64 count, prepared_count, capacity, cow_bytes, write_bytes, flushes;
+    struct idax_transition_stats transition; /* upper lock */
     atomic64_t read_bytes;
     struct idax_access_counters __percpu *access_counters;
     u64 durable_bytes; /* completed writes covered by the last device flush */
@@ -134,6 +135,7 @@ int idax_upper_resident(struct idax_upper *, u64 capacity);
 int idax_upper_receipts(struct idax_upper *, const struct idax_change *, u32 count);
 bool idax_upper_has_page(struct idax_upper *, u64);
 int idax_upper_prepare_slot(struct idax_upper *, u64);
+u64 idax_upper_cancel_prepared(struct idax_upper *, u64, u64);
 int idax_upper_prepare_mappings(struct idax_upper *, u64, u64);
 struct folio *idax_pool_alloc(struct idax_upper *, u64);
 void idax_pool_close(struct idax_upper *);

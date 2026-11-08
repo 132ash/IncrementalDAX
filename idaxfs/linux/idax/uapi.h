@@ -140,6 +140,14 @@ struct idax_pool_prepare {
     __u64 binding, generation, offset, length, prepared_pages, elapsed_ns;
 };
 #define IDAX_PREPARE_POOL _IOWR('I', 32, struct idax_pool_prepare)
+#define IDAX_CANCEL_POOL _IOWR('I', 33, struct idax_pool_prepare)
+struct idax_transition_stats {
+    __u32 id, reserved;
+    __u64 pending, consumed, cancelled, prepare_failures, fill_retries;
+    __u64 unprepared, old_bytes, index_converted, index_fallback;
+    __u64 registry_ready, registry_fallback, commit_calls;
+};
+#define IDAX_TRANSITION_STATS _IOWR('I', 34, struct idax_transition_stats)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

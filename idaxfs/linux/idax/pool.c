@@ -8,6 +8,7 @@
 #include <linux/sizes.h>
 #include "view.h"
 #include "protocol.h"
+#include "handoff.h"
 
 #ifdef CONFIG_FAULT_INJECTION
 static int pool_fail_pid;
@@ -112,7 +113,7 @@ struct folio *idax_pool_alloc(struct idax_upper *u, u64 logical)
 
 /* The control mutex fixes the view and epoch. Empty slots have no file
  * aliases; touching their backing leaves every logical page shared. */
-int idax_pool_prepare(struct idax_device *d, struct idax_pool_prepare *a)
+int idax_pool_prepare(struct idax_device *d, struct idax_pool_prepare *a, bool cancel)
 {
     struct idax_view *v;
     struct idax_upper *u;
@@ -134,6 +135,10 @@ int idax_pool_prepare(struct idax_device *d, struct idax_pool_prepare *a)
     down_read(&v->fault_gate);
     mutex_lock(&u->mapping_lock);
     idax_upper_lock(u);
+    if (cancel) {
+        a->prepared_pages = idax_upper_cancel_prepared(u, a->offset, a->length);
+        goto unlock;
+    }
     for (offset = a->offset; offset < a->offset + a->length; offset += PAGE_SIZE) {
         ret = idax_upper_prepare_slot(u, offset);
         if (ret < 0)
@@ -147,9 +152,12 @@ int idax_pool_prepare(struct idax_device *d, struct idax_pool_prepare *a)
     }
     if (!ret)
         ret = idax_upper_prepare_mappings(u, a->offset, a->length);
+unlock:
     idax_upper_unlock(u);
     mutex_unlock(&u->mapping_lock);
     up_read(&v->fault_gate);
+    if (cancel)
+        idax_cancel_prepared_mappings(u, a->offset, a->length);
     a->elapsed_ns = ktime_get_ns() - start;
     return ret;
 }

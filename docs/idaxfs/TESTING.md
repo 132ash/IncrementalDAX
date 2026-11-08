@@ -1,5 +1,7 @@
 # 测试方案与复现
 
+当前 P20 的准备、转换、并发、跨代及性能复现见[阶段测试方案](../performance/20-write-transition/docs/TESTING.md)，执行结果见[阶段结果](../performance/20-write-transition/docs/RESULTS.md)。
+
 当前验证覆盖第 17 轮的 KVM 映射保留、P/Q 写时复制、一致内存切分与后台保存。完整方案和命令统一维护在[测试方案](../performance/17-inplace-dax-seal/docs/TESTING.md)、[复现入口](../performance/17-inplace-dax-seal/docs/REPRODUCE.md)；实际数据见[本轮结果](../performance/17-inplace-dax-seal/docs/RESULTS.md)。
 
 ## 分阶段检查

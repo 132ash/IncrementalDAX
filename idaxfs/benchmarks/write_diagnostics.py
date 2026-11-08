@@ -1,6 +1,7 @@
 """Opt-in write-only measurements; all collection finishes before checkpoint."""
 from collections import Counter
 import ctypes as C
+import errno
 import fcntl
 import json
 import mmap
@@ -66,6 +67,22 @@ class WriteDiagnostic:
         self.original = os.pwrite
         self.lib = None
         self.background = None
+
+    def transition_stats(self):
+        if not self.dax or self.control is None:
+            return None
+        data = bytearray(104)
+        struct.pack_into('=I', data, 0, self.view)
+        try:
+            fcntl.ioctl(self.control, (3<<30)|(104<<16)|(ord('I')<<8)|34, data, True)
+        except OSError as error:
+            if error.errno == errno.ENOTTY:
+                return None
+            raise
+        names = ('pending','consumed','cancelled','prepare_failures','fill_retries',
+                 'unprepared','old_bytes','index_converted','index_fallback',
+                 'registry_ready','registry_fallback','commit_calls')
+        return dict(zip(names, struct.unpack_from('=12Q', data, 8)))
 
     def prepare(self):
         mode = self.options['variant']
@@ -173,15 +190,44 @@ class WriteDiagnostic:
                 self.latencies.append(time.perf_counter_ns() - start)
                 return result
             os.pwrite = measured
+        self.transition_before = self.transition_stats()
         self.block_before = block_stats()
         self.usage_before = resource.getrusage(resource.RUSAGE_SELF)
         self.cpu_before = time.thread_time_ns()
         self.probes = []
+        self.event_counters = {}
+        self.allocation_events = []
+        if self.options.get('allocations'):
+            assert not self.options.get('mechanism') and not self.options.get('profile')
+            trace = Path('/sys/kernel/debug/tracing')
+            (trace/'trace').write_text('')
+            (trace/'options/stacktrace').write_text('1')
+            for name in ('kmalloc','kmem_cache_alloc','mm_page_alloc'):
+                event = trace/'events/kmem'/name
+                (event/'filter').write_text(f'common_pid == {os.getpid()}')
+                (event/'enable').write_text('1')
+                self.allocation_events.append(event)
         if self.options.get('mechanism'):
             trace = Path('/sys/kernel/debug/tracing')
+            counter_lib = C.CDLL('/host/build/p18-write-profile.so')
+            counter_lib.write_count_open.argtypes = (C.c_uint64,)
+            for name in ('kmem/kmalloc', 'kmem/kmem_cache_alloc', 'kmem/mm_page_alloc',
+                         'tlb/tlb_flush'):
+                identifier = trace/'events'/name/'id'
+                if identifier.exists():
+                    fd = counter_lib.write_count_open(int(identifier.read_text()))
+                    if fd < 0:
+                        raise OSError(-fd, name)
+                    self.event_counters[name] = fd
             available = Path('/proc/kallsyms').read_text()
             for name in ('idax_upper_lock', 'cached_rw_general', 'idax_track_locked',
-                         'mapping_replace_file_page', 'mapping_replace_file_pages'):
+                         'mapping_replace_file_page', 'mapping_replace_file_pages',
+                         'mapping_replace_file_page_from', 'replace_file_pages',
+                         'idax_track_prepared', 'file_page_replace_begin',
+                         'idax_pool_alloc', 'new_private', 'store_private',
+                         '__dax_invalidate_entry', 'dax_insert_entry',
+                         'dax_idax_transition', 'dax_idax_prepare',
+                         'update_locked_source'):
                 if not any(line.split()[-1] == name for line in available.splitlines()):
                     continue
                 descriptor = os.open(trace/'kprobe_events', os.O_WRONLY)
@@ -192,6 +238,8 @@ class WriteDiagnostic:
                 (trace/f'events/p19/{name}/enable').write_text('1')
                 self.probes.append(name)
             self.probe_before = self.probe_counts()
+            for fd in self.event_counters.values():
+                fcntl.ioctl(fd, 0x2400, 0)  # PERF_EVENT_IOC_ENABLE
 
     @staticmethod
     def probe_counts():
@@ -200,11 +248,29 @@ class WriteDiagnostic:
                 if len(fields := line.split()) >= 2}
 
     def finish(self, generation, elapsed_ms):
+        for event in self.allocation_events:
+            (event/'enable').write_text('0')
+        event_counts = {}
+        for name, fd in self.event_counters.items():
+            fcntl.ioctl(fd, 0x2401, 0)  # PERF_EVENT_IOC_DISABLE
+            event_counts[name] = struct.unpack('=Q',os.read(fd,8))[0]
+            os.close(fd)
         cpu = time.thread_time_ns() - self.cpu_before
         usage = resource.getrusage(resource.RUSAGE_SELF)
         os.pwrite = self.original
         result = dict(options=self.options, elapsed_ms=elapsed_ms, thread_cpu_ms=cpu/1e6,
                       prewrite_ms=getattr(self, 'prewrite_ms', 0), pool_prefault=self.pool_prefault)
+        if event_counts:
+            result['application_tracepoint_counts'] = event_counts
+        if self.allocation_events:
+            trace = Path('/sys/kernel/debug/tracing')
+            (trace/'options/stacktrace').write_text('0')
+            result['allocation_trace'] = (trace/'trace').read_text()
+        if self.transition_before is not None:
+            after = self.transition_stats()
+            result['transition_before'] = self.transition_before
+            result['transition_delta'] = {key: after[key]-value
+                                          for key,value in self.transition_before.items()}
         result['usage'] = {key: getattr(usage, key) - getattr(self.usage_before, key)
                            for key in ('ru_utime', 'ru_stime', 'ru_minflt', 'ru_majflt',
                                        'ru_nvcsw', 'ru_nivcsw', 'ru_inblock', 'ru_oublock')}

@@ -1,0 +1,183 @@
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -230,6 +230,9 @@
+ #endif /* CONFIG_BLOCK && CONFIG_FS_DAX */
+ 
+ #if IS_ENABLED(CONFIG_FS_DAX)
++int dax_idax_prepare(struct address_space *, pgoff_t);
++int dax_idax_transition(struct address_space *, pgoff_t, struct page *, struct page *);
++void dax_idax_remove(struct address_space *, pgoff_t, struct page *);
+ int dax_writeback_mapping_range(struct address_space *mapping,
+ 		struct dax_device *dax_dev, struct writeback_control *wbc);
+ 
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -55,17 +55,24 @@
+  * DAX pagecache entries use XArray value entries so they can't be mistaken
+  * for pages.  We use one bit for locking, one bit for the entry size (PMD)
+  * and two more to tell us if the entry is a zero page or an empty entry that
+- * is just used for locking.  In total four special bits.
++ * is just used for locking. A fifth bit identifies an IDAX private entry.
+  *
+  * If the PMD bit isn't set the entry has size PAGE_SIZE, and if the ZERO_PAGE
+  * and EMPTY bits aren't set the entry is a normal DAX entry with a filesystem
+  * block allocation.
+  */
+-#define DAX_SHIFT	(4)
++#define DAX_SHIFT	(5)
+ #define DAX_LOCKED	(1UL << 0)
+ #define DAX_PMD		(1UL << 1)
+ #define DAX_ZERO_PAGE	(1UL << 2)
+ #define DAX_EMPTY	(1UL << 3)
++/* IDAX entries borrow the registered upper owner, without folio association. */
++#define DAX_IDAX_PRIVATE (1UL << 4)
++
++static bool dax_is_idax_entry(void *entry)
++{
++	return xa_to_value(entry) & DAX_IDAX_PRIVATE;
++}
+ 
+ static unsigned long dax_to_pfn(void *entry)
+ {
+@@ -455,7 +462,8 @@
+ 	unsigned long size = dax_entry_size(entry), index;
+ 	struct folio *folio = dax_to_folio(entry);
+ 
+-	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
++	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry) ||
++	    dax_is_idax_entry(entry))
+ 		return;
+ 
+ 	spin_lock(&dax_association_lock);
+@@ -482,7 +490,8 @@
+ {
+ 	struct folio *folio = dax_to_folio(entry);
+ 
+-	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
++	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry) ||
++	    dax_is_idax_entry(entry))
+ 		return;
+ 
+ 	spin_lock(&dax_association_lock);
+@@ -497,6 +506,10 @@
+ 	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
+ 		return NULL;
+ 
++	/* IDAX retains displaced private pages through its registry and native
++	 * references, including GUP/pipe users. Layout may detach their index. */
++	if (dax_is_idax_entry(entry))
++		return NULL;
+ 	if (folio_ref_count(folio) - folio_mapcount(folio))
+ 		return &folio->page;
+ 	else
+@@ -851,6 +864,96 @@
+ 	return ret;
+ }
+ 
++/* Reserve only the file index path. The empty entry carries no page and can
++ * coexist with layout invalidation. Preparation never waits for a fault that
++ * may itself need the upper lock held by the preparing caller. */
++int dax_idax_prepare(struct address_space *mapping, pgoff_t index)
++{
++	XA_STATE(xas, &mapping->i_pages, index);
++	void *entry;
++
++	do {
++		xas_lock_irq(&xas);
++		entry = xas_load(&xas);
++		if (!entry) {
++			xas_store(&xas, dax_make_entry(0, DAX_EMPTY | DAX_IDAX_PRIVATE));
++			if (!xas_error(&xas))
++				mapping->nrpages++;
++		}
++		xas_unlock_irq(&xas);
++	} while (xas_nomem(&xas, GFP_NOIO));
++	return xas_error(&xas);
++}
++EXPORT_SYMBOL_GPL(dax_idax_prepare);
++
++/* Registry retention is established before this call. The upper owns the
++ * native page reference and the registry removes this borrowed index before
++ * releasing that ownership. File invalidate_lock excludes layout and faults;
++ * the XArray lock and entry wait queue serialize writeback and external pins.
++ * Replacing an existing value preserves the XArray path and nrpages. */
++int dax_idax_transition(struct address_space *mapping, pgoff_t index,
++		struct page *page, struct page *expected)
++{
++	XA_STATE(xas, &mapping->i_pages, index);
++	void *entry;
++	int ret = 0;
++
++	lockdep_assert_held_write(&mapping->invalidate_lock);
++	xas_lock_irq(&xas);
++	entry = get_next_unlocked_entry(&xas, 0);
++	if (!entry) {
++		ret = -ENOENT;
++		goto out;
++	}
++	if (!xa_is_value(entry)) {
++		ret = -EIO;
++		goto out;
++	}
++	if (dax_is_pmd_entry(entry)) {
++		ret = -E2BIG;
++		goto out;
++	}
++	if (dax_is_idax_entry(entry) && !dax_is_empty_entry(entry) &&
++	    dax_to_pfn(entry) == page_to_pfn(page))
++		goto out;
++	if (expected && !dax_is_empty_entry(entry) && !dax_is_zero_entry(entry) &&
++	    dax_to_pfn(entry) != page_to_pfn(expected)) {
++		ret = -ESTALE;
++		goto out;
++	}
++	dax_disassociate_entry(entry, mapping, false);
++	xas_store(&xas, dax_make_entry(page_to_pfn(page), DAX_IDAX_PRIVATE));
++	/* Upper writeback owns dirty data, fsync and checkpoint completion. */
++	xas_clear_mark(&xas, PAGECACHE_TAG_DIRTY);
++	xas_clear_mark(&xas, PAGECACHE_TAG_TOWRITE);
++out:
++	put_unlocked_entry(&xas, entry, WAKE_ALL);
++	xas_unlock_irq(&xas);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(dax_idax_transition);
++
++/* Called under the registry lock before releasing upper ownership. Match the
++ * PFN as an old generation may retire after a new generation reused the slot.
++ * NULL removes only unused prepared positions. */
++void dax_idax_remove(struct address_space *mapping, pgoff_t index, struct page *page)
++{
++	XA_STATE(xas, &mapping->i_pages, index);
++	void *entry;
++
++	xas_lock_irq(&xas);
++	entry = get_next_unlocked_entry(&xas, 0);
++	if (entry && xa_is_value(entry) && dax_is_idax_entry(entry) &&
++	    (page ? !dax_is_empty_entry(entry) && dax_to_pfn(entry) == page_to_pfn(page) :
++		    dax_is_empty_entry(entry))) {
++		xas_store(&xas, NULL);
++		mapping->nrpages--;
++	}
++	put_unlocked_entry(&xas, entry, WAKE_ALL);
++	xas_unlock_irq(&xas);
++}
++EXPORT_SYMBOL_GPL(dax_idax_remove);
++
+ static int __dax_clear_dirty_range(struct address_space *mapping,
+ 		pgoff_t start, pgoff_t end)
+ {
+@@ -1157,6 +1260,13 @@
+ 		/* Another fsync thread may have already done this entry */
+ 		if (!xas_get_mark(xas, PAGECACHE_TAG_TOWRITE))
+ 			goto put_unlocked;
++	}
++
++	/* IDAX upper owns the persistence operation for private data. */
++	if (dax_is_idax_entry(entry)) {
++		xas_clear_mark(xas, PAGECACHE_TAG_DIRTY);
++		xas_clear_mark(xas, PAGECACHE_TAG_TOWRITE);
++		goto put_unlocked;
+ 	}
+ 
+ 	/* Lock the entry to serialize with page faults */

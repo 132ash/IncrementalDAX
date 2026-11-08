@@ -11,6 +11,17 @@
 #include <unistd.h>
 
 static int event_fd = -1;
+/* Counting tracepoints per application thread keeps background allocation
+ * and writeback out of independent mechanism measurements. */
+int write_count_open(uint64_t config)
+{
+    struct perf_event_attr attr = {
+        .size = sizeof(attr), .type = PERF_TYPE_TRACEPOINT,
+        .config = config, .disabled = 1,
+    };
+    int fd = syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0);
+    return fd < 0 ? -errno : fd;
+}
 static struct perf_event_mmap_page *metadata;
 enum { RING_PAGES = 2048 };
 

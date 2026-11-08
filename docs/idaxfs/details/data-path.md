@@ -14,6 +14,8 @@ ext4 先将文件偏移解析为逻辑块。文件缓存保存已经解析的范
 
 第 19 轮把首次私有化合并为一次状态转换。完整新页先执行 nofault 输入复制，随后以 release/acquire 发布私有指针，使读者取得完整初始化的数据；输入缺页时回到映射锁外暂存。连续写入最多 64 页共用锁和 VMA 遍历，VMA 是进程中的虚拟地址区间。显式范围准备可提前分配目标池物理页、描述符和映射登记项，实际写入再复制文件正文和替换 PTE。细节见[首次私有化](../../performance/19-write-path/docs/details/WRITE_TRANSITION.md)和[目标池准备](../../performance/19-write-path/docs/details/RANGE_PREPARATION.md)。
 
+第 20 轮让待用描述符提前持有页引用，并直接指向匹配的文件登记候选。实际写入转交引用、激活登记，将已有 DAX 索引原位转为借用 upper 引用的私有条目。每个 VMA 批次统一刷新 TLB 后释放旧 PTE 引用；回收与封存先清理匹配的私有条目。准备支持取消和消费统计，见[待用对象](../../performance/20-write-transition/docs/details/PREPARED_PAGES.md)及[索引与页表](../../performance/20-write-transition/docs/details/DAX_TRANSITION.md)。
+
 ## checkpoint 后的读取
 
 共享查询先检查当前 chunk 的成员位图，再查初始视图；连续读取在 chunk 边界和下一覆盖成员处截断。chunk 根直接指向当前来源，读取不沿历史 checkpoint 链回溯。

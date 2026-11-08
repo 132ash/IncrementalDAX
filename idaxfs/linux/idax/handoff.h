@@ -3,9 +3,17 @@
 #define IDAX_HANDOFF_H
 #include <linux/fs.h>
 struct idax_upper;
+struct idax_mapping;
+int idax_prepare_mapping(struct idax_upper *, struct address_space *, pgoff_t,
+                         u64, u64, struct idax_mapping **);
+int idax_track_prepared(struct idax_upper *, struct address_space *, pgoff_t,
+                        struct page *, u64, u64, struct idax_mapping **);
+void idax_unprepare_mapping(struct idax_mapping **);
 int idax_track(struct idax_upper *, struct address_space *, pgoff_t, struct page *, u64);
 int idax_track_locked(struct idax_upper *, struct address_space *, pgoff_t, struct page *, u64);
 u64 idax_mapping_metadata_bytes(struct idax_upper *);
+void idax_cancel_prepared_mappings(struct idax_upper *, u64, u64);
+void idax_drop_indexes(struct idax_upper *);
 void idax_unmapped(struct idax_upper *, struct address_space *, pgoff_t, pgoff_t);
 unsigned int idax_reclaim_mappings(struct idax_upper *, bool);
 void idax_forget_candidates(struct idax_upper *);

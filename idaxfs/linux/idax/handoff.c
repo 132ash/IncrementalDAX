@@ -3,6 +3,7 @@
  * aliases; anonymous MAP_PRIVATE PTEs are excluded by their physical identity.
  * Native unmap/fault helpers own rmap, notifier, PTE locking and TLB handling. */
 #include <linux/mm.h>
+#include <linux/dax.h>
 #include <linux/pagewalk.h>
 #include <linux/pagemap.h>
 #include <linux/sched/mm.h>
@@ -35,6 +36,8 @@ struct idax_mapping {
     pgoff_t index;
     u64 logical;
     struct page *page; /* NULL reserves metadata; otherwise upper owns the reference */
+    struct idax_mapping **prepared_slot; /* descriptor backlink, mapping_lock */
+    u64 cookie;
 };
 
 u64 idax_mapping_metadata_bytes(struct idax_upper *u)
@@ -180,6 +183,20 @@ static void order_insert(struct idax_upper *u, struct idax_mapping *m)
         u->mapping_rightmost = &m->order;
 }
 
+void idax_unprepare_mapping(struct idax_mapping **slot)
+{
+    if (*slot) {
+        (*slot)->prepared_slot = NULL;
+        *slot = NULL;
+    }
+}
+
+static void clear_prepared(struct idax_mapping *m)
+{
+    if (m->prepared_slot)
+        idax_unprepare_mapping(m->prepared_slot);
+}
+
 int idax_track_locked(struct idax_upper *u, struct address_space *mapping,
                pgoff_t index, struct page *page, u64 logical)
 {
@@ -212,6 +229,7 @@ int idax_track_locked(struct idax_upper *u, struct address_space *mapping,
     }
 #endif
     if (prepared) {
+        clear_prepared(prepared);
         prepared->page = page;
         prepared->logical = logical;
         hash_add(u->mapping_pages, &prepared->by_page, (unsigned long)page);
@@ -239,9 +257,54 @@ int idax_track_locked(struct idax_upper *u, struct address_space *mapping,
         hash_add(u->mapping_pages, &m->by_page, (unsigned long)page);
     u->mapping_count++;
 out:
-    if (!ret && page)
-        idax_upper_retain(u, logical);
     return ret;
+}
+
+int idax_prepare_mapping(struct idax_upper *u, struct address_space *mapping,
+                          pgoff_t index, u64 logical, u64 cookie,
+                          struct idax_mapping **slot)
+{
+    struct idax_mapping *m;
+    int ret = idax_track_locked(u, mapping, index, NULL, logical);
+    if (ret)
+        return ret;
+    hash_for_each_possible(u->mapping_offsets, m, by_offset, offset_key(mapping, index)) {
+        if (m->inode != mapping->host || m->index != index || m->page)
+            continue;
+        idax_unprepare_mapping(slot);
+        clear_prepared(m);
+        m->logical = logical;
+        m->cookie = cookie;
+        m->prepared_slot = slot;
+        *slot = m;
+        break;
+    }
+    return 0;
+}
+
+int idax_track_prepared(struct idax_upper *u, struct address_space *mapping,
+                         pgoff_t index, struct page *page, u64 logical,
+                         u64 cookie, struct idax_mapping **slot)
+{
+    struct idax_mapping *m = *slot;
+    lockdep_assert_held(&u->mapping_lock);
+    lockdep_assert_held_write(&u->lock);
+    if (!m || m->inode != mapping->host || m->index != index ||
+        m->logical != logical || m->cookie != cookie || m->page) {
+        u->transition.registry_fallback++;
+        return idax_track_locked(u, mapping, index, page, logical);
+    }
+    if (u->mapping_frozen)
+        return -EBUSY;
+#ifdef CONFIG_FAULT_INJECTION
+    if (READ_ONCE(track_fail_after) >= 0 && !track_fail_after--)
+        return -ENOMEM;
+#endif
+    clear_prepared(m);
+    m->page = page;
+    hash_add(u->mapping_pages, &m->by_page, (unsigned long)page);
+    u->transition.registry_ready++;
+    return 0;
 }
 
 int idax_track(struct idax_upper *u, struct address_space *mapping,
@@ -251,6 +314,8 @@ int idax_track(struct idax_upper *u, struct address_space *mapping,
     mutex_lock(&u->mapping_lock);
     idax_upper_lock(u);
     ret = idax_track_locked(u, mapping, index, page, logical);
+    if (!ret && page)
+        idax_upper_retain(u, logical);
     idax_upper_unlock(u);
     mutex_unlock(&u->mapping_lock);
     return ret;
@@ -259,6 +324,8 @@ int idax_track(struct idax_upper *u, struct address_space *mapping,
 static void retire_mapping(struct idax_upper *u, struct idax_mapping *m,
                            struct list_head *retired)
 {
+    clear_prepared(m);
+    dax_idax_remove(m->inode->i_mapping, m->index, m->page);
     if (hash_hashed(&m->by_offset))
         hash_del(&m->by_offset);
     hash_del(&m->by_page);
@@ -302,6 +369,21 @@ static void free_retired(struct list_head *retired)
         iput(m->inode);
         kfree(m);
     }
+}
+
+void idax_cancel_prepared_mappings(struct idax_upper *u, u64 start, u64 length)
+{
+    struct idax_mapping *m, *next;
+    LIST_HEAD(retired);
+
+    mutex_lock(&u->mapping_reclaim_lock);
+    mutex_lock(&u->mapping_lock);
+    list_for_each_entry_safe(m, next, &u->mappings, node)
+        if (!m->page && m->logical >= start && m->logical - start < length)
+            retire_mapping(u, m, &retired);
+    mutex_unlock(&u->mapping_lock);
+    free_retired(&retired);
+    mutex_unlock(&u->mapping_reclaim_lock);
 }
 
 static void prune_legacy(struct idax_upper *u)
@@ -734,10 +816,21 @@ void idax_forget(struct idax_upper *u)
     u->mapping_rightmost = NULL;
     mutex_unlock(&u->mapping_lock);
     list_for_each_entry_safe(m, next, &retired, node) {
+        dax_idax_remove(m->inode->i_mapping, m->index, m->page);
+        clear_prepared(m);
         list_del(&m->node);
         forget_aliases(m);
         iput(m->inode);
         kfree(m);
     }
     mutex_unlock(&u->mapping_reclaim_lock);
+}
+
+void idax_drop_indexes(struct idax_upper *u)
+{
+    struct idax_mapping *m;
+    mutex_lock(&u->mapping_lock);
+    list_for_each_entry(m, &u->mappings, node)
+        dax_idax_remove(m->inode->i_mapping, m->index, m->page);
+    mutex_unlock(&u->mapping_lock);
 }

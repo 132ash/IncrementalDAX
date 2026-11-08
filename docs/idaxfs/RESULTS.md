@@ -1,24 +1,23 @@
 # 当前实现的关键结果
 
-第 19 轮完成首次私有化合并、连续映射批处理、显式目标池准备和共享后台执行者。最终对照固定 CPU 绑定和 performance 调频模式，基线为 P18 `f5b6a73`。
+第 20 轮完成待用页引用、候选登记直接激活、DAX 索引原位转换及批量 TLB 刷新。按 0、A、B、C、D、E 顺序实施并逐阶段验证，基线为 P19 `c8752fe`。
 
-256 MiB、4 KiB 首次覆盖的三轮中位数：
+固定 CPU 绑定和 performance 调频，256 MiB 文件执行 4 KiB 顺序 pwrite。准备后首次写各三轮交替测量，重复写及 OverlayBD 各一轮：
 
-| 配置 | 准备，ms | 写入，ms | 准备开始至持久确认，ms |
+| 条件 | 准备，ms | 写入，ms | durable 暂停，ms |
 | --- | ---: | ---: | ---: |
-| P18 按需 | 0 | 582.26 | 828.77 |
-| P19 按需 | 0 | 442.13 | 725.35 |
-| P19 大页准备 | 72.31 | 186.00 | 526.04 |
-| OverlayBD | 0 | 125.71 | 423.17 |
+| P19 准备后首次写 | 71.83 | 184.41 | 261.14 |
+| P20 准备后首次写 | 75.47 | 178.18 | 267.28 |
+| P19 私有页重复写 | 0 | 125.89 | 109.85 |
+| P20 私有页重复写 | 0 | 122.12 | 111.89 |
+| OverlayBD 预读后首次写 | 0 | 126.90 | 279.57 |
 
-大页准备加写入比 P18 缩短 55.6%，写入期 KVM 缺页为零。准备增加 256 MiB 池驻留和 15 MiB 描述符及登记记录。与 OverlayBD 剩余约 60 ms 的写入差距集中在首次私有化、PTE 替换和 DAX 索引清理，见[瓶颈分析](../performance/19-write-path/docs/details/BOTTLENECKS.md)。
+首次写缩短 3.4%，相对同版本重复写的附加耗时缩短 4.2%，写入期 KVM 缺页为零。准备后转换路径的动态分配、旧内容复制、索引删除及重建均为零。64 KiB 定向诊断中，TLB 刷新事件从 65,752 降至 4,313 次。
 
-P19 的 1／4 线程同步写吞吐为 353.47／438.39 MiB/s，fsync P95 为 11.82／38.24 ms；OverlayBD 为 277.89／298.16 MiB/s、14.89／52.00 ms。P19 私有页重复写为 125.67 ms，比 P18 增加 1.7%。
+新增准备元数据为 1.5 MiB，池驻留保持 256 MiB。准备加写入从 255.97 ms 降至 253.65 ms；durable 暂停增加 2.4%，准备至持久确认从 527.44 ms 增至 533.02 ms。旧代 detach 新增索引清理，耗时从 0.02 ms 增至 3.17 ms。分项和范围见[完整结果](../performance/20-write-transition/docs/RESULTS.md)。
 
-P19 大页准备后的 memory 暂停为 16.02 ms，准备开始至持久确认为 508.71 ms。durable 暂停为 257.15 ms，P18 为 231.48 ms；写入加快后留给后台写回的时间缩短，暂停变化与复测单列在[完整结果](../performance/19-write-path/docs/RESULTS.md)。
+basic、KASAN、KCSAN 的关键转换、并发、故障注入、两代封存及持久化重启通过；basic 文件系统压力、普通 DAX、大页定向回退和 60 项 Python 单元测试通过。最终诊断内核用例的内存访问及并发报告均为空。
 
-Rust 默认及 ublk 测试、60 项 Python、持久化重启与发布中断恢复完成。KCSAN 文件系统压力记录了 Linux 调度器 `_nohz_idle_balance` 的竞争报告，功能检查和 e2fsck 通过，完整状态见[验证记录](../performance/19-write-path/evidence/validation/summary.json)。
+[实现与改动](../performance/20-write-transition/docs/IMPLEMENTATION.md) · [测试复现](../performance/20-write-transition/docs/TESTING.md) · [原始证据](../performance/20-write-transition/evidence/README.md)
 
-[实现与改动](../performance/19-write-path/docs/IMPLEMENTATION.md) · [测试复现](../performance/19-write-path/docs/TESTING.md) · [原始证据](../performance/19-write-path/evidence/README.md)
-
-历史结果见[第 18 轮发布与同步](../performance/18-checkpoint-pipeline/docs/RESULTS.md)、[第 17 轮读写与共享](../performance/17-inplace-dax-seal/docs/RESULTS.md)、[第 16 轮](RESULTS-p16.md)和[完整基准](RESULTS-baseline.md)。
+历史结果：[第 19 轮写入路径](../performance/19-write-path/docs/RESULTS.md) · [第 18 轮发布与同步](../performance/18-checkpoint-pipeline/docs/RESULTS.md) · [第 17 轮读写与共享](../performance/17-inplace-dax-seal/docs/RESULTS.md) · [第 16 轮](RESULTS-p16.md) · [完整基准](RESULTS-baseline.md)。

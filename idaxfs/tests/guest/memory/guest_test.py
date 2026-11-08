@@ -8,6 +8,9 @@ from pathlib import Path
 import time
 import errno
 import struct
+import sys
+sys.path.insert(0, '/host/tests/guest/seal')
+from pool_prepare import prepare_file, transition_stats
 
 spec = importlib.util.spec_from_file_location('seal_helpers', '/host/tests/guest/seal/guest_test.py')
 s = importlib.util.module_from_spec(spec)
@@ -86,6 +89,9 @@ def main():
     Path('/sys/module/upper/parameters/background_enabled').write_text('0')
     fd = os.open(root / 'dir/payload', os.O_RDWR)
     os.fsync(fd)
+    if not shared_mib:
+        # pread seeds the layout cache before any file PTE/DAX entry exists.
+        emit('PREPARE_EMPTY_INDEX', prepare_file(ctl, view, binding, fd, 8*s.PAGE))
     if shared_mib:
         for offset in range(0, shared_mib << 20, 1 << 20):
             assert os.pwrite(fd, b'P' * (1 << 20), offset) == 1 << 20
@@ -126,6 +132,9 @@ def main():
     s.wait_file(work / 'cut.json')
     started = time.perf_counter_ns()
     prep = s.command(ctl, 26, view, 2, fd=fd)
+    prepared_after = transition_stats(ctl, view)
+    assert prepared_after['pending'] == 0
+    emit('PREPARED_RELEASED', prepared_after)
     changes = (Change * prep.count)()
     s.command(ctl, 28, view, 2, entries=C.addressof(changes), count=prep.count)
     blocks, compact_pages, compact_dirty = compact(31)
