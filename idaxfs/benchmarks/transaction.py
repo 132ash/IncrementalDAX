@@ -141,7 +141,7 @@ def run_one(parent, manifest, args, system):
             preload_ctl.preload('view1')
             preparation['storage_preload_ms'] = (time.perf_counter_ns() - preload_start) / 1e6
         monitor = ProcessMonitor(dict(qemu=vm.process.pid, controller=os.getpid(),
-            **({'backend': service.process.pid} if service else {}),
+            **({'backend': service.pid} if service else {}),
             **({'storage_worker': preload_ctl.storage_worker.process.pid} if service and args.preload else {}),
             **({'backend': daemon_pid(daemon.process.pid, 'uvm-ublk-daemon')} if daemon else {})),
             retain_last=getattr(args, 'resource_detail', False))

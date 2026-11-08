@@ -18,6 +18,8 @@ from control_channel import guest_channel
 channel = None
 
 sys.path.insert(0, '/host/benchmarks')
+sys.path.insert(0, '/host/linux/qemu')
+from memory_members import MemberIndex, BLOCK
 import guest_api as perf
 # This file is __main__; import resolves the existing benchmarks/guest.py.
 a12, a10, a11 = perf.a12, perf.a10, perf.a11
@@ -96,17 +98,22 @@ def main():
                            count=len(entries), scanned_inodes=frame['revision'], sealed_layer=frame['layer'])
 
     runtime_stages = {}
+    member_indexes = {}
+    def memory_description(generation, frozen=False):
+        class Block(C.Structure):
+            _fields_ = [('logical', C.c_uint64), ('members', C.c_uint64), ('dirty', C.c_uint64)]
+        length = config['mib'] << 20
+        blocks = (Block * ((length + BLOCK - 1) // BLOCK))()
+        result = a12.command(control, 31 if frozen else 30, view, generation,
+                             entries=C.addressof(blocks), count=len(blocks))
+        index = member_indexes.setdefault(generation, MemberIndex(generation, length))
+        return index.observe(((p.logical, p.members, p.dirty) for p in blocks[:result.count]),
+                             result.scanned_inodes, frozen=frozen)
+
     def memory_prepare(generation):
-        while True:
-            capacity = a10.status(control, view)['private_pages'] + 64
-            members = (a12.Change * capacity)()
-            try:
-                result = a12.command(control, 29, view, generation, entries=C.addressof(members), count=capacity)
-                break
-            except OSError as error:
-                if error.errno != 28: raise
         started = time.perf_counter_ns()
-        emit('MEMORY_STAGE', dict(generation=generation, pages=[p.logical for p in members[:result.count]]))
+        description = memory_description(generation)
+        emit('MEMORY_STAGE', description)
         frame = channel.receive(f'memory-stage-{generation}.json')
         stage_ranges(frame, generation)
         stats = runtime_stages.setdefault(generation, dict(calls=0, elapsed_ms=0, added_pages=0))
@@ -159,14 +166,14 @@ def main():
         first = (r * 13) % (size // PAGE - pages + 1)
         def write():
             for p in range(first, first + pages):
-                if memory and p > first and not (p-first) % 16384:
-                    memory_prepare(generation)
                 value = bytes([65 + r % 26]) * PAGE
                 if config.get('write_api', 'mmap') == 'pwrite':
                     assert os.pwrite(fd, value, p * PAGE) == PAGE
                 else:
                     mapping.write(p * PAGE, value)
                 expected[p * PAGE:(p + 1) * PAGE] = value
+                if memory and not (p - first + 1) % 16384:
+                    memory_prepare(generation)
         round_start = time.perf_counter_ns()
         _, write_ms = perf.timed(write)
         write_end = time.perf_counter_ns()
@@ -191,11 +198,9 @@ def main():
                 dump_ms = 0
                 memory_changes = {}
                 if memory:
-                    changes = (a12.Change * prep.count)()
-                    _, dump_ms = perf.timed(lambda: a12.command(control, 28, view, generation,
-                        entries=C.addressof(changes), count=len(changes)))
-                    memory_changes = dict(memory_pages=[p.logical for p in changes],
-                                          memory_dirty=[p.logical for p in changes if p.offset])
+                    description, dump_ms = perf.timed(lambda: memory_description(generation, frozen=True))
+                    assert description['revision'] == prep.count
+                    memory_changes = dict(memory_description=description)
                 emit('PREPARED', dict(generation=generation, count=prep.count, staged=True, **memory_changes))
                 frame = channel.receive(f'reserved-{generation}.json')
                 _, tail_stage_ms = perf.timed(lambda: stage_ranges(frame, generation))

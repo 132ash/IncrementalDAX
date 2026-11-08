@@ -114,6 +114,29 @@ static int dump(struct idax_view *v, struct idax_checkpoint *a, bool memory, boo
     return ret;
 }
 
+static int memory_blocks(struct idax_view *v, struct idax_checkpoint *a, bool live)
+{
+    struct idax_memory_block *blocks;
+    int count, ret = 0;
+    if (!v->upper || (live ? v->checkpoint_state || a->generation != v->generation + 1 :
+        v->checkpoint_state != 1 && v->checkpoint_state != 2))
+        return -EINVAL;
+    if (a->count > IDAX_MAX_EXTENTS)
+        return -E2BIG;
+    blocks = kvmalloc_array(a->count, sizeof(*blocks), GFP_KERNEL);
+    if (!blocks)
+        return -ENOMEM;
+    count = idax_upper_memory_blocks(v->upper, blocks, a->count, &a->scanned_inodes);
+    if (count < 0)
+        ret = count;
+    else if (copy_to_user(u64_to_user_ptr(a->entries), blocks, count * sizeof(*blocks)))
+        ret = -EFAULT;
+    if (count >= 0)
+        a->count = count;
+    kvfree(blocks);
+    return ret;
+}
+
 /* Sparse transactional replacement: allocate/validate only the changed pages.
  * Untouched base/READY mappings and their references never move. */
 static int restore_aliases(struct idax_view *v)
@@ -304,7 +327,7 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
         ret = -EBUSY;
         goto unlock;
     }
-    if (cmd != IDAX_PREPARE && cmd != IDAX_PREPARE_MEMORY && cmd != IDAX_MEMORY_MEMBERS && cmd != IDAX_PREPARE_RANGES && cmd != IDAX_STAGE && cmd != IDAX_CANCEL_STAGE && cmd != IDAX_CHECKPOINT_STATUS &&
+    if (cmd != IDAX_PREPARE && cmd != IDAX_PREPARE_MEMORY && cmd != IDAX_MEMORY_MEMBERS && cmd != IDAX_MEMORY_BLOCKS && cmd != IDAX_PREPARE_RANGES && cmd != IDAX_STAGE && cmd != IDAX_CANCEL_STAGE && cmd != IDAX_CHECKPOINT_STATUS &&
         a.generation != v->checkpoint_generation) {
         ret = -ESTALE;
         goto unlock;
@@ -350,6 +373,8 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
     case IDAX_DUMP: ret = dump(v, &a, false, false); break;
     case IDAX_DUMP_MEMORY: ret = dump(v, &a, true, false); break;
     case IDAX_MEMORY_MEMBERS: ret = dump(v, &a, true, true); break;
+    case IDAX_MEMORY_BLOCKS: ret = memory_blocks(v, &a, true); break;
+    case IDAX_FROZEN_BLOCKS: ret = memory_blocks(v, &a, false); break;
     case IDAX_INSTALL: ret = install(v, &a); break;
     case IDAX_FINISH: ret = resume(v, false); break;
     case IDAX_ABORT: ret = resume(v, true); break;
@@ -359,8 +384,9 @@ long idax_checkpoint_ioctl(struct idax_device *d, unsigned int cmd, void __user 
     v->configuring = false;
     a.state = v->checkpoint_state;
     a.generation = v->checkpoint_generation;
-    a.scanned_inodes = cmd == IDAX_STAGE || cmd == IDAX_ACTIVATE ? v->staged_revision : v->scanned_inodes;
-    if (cmd != IDAX_DUMP && cmd != IDAX_DUMP_MEMORY && cmd != IDAX_MEMORY_MEMBERS && v->upper)
+    if (cmd != IDAX_MEMORY_BLOCKS && cmd != IDAX_FROZEN_BLOCKS)
+        a.scanned_inodes = cmd == IDAX_STAGE || cmd == IDAX_ACTIVATE ? v->staged_revision : v->scanned_inodes;
+    if (cmd != IDAX_DUMP && cmd != IDAX_DUMP_MEMORY && cmd != IDAX_MEMORY_MEMBERS && cmd != IDAX_MEMORY_BLOCKS && cmd != IDAX_FROZEN_BLOCKS && v->upper)
         a.count = v->upper->count;
 unlock:
     mutex_unlock(&d->lock);

@@ -1,19 +1,21 @@
 # 当前实现的关键结果
 
-第 17 轮完成 KVM 封存映射保留、pwrite/mmap 的共享别名更新，以及 ext4/JBD2 一致内存切分与后台保存。原地封存保留 P，下一代修改进入 Q；memory 与 durable 分别返回内存完成和持久完成确认。
+第 18 轮完成常驻分块发布、ublk 与异步提前写出、版本化紧凑 memory 协议。按阶段验证后完成三个最终配对，15 个 VM 样本均通过内容核对，性能验收门槛全部通过。
 
-256 MiB 工作集、每项三轮的暂停中位数如下，单位 ms：
+| 指标 | IDAX | OverlayBD |
+| --- | ---: | ---: |
+| 1 / 4 线程同步写吞吐，MiB/s | 286.83 / 394.37 | 256.00 / 262.71 |
+| 1 / 4 线程 fsync p95，ms | 12.44 / 49.10 | 15.92 / 55.52 |
+| 256 MiB pwrite durable 暂停，ms | 427.36 | 775.55 |
+| 256 MiB pwrite memory 暂停，ms | 34.05 | — |
+| memory 请求至持久确认，ms | 236.63 | — |
 
-| 场景 | IDAX durable | IDAX memory | OverlayBD durable |
-| --- | ---: | ---: | ---: |
-| mmap prepared | 36.89 | — | 28.12 |
-| mmap immediate | 806.37 | 185.92 | 810.53 |
-| pwrite immediate | 980.85 | 182.81 | 767.24 |
+memory seal 后发布为 0.94 ms，新增索引节点 2,257，热路径全量加载 0；PREPARED 为 335 字节，暂停内 Q 创建 0。首次准备为 1,070.97 ms。
 
-memory 的最终持久化约 1.6 秒。24 个有效 checkpoint 样本均通过独立 OverlayBD 内容读回和 e2fsck。普通 I/O 初测 11/16 项达到目标，两项 4 KiB 读在复测中达到目标；同步写、单线程混合访问及部分 durable 指标仍有差距。整机首次读跟踪还记录到 13 个池页 KVM 缺页，应用 PFN 全部保留。配对复测与完整数值见[本轮结果](../performance/17-inplace-dax-seal/docs/RESULTS.md)。
+写入开始至持久确认：IDAX durable 1,178.30 ms、memory 988.82 ms、OverlayBD 893.83 ms。应用写入阶段中位数为 726.77、779.30、115.06 ms。分项及全部样本见[第 18 轮结果](../performance/18-checkpoint-pipeline/docs/RESULTS.md)。
 
-256 MiB 双消费者在生产 VM 退出后共享全部 65,536 个宿主页；各自覆盖 4 MiB 后，各有 1,024 个私有页，剩余 64,512 页继续共享。Rust 70 项、Python 50 项，以及 basic/KASAN/KCSAN、固定压力轨迹、同步依赖和四个故障边界均通过。
+Rust 全套、54 项 Python、两代/重启、P→Q 依赖和相关 KASAN/KCSAN 检查通过。额外 mmap 压力与普通 ext4 对照中的内核 KCSAN 报告单列于[验证记录](../performance/18-checkpoint-pipeline/evidence/validation/summary.json)。
 
-[实现与改动](../performance/17-inplace-dax-seal/docs/IMPLEMENTATION.md) · [完整测量](../performance/17-inplace-dax-seal/docs/details/MEASUREMENTS.md) · [阶段验证](../performance/17-inplace-dax-seal/docs/details/VALIDATION.md) · [证据](../performance/17-inplace-dax-seal/evidence/README.md)
+[实现与改动](../performance/18-checkpoint-pipeline/docs/IMPLEMENTATION.md) · [测试复现](../performance/18-checkpoint-pipeline/docs/TESTING.md) · [原始证据](../performance/18-checkpoint-pipeline/evidence/README.md)
 
-历史结果保存在[第 17 轮起点](../performance/17-inplace-dax-seal/docs/BASELINE.md)、[第 16 轮](RESULTS-p16.md)和[完整基准](RESULTS-baseline.md)。
+读、混合访问和双消费者共享结果见[第 17 轮](../performance/17-inplace-dax-seal/docs/RESULTS.md)。历史结果还包括[第 16 轮](RESULTS-p16.md)和[完整基准](RESULTS-baseline.md)。

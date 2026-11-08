@@ -12,13 +12,17 @@ use std::{
         unix::net::{UnixListener, UnixStream},
     },
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Instant,
 };
 
 #[path = "support/memory_save.rs"]
 mod memory_save;
 use memory_save::{MemorySave, Task as MemoryTask};
+use tokio::sync::Mutex;
+#[cfg(feature = "ublk")]
+#[path = "support/ublk.rs"]
+mod ublk;
 
 #[derive(Default, Serialize)]
 struct RequestStats {
@@ -31,6 +35,7 @@ struct RequestStats {
     write_bytes: u64,
     flush_ns: u64,
     lock_wait_ns: u64,
+    dependency_wait_ns: u64,
 }
 
 // Identity is constant for an epoch. The optional wire representation avoids
@@ -69,6 +74,7 @@ struct Backend {
     session: String,
     stats: RequestStats,
     memory: Option<Arc<MemorySave>>,
+    publisher: memory_save::Publisher,
 }
 
 fn new_session() -> Result<String> {
@@ -128,10 +134,23 @@ impl Backend {
         let compact = request["compact_receipts"].as_bool().unwrap_or(false);
         let descriptor = request["descriptor"].as_bool().unwrap_or(false);
         match request["operation"].as_str().context("missing operation")? {
+            "memory_preload" => memory_save::execute(
+                &self.publisher,
+                std::path::Path::new(request["catalog"].as_str().context("missing catalog")?),
+                incremental_dax::publication::Request::Preload {
+                    base: request["base"].as_str().context("missing base")?.into(),
+                },
+            ),
             "memory_identity" => {
                 Ok(json!({"identity":self.upper.identity(), "length":self.upper.length()}))
             }
-            "memory_status" => Ok(self.memory.as_ref().context("no memory task")?.status()),
+            "memory_status" => {
+                let mut status = self.memory.as_ref().context("no memory task")?.status();
+                if status["state"] == "durable" {
+                    status["service_confirmed_ns"] = memory_save::now().into();
+                }
+                Ok(status)
+            }
             "memory_retry" => {
                 let old = self.memory.as_ref().context("no memory task")?;
                 ensure!(
@@ -139,10 +158,11 @@ impl Backend {
                     "stale memory retry"
                 );
                 if old.status()["state"] == "failed" {
-                    self.memory = Some(MemorySave::start(
+                    self.memory = Some(MemorySave::start_with_publisher(
                         old.path.clone(),
                         self.directory.clone(),
                         None,
+                        self.publisher.clone(),
                     )?);
                 }
                 Ok(self.memory.as_ref().unwrap().status())
@@ -169,19 +189,21 @@ impl Backend {
                         && self.sealed.is_none(),
                     "stale memory cut"
                 );
-                let next = match self.prepared.take() {
-                    Some(next) => next,
-                    None => self.next_upper()?,
-                };
+                let next = self.prepared.take().context("prepare the next upper before memory cut")?;
                 let path = self.directory.join(format!("memory-{}.json", task.epoch));
                 memory_save::save(&path, &task)?;
                 memory_save::save(&self.directory.join("memory-current.json"), &path)?;
                 publish_epoch(&self.directory, task.epoch + 1)?;
                 let old = std::mem::replace(&mut self.upper, next);
-                self.memory = Some(MemorySave::start(path, self.directory.clone(), Some(old))?);
-                Ok(json!({"identity":self.upper.identity(), "path":self.upper.path()}))
+                self.memory = Some(MemorySave::start_with_publisher(
+                    path,
+                    self.directory.clone(),
+                    Some(old),
+                    self.publisher.clone(),
+                )?);
+                Ok(json!({"identity":self.upper.identity(), "path":self.upper.path(), "q_created_during_cut":0}))
             }
-            "metrics" => Ok(json!({"requests": self.stats,
+            "metrics" => Ok(json!({"process_id":std::process::id(),"requests": self.stats,
                 "flush": self.upper.flush_stats(), "writes": self.upper.write_stats(),
                 "layout_revision": self.upper.layout_revision(), "layout_chunks": self.upper.chunk_count(),
                 "write_sequence": self.upper.sequence(), "durable_sequence": self.upper.durable_sequence(),
@@ -532,7 +554,7 @@ impl NbdRequest {
 }
 
 fn nbd(mut stream: UnixStream, backend: &Mutex<Backend>) -> Result<()> {
-    let size = backend.lock().unwrap().upper.length();
+    let size = backend.blocking_lock().upper.length();
     // One block connection owns the request order, including FLUSH and FUA.
     stream.write_all(b"NBDMAGIC")?;
     stream.write_all(&0x0000_4202_8186_1253u64.to_be_bytes())?;
@@ -639,11 +661,14 @@ fn nbd_batch(
     output: &mut impl Write,
 ) -> Result<()> {
     let started = Instant::now();
-    let mut guard = backend.lock().unwrap();
+    let mut guard = backend.blocking_lock();
+    let mut lock_wait_ns = started.elapsed().as_nanos() as u64;
+    let mut dependency_wait_ns = 0;
     if requests.iter().any(|r| r.command == 3 || r.flags & 1 != 0) {
         loop {
             let dependency = guard.memory.clone();
             drop(guard);
+            let started = Instant::now();
             if let Some(memory) = &dependency {
                 if let Err(error) = memory.wait() {
                     for request in requests {
@@ -652,7 +677,10 @@ fn nbd_batch(
                     return Ok(());
                 }
             }
-            guard = backend.lock().unwrap();
+            dependency_wait_ns += started.elapsed().as_nanos() as u64;
+            let started = Instant::now();
+            guard = backend.blocking_lock();
+            lock_wait_ns += started.elapsed().as_nanos() as u64;
             if guard.memory.as_ref().map(|m| &m.task.request_id)
                 == dependency.as_ref().map(|m| &m.task.request_id)
             {
@@ -661,7 +689,8 @@ fn nbd_batch(
         }
     }
     let mut backend = guard;
-    backend.stats.lock_wait_ns += started.elapsed().as_nanos() as u64;
+    backend.stats.lock_wait_ns += lock_wait_ns;
+    backend.stats.dependency_wait_ns += dependency_wait_ns;
     backend.stats.batches += 1;
     let runtime = backend.runtime.handle().clone();
     let replies = runtime.block_on(async {
@@ -746,8 +775,8 @@ fn write_control_response(stream: impl Write, value: &Value) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
     ensure!(
-        args.len() == 5,
-        "usage: idax-overlaybd DIRECTORY NBD_SOCKET CONTROL_SOCKET LENGTH"
+        args.len() == 5 || (args.len() == 6 && args[5] == "--ublk"),
+        "usage: idax-overlaybd DIRECTORY NBD_SOCKET CONTROL_SOCKET LENGTH [--ublk]"
     );
     let directory = PathBuf::from(&args[1]);
     fs::create_dir_all(&directory)?;
@@ -790,8 +819,11 @@ fn main() -> Result<()> {
         upper.length() == args[4].parse::<u64>()? && upper.identity().owner == owner,
         "service identity/length mismatch"
     );
+    let publisher = memory_save::Publisher::default();
     let memory = memory_path
-        .map(|path| MemorySave::start(path, directory.clone(), None))
+        .map(|path| {
+            MemorySave::start_with_publisher(path, directory.clone(), None, publisher.clone())
+        })
         .transpose()?;
     let backend = Arc::new(Mutex::new(Backend {
         runtime,
@@ -805,7 +837,16 @@ fn main() -> Result<()> {
         session: new_session()?,
         stats: RequestStats::default(),
         memory,
+        publisher,
     }));
+    #[cfg(feature = "ublk")]
+    let mut ublk_device = if args.len() == 6 {
+        Some(ublk::Device::start(backend.clone())?)
+    } else {
+        None
+    };
+    #[cfg(not(feature = "ublk"))]
+    ensure!(args.len() == 5, "build with --features ublk to select ublk");
     let data_listener = UnixListener::bind(&args[2])?;
     let control_listener = UnixListener::bind(&args[3])?;
     let data_backend = backend.clone();
@@ -824,9 +865,17 @@ fn main() -> Result<()> {
         BufReader::new(&mut stream)
             .take(65536)
             .read_line(&mut request)?;
+        #[cfg(feature = "ublk")]
+        if serde_json::from_str::<Value>(&request)?["operation"] == "stop_ublk" {
+            if let Some(device) = ublk_device.take() {
+                device.stop()?;
+            }
+            write_control_response(&mut stream, &json!({"ok":{}}))?;
+            continue;
+        }
         let response = serde_json::from_str(&request)
             .map_err(anyhow::Error::from)
-            .and_then(|r| backend.lock().unwrap().control(r));
+            .and_then(|r| backend.blocking_lock().control(r));
         let value = match response {
             Ok(value) => json!({"ok": value}),
             Err(error) => json!({"error": format!("{error:#}")}),
@@ -972,8 +1021,9 @@ mod tests {
                 pool,
                 pool_device: meta.dev(),
                 pool_inode: meta.ino(),
-                pages: vec![0],
-                dirty: vec![0],
+                pages: vec![0].into(),
+                dirty: vec![0].into(),
+                membership_revision: 1,
                 catalog: directory.path().join("catalog"),
                 base: "base".into(),
                 name: "next".into(),
@@ -985,13 +1035,17 @@ mod tests {
             },
         )?;
         let mut invalid: MemoryTask = serde_json::from_slice(&fs::read(&task)?)?;
-        invalid.dirty = vec![4096];
+        invalid.dirty = vec![4096].into();
         let bad = directory.path().join("invalid.json");
         memory_save::save(&bad, &invalid)?;
-        assert!(backend.control(json!({"operation":"memory_cut", "task":bad})).is_err());
+        assert!(backend
+            .control(json!({"operation":"memory_cut", "task":bad}))
+            .is_err());
         assert_eq!(backend.upper.identity().epoch, 1);
         assert!(backend.memory.is_none());
         assert!(!directory.path().join("memory-current.json").exists());
+        assert!(backend.control(json!({"operation":"memory_cut", "task":task})).is_err());
+        backend.control(json!({"operation":"prepare", "epoch":2}))?;
         backend.control(json!({"operation":"memory_cut", "task":task}))?;
         assert!(backend.memory.as_ref().unwrap().wait().is_err());
         let backend = Mutex::new(backend);
@@ -999,7 +1053,7 @@ mod tests {
         let request = queued_request(1, 1, 1, 0, vec![9; 4096]);
         nbd_batch(&backend, &[request], &mut server)?;
         read_reply(&mut client, 1, 5, 0)?;
-        assert_eq!(backend.lock().unwrap().upper.sequence(), 0);
+        assert_eq!(backend.blocking_lock().upper.sequence(), 0);
         assert_eq!(fs::read(directory.path().join("pool"))?, vec![3; 16 * 4096]);
         Ok(())
     }
@@ -1051,7 +1105,7 @@ mod tests {
             read_reply(&mut client, 8, 0, 0)?;
             worker.join().unwrap()
         })?;
-        let backend = backend.into_inner().unwrap();
+        let backend = backend.into_inner();
         assert_eq!(backend.stats.merged_writes, 1);
         assert_eq!(backend.upper.flush_stats().calls, 4);
         drop(backend);
@@ -1118,7 +1172,7 @@ mod tests {
             send_header(&mut client, 2, 0, 6, 0)?;
             worker.join().unwrap()
         })?;
-        let backend = backend.into_inner().unwrap();
+        let backend = backend.into_inner();
         assert_eq!(backend.stats.requests, 6);
         assert_eq!(backend.stats.batches, 6);
         assert_eq!(backend.upper.flush_stats().calls, 3);
@@ -1162,7 +1216,7 @@ mod tests {
                 read_reply(&mut client, 10, 0, 0)?;
                 worker.join().unwrap()
             })?;
-            assert_eq!(backend.lock().unwrap().upper.flush_stats().calls, 3);
+            assert_eq!(backend.blocking_lock().upper.flush_stats().calls, 3);
         }
         Ok(())
     }
@@ -1190,6 +1244,7 @@ mod tests {
             session: "session-test".into(),
             stats: RequestStats::default(),
             memory: None,
+            publisher: memory_save::Publisher::default(),
         };
         let next = backend.control(json!({"operation": "prepare", "epoch": 2}))?;
         assert_eq!(
@@ -1278,6 +1333,7 @@ mod tests {
             session: "first-process".into(),
             stats: RequestStats::default(),
             memory: None,
+            publisher: memory_save::Publisher::default(),
         })
     }
 

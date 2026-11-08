@@ -1,18 +1,38 @@
 //! A recoverable pool-to-OverlayBD task, including root publication and ACK.
 use anyhow::{ensure, Context, Result};
 use incremental_dax::overlay_upper::{recover_seal, OverlayUpper};
+use incremental_dax::publication::{Request, Storage};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
     fs::{self, File},
-    io::Write,
     os::unix::fs::{FileExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
-    process::Command,
     sync::{Arc, Condvar, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+pub type Publisher = Arc<Mutex<Option<(PathBuf, Storage)>>>;
+pub fn execute(publisher: &Publisher, catalog: &Path, request: Request) -> Result<Value> {
+    let preload = matches!(&request, Request::Preload { .. });
+    let started = Instant::now();
+    let mut owner = publisher.lock().unwrap();
+    let lock_ns = started.elapsed().as_nanos() as u64;
+    let started = Instant::now();
+    if owner.is_none() {
+        *owner = Some((catalog.to_path_buf(), Storage::new(catalog)?));
+    }
+    let init_ns = started.elapsed().as_nanos() as u64;
+    let (path, storage) = owner.as_mut().unwrap();
+    ensure!(path == catalog, "publisher catalog changed");
+    let mut value = storage.execute(request)?;
+    if preload {
+        value["publisher_init_ns"] = init_ns.into();
+        value["publisher_lock_ns"] = lock_ns.into();
+    }
+    Ok(value)
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Task {
@@ -23,10 +43,10 @@ pub struct Task {
     pub pool: PathBuf,
     pub pool_device: u64,
     pub pool_inode: u64,
-    #[serde(with = "page_runs")]
-    pub pages: Vec<u64>,
-    #[serde(with = "page_runs")]
-    pub dirty: Vec<u64>,
+    pub pages: PageRanges,
+    pub dirty: PageRanges,
+    #[serde(default)]
+    pub membership_revision: u64,
     pub catalog: PathBuf,
     pub base: String,
     pub name: String,
@@ -50,46 +70,92 @@ impl Task {
                 && self.length % 4096 == 0,
             "invalid memory task identity"
         );
+        self.pages.validate(self.length)?;
+        self.dirty.validate(self.length)?;
         ensure!(
-            self.pages.windows(2).all(|w| w[0] < w[1])
-                && self.pages.iter().all(|p| p % 4096 == 0 && *p < self.length),
-            "invalid memory members"
+            self.membership_revision == 0 || self.membership_revision == self.pages.len(),
+            "memory membership revision changed"
         );
-        ensure!(
-            self.dirty
-                .iter()
-                .all(|p| self.pages.binary_search(p).is_ok()),
-            "dirty page outside memory view"
-        );
+        let mut member = 0;
+        for &(start, length) in &self.dirty.0 {
+            while member < self.pages.0.len()
+                && self.pages.0[member].0 + self.pages.0[member].1 <= start
+            {
+                member += 1;
+            }
+            ensure!(
+                member < self.pages.0.len()
+                    && self.pages.0[member].0 <= start
+                    && start + length <= self.pages.0[member].0 + self.pages.0[member].1,
+                "dirty page outside memory view"
+            );
+        }
         Ok(())
     }
 }
 
-// Logical membership is independent of the durable physical layout. Persist
-// contiguous members as byte ranges; the worker expands them after resume.
-mod page_runs {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Entry {
-        Page(u64),
-        Run((u64, u64)),
+/// Compact frozen membership, retained as ranges through the pause path.
+#[derive(Clone, Serialize)]
+#[serde(transparent)]
+pub struct PageRanges(Vec<(u64, u64)>);
+impl PageRanges {
+    fn validate(&self, length: u64) -> Result<()> {
+        let mut end = 0;
+        for &(start, size) in &self.0 {
+            ensure!(
+                start >= end
+                    && start % 4096 == 0
+                    && size > 0
+                    && size % 4096 == 0
+                    && start < length
+                    && size <= length - start,
+                "invalid memory page range"
+            );
+            end = start + size;
+        }
+        Ok(())
     }
-    pub fn serialize<S: Serializer>(pages: &[u64], serializer: S) -> Result<S::Ok, S::Error> {
+    fn len(&self) -> u64 {
+        self.0.iter().map(|r| r.1 / 4096).sum()
+    }
+    fn iter(&self) -> impl Iterator<Item = u64> + '_ {
+        self.0
+            .iter()
+            .flat_map(|&(start, length)| (start..start + length).step_by(4096))
+    }
+    fn contains(&self, page: u64) -> bool {
+        let index = self.0.partition_point(|r| r.0 <= page);
+        index > 0 && page < self.0[index - 1].0 + self.0[index - 1].1
+    }
+}
+impl FromIterator<u64> for PageRanges {
+    fn from_iter<T: IntoIterator<Item = u64>>(pages: T) -> Self {
         let mut ranges: Vec<(u64, u64)> = Vec::new();
-        for &page in pages {
+        for page in pages {
             if let Some(last) = ranges.last_mut().filter(|r| r.0 + r.1 == page) {
                 last.1 += 4096;
             } else {
                 ranges.push((page, 4096));
             }
         }
-        ranges.serialize(serializer)
+        Self(ranges)
     }
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u64>, D::Error> {
-        let entries = Vec::<Entry>::deserialize(deserializer)?;
-        let mut pages = Vec::new();
-        for entry in entries {
+}
+impl From<Vec<u64>> for PageRanges {
+    fn from(pages: Vec<u64>) -> Self {
+        pages.into_iter().collect()
+    }
+}
+impl<'de> Deserialize<'de> for PageRanges {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Entry {
+            Page(u64),
+            Run((u64, u64)),
+        }
+        let mut ranges: Vec<(u64, u64)> = Vec::new();
+        for entry in Vec::<Entry>::deserialize(deserializer)? {
             let (start, length) = match entry {
                 Entry::Page(p) => (p, 4096),
                 Entry::Run(r) => r,
@@ -97,14 +163,18 @@ mod page_runs {
             if start % 4096 != 0
                 || length == 0
                 || length % 4096 != 0
-                || length > (1u64 << 40)
                 || start.checked_add(length).is_none()
+                || ranges.last().is_some_and(|r| r.0 + r.1 > start)
             {
                 return Err(serde::de::Error::custom("invalid memory page run"));
             }
-            pages.extend((start..start + length).step_by(4096));
+            if let Some(last) = ranges.last_mut().filter(|r| r.0 + r.1 == start) {
+                last.1 += length;
+            } else {
+                ranges.push((start, length));
+            }
         }
-        Ok(pages)
+        Ok(Self(ranges))
     }
 }
 
@@ -116,14 +186,7 @@ pub fn now() -> u64 {
 }
 
 pub fn save(path: &Path, value: &impl Serialize) -> Result<()> {
-    let pending = path.with_extension("pending");
-    let mut file = File::create(&pending)?;
-    serde_json::to_writer(&mut file, value)?;
-    file.write_all(b"\n")?;
-    file.sync_all()?;
-    fs::rename(pending, path)?;
-    File::open(path.parent().context("missing task directory")?)?.sync_all()?;
-    Ok(())
+    incremental_dax::durable::write_json_profiled(path, value, 64 * 1024).map(|_| ())
 }
 
 pub struct MemorySave {
@@ -131,13 +194,24 @@ pub struct MemorySave {
     pub path: PathBuf,
     state: Mutex<Value>,
     changed: Condvar,
+    publisher: Publisher,
 }
 
 impl MemorySave {
+    #[cfg(test)]
     pub fn start(
         path: PathBuf,
         directory: PathBuf,
         upper: Option<OverlayUpper>,
+    ) -> Result<Arc<Self>> {
+        Self::start_with_publisher(path, directory, upper, Publisher::default())
+    }
+
+    pub fn start_with_publisher(
+        path: PathBuf,
+        directory: PathBuf,
+        upper: Option<OverlayUpper>,
+        publisher: Publisher,
     ) -> Result<Arc<Self>> {
         let task: Task = serde_json::from_slice(&fs::read(&path)?)?;
         task.validate()?;
@@ -157,6 +231,7 @@ impl MemorySave {
             path,
             state: Mutex::new(state),
             changed: Condvar::new(),
+            publisher,
         });
         if this.status()["state"] != "durable" {
             let worker = this.clone();
@@ -216,11 +291,78 @@ impl MemorySave {
         let recovered = upper.is_none();
         let mut copied = 0u64;
         let mut reused = 0u64;
+        let preparation_start = Instant::now();
+        let preload = execute(
+            &self.publisher,
+            &task.catalog,
+            Request::Preload {
+                base: task.base.clone(),
+            },
+        )?;
+        let candidate = self.path.with_extension("candidate.json");
+        let mut revision = if candidate.exists() {
+            serde_json::from_slice::<Value>(&fs::read(&candidate)?)?["revision"]
+                .as_u64()
+                .context("candidate revision")?
+        } else {
+            0
+        };
+        let mut preparation_ns = preparation_start.elapsed().as_nanos() as u64;
+        let mut prepared = Value::Null;
+        let mut advance = |upper: &OverlayUpper| -> Result<()> {
+            if upper.layout_revision() == revision {
+                return Ok(());
+            }
+            let start = Instant::now();
+            let chunks = upper
+                .layout_since(revision)?
+                .into_iter()
+                .map(|c| incremental_dax::prepared::Chunk {
+                    logical: c.logical,
+                    revision: c.revision,
+                    members: c.members,
+                    runs: c
+                        .runs
+                        .into_iter()
+                        .map(|r| incremental_dax::prepared::Run {
+                            first: r.first,
+                            pages: r.pages,
+                            offset: r.offset,
+                        })
+                        .collect(),
+                })
+                .collect();
+            let identity = upper.identity();
+            prepared = execute(
+                &self.publisher,
+                &task.catalog,
+                Request::Stage {
+                    base: task.base.clone(),
+                    upper: upper.path(),
+                    identity: incremental_dax::prepared::Identity {
+                        owner: identity.owner.clone(),
+                        epoch: identity.epoch,
+                        device: identity.device,
+                        inode: identity.inode,
+                    },
+                    from_revision: revision,
+                    revision: upper.layout_revision(),
+                    chunks,
+                    record: candidate.clone(),
+                },
+            )?;
+            revision = upper.layout_revision();
+            preparation_ns += start.elapsed().as_nanos() as u64;
+            Ok(())
+        };
         let sealed = runtime.block_on(async {
             let state: Value = serde_json::from_slice(&fs::read(epoch.join("state.json"))?)?;
             if !state["seal_eof"].is_null() || epoch.join("seal-intent.json").exists() {
                 drop(upper);
-                return recover_seal(&epoch).await;
+                let sealed = recover_seal(&epoch).await?;
+                let terminal = OverlayUpper::open_terminal(&epoch, 256)?;
+                advance(&terminal)?;
+                return Ok(sealed);
             }
             let pool = File::open(&task.pool)?;
             let metadata = pool.metadata()?;
@@ -240,28 +382,32 @@ impl MemorySave {
                 "memory task upper mismatch"
             );
             let existing: BTreeSet<_> = upper.delta().into_iter().map(|r| r.logical).collect();
-            let dirty: BTreeSet<_> = task.dirty.iter().copied().collect();
             let mut batch = Vec::with_capacity(1024 * 1024);
             let mut first = 0;
-            for logical in &task.pages {
-                if !recovered && existing.contains(logical) && !dirty.contains(logical) {
+            let mut next_prepare = 64 * 1024 * 1024;
+            for logical in task.pages.iter() {
+                if !recovered && existing.contains(&logical) && !task.dirty.contains(logical) {
                     reused += 4096;
                     continue;
                 }
                 if !batch.is_empty()
-                    && (*logical != first + batch.len() as u64 || batch.len() == 1024 * 1024)
+                    && (logical != first + batch.len() as u64 || batch.len() == 1024 * 1024)
                 {
                     upper.write_pages_coalesced(first, &batch).await?;
                     copied += batch.len() as u64;
                     batch.clear();
                     self.inject("during-data")?;
+                    if copied >= next_prepare {
+                        advance(&upper)?;
+                        next_prepare = copied + 64 * 1024 * 1024;
+                    }
                 }
                 if batch.is_empty() {
-                    first = *logical;
+                    first = logical;
                 }
                 let offset = batch.len();
                 batch.resize(offset + 4096, 0);
-                pool.read_exact_at(&mut batch[offset..], *logical)?;
+                pool.read_exact_at(&mut batch[offset..], logical)?;
             }
             if !batch.is_empty() {
                 upper.write_pages_coalesced(first, &batch).await?;
@@ -273,45 +419,181 @@ impl MemorySave {
                     .delta()
                     .iter()
                     .map(|r| r.logical)
-                    .eq(task.pages.iter().copied()),
+                    .eq(task.pages.iter()),
                 "saved members differ from frozen view"
             );
             let fence = upper.flush().await?;
-            upper.seal(&fence, None).await
+            advance(&upper)?;
+            upper.seal_compact(&fence).await
         })?;
+        drop(advance);
         let data_ns = now();
-        let changes = self.path.with_extension("changes.json");
-        save(
-            &changes,
-            &sealed
-                .pages
-                .iter()
-                .map(|p| json!([p.logical, p.offset]))
-                .collect::<Vec<_>>(),
+        let publication_start = Instant::now();
+        let identity = &sealed.fence.identity;
+        let publication = execute(
+            &self.publisher,
+            &task.catalog,
+            Request::PublishPrepared {
+                descriptor: false,
+                record: candidate,
+                name: task.name.clone(),
+                identity: incremental_dax::prepared::Identity {
+                    owner: identity.owner.clone(),
+                    epoch: identity.epoch,
+                    device: identity.device,
+                    inode: identity.inode,
+                },
+                revision: sealed.layout_revision,
+                generation: task.generation,
+                output: task.output.clone(),
+            },
         )?;
-        let output = Command::new(&task.storage_tool)
-            .arg(&task.catalog)
-            .arg(&task.base)
-            .arg(&task.name)
-            .arg(&sealed.path)
-            .arg(&changes)
-            .arg(task.generation.to_string())
-            .arg(&task.output)
-            .arg("--compact")
-            .output()?;
-        ensure!(
-            output.status.success(),
-            "root publication: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
         self.inject("after-root")?;
-        let ack = json!({"state":"durable", "request_id":task.request_id, "generation":task.generation,
+        let mut ack = json!({"state":"durable", "request_id":task.request_id, "generation":task.generation,
             "epoch":task.epoch, "requested_ns":task.requested_ns, "started_ns":started,
             "data_ns":data_ns, "durable_ns":now(), "copied_bytes":copied, "reused_bytes":reused,
             "sequence":sealed.fence.sequence, "layout_revision":sealed.layout_revision,
-            "path":sealed.path, "manifest":task.output, "recovered":recovered});
+            "path":sealed.path, "manifest":task.output, "recovered":recovered,
+            "publication_ns":publication_start.elapsed().as_nanos() as u64,
+            "preparation_ns":preparation_ns,"preload":preload,"prepared":prepared,
+            "publication":publication});
+        let ack_start = Instant::now();
         save(&self.path.with_extension("ack.json"), &ack)?;
+        ack["ack_save_ns"] = (ack_start.elapsed().as_nanos() as u64).into();
+        ack["ack_saved_ns"] = now().into();
         self.inject("after-ack")?;
         Ok(ack)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use incremental_dax::{
+        catalog::LayerCatalog,
+        repository::ViewRepository,
+        view::{Address, ViewIndex},
+    };
+
+    #[test]
+    fn frozen_ranges_remain_compact_and_reject_overlap() -> Result<()> {
+        let pages: PageRanges = serde_json::from_str("[[0,268435456]]")?;
+        assert_eq!(pages.0.len(), 1);
+        assert_eq!(pages.len(), 65536);
+        assert_eq!(pages.iter().last(), Some(268435456 - 4096));
+        pages.validate(1 << 30)?;
+        let legacy: PageRanges = serde_json::from_str("[0,4096,[8192,8192]]")?;
+        assert_eq!(legacy.0, vec![(0, 16384)]);
+        for bad in ["[[0,8192],[4096,4096]]", "[[1,4096]]", "[[0,0]]"] {
+            assert!(serde_json::from_str::<PageRanges>(bad).is_err());
+        }
+        assert!(pages.validate(4096).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn two_generations_reopen_and_retry_publication_boundaries() -> Result<()> {
+        for fault in [
+            None,
+            Some("during-data"),
+            Some("after-root"),
+            Some("after-ack"),
+        ] {
+            let temp = tempfile::tempdir()?;
+            let directory = temp.path();
+            let catalog = LayerCatalog::new(directory.join("catalog"))?;
+            let repo = ViewRepository::new(catalog.clone())?;
+            let length = 512 * 4096;
+            repo.save_view("base", &ViewIndex::empty(length))?;
+            let runtime = tokio::runtime::Runtime::new()?;
+            let publisher = Publisher::default();
+            execute(
+                &publisher,
+                catalog.root(),
+                Request::Preload {
+                    base: "base".into(),
+                },
+            )?;
+            for epoch in 1..=2 {
+                let pool = directory.join(format!("pool-{epoch}"));
+                fs::write(&pool, vec![epoch as u8; length as usize])?;
+                fs::set_permissions(&pool, fs::Permissions::from_mode(0o400))?;
+                let meta = fs::metadata(&pool)?;
+                let upper = runtime.block_on(OverlayUpper::create(
+                    directory.join(format!("epoch-{epoch}")),
+                    "test",
+                    epoch,
+                    length,
+                    256,
+                ))?;
+                let task_path = directory.join(format!("task-{epoch}.json"));
+                let task = Task {
+                    request_id: format!("request-{epoch}"),
+                    generation: epoch + 1,
+                    epoch,
+                    length,
+                    pool,
+                    pool_device: meta.dev(),
+                    pool_inode: meta.ino(),
+                    pages: (0..length).step_by(4096).collect(),
+                    dirty: (0..length).step_by(4096).collect(),
+                    membership_revision: length / 4096,
+                    catalog: catalog.root().to_path_buf(),
+                    base: if epoch == 1 {
+                        "base".into()
+                    } else {
+                        "view1".into()
+                    },
+                    name: format!("view{epoch}"),
+                    storage_tool: "unused".into(),
+                    output: directory.join(format!("output-{epoch}.json")),
+                    requested_ns: now(),
+                    hold: None,
+                    fault: if epoch == 1 {
+                        fault.map(str::to_owned)
+                    } else {
+                        None
+                    },
+                };
+                save(&task_path, &task)?;
+                let worker = MemorySave::start_with_publisher(
+                    task_path.clone(),
+                    directory.into(),
+                    Some(upper),
+                    publisher.clone(),
+                )?;
+                if fault.is_some() && epoch == 1 {
+                    assert!(worker.wait().is_err());
+                    // A new publisher emulates process recovery; the request ID
+                    // and durable candidate journal determine the same result.
+                    let retry = MemorySave::start(task_path.clone(), directory.into(), None)?;
+                    retry.wait()?;
+                    assert_eq!(retry.status()["request_id"], task.request_id);
+                } else {
+                    worker.wait()?;
+                    assert_eq!(worker.status()["preload"]["base_loads"], 0);
+                }
+                for generation in 1..=epoch {
+                    let handle = repo.load_view(&format!("view{generation}"))?;
+                    for extent in handle.view().lookup(0, length)? {
+                        let Address::Layer { id, offset } = extent.address else {
+                            panic!("missing saved source")
+                        };
+                        let layer = catalog.open_layer(id)?;
+                        let mut bytes = vec![0; extent.length as usize];
+                        File::open(&layer.record().path)?.read_exact_at(&mut bytes, offset)?;
+                        assert_eq!(bytes, vec![generation as u8; extent.length as usize]);
+                    }
+                }
+                execute(
+                    &publisher,
+                    catalog.root(),
+                    Request::Preload {
+                        base: format!("view{epoch}"),
+                    },
+                )?;
+            }
+        }
+        Ok(())
     }
 }

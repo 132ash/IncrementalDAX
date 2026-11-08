@@ -769,7 +769,7 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         mutex_unlock(&d->lock);
         return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
     }
-    if ((_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12) || cmd == IDAX_RECEIPTS || (_IOC_NR(cmd) >= 20 && _IOC_NR(cmd) <= 22) || cmd == IDAX_PREPARE_RANGES || cmd == IDAX_PREPARE_MEMORY || cmd == IDAX_DURABLE_ACK || cmd == IDAX_DUMP_MEMORY || cmd == IDAX_MEMORY_MEMBERS)
+    if ((_IOC_NR(cmd) >= 6 && _IOC_NR(cmd) <= 12) || cmd == IDAX_RECEIPTS || (_IOC_NR(cmd) >= 20 && _IOC_NR(cmd) <= 22) || cmd == IDAX_PREPARE_RANGES || cmd == IDAX_PREPARE_MEMORY || cmd == IDAX_DURABLE_ACK || cmd == IDAX_DUMP_MEMORY || cmd == IDAX_MEMORY_MEMBERS || cmd == IDAX_MEMORY_BLOCKS || cmd == IDAX_FROZEN_BLOCKS)
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {

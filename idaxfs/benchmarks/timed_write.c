@@ -7,6 +7,19 @@
 enum { TIMED_SAMPLES = 32768 };
 static double timed_seconds;
 static unsigned window_kib;
+static unsigned sync_cycles;
+
+static void writeback_stats(const char *stage, unsigned threads) {
+    if (control < 0) return;
+    struct idax_writeback_stats s = {.id=(unsigned)view};
+    assert(!ioctl(control, IDAX_WRITEBACK_STATS, &s));
+    printf("{\"test\":\"writeback_stages\",\"stage\":\"%s\",\"threads\":%u,\"flushes\":%llu,\"flush_ns\":%llu,\"wrprotect_ns\":%llu,\"sources\":[", stage, threads, s.flushes, s.flush_ns, s.wrprotect_ns);
+    for (unsigned i=0; i<IDAX_WB_SOURCES; i++) {
+        struct idax_writeback_source *p=&s.source[i];
+        printf("%s{\"rounds\":%llu,\"pages\":%llu,\"wait_ns\":%llu,\"work_ns\":%llu,\"snapshot_ns\":%llu,\"submit_ns\":%llu,\"bio_wait_ns\":%llu}", i ? "," : "", p->rounds, p->completed_pages, p->wait_ns, p->work_ns, p->snapshot_ns, p->submit_ns, p->bio_wait_ns);
+    }
+    puts("]}");
+}
 static unsigned timed_version(uint64_t iteration) {
     return 2 + ((uint64_t)case_id * 65536 + iteration) % ((1U << 24) - 2);
 }
@@ -83,13 +96,19 @@ static void *timed_worker(void *arg) {
                 check(buf,file,page,value,1); w->verified++;
             }
         }
-        if (!(i%64) && now()>=deadline) break;
+        if (sync_cycles && w->mode==8) {
+            if (w->syncs == sync_cycles/w->threads) break;
+        } else if (!(i%64) && now()>=deadline) break;
     }
     return NULL;
 }
 static void timed_bench(unsigned mode,unsigned threads) {
     static const char *names[]={"write_same_random_4k","write_many_random_4k","write_many_seq_64k","mixed_paired_4k","concurrent_fsync"};
     unsigned count=mode==6 ? SEQ_PAGES : 1; case_id++;
+    if (sync_cycles && mode==8) {
+        assert(!(sync_cycles%threads));
+        initialize(1);
+    }
     if (mode==7) { initialize(1); for(unsigned i=0;i<(unsigned)files*pages;i++) atomic_store(&generations[i],0); }
     pthread_t ids[MAX_THREADS]; struct timed_worker ws[MAX_THREADS]={0};
     assert(!pthread_barrier_init(&gate,NULL,threads+1));
@@ -99,6 +118,7 @@ static void timed_bench(unsigned mode,unsigned threads) {
         assert(ws[t].latency && ws[t].sync_latency && !pthread_create(&ids[t],NULL,timed_worker,&ws[t]));
     }
     int b=pthread_barrier_wait(&gate); assert(!b || b==PTHREAD_BARRIER_SERIAL_THREAD);
+    writeback_stats("before", threads);
 #ifdef P11_PROFILE
     p11_profile_start(names[mode-4], threads, count*PAGE);
 #endif
@@ -106,6 +126,7 @@ static void timed_bench(unsigned mode,unsigned threads) {
     b=pthread_barrier_wait(&gate); assert(!b || b==PTHREAD_BARRIER_SERIAL_THREAD);
     for(unsigned t=0;t<threads;t++) assert(!pthread_join(ids[t],NULL));
     double elapsed=now()-start; assert(!getrusage(RUSAGE_SELF,&after) && !pthread_barrier_destroy(&gate));
+    writeback_stats("after", threads);
 #ifdef P11_PROFILE
     p11_profile_stop();
 #endif
@@ -131,7 +152,8 @@ static void timed_bench(unsigned mode,unsigned threads) {
     status(names[mode-4]);
 }
 int main(int argc,char **argv) {
-    assert(argc==9); window_kib=strtoul(argv[8],NULL,10); assert(!window_kib || !(window_kib%4)); unsigned mib=atoi(argv[2]); files=atoi(argv[3]); timed_seconds=atof(argv[5]); view=atoi(argv[6]);
+    assert(argc==9 || argc==10); sync_cycles=argc==10 ? atoi(argv[9]) : 0;
+    window_kib=strtoul(argv[8],NULL,10); assert(!window_kib || !(window_kib%4)); unsigned mib=atoi(argv[2]); files=atoi(argv[3]); timed_seconds=atof(argv[5]); view=atoi(argv[6]);
     assert(files>0 && files<=MAX_FILES && !(mib%files) && mib/files>=64 && timed_seconds>0);
     pages=mib*256/files; assert(!(pages&(pages-1))); cpus=sysconf(_SC_NPROCESSORS_ONLN);
     versions=calloc((size_t)files*pages,sizeof(*versions)); generations=calloc((size_t)files*pages,sizeof(*generations)); assert(versions && generations);

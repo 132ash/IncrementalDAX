@@ -96,6 +96,7 @@ int idax_upper_register(struct idax_upper *, const struct idax_stage_range *, u3
 int idax_upper_dump(struct idax_upper *, struct idax_change *, u32 count);
 int idax_upper_flush(struct idax_upper *upper);
 int idax_upper_memory_dump(struct idax_upper *, struct idax_change *, u32);
+int idax_upper_memory_blocks(struct idax_upper *, struct idax_memory_block *, u32, u64 *);
 int idax_upper_sync_range(struct idax_upper *, u64, u64, bool);
 void idax_upper_quiesce(struct idax_upper *upper, bool quiesced);
 /* Returns a referenced canonical RAM page, never a DAX entry. */

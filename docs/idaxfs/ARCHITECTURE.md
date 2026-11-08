@@ -61,8 +61,8 @@ chunk 是连续 64 个 4 KiB 页组成的索引块，每块用位图标记本代
 | [guest 驱动](../linux/idax/) | 分层读取、私有页、写回、映射与 checkpoint 状态机 |
 | [Linux 补丁](../linux/patches/) | ext4 普通 I/O、DAX 缺页、写检查和映射生命周期回调 |
 | [宿主控制](../linux/qemu/) | 文件绑定、地址分配、事务记录、恢复与视图切换 |
-| [后端服务](../src/bin/idax-overlaybd.rs) | NBD 请求、OverlayBD upper、写入回执和同步 |
+| [后端服务](../src/bin/idax-overlaybd.rs) | NBD/ublk 请求、OverlayBD upper、写入回执和同步 |
 
-NBD 是网络块设备协议；本实验用本机 Unix socket 在 QEMU 和后端服务间传送私有页写回。文件系统及存储核心以独立实例运行，AgentENV 作为实验对照和 OverlayBD 兼容来源。
+NBD 通过本机 Unix socket 传送私有页写回；可选 ublk 通过 Linux 用户态块设备接口传送相同请求。第 18 轮的常驻发布、提前写出和紧凑控制描述见[实现说明](../performance/18-checkpoint-pipeline/docs/IMPLEMENTATION.md)。文件系统及存储核心以独立实例运行，AgentENV 作为实验对照和 OverlayBD 兼容来源。
 
 [三步优化与改动](CHANGES.md) · [测试方案](TESTING.md) · [当前性能与正确性结果](RESULTS.md) · [第 16 轮实验](../performance/16-checkpoint-handoff/README.md)

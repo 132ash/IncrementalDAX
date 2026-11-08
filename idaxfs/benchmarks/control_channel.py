@@ -16,6 +16,8 @@ class Channel:
         self.pending = {}
         self.on_event = None
         self.wait_ns = 0
+        self.metrics = dict(encode_ns=0, decode_ns=0, send_bytes=0, receive_bytes=0,
+                            prepared_bytes=0)
 
     def _write(self, data):
         data = memoryview(data)
@@ -29,7 +31,11 @@ class Channel:
         message = dict(name=name, value=value)
         if isinstance(value, bytes):
             message = dict(name=name, binary_bytes=len(value))
-        self._write((json.dumps(message, separators=(',', ':')) + '\n').encode())
+        start = time.perf_counter_ns()
+        encoded = (json.dumps(message, separators=(',', ':')) + '\n').encode()
+        self.metrics['encode_ns'] += time.perf_counter_ns() - start
+        self.metrics['send_bytes'] += len(encoded)
+        self._write(encoded)
         if isinstance(value, bytes):
             self._write(value)
         self.stream.flush()
@@ -42,7 +48,12 @@ class Channel:
                 line = self.stream.readline(64 << 20)
                 if not line or not line.endswith(b'\n'):
                     raise RuntimeError('checkpoint control channel closed or oversized message')
+                start_decode = time.perf_counter_ns()
                 message = json.loads(line)
+                self.metrics['decode_ns'] += time.perf_counter_ns() - start_decode
+                self.metrics['receive_bytes'] += len(line)
+                if message['name'] == 'CMP_PREPARED':
+                    self.metrics['prepared_bytes'] += len(line)
                 key = message['name']
                 value = message.get('value')
                 if 'binary_bytes' in message:
@@ -70,8 +81,14 @@ class Channel:
 
     def _record(self, direction, message):
         if self.log:
+            def compact(value):
+                if isinstance(value, list):
+                    return dict(items=len(value)) if len(value) > 16 else [compact(v) for v in value]
+                if isinstance(value, dict):
+                    return {k: compact(v) for k, v in value.items()}
+                return value
             self.log.write(json.dumps(dict(direction=direction, monotonic_ns=time.monotonic_ns(),
-                                          **message)) + '\n')
+                                          **compact(message))) + '\n')
             self.log.flush()
 
     def close(self):

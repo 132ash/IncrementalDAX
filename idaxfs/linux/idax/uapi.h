@@ -100,6 +100,7 @@ struct idax_reclaim_stats {
 struct idax_writeback_source {
     __u64 rounds, submitted_pages, completed_pages, redirtied_pages, errors;
     __u64 wait_ns, work_ns, last_start_ns, last_end_ns;
+    __u64 snapshot_ns, submit_ns, bio_wait_ns;
 };
 struct idax_writeback_stats {
     __u32 id, reserved;
@@ -126,6 +127,12 @@ struct idax_checkpoint_stats {
 /* DUMP_MEMORY returns logical members; offset is one when copying is needed. */
 #define IDAX_DUMP_MEMORY _IOWR('I', 28, struct idax_checkpoint)
 #define IDAX_MEMORY_MEMBERS _IOWR('I', 29, struct idax_checkpoint)
+/* Compact membership: one block covers 64 logical pages. scanned_inodes
+ * returns the membership revision (monotonic page count within this upper).
+ * count is block capacity on input and emitted blocks on output. */
+struct idax_memory_block { __u64 logical, members, dirty; };
+#define IDAX_MEMORY_BLOCKS _IOWR('I', 30, struct idax_checkpoint)
+#define IDAX_FROZEN_BLOCKS _IOWR('I', 31, struct idax_checkpoint)
 struct idax_pool_attach { __u32 id, reserved; __u64 binding, generation; };
 #define IDAX_ATTACH_POOL _IOW('I', 25, struct idax_pool_attach)
 #define IDAX_MAX_VIEWS 16

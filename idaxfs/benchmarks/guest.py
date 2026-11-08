@@ -63,7 +63,7 @@ def run(args, *a, **kw):
         command = ['/host/build/p11-timed-write', root, str(config['dataset_mib']),
                    str(config['files']), ','.join(map(str, config['read_threads'])),
                    str(config['read_seconds']), str(attached.get('view', -1)), config['write_modes'],
-                   str(config['window_kib'])]
+                   str(config['window_kib']), str(config.get('sync_cycles', 0))]
     elif config.get('p09_suite') == 'range':
         command = ['/host/build/p09-range-fairness', root, str(config['dataset_mib']),
                    str(config['files']), ','.join(map(str, config['range_readers'])),

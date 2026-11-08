@@ -18,6 +18,10 @@ class Change(C.Structure):
     _fields_ = [('logical', C.c_uint64), ('offset', C.c_uint64)]
 
 
+class MemoryBlock(C.Structure):
+    _fields_ = [('logical', C.c_uint64), ('members', C.c_uint64), ('dirty', C.c_uint64)]
+
+
 def emit(marker, value):
     print('P17M_' + marker, json.dumps(value), flush=True)
 
@@ -102,6 +106,16 @@ def main():
     members = (Change * capacity)()
     result = s.command(ctl, 29, view, 2, entries=C.addressof(members), count=capacity)
     registered = [p.logical for p in members[:result.count]]
+    def compact(number):
+        blocks = (MemoryBlock * capacity)()
+        value = s.command(ctl, number, view, 2, entries=C.addressof(blocks), count=capacity)
+        rows = [(b.logical, b.members, b.dirty) for b in blocks[:value.count]]
+        all_pages = [logical + n * s.PAGE for logical, mask, _ in rows for n in range(64) if mask & (1 << n)]
+        dirty = [logical + n * s.PAGE for logical, _, mask in rows for n in range(64) if mask & (1 << n)]
+        assert value.scanned_inodes == len(all_pages)
+        return rows, all_pages, dirty
+    assert set(registered) <= set(compact(30)[1])
+    s.expect_error(lambda: s.command(ctl, 30, view, 3), {errno.EINVAL})
     class Range(C.Structure):
         _fields_ = [('extent', s.Extent), ('physical', C.c_uint64)]
     initial = (Range * len(registered))(*[Range(s.Extent(p, binding['offset']+p, s.PAGE,
@@ -114,8 +128,15 @@ def main():
     prep = s.command(ctl, 26, view, 2, fd=fd)
     changes = (Change * prep.count)()
     s.command(ctl, 28, view, 2, entries=C.addressof(changes), count=prep.count)
+    blocks, compact_pages, compact_dirty = compact(31)
+    assert compact_pages == [p.logical for p in changes]
+    assert compact_dirty == [p.logical for p in changes if p.offset]
+    assert compact(31) == (blocks, compact_pages, compact_dirty)
+    s.expect_error(lambda: s.command(ctl, 31, view, 1), {errno.ESTALE})
+    s.expect_error(lambda: s.command(ctl, 30, view, 2), {errno.EINVAL})
     emit('CUT', dict(pages=[p.logical for p in changes], registered=registered,
                     dirty=[p.logical for p in changes if p.offset],
+                    compact_blocks=len(blocks), compact_replay=True,
                     prepare_ns=time.perf_counter_ns()-started))
     s.wait_file(work / 'verified.json')
     if params.get('idax.persist') == '1':

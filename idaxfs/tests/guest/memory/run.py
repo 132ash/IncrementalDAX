@@ -56,6 +56,9 @@ def main():
         pool = s.Pool(manifest['length'], preserve_ept=True)
         binding = pool.bind(vm.qmp, writable=True)
         s.save(work / 'pool1.json', binding)
+        controller = MemoryCheckpoint(work / 'checkpoint', service, manifest['catalog'], ROOT / 'target/debug/idax-control')
+        if args.persist:
+            s.save(work / 'publication-preparation.json', controller.prepare('view1'))
         vm.qmp.execute('cont')
         vm.wait('P17M_DIRTY')
         before = service.call('metrics')
@@ -88,7 +91,6 @@ def main():
         assert 'deleted' not in listing and 'renamed' in listing and 'link' in listing
         ack = durable_ack = None
         if args.persist:
-            controller = MemoryCheckpoint(work / 'checkpoint', service, manifest['catalog'], ROOT / 'target/debug/idax-control')
             s.save(work / 'reserved.json', controller.stage_frame(binding, cut['pages'], 2, set(cut['registered'])))
         s.save(work / 'verified.json', {})
         if args.persist:

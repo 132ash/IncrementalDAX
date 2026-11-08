@@ -1226,6 +1226,35 @@ int idax_upper_memory_dump(struct idax_upper *u, struct idax_change *out, u32 co
     return n;
 }
 
+int idax_upper_memory_blocks(struct idax_upper *u, struct idax_memory_block *out,
+                             u32 capacity, u64 *revision)
+{
+    struct private_page *p;
+    unsigned long index;
+    u32 n = 0;
+    int ret;
+    idax_upper_lock(u);
+    xa_for_each(&u->pages, index, p) {
+        u64 logical = (index & ~63UL) << PAGE_SHIFT;
+        u64 bit = 1ULL << (index & 63);
+        if (!n || out[n - 1].logical != logical) {
+            if (n == capacity) {
+                ret = -ENOSPC;
+                goto out;
+            }
+            out[n++] = (struct idax_memory_block) { .logical = logical };
+        }
+        out[n - 1].members |= bit;
+        if (p->dirty || p->mapped_writable)
+            out[n - 1].dirty |= bit;
+    }
+    *revision = u->count;
+    ret = n;
+out:
+    idax_upper_unlock(u);
+    return ret;
+}
+
 void idax_upper_quiesce(struct idax_upper *u, bool quiesced)
 {
     if (!quiesced) {
@@ -1334,7 +1363,7 @@ static int flush_quiesced(struct idax_upper *u)
 #define IDAX_WRITEBACK_BATCH 64
 /* A bounded I/O window, with metadata held only for one 64-page snapshot.
  * 64 reproduces the previous submission schedule for controlled ablation. */
-static unsigned int writeback_window_pages = 256;
+static unsigned int writeback_window_pages = 4096;
 static int set_writeback_window(const char *val, const struct kernel_param *kp)
 {
     unsigned int n;
@@ -1441,7 +1470,11 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
     struct resident_snapshot *batch;
     unsigned long index = budget == UINT_MAX ? first : u->writeback_cursor;
     unsigned int window = min(writeback_window_pages, budget);
-    unsigned int count = 0, allocated = 0;
+    unsigned int slots = DIV_ROUND_UP(window, IDAX_WRITEBACK_BATCH);
+    unsigned int counts[4096 / IDAX_WRITEBACK_BATCH] = {0};
+    unsigned int count = 0, allocated = 0, head = 0, tail = 0, pending = 0;
+    u64 snapshot_ns = 0, submit_ns = 0, bio_wait_ns = 0, tick;
+    bool exhausted = false;
     int ret = 0;
 
     down_write(&u->lock);
@@ -1451,36 +1484,43 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
         return ret;
     }
     up_write(&u->lock);
-    batch = kcalloc(window, sizeof(*batch), GFP_NOIO);
-    if (!batch)
-        return -ENOMEM;
-    while (count < budget) {
-        unsigned int n = 0, i;
+    batch = kcalloc(slots * IDAX_WRITEBACK_BATCH, sizeof(*batch), GFP_NOIO);
+    if (!batch) return -ENOMEM;
+    /* Complete one group before reusing its slots. Other groups stay in flight.
+     * Each snapshot retains its page sequence until completion. */
+    while (!exhausted || pending) {
+        unsigned int n, i, first_slot;
         int io_ret;
-        while (n < min(window, budget - count)) {
+        while (!exhausted && pending < slots && count < budget) {
+            unsigned int n = tail * IDAX_WRITEBACK_BATCH;
             struct private_page *p;
             unsigned int nr = 0, end;
             bool mapped = false;
 
+            tick = ktime_get_ns();
+
             down_write(&u->lock);
             ret = u->error;
-            while (!ret && nr < min_t(unsigned int, IDAX_WRITEBACK_BATCH,
-                                      min(window, budget - count) - n) &&
+            while (!ret && nr < min_t(unsigned int, IDAX_WRITEBACK_BATCH, budget - count) &&
                    (p = xa_find(&u->pages, &index, last, XA_MARK_0))) {
                 batch[n + nr].page = p;
                 batch[n + nr++].index = index++;
             }
             up_write(&u->lock);
-            if (ret || !nr)
+            if (ret || !nr) {
+                exhausted = true;
                 break;
+            }
             end = n + nr;
             while (!stable && allocated < end) {
                 batch[allocated].scratch = folio_alloc(GFP_NOIO, 0);
                 if (!batch[allocated].scratch) { ret = -ENOMEM; break; }
                 allocated++;
             }
-            if (ret)
+            if (ret) {
+                exhausted = true;
                 break;
+            }
             idax_upper_lock(u);
             for (i = n; !stable && i < end; i++)
                 mapped |= batch[i].page->mapped_writable;
@@ -1508,13 +1548,29 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
             idax_upper_unlock(u);
             if (mapped)
                 up_write(u->fault_gate);
+            snapshot_ns += ktime_get_ns() - tick;
+            tick = ktime_get_ns();
             ret = queue_snapshots(u, batch + n, nr);
-            n = end;
-            if (ret)
+            submit_ns += ktime_get_ns() - tick;
+            counts[tail] = nr;
+            count += nr;
+            pending++;
+            tail = (tail + 1) % slots;
+            if (ret) {
+                exhausted = true;
                 break;
+            }
         }
+        if (count == budget)
+            exhausted = true;
+        if (!pending)
+            break;
+        first_slot = head * IDAX_WRITEBACK_BATCH;
+        n = counts[head];
         /* Drain on every exit, including allocation or submission errors. */
-        io_ret = wait_snapshots(batch, n);
+        tick = ktime_get_ns();
+        io_ret = wait_snapshots(batch + first_slot, n);
+        bio_wait_ns += ktime_get_ns() - tick;
         if (io_ret)
             ret = io_ret;
         idax_upper_lock(u);
@@ -1524,18 +1580,18 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
             u->error = io_ret;
         {
             for (i = 0; i < n; i++) {
-                struct private_page *p = batch[i].page;
-                if (!batch[i].submitted)
+                struct private_page *p = batch[first_slot + i].page;
+                if (!batch[first_slot + i].submitted)
                     continue;
                 u->wb.queued_pages--;
-                if (batch[i].status)
+                if (batch[first_slot + i].status)
                     continue;
                 u->write_bytes += PAGE_SIZE;
                 u->wb.source[u->wb_source].completed_pages++;
-                if (p->sequence == batch[i].sequence) {
+                if (p->sequence == batch[first_slot + i].sequence) {
                     p->dirty = false;
                     atomic64_dec(&u->dirty_count);
-                    xa_clear_mark(&u->pages, batch[i].index, XA_MARK_0);
+                    xa_clear_mark(&u->pages, batch[first_slot + i].index, XA_MARK_0);
                 } else
                     u->wb.source[u->wb_source].redirtied_pages++;
             }
@@ -1543,10 +1599,11 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
         idax_upper_unlock(u);
         if (stable)
             for (i = 0; i < n; i++)
-                folio_put(batch[i].scratch);
-        count += n;
-        if (ret || !n)
-            break;
+                folio_put(batch[first_slot + i].scratch);
+        pending--;
+        head = (head + 1) % slots;
+        if (ret)
+            exhausted = true;
         cond_resched();
     }
     if (budget != UINT_MAX)
@@ -1554,6 +1611,11 @@ static int flush_resident(struct idax_upper *u, unsigned int budget, bool stable
     while (allocated)
         folio_put(batch[--allocated].scratch);
     kfree(batch);
+    idax_upper_lock(u);
+    u->wb.source[u->wb_source].snapshot_ns += snapshot_ns;
+    u->wb.source[u->wb_source].submit_ns += submit_ns;
+    u->wb.source[u->wb_source].bio_wait_ns += bio_wait_ns;
+    idax_upper_unlock(u);
     return ret;
 }
 

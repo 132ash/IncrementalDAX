@@ -4,6 +4,7 @@ The service owns disk I/O; BindingManager owns immutable VMM ranges. The guest
 controller supplies only logical changes and acknowledges installation.
 """
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -26,20 +27,29 @@ class OverlayService:
         self.data = Path(self.sockets.name) / 'nbd'
         self.control = Path(self.sockets.name) / 'control'
         self.log = (self.directory / 'service.log').open('w')
-        self.process = subprocess.Popen([str(tool), str(self.directory), str(self.data),
-            str(self.control), str(length)], stdout=self.log, stderr=subprocess.STDOUT)
+        self.transport = os.environ.get('IDAX_BLOCK_TRANSPORT', 'nbd')
+        require(self.transport in ('nbd', 'ublk'), 'unknown block transport')
+        command = [str(tool), str(self.directory), str(self.data), str(self.control), str(length)]
+        if self.transport == 'ublk':
+            command = ['sudo', '-n', 'setpriv', '--reuid', str(os.getuid()), '--regid', str(os.getgid()),
+                       '--init-groups', '--inh-caps=+sys_admin', '--ambient-caps=+sys_admin', '--',
+                       *command, '--ublk']
+        self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT)
         try:
             start = time.monotonic()
             while not self.control.exists():
                 if self.process.poll() is not None or time.monotonic() - start > 15:
                     raise RuntimeError('OverlayBD service did not start')
                 time.sleep(.02)
+            self.pid = self.call('metrics')['process_id']
         except BaseException:
             self.close()
             raise
 
     @property
     def drive(self):
+        if self.transport == 'ublk':
+            return json.loads((self.directory / 'ublk.json').read_text())['device']
         return f'nbd:unix:{self.data}'
 
     def call(self, operation, *, expand_receipts=True, **kwargs):
@@ -63,15 +73,19 @@ class OverlayService:
         for worker in self.storage_workers.values():
             worker.close()
         self.storage_workers.clear()
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait(timeout=10)
-        self.log.close()
-        self.sockets.cleanup()
+        try:
+            if self.transport == 'ublk' and self.process.poll() is None and self.control.exists():
+                self.call('stop_ublk')
+        finally:
+            if self.process.poll() is None:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=10)
+            self.log.close()
+            self.sockets.cleanup()
 
 
 class StorageWorker:

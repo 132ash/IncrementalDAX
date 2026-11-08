@@ -88,23 +88,52 @@ impl ViewIndex {
             node: &Option<Arc<Node>>,
             bits: u32,
             base: u64,
-            out: &mut ViewIndex,
+            runs: &mut Vec<Extent>,
         ) -> Result<()> {
             if let Some(n) = node {
                 if bits == 0 {
                     for span in &n.spans {
-                        *out =
-                            out.apply(base * PAGE_SIZE + span.offset, span.length, span.address)?;
+                        let offset = base * PAGE_SIZE + span.offset;
+                        if let Some(last) = runs.last_mut().filter(|last| {
+                            last.offset + last.length == offset
+                                && last.address.advance(last.length) == span.address
+                        }) {
+                            last.length += span.length;
+                        } else {
+                            runs.push(Extent {
+                                offset,
+                                length: span.length,
+                                address: span.address,
+                            });
+                        }
                     }
                 } else {
-                    visit(&n.left, bits - 1, base, out)?;
-                    visit(&n.right, bits - 1, base | (1 << (bits - 1)), out)?;
+                    visit(&n.left, bits - 1, base, runs)?;
+                    visit(&n.right, bits - 1, base | (1 << (bits - 1)), runs)?;
                 }
             }
             Ok(())
         }
         let mut out = Self::chunked(self.length);
-        visit(&self.root, BITS, 0, &mut out)?;
+        let mut runs = Vec::new();
+        visit(&self.root, BITS, 0, &mut runs)?;
+        if runs
+            .iter()
+            .all(|r| r.offset % PAGE_SIZE == 0 && r.length % PAGE_SIZE == 0)
+        {
+            let pages: Vec<_> = runs
+                .iter()
+                .flat_map(|r| {
+                    (0..r.length)
+                        .step_by(PAGE_SIZE as usize)
+                        .map(move |delta| (r.offset + delta, r.address.advance(delta)))
+                })
+                .collect();
+            return out.apply_pages(&pages);
+        }
+        for run in runs {
+            out = out.apply(run.offset, run.length, run.address)?;
+        }
         Ok(out)
     }
     pub fn len(&self) -> u64 {

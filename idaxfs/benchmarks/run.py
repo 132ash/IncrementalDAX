@@ -28,6 +28,7 @@ SETTINGS = dict(dataset_mib=int(setting('DATA_MIB', 256)), files=int(setting('FI
     read_sizes=[int(x) for x in setting('SIZES', '4096,65536').split(',')],
     read_seconds=float(setting('SECONDS', 5)), read_layouts=['many'],
     p09_suite=setting('SUITE', 'read'), write_modes=setting('WRITE_MODES', '4,5,6,7,8'),
+    sync_cycles=int(setting('SYNC_CYCLES', 0)),
     initial_zero_mib=0, window_kib=0, profile=False, single_page_semantics=False,
     compact_handoff=True, cold_read=False,
     direct_verify=setting('DIRECT_VERIFY', 0) == '1',

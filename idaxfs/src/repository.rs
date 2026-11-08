@@ -76,6 +76,25 @@ impl ViewRepository {
     pub fn pin(&self, view: &ViewIndex) -> Result<ViewHandle> {
         self.pin_counted(view).map(|(handle, _)| handle)
     }
+    /// Persist reusable base nodes without replacing its named publication.
+    pub fn cache_view(&self, view: &ViewIndex) -> Result<(ViewHandle, SaveStats)> {
+        let _transaction = self.transaction()?;
+        let start = Instant::now();
+        let (handle, pin) = self.pin_counted(view)?;
+        let pin_ms = start.elapsed().as_secs_f64() * 1000.0;
+        let start = Instant::now();
+        let (_, index) = view.persist_profiled(self.catalog.root())?;
+        Ok((
+            handle,
+            SaveStats {
+                pin_ms,
+                pin,
+                index,
+                index_ms: start.elapsed().as_secs_f64() * 1000.0,
+                publish_ms: 0.0,
+            },
+        ))
+    }
     pub fn prepare_view(
         &self,
         view: &ViewIndex,

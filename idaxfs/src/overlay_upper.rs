@@ -18,9 +18,15 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{btree_map::Entry, BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    os::{
+        fd::AsRawFd,
+        unix::fs::{MetadataExt, PermissionsExt},
+    },
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicI32, AtomicU64, Ordering},
+        mpsc, Arc,
+    },
     time::Instant,
 };
 
@@ -103,6 +109,8 @@ pub struct FlushStats {
     pub clean: u64,
     pub storage_sync_ns: u64,
     pub metadata_sync_ns: u64,
+    pub data_only_calls: u64,
+    pub data_index_calls: u64,
 }
 
 pub const CHUNK_PAGES: u64 = 64;
@@ -161,6 +169,82 @@ pub struct WriteStats {
     pub stable_rewrite_pages: u64,
     pub mapping_changes: u64,
     pub data_bytes: u64,
+    pub writeback_hints: u64,
+    pub writeback_hint_ns: u64,
+}
+
+/// One coalescing writeback worker. The durable fence still waits for fsync.
+struct DataWriteback {
+    sender: Option<mpsc::SyncSender<()>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+    calls: Arc<AtomicU64>,
+    elapsed: Arc<AtomicU64>,
+    error: Arc<AtomicI32>,
+}
+impl DataWriteback {
+    fn start(path: &Path) -> Result<Self> {
+        let file = File::open(path)?;
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let calls = Arc::new(AtomicU64::new(0));
+        let elapsed = Arc::new(AtomicU64::new(0));
+        let error = Arc::new(AtomicI32::new(0));
+        let (c, t, e) = (calls.clone(), elapsed.clone(), error.clone());
+        let worker = std::thread::Builder::new()
+            .name("idax-writeback".into())
+            .spawn(move || {
+                while receiver.recv().is_ok() {
+                    let start = Instant::now();
+                    // Submit dirty data early. No durability is acknowledged here.
+                    let rc = unsafe {
+                        libc::sync_file_range(file.as_raw_fd(), 0, 0, libc::SYNC_FILE_RANGE_WRITE)
+                    };
+                    c.fetch_add(1, Ordering::Relaxed);
+                    t.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                    if rc != 0 {
+                        e.store(
+                            std::io::Error::last_os_error()
+                                .raw_os_error()
+                                .unwrap_or(libc::EIO),
+                            Ordering::Release,
+                        );
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self {
+            sender: Some(sender),
+            worker: Some(worker),
+            calls,
+            elapsed,
+            error,
+        })
+    }
+    fn check(&self) -> Result<()> {
+        let error = self.error.load(Ordering::Acquire);
+        ensure!(
+            error == 0,
+            "data writeback: {}",
+            std::io::Error::from_raw_os_error(error)
+        );
+        Ok(())
+    }
+    fn nudge(&self) -> Result<()> {
+        self.check()?;
+        match self.sender.as_ref().unwrap().try_send(()) {
+            Ok(()) | Err(mpsc::TrySendError::Full(())) => Ok(()),
+            Err(mpsc::TrySendError::Disconnected(())) => {
+                anyhow::bail!("data writeback worker stopped")
+            }
+        }
+    }
+}
+impl Drop for DataWriteback {
+    fn drop(&mut self) {
+        self.sender.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
 }
 
 pub struct OverlayUpper {
@@ -169,6 +253,7 @@ pub struct OverlayUpper {
     /// The same payload handle owned by LSMT. Existing nonzero slots can be
     /// overwritten without rebuilding an unchanged logical mapping.
     payload: Option<Arc<LocalFile>>,
+    data_writeback: Option<DataWriteback>,
     state: State,
     /// Coalesced bounded delivery queue; the epoch delta survives draining it.
     pending: BTreeMap<u64, Receipt>,
@@ -227,8 +312,9 @@ impl OverlayUpper {
             seal_eof: None,
         };
         let mut upper = Self {
-            directory,
+            directory: directory.clone(),
             file: Some(file),
+            data_writeback: Some(DataWriteback::start(&directory.join("upper.data"))?),
             payload: Some(data),
             state,
             pending: BTreeMap::new(),
@@ -271,8 +357,13 @@ impl OverlayUpper {
     pub fn flush_stats(&self) -> &FlushStats {
         &self.flush_stats
     }
-    pub fn write_stats(&self) -> &WriteStats {
-        &self.write_stats
+    pub fn write_stats(&self) -> WriteStats {
+        let mut stats = self.write_stats.clone();
+        if let Some(worker) = &self.data_writeback {
+            stats.writeback_hints = worker.calls.load(Ordering::Relaxed);
+            stats.writeback_hint_ns = worker.elapsed.load(Ordering::Relaxed);
+        }
+        stats
     }
     pub fn layout_revision(&self) -> u64 {
         self.state.layout_revision
@@ -559,7 +650,19 @@ impl OverlayUpper {
                 *queued = receipt.clone();
             }
         }
+        let before = self.write_stats.data_bytes >> 20;
         self.write_stats.data_bytes += bytes.len() as u64;
+        if self.write_stats.data_bytes >> 20 != before {
+            if let Err(error) = self
+                .data_writeback
+                .as_ref()
+                .context("writeback worker missing")?
+                .nudge()
+            {
+                self.failed = true;
+                return Err(error);
+            }
+        }
         Ok(receipts)
     }
 
@@ -581,6 +684,12 @@ impl OverlayUpper {
     /// Both the OverlayBD data and recovery index precede the durable fence.
     pub async fn flush(&mut self) -> Result<Fence> {
         self.writable()?;
+        if let Some(worker) = &self.data_writeback {
+            if let Err(error) = worker.check() {
+                self.failed = true;
+                return Err(error);
+            }
+        }
         self.flush_stats.calls += 1;
         if self.fence_valid && self.durable_sequence == self.sequence() {
             self.flush_stats.clean += 1;
@@ -590,7 +699,21 @@ impl OverlayUpper {
             });
         }
         let start = Instant::now();
-        let result = self.writable()?.sync().await;
+        let result = if !self.layout_dirty && self.layout_updates.is_empty() {
+            // Stable slots leave the LSMT recovery index unchanged. Its last
+            // durable layout already names every overwritten byte; fdatasync
+            // covers data and metadata needed to retrieve those bytes.
+            self.flush_stats.data_only_calls += 1;
+            let path = self.path();
+            async {
+                tokio::task::spawn_blocking(move || File::open(path)?.sync_data()).await??;
+                Ok::<_, anyhow::Error>(())
+            }
+            .await
+        } else {
+            self.flush_stats.data_index_calls += 1;
+            self.writable()?.sync().await
+        };
         self.flush_stats.storage_sync_ns += start.elapsed().as_nanos() as u64;
         if let Err(error) = result {
             self.failed = true;
@@ -843,8 +966,9 @@ impl OverlayUpper {
             }
         }
         Ok(Self {
-            directory,
+            directory: directory.clone(),
             file: Some(file),
+            data_writeback: Some(DataWriteback::start(&directory.join("upper.data"))?),
             payload: Some(payload),
             durable_sequence: 0,
             fence_valid: false,
@@ -876,9 +1000,10 @@ impl OverlayUpper {
             "seal recovery incomplete"
         );
         Ok(Self {
-            directory,
+            directory: directory.clone(),
             file: None,
             payload: None,
+            data_writeback: None,
             durable_sequence: state.sequence,
             fence_valid: true,
             layout_dirty: false,
@@ -1047,6 +1172,26 @@ pub async fn recover_seal(directory: impl AsRef<Path>) -> Result<SealedUpper> {
 #[cfg(test)]
 mod receipt_cursor_tests {
     use super::*;
+
+    #[test]
+    fn background_writeback_error_reaches_the_fence() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        tokio::runtime::Runtime::new()?.block_on(async {
+            let mut upper =
+                OverlayUpper::create(directory.path().join("upper"), "error", 1, 2 << 20, 256)
+                    .await?;
+            upper.write_pages_coalesced(0, &vec![7; 1 << 20]).await?;
+            upper
+                .data_writeback
+                .as_ref()
+                .unwrap()
+                .error
+                .store(libc::EIO, Ordering::Release);
+            assert!(upper.flush().await.is_err());
+            assert!(upper.write_pages_coalesced(0, &[9; 4096]).await.is_err());
+            Ok(())
+        })
+    }
 
     #[test]
     fn compact_seal_recovers_exact_members_and_blocks_old_writer() -> Result<()> {

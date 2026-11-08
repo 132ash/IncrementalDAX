@@ -3,7 +3,8 @@ import ctypes as C
 import fcntl
 
 FIELDS = ('rounds', 'submitted_pages', 'completed_pages', 'redirtied_pages',
-          'errors', 'wait_ns', 'work_ns', 'last_start_ns', 'last_end_ns')
+          'errors', 'wait_ns', 'work_ns', 'last_start_ns', 'last_end_ns',
+          'snapshot_ns', 'submit_ns', 'bio_wait_ns')
 SOURCES = ('background', 'fsync', 'pressure', 'checkpoint')
 TOP = ('dirty_pages', 'oldest_dirty_ms', 'queued_pages', 'completed_sequence',
        'durable_sequence', 'flushes', 'flush_ns', 'wrprotect_pages', 'wrprotect_ns')
