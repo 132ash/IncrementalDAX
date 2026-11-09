@@ -12,10 +12,13 @@ def argument(command, flag, default=None):
 
 def read_samples(directory):
     rows = []
-    for record in json.loads((directory/'commands.json').read_text()):
+    latest = {record['name']: record for record in json.loads((directory/'commands.json').read_text())}
+    for record in latest.values():
         if record['exit_code']:
             continue
         command = record['command']
+        if Path(command[1]).name != 'write_case.py':
+            continue
         paths = [p for p in (directory/record['name']).glob('*.json')
                  if 'systems' in json.loads(p.read_text())]
         if len(paths) != 1:
@@ -26,13 +29,14 @@ def read_samples(directory):
         build = argument(command, '--build', 'current')
         row = dict(name=record['name'], source=str(paths[0]),
                    build=build, system=argument(command, '--system'),
-                   variant=argument(command, '--variant'),
+                   variant=argument(command, '--variant', 'mapped'),
                    size=int(argument(command, '--write-bytes', 4096)),
                    completion=argument(command, '--completion', 'durable'),
                    background=('per-upper' if build in ('p18', 'pre-d')
                                else argument(command, '--background', 'shared')),
                    suite=argument(command, '--suite', 'checkpoint'),
-                   diagnostic=('allocations' if '--allocations' in command else
+                   diagnostic=('latencies' if '--latencies' in command else
+                               'allocations' if '--allocations' in command else
                                'profile' if '--profile' in command else
                                'mechanism' if '--mechanism' in command else 'none'),
                    result=sample['result'])
@@ -58,6 +62,7 @@ def read_samples(directory):
         if diagnostic:
             preparation = diagnostic.get('pool_prefault') or {}
             values.update(write_ms=diagnostic['elapsed_ms'],
+                          prewrite_ms=diagnostic.get('prewrite_ms', 0),
                           guest_write_cpu_ms=diagnostic['thread_cpu_ms'],
                           preparation_ms=preparation.get('elapsed_ms', 0),
                           guest_preparation_cpu_ms=preparation.get('thread_cpu_ms', 0))
@@ -85,6 +90,7 @@ def read_samples(directory):
                     for field in ('voluntary_ctxt_switches', 'nonvoluntary_ctxt_switches'):
                         if field in stats:
                             values[f'{label}_{role}_{field}'] = stats[field]
+            values.update({'transition_'+key: value for key, value in diagnostic.get('transition_delta', {}).items()})
             values['guest_write_sectors'] = diagnostic.get('block_delta', [0]*7)[6]
         resources = system.get('resources', {})
         total_cpu = 0

@@ -45,6 +45,21 @@ def main():
     result = []
     flags = os.open('/proc/kpageflags', os.O_RDONLY)
     try:
+        # Some host kernels expose KPF_KSM for every anonymous folio. Check a
+        # fresh, non-mergeable private page before interpreting that raw bit.
+        with mmap.mmap(-1, 4096, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS) as control:
+            control[:] = os.urandom(4096)
+            buffer = (C.c_char * 4096).from_buffer(control)
+            address = C.addressof(buffer)
+            pm = os.open('/proc/self/pagemap', os.O_RDONLY)
+            try:
+                pfn = read64(pm, address // 4096 * 8) & ((1 << 55) - 1)
+            finally:
+                os.close(pm)
+            negative_control = dict(private_anonymous=True, madvise_mergeable=False,
+                pfn=pfn, kpageflags=read64(flags, pfn * 8))
+            negative_control['ksm_bit'] = bool(negative_control['kpageflags'] & (1 << 21))
+            del buffer
         for request in json.loads(Path(sys.argv[1]).read_text()):
             pid = request['pid']
             maps = []
@@ -69,7 +84,7 @@ def main():
                         device=fields[3], inode=int(fields[4]),
                         file_offset=offset,
                         permissions=fields[1], path=fields[5] if len(fields) > 5 else ''))
-                result.append(dict(pid=pid, pages=pages))
+                result.append(dict(pid=pid, pages=pages, ksm_flag_negative_control=negative_control))
             finally:
                 os.close(pm)
     finally:

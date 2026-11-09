@@ -15,7 +15,7 @@ import sys
 import time
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'Cargo.toml').is_file())
-sys.path.insert(0, str(ROOT / 'benchmarks'))
+sys.path.insert(0, str(ROOT / 'benchmarks/support'))
 from common import Profile, TimedQMP, report, a9
 import checkpoint as cp
 from runtime_table import RuntimeTable
@@ -25,7 +25,7 @@ from staging import StagedUpper
 from pool import Pool
 from metrics import ProcessMonitor, daemon_pid
 from control_channel import host_channel
-spec = importlib.util.spec_from_file_location('stock_overlaybd', ROOT / 'benchmarks/baseline.py')
+spec = importlib.util.spec_from_file_location('stock_overlaybd', ROOT / 'benchmarks/support/baseline.py')
 stock = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stock)
 OverlayBD = stock.OverlayBD
@@ -82,7 +82,7 @@ def run_one(parent, manifest, args, system):
             drive = daemon.device
         # cache=none bypasses host block-device page cache in the OverlayBD arm.
         # Both arms have identical guest kernel, VMM, CPU/RAM and drive settings.
-        vm = a9.VM(work, 'basic', a9.initrd(work, 'CMP', 'benchmarks/guest_init.sh'),
+        vm = a9.VM(work, 'basic', a9.initrd(work, 'CMP', 'benchmarks/guest/guest_init.sh'),
             suite='CMP', drives=[drive], drive_cache='none', kernel_path=args.kernel, extra_args=['-machine', 'mem-merge=off',
                 '-device', 'virtio-serial-pci', '-chardev',
                 f'socket,id=bench,path={work / "control.sock"},server=on,wait=off',
@@ -93,6 +93,10 @@ def run_one(parent, manifest, args, system):
         live_stage = []
         def event(name, value):
             nonlocal handoff_prepared, handoff_pending
+            if name == 'CMP_IO_BOUNDARY':
+                from io_observation import observe
+                channel.send('io-boundary.json', observe(value, work, monitor, service))
+                return True
             if name == 'CMP_WRITE_BOUNDARY':
                 from write_diagnostics import host_boundary
                 host_boundary(vm, channel, value,
@@ -419,6 +423,9 @@ def main():
     p.add_argument('--resource-detail', action='store_true', help='retain the last live process CPU sample')
     p.add_argument('--completion-mode', choices=('durable','memory'), default='durable')
     p.add_argument('--post-resume-seconds', type=float, default=0)
+    p.add_argument('--measure-copy', action='store_true')
+    p.add_argument('--guest-main-cpu', type=int, default=0)
+    p.add_argument('--next-fsync', action='store_true')
     p.add_argument('--runtime-stage', action=argparse.BooleanOptionalAction, default=True,
                    help='stage checkpoint ranges once per second during active trajectories')
     p.add_argument('--scenarios', action='store_true', help='three checkpoints each: small prepared, large prepared, large immediate')

@@ -5,7 +5,7 @@ import sys
 import threading
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'benchmarks'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'benchmarks/support'))
 from control_channel import Channel
 
 

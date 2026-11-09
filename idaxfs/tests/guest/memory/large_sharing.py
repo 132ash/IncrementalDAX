@@ -36,7 +36,7 @@ def observe(root, work, guests, reports, phase):
         requests.append(dict(pid=guest.process.pid, hvas=hvas))
     request = work / f'{phase}-requests.json'
     request.write_text(json.dumps(requests))
-    pages = json.loads(subprocess.check_output(['sudo', '-n', 'python3', str(root / 'benchmarks/host_pages.py'), str(request)]))
+    pages = json.loads(subprocess.check_output(['sudo', '-n', 'python3', str(root / 'benchmarks/support/host_pages.py'), str(request)]))
     (work / f'{phase}-pages.json.gz').write_bytes(gzip.compress(json.dumps(pages).encode(), mtime=0))
     assert not any(p['ksm'] for vm in pages for p in vm['pages'])
     return [[p['pfn'] for p in vm['pages']] for vm in pages]

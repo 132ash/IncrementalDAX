@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'Cargo.toml').is_file())
-spec = importlib.util.spec_from_file_location('page_state', ROOT / 'benchmarks/page_state.py')
+spec = importlib.util.spec_from_file_location('page_state', ROOT / 'benchmarks/support/page_state.py')
 page_state = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(page_state)
 

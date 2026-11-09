@@ -8,9 +8,9 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'benchmarks'))
+sys.path.insert(0, str(ROOT / 'benchmarks/support'))
 os.environ['IDAX_BENCH_DIRECT_VERIFY'] = '1'
-spec = importlib.util.spec_from_file_location('access_runner', ROOT / 'benchmarks/run.py')
+spec = importlib.util.spec_from_file_location('access_runner', ROOT / 'benchmarks/support/run.py')
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 

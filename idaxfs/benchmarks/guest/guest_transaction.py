@@ -3,25 +3,26 @@ import ctypes as C
 import fcntl
 import json
 import os
-import struct
+from pathlib import Path
 import resource
+import struct
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, '/host/benchmarks/support')
+sys.path.insert(0, '/host/linux/qemu')
 from writeback import snapshot as writeback_snapshot
 from continuous import Trajectory
 from application import Application
 import page_state
-from pathlib import Path
-import subprocess
-import sys
-import time
 from control_channel import guest_channel
 
 channel = None
 
-sys.path.insert(0, '/host/benchmarks')
-sys.path.insert(0, '/host/linux/qemu')
 from memory_members import MemberIndex, BLOCK
 import guest_api as perf
-# This file is __main__; import resolves the existing benchmarks/guest.py.
+# This file is __main__; import resolves the existing benchmarks/guest/guest.py.
 a12, a10, a11 = perf.a12, perf.a10, perf.a11
 from guest_test import PAGE, Extent, create, destroy, wait_file, run, snapshot, ioctl
 
@@ -39,7 +40,7 @@ def main():
     params = dict(s.split('=', 1) for s in Path('/proc/cmdline').read_text().split() if '=' in s)
     work = Path('/host') / params['idax.run']
     config = wait_file(work / 'config.json')
-    cpu = config.get('write_diagnostics', {}).get('guest_cpu', -1)
+    cpu = config.get('write_diagnostics', {}).get('guest_cpu', config.get('guest_main_cpu', 0))
     if cpu >= 0:
         os.sched_setaffinity(0, {cpu})
     dax = config['system'] != 'overlaybd'
@@ -189,7 +190,7 @@ def main():
         _, write_ms = perf.timed(write)
         write_end = time.perf_counter_ns()
         write_diagnostic = diagnostic.finish(generation, write_ms) if diagnostic else None
-        if diagnostic and config['write_diagnostics']['variant'] in ('unmapped', 'pool-prefault-unmapped'):
+        if diagnostic and config['write_diagnostics']['variant'].endswith('unmapped'):
             mapping = a11.Shared(fd, size)
             assert mapping.read() == expected
         fsync_ms = 0
@@ -286,7 +287,19 @@ def main():
             _, thaw_ms = perf.timed(lambda: fcntl.ioctl(mountfd, 0xc0045878, 0))
             extra = {}
         pause_wall_ms = (time.perf_counter_ns() - start) / 1e6
+        if memory:
+            emit('RESUMED', dict(generation=generation, guest_monotonic_ns=time.monotonic_ns(),
+                                pause_wall_ms=pause_wall_ms))
         new_ptes = pagemap()
+        early_cow_ms = None
+        if memory and config.get('next_fsync'):
+            # Same bytes retain the snapshot oracle while exercising the next
+            # upper's FLUSH dependency before full-copy validation delays it.
+            tick = time.perf_counter_ns()
+            mapping.write(first * PAGE, bytes(expected[first * PAGE:(first+1) * PAGE]))
+            early_cow_ms = (time.perf_counter_ns()-tick)/1e6
+            _, extra['next_fsync_ms'] = perf.timed(lambda: os.fsync(fd))
+            extra['next_fsync_after_resume_ms'] = (tick-start)/1e6-pause_wall_ms
         changed_pages = set(range(first, first + pages))
         if cow_page is not None:
             changed_pages.add(cow_page)
@@ -325,7 +338,15 @@ def main():
         faults_after = resource.getrusage(resource.RUSAGE_SELF)
         assert checksum == sum(expected[::PAGE])
         _, warm_touch_ms = perf.timed(touch)
-        assert mapping.read() == expected and os.pread(fd, size, 0) == expected
+        if config.get('measure_copy'):
+            copied, copy_ms = perf.timed(mapping.read)
+            assert copied == expected
+            del copied
+            extra['full_copy_ms'] = copy_ms
+            extra['full_copy_bytes'] = size
+        else:
+            assert mapping.read() == expected
+        assert os.pread(fd, size, 0) == expected
         if trajectory:
             first_faults_before = resource.getrusage(resource.RUSAGE_SELF)
             _, first_ms = perf.timed(trajectory.touch)
@@ -348,8 +369,9 @@ def main():
             extra['trajectory']['expected_hot_sha256'] = trajectory.hashes()
         # First write after activation measures COW while preserving snapshot contents.
         cow_start = time.perf_counter_ns()
-        mapping.write(first * PAGE, bytes(expected[first * PAGE:(first + 1) * PAGE]))
-        first_cow_ms = (time.perf_counter_ns() - cow_start) / 1e6
+        if early_cow_ms is None:
+            mapping.write(first * PAGE, bytes(expected[first * PAGE:(first + 1) * PAGE]))
+        first_cow_ms = early_cow_ms if early_cow_ms is not None else (time.perf_counter_ns() - cow_start) / 1e6
         cow_page = first
         retirement = None
         if fast:
@@ -379,7 +401,8 @@ def main():
             latencies.sort()
             mixed = dict(operations=len(latencies), seconds=elapsed/1e9,
                 mib_per_second=len(latencies)*PAGE/(1<<20)/(elapsed/1e9),
-                p50_ns=latencies[len(latencies)//2], p99_ns=latencies[len(latencies)*99//100])
+                p50_ns=latencies[len(latencies)//2], p95_ns=latencies[len(latencies)*95//100],
+                p99_ns=latencies[len(latencies)*99//100])
         emit('FINISHED', dict(application=app_round, generation=generation, scenario=scenario, pages=pages,
             trajectory_wall_ms=(time.perf_counter_ns()-round_start)/1e6,
             post_resume_mixed=mixed, write_diagnostic=write_diagnostic,

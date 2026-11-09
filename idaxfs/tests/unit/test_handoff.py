@@ -24,7 +24,7 @@ class HandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             library = Path(directory) / 'handoff.so'
             subprocess.run(['cc', '-shared', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror',
-                '-I', str(ROOT / 'linux/idax'), str(ROOT / 'benchmarks/handoff.c'),
+                '-I', str(ROOT / 'linux/idax'), str(ROOT / 'benchmarks/workloads/handoff.c'),
                 '-o', str(library)], check=True)
             helper = C.CDLL(str(library)).idax_handoff
             helper.argtypes = [C.c_int, C.c_uint32, C.c_int, C.c_uint64,

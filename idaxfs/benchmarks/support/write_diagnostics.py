@@ -86,6 +86,9 @@ class WriteDiagnostic:
 
     def prepare(self):
         mode = self.options['variant']
+        mapping_mode = mode
+        if mode.startswith('pool-huge-'):
+            mode = 'pool-huge'
         self.pool_prefault = None
         if mode in ('pool-host', 'pool-qemu', 'pool-range', 'pool-huge'):
             prepare_cpu = time.thread_time_ns()
@@ -164,9 +167,9 @@ class WriteDiagnostic:
             os.fsync(self.fd)
             assert self.mapping.read() == b'Q' * self.size
             self.prewrite_ms = (time.perf_counter_ns() - started) / 1e6
-        if mode in ('unmapped', 'pool-prefault-unmapped'):
+        if mapping_mode.endswith('unmapped'):
             self.mapping.close()
-        elif mode == 'empty-ptes':
+        elif mapping_mode.endswith('empty-ptes'):
             libc = C.CDLL(None, use_errno=True)
             libc.madvise.argtypes = (C.c_void_p, C.c_size_t, C.c_int)
             assert libc.madvise(self.mapping.address, self.size, 4) == 0

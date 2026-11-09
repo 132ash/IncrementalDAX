@@ -44,7 +44,7 @@ def main():
         request = work / f'{label}-request.json'
         save(request, [str(path)])
         data = json.loads(subprocess.check_output(['sudo', '-n', 'python3',
-            str(ROOT / 'benchmarks/resident_files.py'), str(request)], text=True))[0]
+            str(ROOT / 'benchmarks/support/resident_files.py'), str(request)], text=True))[0]
         save(work / f'{label}.json', data)
         return data
     pools, consumers, vm, service, stage = [], [], None, None, None
@@ -202,7 +202,7 @@ def main():
             hva = int(fields[0].split('-')[0], 16) + logical - int(fields[2], 16)
             requests.append(dict(pid=consumer.process.pid, hvas=[hva]))
         save(work / 'sharing-request.json', requests)
-        sharing = json.loads(subprocess.check_output(['sudo', '-n', 'python3', str(ROOT / 'benchmarks/host_pages.py'),
+        sharing = json.loads(subprocess.check_output(['sudo', '-n', 'python3', str(ROOT / 'benchmarks/support/host_pages.py'),
                              str(work / 'sharing-request.json')], text=True))
         save(work / 'sharing.json', sharing)
         assert len({r['pages'][0]['pfn'] for r in sharing}) == 1

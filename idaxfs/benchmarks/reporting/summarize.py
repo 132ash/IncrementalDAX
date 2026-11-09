@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 LABELS = [('idax', 'pool-huge', 'P20 准备后首次写'),
           ('idax', 'hot', 'P20 私有页重复写'),
           ('overlaybd', 'mapped', 'OverlayBD 预读后首次写')]
@@ -13,9 +13,13 @@ LABELS = [('idax', 'pool-huge', 'P20 准备后首次写'),
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, default=ROOT / 'performance/evidence/current.json')
-    parser.add_argument('--output', type=Path, default=ROOT / 'performance/details')
+    parser.add_argument('--output', type=Path, default=ROOT / 'performance/data')
     args = parser.parse_args()
     data = json.loads(args.input.read_text())
+    if data.get('schema_version', 1) >= 2:
+        from current_report import render
+        render(data, args.output)
+        return
     rows = []
     for system, variant, label in LABELS:
         matches = [g for key, g in data['groups'].items()

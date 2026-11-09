@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'Cargo.toml').is_file())
-sys.path.insert(0, str(ROOT / 'benchmarks'))
+sys.path.insert(0, str(ROOT / 'benchmarks/support'))
 from transaction import prepare_stage_handoff
 
 

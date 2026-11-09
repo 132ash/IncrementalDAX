@@ -40,7 +40,7 @@ required-features = ["overlaybd"]
 
 [[bin]]
 name = "comparison-overlaybd-fixture"
-path = "benchmarks/overlaybd_fixture.rs"
+path = "benchmarks/fixtures/overlaybd_fixture.rs"
 required-features = ["overlaybd"]
 
 [[test]]
@@ -105,10 +105,15 @@ required-features = ["overlaybd"]
 
 [[example]]
 name = "async-checkpoint-ranges"
-path = "benchmarks/experiments/checkpoint_ranges.rs"
+path = "benchmarks/probes/checkpoint_ranges.rs"
 required-features = ["overlaybd"]
 
 [[example]]
 name = "publication-probe"
-path = "benchmarks/experiments/publication_probe.rs"
+path = "benchmarks/probes/publication_probe.rs"
+required-features = ["overlaybd"]
+
+[[example]]
+name = "publisher-memory"
+path = "benchmarks/probes/publisher_memory.rs"
 required-features = ["overlaybd"]

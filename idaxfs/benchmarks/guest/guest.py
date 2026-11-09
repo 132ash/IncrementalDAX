@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -9,10 +10,10 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, '/host/benchmarks')
+sys.path.insert(0, '/host/benchmarks/support')
 from page_runs import encode
 
-spec = importlib.util.spec_from_file_location('round04_guest', '/host/benchmarks/guest_transaction.py')
+spec = importlib.util.spec_from_file_location('round04_guest', '/host/benchmarks/guest/guest_transaction.py')
 bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 params = dict(s.split('=', 1) for s in Path('/proc/cmdline').read_text().split() if '=' in s)
@@ -72,15 +73,47 @@ def run(args, *a, **kw):
     queue_before = queue_snapshot('before_probe')
     diagnostics = config.get('profile') or config.get('single_page_semantics')
     if diagnostics:
-        sys.path.insert(0, '/host/benchmarks')
+        sys.path.insert(0, '/host/benchmarks/support')
         from diagnostics import memory_snapshot, profile_symbols
         metadata_before = memory_snapshot(attached, 'before_probe')
     try:
+        def measured(command):
+            rows = []
+            child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True,
+                env=dict(os.environ, IDAX_BENCH_BOUNDARIES='1'))
+            try:
+                for line in child.stdout:
+                    if line.startswith('{'):
+                        value = json.loads(line)
+                        if value.get('test') == 'host_boundary':
+                            emit('IO_BOUNDARY', value)
+                            observation = bench.channel.receive('io-boundary.json')
+                            rows.append(json.dumps({**observation, 'test': 'host_observation'}) + '\n')
+                            child.stdin.write('1\n')
+                            child.stdin.flush()
+                            continue
+                    rows.append(line)
+                code = child.wait()
+                if code:
+                    raise subprocess.CalledProcessError(code, command, ''.join(rows))
+                return subprocess.CompletedProcess(command, code, ''.join(rows), '')
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
         cold = ''
         if config.get('cold_read'):
-            cold = original_run(['/host/build/stream-read', args[1]],
-                check=True, capture_output=True, text=True).stdout
-        result = original_run(command, *a, **kw)
+            emit('IO_BOUNDARY', dict(phase='cold-reset', workload='stream_read'))
+            state = bench.channel.receive('io-boundary.json')
+            cold = json.dumps(dict(test='cold_host_cache', **state)) + '\n'
+            cold += measured(['/host/build/stream-read', args[1]]).stdout
+        if config.get('cold_only'):
+            assert config.get('cold_read')
+            Path('/run/p08-expected.bin').write_bytes(b'\0' * (config['dataset_mib'] * 256 * 4))
+            result = subprocess.CompletedProcess(command, 0, '', '')
+        else:
+            result = measured(command)
         result.stdout += cold
         result.stdout += json.dumps(queue_before) + '\n'
         result.stdout += json.dumps(queue_snapshot('after_probe')) + '\n'

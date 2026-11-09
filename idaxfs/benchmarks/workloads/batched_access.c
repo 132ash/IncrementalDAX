@@ -14,6 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "uapi.h"
+#include "io_boundary.h"
 #ifdef P11_PROFILE
 #include "profile.h"
 #endif
@@ -128,12 +129,14 @@ static void bench(unsigned threads, unsigned bytes, unsigned layout) {
         assert(!pthread_create(&ids[t], NULL, worker, &ws[t]));
     }
     barrier(); struct access_stats access_before = access_stats();
+    io_boundary("begin", version ? "private_read" : "shared_read", threads, bytes);
 #ifdef P11_PROFILE
     p11_profile_start(version ? "private_read" : "shared_read", threads, bytes);
 #endif
     struct rusage before, after; assert(!getrusage(RUSAGE_SELF, &before)); double start = now(); barrier();
     for (unsigned t = 0; t < threads; t++) assert(!pthread_join(ids[t], NULL));
     double elapsed = now() - start; assert(!getrusage(RUSAGE_SELF, &after)); assert(!pthread_barrier_destroy(&gate));
+    io_boundary("end", version ? "private_read" : "shared_read", threads, bytes);
 #ifdef P11_PROFILE
     p11_profile_stop();
 #endif
@@ -145,10 +148,10 @@ static void bench(unsigned threads, unsigned bytes, unsigned layout) {
     for (unsigned t = 0; t < threads; t++) { memcpy(latency + at, ws[t].latency, ws[t].samples * sizeof(double)); at += ws[t].samples; free(ws[t].latency); }
     qsort(latency, samples, sizeof(double), compare);
     double user = tvsec(after.ru_utime) - tvsec(before.ru_utime), sys = tvsec(after.ru_stime) - tvsec(before.ru_stime);
-    printf("{\"test\":\"%s_read\",\"threads\":%u,\"io_bytes\":%u,\"layout\":\"%s\",\"operations\":%llu,\"bytes\":%llu,\"seconds\":%.6f,\"iops\":%.3f,\"mib_s\":%.3f,\"p50_us\":%.3f,\"p99_us\":%.3f,\"samples\":%u,\"user_seconds\":%.6f,\"sys_seconds\":%.6f,\"cpu_ns_per_byte\":%.6f,\"validation_words_per_page\":2,\"verified\":true}\n",
+    printf("{\"test\":\"%s_read\",\"threads\":%u,\"io_bytes\":%u,\"layout\":\"%s\",\"operations\":%llu,\"bytes\":%llu,\"seconds\":%.6f,\"iops\":%.3f,\"mib_s\":%.3f,\"p50_us\":%.3f,\"p95_us\":%.3f,\"p99_us\":%.3f,\"samples\":%u,\"user_seconds\":%.6f,\"sys_seconds\":%.6f,\"cpu_ns_per_byte\":%.6f,\"validation_words_per_page\":2,\"verified\":true}\n",
            version ? "private" : "shared", threads, bytes, (const char*[]){"same","disjoint","many"}[layout],
            (unsigned long long)operations, (unsigned long long)operations*bytes, elapsed, operations/elapsed,
-           (double)operations*bytes/(1<<20)/elapsed, latency[samples/2], latency[samples*99/100], samples,
+           (double)operations*bytes/(1<<20)/elapsed, latency[samples/2], latency[samples*95/100], latency[samples*99/100], samples,
            user, sys, (user+sys)*1e9/operations/bytes);
     free(latency); fflush(stdout);
     if (access_supported) {

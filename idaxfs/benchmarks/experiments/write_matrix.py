@@ -30,7 +30,8 @@ def main():
     systems, variants, sizes = args.systems.split(','), args.variants.split(','), args.sizes.split(',')
     if args.rounds < 1 or not set(systems) <= {'idax', 'overlaybd'}:
         parser.error('use positive rounds and systems idax,overlaybd')
-    if not set(variants) <= {'mapped', 'pool-range', 'pool-huge', 'hot', 'unmapped', 'empty-ptes'}:
+    if not set(variants) <= {'mapped', 'pool-range', 'pool-huge', 'hot', 'unmapped', 'empty-ptes',
+                            'pool-huge-unmapped', 'pool-huge-empty-ptes'}:
         parser.error('unknown write variant')
     if not set(sizes) <= {'4096', '65536', '262144'}:
         parser.error('sizes are 4096,65536,262144')

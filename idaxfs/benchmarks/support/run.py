@@ -11,8 +11,8 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-HERE = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'benchmarks/support'))
 import transaction as bench
 from page_runs import decode
 from baseline_runtime import install, queue_snapshot
@@ -146,7 +146,7 @@ def run_one(parent, manifest, args, system):
     if not getattr(args, 'direct_verify', False):
         args.artifact_sha256 = {str(path): digest(path) for path in
             (args.kernel, args.control_bin, args.service_bin, selected, ROOT / 'build/qemu/qemu-system-x86_64')}
-        args.harness_sha256 = {str(p.relative_to(ROOT)): digest(p) for p in HERE.glob('*') if p.is_file()}
+        args.harness_sha256 = {str(p.relative_to(ROOT)): digest(p) for p in (ROOT/'benchmarks').rglob('*') if p.is_file() and p.suffix in ('.py','.c','.h','.sh','.rs')}
     os.sync()
     discard_verified_images = args.discard_verified_images
     # The dataset oracle below needs the snapshot after transaction-level checks.
@@ -190,10 +190,10 @@ def run_one(parent, manifest, args, system):
 
 def main():
     os.sched_setaffinity(0, CPUS[16:])
-    sources = [(HERE / 'batched_access.c', 'p11-batched-access'),
-               (HERE / 'timed_write.c', 'p11-timed-write')]
+    sources = [(ROOT / 'benchmarks/workloads/batched_access.c', 'p11-batched-access'),
+               (ROOT / 'benchmarks/workloads/timed_write.c', 'p11-timed-write')]
     if SETTINGS['cold_read']:
-        sources.append((HERE / 'stream_read.c', 'stream-read'))
+        sources.append((ROOT / 'benchmarks/workloads/stream_read.c', 'stream-read'))
     for flag, source, binary in (
         ('reclaim_test', 'reclaim.c', 'p09-reclaim'),
         ('reclaim_test', 'read_semantics.c', 'p09-read-semantics'),
@@ -203,19 +203,20 @@ def main():
         if SETTINGS[flag]:
             sources.append((ROOT / 'tests/functional' / source, binary))
     if SETTINGS['p09_suite'] == 'range':
-        sources.append((HERE / 'range_fairness.c', 'p09-range-fairness'))
+        sources.append((ROOT / 'benchmarks/workloads/range_fairness.c', 'p09-range-fairness'))
     for source, binary in sources:
-        subprocess.run(['cc', '-O2', '-g', '-Wall', '-Wextra', '-pthread', '-I', str(ROOT / 'linux/idax'),
+        subprocess.run(['cc', '-O2', '-g', '-Wall', '-Wextra', '-pthread',
+            *(['-DP11_PROFILE'] if SETTINGS['profile'] else []), '-I', str(ROOT / 'linux/idax'),
             str(source), '-o', str(ROOT / 'build' / binary)], check=True)
     subprocess.run(['cc', '-O2', '-shared', '-fPIC', '-pthread', '-Wall', '-Wextra', '-Werror',
-        str(HERE / 'continuous.c'), '-o', str(ROOT / 'build/continuous.so')], check=True)
-    subprocess.run(['cc', '-O2', '-shared', '-fPIC', str(HERE / 'touch.c'),
+        str(ROOT / 'benchmarks/workloads/continuous.c'), '-o', str(ROOT / 'build/continuous.so')], check=True)
+    subprocess.run(['cc', '-O2', '-shared', '-fPIC', str(ROOT / 'benchmarks/workloads/touch.c'),
         '-o', str(ROOT / 'build/comparison-touch.so')], check=True)
     subprocess.run(['cc', '-O2', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror',
-        '-I', str(ROOT / 'linux/idax'), str(HERE / 'handoff.c'),
+        '-I', str(ROOT / 'linux/idax'), str(ROOT / 'benchmarks/workloads/handoff.c'),
         '-o', str(ROOT / 'build/checkpoint-handoff.so')], check=True)
     bench.a9.VM = PinnedVM
-    bench.a9.initrd = lambda work, suite, guest_init=None: original_initrd(work, suite, 'benchmarks/guest_init.sh')
+    bench.a9.initrd = lambda work, suite, guest_init=None: original_initrd(work, suite, 'benchmarks/guest/guest_init.sh')
     bench.a9.fixture = fixture
     bench.OverlayService = MeasuredService
     bench.report, bench.run_one = report, run_one

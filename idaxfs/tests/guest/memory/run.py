@@ -153,7 +153,7 @@ def main():
                     assert memory_pfns[0] == memory_pfns[1]
                 else:
                     s.save(work / 'sharing-request.json', requests)
-                    observed = json.loads(subprocess.check_output(['sudo', '-n', 'python3', str(ROOT / 'benchmarks/host_pages.py'),
+                    observed = json.loads(subprocess.check_output(['sudo', '-n', 'python3', str(ROOT / 'benchmarks/support/host_pages.py'),
                         str(work / 'sharing-request.json')], text=True))
                     assert len({r['pages'][0]['pfn'] for r in observed}) == 1
                     s.save(work / 'sharing.json', observed)

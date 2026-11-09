@@ -31,7 +31,7 @@ def inspect(work, vms, reports):
         requests.append(dict(pid=vm.process.pid, hvas=hvas))
     save(work / 'requests.json', requests)
     return json.loads(subprocess.check_output(['sudo', '-n', 'python3',
-        str(ROOT / 'benchmarks/host_pages.py'), str(work / 'requests.json')]))
+        str(ROOT / 'benchmarks/support/host_pages.py'), str(work / 'requests.json')]))
 
 
 def main():

@@ -1,20 +1,26 @@
-# 实验源码入口
+# 实验工具
 
-实验源码与结果分开维护：本目录保存负载、采集和运行工具，[performance](../performance/README.md)保存当前数据及解释。
+在项目根目录执行。当前结果见 [performance](../performance/README.md)，配置与边界见[实验配置](../performance/CONFIGURATIONS.md)。目录只保留运行、验证和重建结果所需的入口及依赖；结果、VM 盘和生成的二进制分别放在 `performance/`、`runtime/`、`build/`。
 
-| 入口 | 用途 |
+| 目录 | 职责 |
 | --- | --- |
-| `experiments/case.py` | 单次读写、预同步／立即 checkpoint、持续／突发负载 |
-| `experiments/write_case.py` | 首次写、池准备、重复写及独立诊断 |
-| `experiments/write_matrix.py` | 两系统串行交替、命令记录、失败保留及运行盘清理；支持 `--dry-run` |
-| `experiments/write_report.py` | 从命令及原始样本汇总中位数、范围、资源和恢复后访问 |
-| `experiments/diagnose.py` | 汇总机制、CPU 栈和分配来源 |
-| `experiments/frequency.py` | 保存、设置和恢复比较用 CPU 调频 |
-| `memory.py` | 1／4 VM 的实际物理页并集、PSS、封存和下一代覆盖 |
-| `summarize.py` | 从当前证据生成详细结果表 |
-| `experiments/checkpoint_ranges.rs` | 固定范围多次覆写与持久索引复用示例 |
-| `experiments/publication_probe.rs` | 元数据缓冲 writer 的实际调用及同步成本 |
+| [experiments](experiments/) | 实验入口：`case.py` 单条件，`write_case.py` 首次写／同步，`write_matrix.py` 首次写矩阵，`supplement.py` 读写／内存／checkpoint 矩阵，`memory.py` 内存，`frequency.py` 调频保存恢复 |
+| [workloads](workloads/) | C 负载和头文件：普通读写、持续／突发、触页、handoff、性能探针 |
+| [guest](guest/) | VM 内入口及启动脚本，加载共享模块后执行内容和跨代检查 |
+| [support](support/) | VM 调度、控制协议、guest 共用逻辑、基线封装、资源／页采集；由实验入口调用，部分也被正确性测试复用 |
+| [reporting](reporting/) | `collect.py` 汇总原始记录，`check_evidence.py` 核对实际覆盖，`summarize.py` 生成表格／CSV，`plot_comparison.py` 导出图，`archive.py` 打包；`write_report.py`、`current_report.py` 为汇总模块 |
+| [probes](probes/) | 已使用的独立校准：发布 worker 堆、cgroup IO、OverlayBD FLUSH；Rust 诊断示例的 Cargo 入口也在此处 |
+| [fixtures](fixtures/) | OverlayBD 镜像生成与基线版本／补丁 |
 
-`transaction.py`、`run.py`、`guest_transaction.py` 等提供共同的 VM、负载和控制协议。C 文件实现低开销读写、页触读及采样；`metrics.py`、`host_pages.py` 和 `resident_files.py` 采集进程及物理页数据。
+常用命令：
 
-所有命令在项目根目录执行，具体配置与复现见[运行方法](../performance/TESTING.md)。输入按原始字节和版本内容比较，快照独立执行 e2fsck。
+```bash
+python3 benchmarks/experiments/write_case.py --system idax --variant pool-huge --output results/new/write
+python3 benchmarks/experiments/case.py --system overlaybd --kind read --core --threads 1,4,16 --output results/new/read
+python3 benchmarks/experiments/memory.py --systems idax,overlaybd --vms 4 --inplace-seal --output results/new/memory
+python3 benchmarks/reporting/summarize.py
+```
+
+性能实验串行执行，运行前检查 KVM／内核／QEMU 版本和 CPU 绑定。`--dry-run` 可查看矩阵命令；不要直接续跑目录整理前的输出目录，因为原始命令记录保留旧路径，续跑会检查命令完全一致。新测量使用新目录。
+
+本次删除了已被 `supplement.py` 替代的 `compare.py`、已被统一汇总覆盖的 `diagnose.py`，以及无现有调用者的 `prepare_prettier.py`。保留 `range_fairness.c`、`handoff.c` 等正确性测试依赖，未将它们当作历史杂项删除。采集时的路径和源码哈希保留在原始证据中，移动映射另存环境记录。

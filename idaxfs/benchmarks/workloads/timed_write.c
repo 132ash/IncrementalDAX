@@ -1,5 +1,6 @@
 /* Round 11: timed lane-owned writes, explicit windows, bounded page tokens. */
 #include "write_common.h"
+#include "io_boundary.h"
 #ifdef P11_PROFILE
 #include "profile.h"
 #endif
@@ -25,7 +26,7 @@ static unsigned timed_version(uint64_t iteration) {
 }
 struct timed_worker {
     unsigned id, threads, mode, count, samples, sync_samples;
-    uint64_t operations, reads, writes, verified, overlapped, syncs;
+    uint64_t operations, reads, writes, verified, overlapped, syncs, sampled_reads, sampled_writes;
     double *latency, *sync_latency;
 };
 static void save_sample(double *values, unsigned *count, uint64_t seen, double value) {
@@ -46,7 +47,7 @@ static void *timed_worker(void *arg) {
     uint64_t buf[SEQ_PAGES*PAGE/8]; memset(buf,0,sizeof(buf));
     unsigned file = w->mode == 4 ? 0 : w->id % files, lane=0, lanes=1;
     if (w->mode == 4) { lane=w->id; lanes=w->threads; }
-    if (w->mode == 5 || w->mode == 6 || w->mode == 8) { lane=w->id/files; lanes=(w->threads+files-1-file)/files; }
+    if (w->mode == 5 || w->mode == 6 || w->mode == 8 || w->mode == 9) { lane=w->id/files; lanes=(w->threads+files-1-file)/files; }
     if (w->mode == 7) { unsigned pair=w->id/2,pairs=(w->threads+1)/2; file=pair%files; lane=pair/files; lanes=(pairs+files-1-file)/files; }
     unsigned units=pages/w->count/lanes;
     if (window_kib) {
@@ -63,7 +64,7 @@ static void *timed_worker(void *arg) {
     for (uint64_t i=0;;i++) {
         unsigned u=w->mode==6 ? i%units : (i*37)%units;
         unsigned page=(lane*units+u)*w->count,index=file*pages+page;
-        int writing=w->mode!=7 || (w->threads==1 ? !(i&1) : !(w->id&1));
+        int writing=w->mode==9 ? !(i&1) : (w->mode!=7 || (w->threads==1 ? !(i&1) : !(w->id&1)));
         unsigned version=timed_version(i);
         assert(version<(1U<<24));
         if (writing) fill(buf,file,page,version,w->count);
@@ -72,14 +73,21 @@ static void *timed_worker(void *arg) {
             if (writing) atomic_store_explicit(&generations[index],2*i+1,memory_order_seq_cst);
             else previous=atomic_load_explicit(&generations[index],memory_order_seq_cst);
         }
-        double start=!(i%SAMPLE) ? now() : 0;
+        /* Alternating workloads must sample both parities. Sampling only
+         * i % 64 == 0 would measure writes exclusively in a 50/50 workload. */
+        int alternating = w->mode==9 || (w->mode==7 && w->threads==1);
+        int sample = alternating ? i%SAMPLE == ((i/SAMPLE)&1) : !(i%SAMPLE);
+        double start=sample ? now() : 0;
         ssize_t n=writing ? pwrite(fds[file],buf,w->count*PAGE,(off_t)page*PAGE) : pread(fds[file],buf,w->count*PAGE,(off_t)page*PAGE);
         assert(n==(ssize_t)(w->count*PAGE));
         if (w->mode==7) {
             if (writing) atomic_store_explicit(&generations[index],2*i+2,memory_order_seq_cst);
             else current=atomic_load_explicit(&generations[index],memory_order_seq_cst);
         }
-        if (!(i%SAMPLE)) save_sample(w->latency,&w->samples,i/SAMPLE+1,(now()-start)*1000);
+        if (sample) {
+            save_sample(w->latency,&w->samples,i/SAMPLE+1,(now()-start)*1000);
+            if (writing) w->sampled_writes++; else w->sampled_reads++;
+        }
         w->operations++;
         if (writing) {
             w->writes++;
@@ -92,24 +100,24 @@ static void *timed_worker(void *arg) {
             w->reads++;
             if ((previous&1) || previous!=current) w->overlapped++;
             else {
-                unsigned value=current ? timed_version(current/2-1) : 1;
+                unsigned value=w->mode==9 ? versions[index] : (current ? timed_version(current/2-1) : 1);
                 check(buf,file,page,value,1); w->verified++;
             }
         }
         if (sync_cycles && w->mode==8) {
             if (w->syncs == sync_cycles/w->threads) break;
-        } else if (!(i%64) && now()>=deadline) break;
+        } else if ((w->mode==9 ? !((i+1)%64) : !(i%64)) && now()>=deadline) break;
     }
     return NULL;
 }
 static void timed_bench(unsigned mode,unsigned threads) {
-    static const char *names[]={"write_same_random_4k","write_many_random_4k","write_many_seq_64k","mixed_paired_4k","concurrent_fsync"};
+    static const char *names[]={"write_same_random_4k","write_many_random_4k","write_many_seq_64k","mixed_paired_4k","concurrent_fsync","mixed_50_50_4k"};
     unsigned count=mode==6 ? SEQ_PAGES : 1; case_id++;
     if (sync_cycles && mode==8) {
         assert(!(sync_cycles%threads));
         initialize(1);
     }
-    if (mode==7) { initialize(1); for(unsigned i=0;i<(unsigned)files*pages;i++) atomic_store(&generations[i],0); }
+    if (mode==7 || mode==9) { initialize(1); for(unsigned i=0;i<(unsigned)files*pages;i++) atomic_store(&generations[i],0); }
     pthread_t ids[MAX_THREADS]; struct timed_worker ws[MAX_THREADS]={0};
     assert(!pthread_barrier_init(&gate,NULL,threads+1));
     for(unsigned t=0;t<threads;t++) {
@@ -119,6 +127,7 @@ static void timed_bench(unsigned mode,unsigned threads) {
     }
     int b=pthread_barrier_wait(&gate); assert(!b || b==PTHREAD_BARRIER_SERIAL_THREAD);
     writeback_stats("before", threads);
+    io_boundary("begin", names[mode-4], threads, count*PAGE);
 #ifdef P11_PROFILE
     p11_profile_start(names[mode-4], threads, count*PAGE);
 #endif
@@ -126,22 +135,23 @@ static void timed_bench(unsigned mode,unsigned threads) {
     b=pthread_barrier_wait(&gate); assert(!b || b==PTHREAD_BARRIER_SERIAL_THREAD);
     for(unsigned t=0;t<threads;t++) assert(!pthread_join(ids[t],NULL));
     double elapsed=now()-start; assert(!getrusage(RUSAGE_SELF,&after) && !pthread_barrier_destroy(&gate));
+    io_boundary("end", names[mode-4], threads, count*PAGE);
     writeback_stats("after", threads);
 #ifdef P11_PROFILE
     p11_profile_stop();
 #endif
-    uint64_t operations=0,reads=0,writes=0,verified=0,overlapped=0,syncs=0; unsigned samples=0,sync_samples=0;
-    for(unsigned t=0;t<threads;t++) { operations+=ws[t].operations; reads+=ws[t].reads; writes+=ws[t].writes; verified+=ws[t].verified; overlapped+=ws[t].overlapped; syncs+=ws[t].syncs; samples+=ws[t].samples; sync_samples+=ws[t].sync_samples; }
+    uint64_t operations=0,reads=0,writes=0,verified=0,overlapped=0,syncs=0,sampled_reads=0,sampled_writes=0; unsigned samples=0,sync_samples=0;
+    for(unsigned t=0;t<threads;t++) { operations+=ws[t].operations; reads+=ws[t].reads; writes+=ws[t].writes; verified+=ws[t].verified; overlapped+=ws[t].overlapped; syncs+=ws[t].syncs; sampled_reads+=ws[t].sampled_reads; sampled_writes+=ws[t].sampled_writes; samples+=ws[t].samples; sync_samples+=ws[t].sync_samples; }
     double *latency=malloc(samples*sizeof(double)),*sync_latency=malloc((sync_samples ? sync_samples : 1)*sizeof(double)); assert(latency && sync_latency);
     unsigned at=0,sat=0;
     for(unsigned t=0;t<threads;t++) { memcpy(latency+at,ws[t].latency,ws[t].samples*sizeof(double)); at+=ws[t].samples; memcpy(sync_latency+sat,ws[t].sync_latency,ws[t].sync_samples*sizeof(double)); sat+=ws[t].sync_samples; free(ws[t].latency); free(ws[t].sync_latency); }
     qsort(latency,samples,sizeof(double),cmp); qsort(sync_latency,sync_samples,sizeof(double),cmp);
     double user=tvms(after.ru_utime)-tvms(before.ru_utime),sys=tvms(after.ru_stime)-tvms(before.ru_stime);
-    printf("{\"test\":\"%s\",\"threads\":%u,\"io_bytes\":%u,\"operations\":%llu,\"read_operations\":%llu,\"write_operations\":%llu,\"bytes\":%llu,\"seconds\":%.6f,\"iops\":%.3f,\"mib_s\":%.3f,\"p50_us\":%.3f,\"p99_us\":%.3f,\"samples\":%u,\"user_seconds\":%.6f,\"sys_seconds\":%.6f,\"cpu_ns_per_byte\":%.6f,\"verified_reads\":%llu,\"overlapped_reads\":%llu,\"fsync_calls\":%llu,\"fsync_samples\":%u,\"fsync_p50_us\":%.3f,\"fsync_p95_us\":%.3f,\"fsync_p99_us\":%.3f,\"verified\":true}\n",
+    printf("{\"test\":\"%s\",\"threads\":%u,\"io_bytes\":%u,\"operations\":%llu,\"read_operations\":%llu,\"write_operations\":%llu,\"bytes\":%llu,\"seconds\":%.6f,\"iops\":%.3f,\"mib_s\":%.3f,\"p50_us\":%.3f,\"p95_us\":%.3f,\"p99_us\":%.3f,\"samples\":%u,\"user_seconds\":%.6f,\"sys_seconds\":%.6f,\"cpu_ns_per_byte\":%.6f,\"verified_reads\":%llu,\"overlapped_reads\":%llu,\"latency_sampling_version\":2,\"sampled_read_operations\":%llu,\"sampled_write_operations\":%llu,\"fsync_calls\":%llu,\"fsync_samples\":%u,\"fsync_p50_us\":%.3f,\"fsync_p95_us\":%.3f,\"fsync_p99_us\":%.3f,\"verified\":true}\n",
            names[mode-4],threads,count*PAGE,(unsigned long long)operations,(unsigned long long)reads,(unsigned long long)writes,
            (unsigned long long)operations*count*PAGE,elapsed/1000,operations*1000.0/elapsed,(double)operations*count*PAGE/1048576/(elapsed/1000),
-           latency[samples/2],latency[samples*99/100],samples,user/1000,sys/1000,(user+sys)*1e6/operations/(count*PAGE),
-           (unsigned long long)verified,(unsigned long long)overlapped,(unsigned long long)syncs,sync_samples,
+           latency[samples/2],latency[samples*95/100],latency[samples*99/100],samples,user/1000,sys/1000,(user+sys)*1e6/operations/(count*PAGE),
+           (unsigned long long)verified,(unsigned long long)overlapped,(unsigned long long)sampled_reads,(unsigned long long)sampled_writes,(unsigned long long)syncs,sync_samples,
            sync_samples ? sync_latency[sync_samples/2] : 0,sync_samples ? sync_latency[sync_samples*95/100] : 0,
            sync_samples ? sync_latency[sync_samples*99/100] : 0);
     fflush(stdout); free(latency); free(sync_latency);
@@ -159,9 +169,9 @@ int main(int argc,char **argv) {
     versions=calloc((size_t)files*pages,sizeof(*versions)); generations=calloc((size_t)files*pages,sizeof(*generations)); assert(versions && generations);
     if(view>=0) { control=open("/dev/idax-control",O_RDWR); assert(control>=0); }
     for(int f=0;f<files;f++) { char path[4096]; snprintf(path,sizeof(path),"%s/p08-data-%d",argv[1],f); fds[f]=open(path,O_RDWR); assert(fds[f]>=0); }
-    unsigned threads[MAX_THREADS],nt=0,modes[5],nm=0; char *save,*part;
+    unsigned threads[MAX_THREADS],nt=0,modes[6],nm=0; char *save,*part;
     for(part=strtok_r(argv[4],",",&save);part;part=strtok_r(NULL,",",&save)) { assert(nt<MAX_THREADS); threads[nt]=atoi(part); assert(threads[nt]>0 && threads[nt]<=MAX_THREADS); nt++; }
-    for(part=strtok_r(argv[7],",",&save);part;part=strtok_r(NULL,",",&save)) { assert(nm<5); modes[nm]=atoi(part); assert(modes[nm]>=4 && modes[nm]<=8); nm++; }
+    for(part=strtok_r(argv[7],",",&save);part;part=strtok_r(NULL,",",&save)) { assert(nm<6); modes[nm]=atoi(part); assert(modes[nm]>=4 && modes[nm]<=9); nm++; }
     assert(nt && nm); initialize(1); verify_all("prepared",0); status("initial");
     for(unsigned m=0;m<nm;m++) for(unsigned t=0;t<nt;t++) timed_bench(modes[m],threads[t]);
     visibility(); for(int f=0;f<files;f++) assert(!fsync(fds[f])); verify_all("final",0); status("final");

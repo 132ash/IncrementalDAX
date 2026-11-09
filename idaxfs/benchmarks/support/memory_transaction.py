@@ -30,7 +30,7 @@ def run_one(parent, manifest, args, system):
                         str(work / 'normalized')], check=True)
         manifest = json.loads((work / 'normalized/manifest.json').read_text())
         service = OverlayService(args.service_bin, work / 'overlay', manifest['length'])
-        vm = a9.VM(work, 'basic', a9.initrd(work, 'CMP', 'benchmarks/guest_init.sh'), suite='CMP',
+        vm = a9.VM(work, 'basic', a9.initrd(work, 'CMP', 'benchmarks/guest/guest_init.sh'), suite='CMP',
             drives=[service.drive], drive_cache='none', kernel_path=args.kernel,
             extra_args=['-machine','mem-merge=off','-device','virtio-serial-pci','-chardev',
                 f'socket,id=bench,path={work / "control.sock"},server=on,wait=off',
@@ -47,12 +47,17 @@ def run_one(parent, manifest, args, system):
         pools.append(next_pool)
         next_binding = next_pool.bind(vm.qmp, writable=True)
         ctl = MemoryCheckpoint(work / 'checkpoint', service, manifest['catalog'], args.control_bin)
+        preparation_started_ns = time.time_ns()
         initial_preparation = ctl.prepare('view1')
         a9.save(work / 'publication-preparation.json', initial_preparation)
         members = None
         revision = 0
+        resumes = {}
         def event(name, value):
             nonlocal revision
+            if name == 'CMP_RESUMED':
+                resumes[value['generation']] = dict(value, host_received_ns=time.time_ns())
+                return True
             if name == 'CMP_WRITE_BOUNDARY':
                 from write_diagnostics import host_boundary
                 host_boundary(vm, channel, value, service.pid, pool, binding)
@@ -94,12 +99,16 @@ def run_one(parent, manifest, args, system):
             exported = dict(base=str(memory_base), delta=delta)
             ack = profile.time('memory_publish', ctl.publish, generation, base, pool, binding,
                 complete, dirty, exported, compact=True, membership_revision=members.revision)
+            service_before_resume = service.call('metrics')
             task = json.loads((ctl.directory / f'memory-{generation}.json').read_text())
             retained.append(Path(task['pool']))
             channel.send(f'install-{generation}.json', dict(pages=prep['count'], revision=revision,
                 sealed_layer=binding['layer'], next_pool=next_binding))
             confirmation = waiter.submit(wait_ack, ack['request_id'])
             row = report(vm, 'CMP_FINISHED')
+            row['service_before_resume'] = service_before_resume
+            row['service_after_resume'] = service.call('metrics')
+            row['resume_event'] = resumes[generation]
             wait_started = time.perf_counter_ns()
             durable = confirmation.result()
             row['trajectory_wall_ms'] += (time.perf_counter_ns()-wait_started)/1e6
@@ -116,6 +125,9 @@ def run_one(parent, manifest, args, system):
             row['request_to_service_confirmed_ms'] = row['prepare_ms'] + row['dump_ms'] + (durable['service_confirmed_ns'] - host_start) / 1e6
             row['tail_pages'] = sum(r[2]//4096 for r in frame['ranges'])
             row['write_end_to_durable_ack_ms'] = row['request_to_durable_ack_ms'] + row['write_end_to_resume_ms'] - row['pause_wall_ms']
+            row['publication_preparation_started_ns'] = preparation_started_ns
+            row['publication_preparation_to_resume_ms'] = (resumes[generation]['host_received_ns']-preparation_started_ns)/1e6
+            row['publication_preparation_to_durable_ms'] = (durable['caller_received_ns']-preparation_started_ns)/1e6
             rows.append(row)
             layers.append(Path(durable['path']))
             base = task['name']
@@ -124,6 +136,7 @@ def run_one(parent, manifest, args, system):
                 next_pool = Pool(manifest['length'], preserve_ept=True)
                 pools.append(next_pool)
                 next_binding = next_pool.bind(vm.qmp, writable=True)
+                preparation_started_ns = time.time_ns()
                 row['next_preparation'] = ctl.prepare(base)
             a9.save(work / f'checkpoint-{generation}-metrics.json', row)
             channel.send(f'finished-{generation}.json', {})

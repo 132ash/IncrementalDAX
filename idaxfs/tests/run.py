@@ -98,7 +98,7 @@ def main():
             ('reclaim', 256, 64, dict(IDAX_BENCH_RECLAIM='1', IDAX_BENCH_TRACK_FAILURE='1',
                                       IDAX_BENCH_TRACK_FAILURE_PAGES='8192', IDAX_BENCH_RESIDENT_MIB='16')),
             ('pinned-page', 512, 4096, dict(IDAX_BENCH_REPLACEMENT_PIN='1', IDAX_BENCH_RESIDENT_MIB='512'))):
-            run(name, [py, ROOT / 'benchmarks/run.py', '--access', '--systems', 'a14', '--mib', str(mib),
+            run(name, [py, ROOT / 'benchmarks/support/run.py', '--access', '--systems', 'a14', '--mib', str(mib),
                 '--bench-pages', str(pages), '--kernel', ROOT / 'build/kernel-kasan/arch/x86/boot/bzImage',
                 '--output', args.output / name], dict(common, **extra))
     if 'kcsan' in args.profiles:

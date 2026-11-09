@@ -9,14 +9,15 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/'benchmarks'))
+sys.path.insert(0,str(ROOT/'benchmarks/support'))
 import transaction as bench
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--system',choices=('idax','overlaybd'),default='idax')
     p.add_argument('--background',choices=('shared','per-upper','off'),default='shared')
-    p.add_argument('--variant',choices=('mapped','pool-range','pool-huge','hot','unmapped','empty-ptes'),default='mapped')
+    p.add_argument('--variant',choices=('mapped','pool-range','pool-huge','hot','unmapped','empty-ptes',
+        'pool-huge-unmapped','pool-huge-empty-ptes'),default='mapped')
     p.add_argument('--write-bytes',type=int,choices=(4096,65536,262144),default=4096)
     p.add_argument('--completion',choices=('durable','memory'),default='durable')
     p.add_argument('--suite',choices=('checkpoint','sync'),default='checkpoint')
@@ -25,6 +26,7 @@ def main():
     diagnostic.add_argument('--profile',action='store_true')
     diagnostic.add_argument('--mechanism',action='store_true')
     diagnostic.add_argument('--allocations',action='store_true')
+    diagnostic.add_argument('--latencies',action='store_true', help='separate per-pwrite latency diagnostic')
     p.add_argument('--output',type=Path,required=True)
     a=p.parse_args()
     if a.system == 'overlaybd' and (a.variant.startswith('pool-') or a.completion == 'memory'):
@@ -33,11 +35,11 @@ def main():
     os.environ['IDAX_METRICS_IO'] = '1'
     lock=(ROOT/'build/p18-measure.lock').open('a')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    subprocess.run(['cc','-O2','-Wall','-Wextra','-shared','-fPIC',str(ROOT/'benchmarks/write_profile.c'),'-o',str(ROOT/'build/p18-write-profile.so')],check=True)
+    subprocess.run(['cc','-O2','-Wall','-Wextra','-shared','-fPIC',str(ROOT/'benchmarks/workloads/write_profile.c'),'-o',str(ROOT/'build/p18-write-profile.so')],check=True)
     original=bench.run_one
     def run(parent,manifest,options,system):
         if a.suite == 'checkpoint':
-            options.write_diagnostics=dict(variant=a.variant,profile=a.profile,syscalls=False,
+            options.write_diagnostics=dict(variant=a.variant,profile=a.profile,syscalls=a.latencies,
                                           mechanism=a.mechanism,allocations=a.allocations,
                                           write_bytes=a.write_bytes,guest_cpu=a.guest_cpu)
         os.sync()
