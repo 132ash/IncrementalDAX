@@ -710,12 +710,15 @@ static __always_inline size_t copy_nofault(struct idax_upper *u, struct private_
 {
     size_t copied;
     void *bytes = folio_address(p->folio) + within;
+    u64 copied_at = idax_mmap_profile && write ? ktime_get_ns() : 0;
     pagefault_disable();
     if (write)
         copied = copy_from_iter(bytes, size, iter);
     else
         copied = copy_to_iter(bytes, size, iter);
     pagefault_enable();
+    if (idax_mmap_profile && write)
+        idax_mmap_timing(u, ktime_get_ns() - copied_at, 0);
     if (copied && write)
         dirty_page(u, p);
     return copied;
@@ -1024,6 +1027,7 @@ ssize_t idax_upper_cached_rw(struct idax_upper *u, struct address_space *mapping
         struct iov_iter staged;
         struct kvec vec;
         size_t copied;
+        u64 copied_at;
         int kind;
 
         /* A full first write can copy directly into its unpublished page.
@@ -1041,7 +1045,10 @@ ssize_t idax_upper_cached_rw(struct idax_upper *u, struct address_space *mapping
         vec.iov_base = kmalloc(len, GFP_NOFS);
         if (!vec.iov_base)
             return -ENOMEM;
+        copied_at = idax_mmap_profile ? ktime_get_ns() : 0;
         copied = copy_from_iter(vec.iov_base, len, iter);
+        if (idax_mmap_profile)
+            idax_mmap_timing(u, ktime_get_ns() - copied_at, 0);
         if (!copied) {
             kfree(vec.iov_base);
             return -EFAULT;
@@ -2135,9 +2142,9 @@ int idax_upper_receipts(struct idax_upper *u, const struct idax_change *in, u32 
 /* Publish only a complete, successfully written page. Fresh whole pages may
  * copy no-fault input; staged rewrites retain the canonical page on error.
  * Media errors poison the upper: a failed in-place write may have reached disk. */
-static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
+static int __update_locked_source(struct idax_upper *u, u64 offset, size_t size,
                   const void *buffer, idax_lower_read lower, void *context,
-                  struct iov_iter *source, struct page_state *known_state)
+                  struct iov_iter *source, struct page_state *known_state, u64 *copy_ns)
 {
     unsigned long index = offset >> PAGE_SHIFT;
     unsigned int within = offset_in_page(offset);
@@ -2147,6 +2154,7 @@ static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
     bool reserved = p && p->prepared;
     bool fresh = !p || reserved;
     size_t copied = 0;
+    u64 tick;
     int ret;
 
     if (u->error)
@@ -2163,10 +2171,13 @@ static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
         if (ret)
             return ret;
         bytes = folio_address(p->folio) + within;
+        tick = idax_mmap_profile ? ktime_get_ns() : 0;
         if (buffer)
             memcpy(bytes, buffer, size);
         else
             memset(bytes, 0, size);
+        if (idax_mmap_profile)
+            *copy_ns += ktime_get_ns() - tick;
         dirty_page(u, p);
         return 0;
     }
@@ -2194,6 +2205,7 @@ static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
             u->transition.old_bytes += PAGE_SIZE;
         }
     }
+    tick = idax_mmap_profile ? ktime_get_ns() : 0;
     if (source) {
         /* A fresh unpublished pool page cannot alias the source. Faulting
          * input is retried outside the mapping locks through staged I/O. */
@@ -2201,6 +2213,8 @@ static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
         copied = copy_from_iter(bytes, size, source);
         pagefault_enable();
         if (copied != size) {
+            if (idax_mmap_profile)
+                *copy_ns += ktime_get_ns() - tick;
             ret = -EAGAIN;
             goto free_scratch;
         }
@@ -2209,6 +2223,8 @@ static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
     } else {
         memset(bytes + within, 0, size);
     }
+    if (idax_mmap_profile)
+        *copy_ns += ktime_get_ns() - tick;
     if (fresh && !reserved) {
         p = new_private(u->resident ? offset & PAGE_MASK : u->count << PAGE_SHIFT);
         if (!p) {
@@ -2274,6 +2290,18 @@ free_scratch:
     return ret;
 }
 
+static int update_locked_source(struct idax_upper *u, u64 offset, size_t size,
+                  const void *buffer, idax_lower_read lower, void *context,
+                  struct iov_iter *source, struct page_state *known_state)
+{
+    u64 copy_ns = 0, started = idax_mmap_profile ? ktime_get_ns() : 0;
+    int ret = __update_locked_source(u, offset, size, buffer, lower, context,
+                                     source, known_state, &copy_ns);
+    if (idax_mmap_profile)
+        idax_mmap_timing(u, copy_ns, ktime_get_ns() - started - copy_ns);
+    return ret;
+}
+
 static int update_locked(struct idax_upper *u, u64 offset, size_t size,
                   const void *buffer, idax_lower_read lower, void *context)
 {
@@ -2297,6 +2325,7 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
     idax_upper_lock(u);
     while (done < size) {
         u64 logical = offset + done;
+        u64 committed_at;
         size_t n = min_t(size_t, size - done, PAGE_SIZE - offset_in_page(logical));
         struct private_page *p;
 
@@ -2314,6 +2343,7 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
         }
         if (ret)
             break;
+        committed_at = idax_mmap_profile ? ktime_get_ns() : 0;
         p = private_lookup(u, logical >> PAGE_SHIFT);
         cache_page(u, mapping, pos + done, cookie, p);
         /* A reused logical slot may already own this folio while the file
@@ -2321,14 +2351,18 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
          * valid cached rewrites keep their existing direct-copy path. */
         {
             struct page *next = folio_page(p->folio, 0);
+            bool changed;
             if (idax_track_prepared(u, mapping, (pos + done) >> PAGE_SHIFT,
                                   next, logical & PAGE_MASK, cookie, &p->prepared_mapping)) {
                 *invalidate = true;
             } else {
                 retain_private(u, p);
-                get_page(next);
-                pages[slot] = next;
-                ret = dax_idax_transition(mapping, (pos + done) >> PAGE_SHIFT, next, NULL);
+                ret = dax_idax_transition(mapping, (pos + done) >> PAGE_SHIFT,
+                                           next, NULL, &changed);
+                if (changed) {
+                    get_page(next);
+                    pages[slot] = next;
+                }
                 u->transition.index_converted += !ret;
                 u->transition.index_fallback += !!ret;
                 if (ret && ret != -ENOENT)
@@ -2336,6 +2370,8 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
             }
         }
         u->transition.commit_calls++;
+        if (idax_mmap_profile)
+            idax_mmap_timing(u, 0, ktime_get_ns() - committed_at);
         done += n;
         slot++;
     }
@@ -2356,15 +2392,15 @@ static ssize_t cached_first_write(struct idax_upper *u, struct address_space *ma
     struct page *page = NULL;
     struct page *expected = NULL;
     pgoff_t index = pos >> PAGE_SHIFT;
-    bool mapped, invalidate = false;
+    bool changed = true, invalidate = false;
     int converted = -ENODATA;
+    u64 committed_at;
     ssize_t ret = 0;
 
     if (!u->pool_dev || size != PAGE_SIZE || offset_in_page(pos))
         return 0;
     filemap_invalidate_lock(mapping);
     down_read(u->fault_gate);
-    mapped = mapping_mapped(mapping);
     mutex_lock(&u->mapping_lock);
     /* Only a new page is published. Existing cached folios stay untouched;
      * release/acquire publication keeps concurrent readers on valid data. */
@@ -2383,6 +2419,7 @@ static ssize_t cached_first_write(struct idax_upper *u, struct address_space *ma
     if (ret)
         goto unlock;
     ret = size;
+    committed_at = idax_mmap_profile ? ktime_get_ns() : 0;
     {
         page = folio_page(state->private->folio, 0);
         if (idax_track_prepared(u, mapping, index, page, state->logical,
@@ -2392,17 +2429,19 @@ static ssize_t cached_first_write(struct idax_upper *u, struct address_space *ma
         } else {
             retain_private(u, state->private);
             get_page(page);
-            converted = dax_idax_transition(mapping, index, page, expected);
+            converted = dax_idax_transition(mapping, index, page, expected, &changed);
         }
     }
     u->transition.index_converted += !converted;
     u->transition.index_fallback += !!converted;
     u->transition.commit_calls++;
+    if (idax_mmap_profile)
+        idax_mmap_timing(u, 0, ktime_get_ns() - committed_at);
 unlock:
     up_write(&u->lock);
     mutex_unlock(&u->mapping_lock);
     if (ret > 0) {
-        if (mapped && page && mapping_replace_file_page_from(mapping, index, page, expected))
+        if (changed && page && idax_mmap_update(u, mapping, index, 1, &page, &expected))
             invalidate = true;
         if (invalidate) {
             unmap_mapping_range(mapping, pos, PAGE_SIZE, 0);

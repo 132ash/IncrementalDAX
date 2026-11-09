@@ -49,7 +49,7 @@ fn incremental_leases_share_subtrees_and_release_obsolete_layers() -> anyhow::Re
             "{} visits for {mib} MiB",
             stats.visited_nodes
         );
-        assert!(stats.reused_subtrees > 0);
+        assert!(stats.reused_layers > 0);
         assert!(stats.opened_layers <= 1);
         drop(base);
         assert!(repo.collect()?.is_empty(), "child must own shared subtrees");
@@ -154,7 +154,7 @@ fn concurrent_branches_grandchild_and_delayed_start() -> anyhow::Result<()> {
             tmp.path().join(format!("child-{index}")),
         )?;
         assert_eq!(fs::metadata(child.writable().path())?.len(), 0);
-        assert!(child.view().shares_page_index(&snapshot, 1));
+        assert!(child.view().shares_page_index(&snapshot, 1)?);
         let store = store.clone();
         tasks.push(std::thread::spawn(move || -> anyhow::Result<Instance> {
             let shared = store.acquire_view(child.view(), 4096)?;
@@ -223,7 +223,7 @@ fn prepared_chunks_are_hidden_replayable_and_publish_without_appending() -> anyh
     let mut candidate = Candidate::create(
         &catalog,
         "base",
-        ViewIndex::empty(128 * PAGE_SIZE),
+        ViewIndex::chunked(128 * PAGE_SIZE),
         identity.clone(),
         &path,
     )?;
@@ -285,7 +285,47 @@ fn prepared_chunks_are_hidden_replayable_and_publish_without_appending() -> anyh
 }
 
 #[test]
-fn chunk_migration_partial_updates_and_cancel() -> anyhow::Result<()> {
+fn empty_candidate_reopens_and_publishes_without_index_growth() -> anyhow::Result<()> {
+    use incremental_dax::prepared::{Candidate, Identity};
+    use incremental_dax::repository::ViewRepository;
+    let tmp = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(tmp.path().join("catalog"))?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let view = ViewIndex::chunked(4096);
+    repo.save_view("base", &view)?;
+    let path = tmp.path().join("upper");
+    fs::write(&path, [0; 4096])?;
+    let meta = fs::metadata(&path)?;
+    let identity = Identity {
+        owner: "empty".into(),
+        epoch: 1,
+        device: meta.dev(),
+        inode: meta.ino(),
+    };
+    let record = tmp.path().join("prepared.json");
+    let mut candidate = Candidate::create(&catalog, "base", view, identity.clone(), &path)?;
+    assert_eq!(
+        candidate.advance(&repo, "base", 0, 0, vec![], &record)?["prepared_nodes"],
+        0
+    );
+    drop(candidate);
+    let candidate = Candidate::reopen(&catalog, &repo, &record)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+    assert_eq!(
+        candidate.publish(&catalog, &repo, "snapshot", &identity, 0, 1)?["save_detail"]["index"]
+            ["appended_nodes"],
+        0
+    );
+    assert_eq!(fs::metadata(catalog.root().join("nodes.data"))?.len(), 0);
+    assert_eq!(
+        repo.load_view("snapshot")?.view().lookup(0, 4096)?[0].address,
+        Address::Zero
+    );
+    Ok(())
+}
+
+#[test]
+fn chunk_partial_updates_and_cancel() -> anyhow::Result<()> {
     use incremental_dax::{
         prepared::{Candidate, Chunk, Identity, Run},
         repository::ViewRepository,
@@ -307,7 +347,7 @@ fn chunk_migration_partial_updates_and_cancel() -> anyhow::Result<()> {
     let mut c = Candidate::create(
         &catalog,
         "base",
-        ViewIndex::empty(100 * PAGE_SIZE),
+        ViewIndex::chunked(100 * PAGE_SIZE),
         identity,
         &path,
     )?;
@@ -355,7 +395,7 @@ fn chunk_migration_partial_updates_and_cancel() -> anyhow::Result<()> {
     let mut c = Candidate::create(
         &catalog,
         "base",
-        ViewIndex::empty(100 * PAGE_SIZE),
+        ViewIndex::chunked(100 * PAGE_SIZE),
         identity,
         &path,
     )?;

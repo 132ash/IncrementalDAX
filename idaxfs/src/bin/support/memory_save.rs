@@ -506,7 +506,7 @@ mod tests {
             let catalog = LayerCatalog::new(directory.join("catalog"))?;
             let repo = ViewRepository::new(catalog.clone())?;
             let length = 512 * 4096;
-            repo.save_view("base", &ViewIndex::empty(length))?;
+            repo.save_view("base", &ViewIndex::chunked(length))?;
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;

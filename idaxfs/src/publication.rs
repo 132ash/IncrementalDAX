@@ -13,10 +13,102 @@ use serde::Deserialize;
 use std::{
     fs,
     io::Write,
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     time::Instant,
 };
+
+/// Convert an imported root once, before starting its runtime publisher.
+pub fn prepare_base(directory: &Path, name: &str) -> Result<serde_json::Value> {
+    let started = Instant::now();
+    let catalog = LayerCatalog::new(directory)?;
+    let _transaction = crate::durable::Lock::shared(&catalog.root().join("lifecycle.lock"))?;
+    let _lock = crate::durable::Lock::exclusive(&catalog.root().join("prepare.lock"))?;
+    let repo = ViewRepository::new(catalog.clone())?;
+    let original = repo.load_view(name)?;
+    let conversions = u64::from(!original.view().is_prepared());
+    let view = original.view().to_chunked()?;
+    let (_, root_bytes, stats) = repo.save_view_profiled(name, &view)?;
+    let stored: crate::index_store::StoredView = serde_json::from_slice(&root_bytes)?;
+    let sealed = crate::index_store::seal_prepared(catalog.root(), &stored)?;
+    let root: serde_json::Value = serde_json::from_slice(&root_bytes)?;
+    let primary = root["root"]["store_id"].as_u64();
+    let node_path = sealed
+        .iter()
+        .find(|(record, _)| Some(record.id) == primary)
+        .or_else(|| sealed.first())
+        .map(|(_, path)| path.clone())
+        .unwrap_or_else(|| catalog.root().join("nodes.data"));
+    let nodes = fs::metadata(&node_path)?;
+    let layers = view
+        .layer_ids()
+        .into_iter()
+        .map(|id| Ok(catalog.open_layer(id)?.record().clone()))
+        .collect::<Result<Vec<_>>>()?;
+    let manifest = serde_json::json!({
+        "version": 1, "build_version": env!("CARGO_PKG_VERSION"),
+        "base": name, "length": view.len(), "chunk_pages": 64,
+        "index_format": 4, "root": root,
+        "stores": sealed.iter().map(|(record,path)|serde_json::json!({"id":record.id,"path":path,"device":record.device,"inode":record.inode})).collect::<Vec<_>>(),
+        "store": {"id":primary, "path": node_path, "device": nodes.dev(), "inode": nodes.ino(),
+                  "prepared_bytes": nodes.len()},
+        "layers": layers,
+    });
+    let prepared = catalog.root().join("prepared");
+    fs::create_dir_all(&prepared)?;
+    let path = prepared.join(format!("{name}.json"));
+    crate::durable::write_json(&path, &manifest)?;
+    for file in [
+        &path,
+        &catalog.root().join("views").join(format!("{name}.json")),
+    ] {
+        fs::set_permissions(file, fs::Permissions::from_mode(0o444))?;
+        fs::File::open(file)?.sync_all()?;
+    }
+    crate::durable::sync_dir(&prepared)?;
+    crate::durable::sync_dir(catalog.root())?;
+    Ok(
+        serde_json::json!({"phase": "image_prepare", "manifest": path,
+        "image_prepare_ms": started.elapsed().as_secs_f64() * 1000.0,
+        "format_conversions": conversions, "save_detail": stats,
+        "base": name, "root": root, "index_format": 4, "chunk_pages": 64}),
+    )
+}
+
+/// Start an empty writer whose immutable objects are shared with a named root.
+pub fn branch_base(source: &Path, name: &str, destination: &Path) -> Result<serde_json::Value> {
+    let started = Instant::now();
+    let source_catalog = LayerCatalog::new(source)?;
+    let _transaction = crate::durable::Lock::shared(&source_catalog.root().join("lifecycle.lock"))?;
+    let _views = crate::durable::Lock::shared(&source_catalog.root().join("views.lock"))?;
+    let repo = ViewRepository::new(source_catalog.clone())?;
+    let handle = repo.load_view(name)?;
+    ensure!(
+        handle.view().is_prepared(),
+        "branch source needs preparation"
+    );
+    let root: crate::index_store::StoredView = serde_json::from_slice(&fs::read(
+        source_catalog
+            .root()
+            .join("views")
+            .join(format!("{name}.json")),
+    )?)?;
+    crate::index_store::seal_prepared(source_catalog.root(), &root)?;
+    let catalog = LayerCatalog::branch(source_catalog.root(), destination)?;
+    crate::index_store::copy_root_stores(source_catalog.root(), catalog.root(), &root)?;
+    let destination_repo = ViewRepository::new(catalog.clone())?;
+    let (_, _, stats) = destination_repo.save_view_profiled(name, handle.view())?;
+    ensure!(
+        stats.index.appended_bytes == 0,
+        "branch creation copied index nodes"
+    );
+    let prepared = prepare_base(catalog.root(), name)?;
+    Ok(
+        serde_json::json!({"phase":"instance_start", "catalog":catalog.root(),
+        "base":name,"base_index_copy_bytes":0,"index_append_bytes":0,
+        "manifest":prepared["manifest"],"instance_start_ms":started.elapsed().as_secs_f64()*1000.0}),
+    )
+}
 
 #[derive(Deserialize)]
 #[serde(from = "ChangeRecord")]
@@ -142,21 +234,20 @@ impl Storage {
         // Detect replacement while loading, rather than associating a stale
         // tree with the bytes of a newer publication.
         let start = Instant::now();
-        let original = self.repo.load_view(name)?;
+        let handle = self.repo.load_view(name)?;
         let load_ms = start.elapsed().as_secs_f64() * 1000.0;
         self.loads += 1;
         ensure!(
             self.publication(name)? == publication,
             "base publication changed while loading; retry"
         );
-        let start = Instant::now();
-        let view = original.view().to_chunked()?;
-        let convert_ms = start.elapsed().as_secs_f64() * 1000.0;
-        let (handle, prepare) = self.repo.cache_view(&view)?;
-        let start = Instant::now();
-        drop(original);
-        self.initialization = serde_json::json!({"load_ms":load_ms,"convert_ms":convert_ms,
-            "prepare":prepare,"retire_ms":start.elapsed().as_secs_f64()*1000.0});
+        ensure!(
+            handle.view().is_prepared(),
+            "base needs preparation: idax-control --prepare-base CATALOG BASE"
+        );
+        let view = handle.view().clone();
+        self.initialization = serde_json::json!({"phase":"instance_start", "load_ms":load_ms,
+            "convert_ms":0, "format_conversions":0, "index_append_bytes":0});
         self.cached = Some(CachedView {
             name: name.into(),
             publication,
@@ -186,7 +277,7 @@ impl Storage {
                         Candidate::create(&self.catalog, &base, view, identity.clone(), &upper)?
                     };
                     self.candidate = Some((record.clone(), candidate));
-                    self.cached = None; // Retire the converted base while preparing, before the cut.
+                    self.cached = None;
                 }
                 let c = &mut self.candidate.as_mut().unwrap().1;
                 let mut result =
@@ -276,7 +367,8 @@ impl Storage {
                 let view = self.load(&base)?;
                 return Ok(
                     serde_json::json!({"length": view.len(), "preload_ms": started.elapsed().as_secs_f64() * 1000.0,
-                        "base_loads":self.loads-before,"initialization":self.initialization}),
+                        "base_loads":self.loads-before,"format_conversions":0,
+                        "index_append_bytes":0,"loaded_nodes":view.loaded_node_count(),"initialization":self.initialization}),
                 );
             }
             Request::Checkpoint {
@@ -326,10 +418,7 @@ impl Storage {
                     .collect()
             }
         };
-        ensure!(
-            generation > 0 && !changes.is_empty(),
-            "invalid generation/empty checkpoint"
-        );
+        ensure!(generation > 0, "invalid generation");
         let mut previous = None;
         let mut slots = std::collections::BTreeSet::new();
         for c in &changes {
@@ -348,8 +437,12 @@ impl Storage {
             );
             previous = Some(c.logical);
         }
-        let layer = self.catalog.register_owned_layer(&path)?;
-        let id = layer.record().id;
+        let layer = if changes.is_empty() {
+            None
+        } else {
+            Some(self.catalog.register_owned_layer(&path)?)
+        };
+        let id = layer.as_ref().map(|layer| layer.record().id);
         let register_ms = register_start.elapsed().as_secs_f64() * 1000.0;
         let apply_start = Instant::now();
         let before = fs::metadata(self.catalog.root().join("nodes.data"))
@@ -367,15 +460,22 @@ impl Storage {
         let mut pages = Vec::with_capacity(changes.len());
         let mut extents = Vec::with_capacity(changes.len());
         let mut records: Vec<[u64; 4]> = Vec::with_capacity(changes.len());
-        let mut sources = vec![serde_json::json!({"layer": id.0,
-            "path": layer.record().path, "device": meta.dev(), "inode": meta.ino()})];
+        let mut sources = layer.as_ref().map_or_else(Vec::new, |layer| {
+            vec![serde_json::json!({"layer": layer.record().id.0,
+                "path": layer.record().path, "device": meta.dev(), "inode": meta.ino()})]
+        });
         if let (Some(z), Some(m)) = (&zero, &zero_meta) {
             sources.push(serde_json::json!({"layer": z.page.layer.0,
                 "path": z.path, "device": m.dev(), "inode": m.ino()}));
         }
         for c in &changes {
             let (source_id, offset, source_path, source_meta) = match c.offset {
-                Some(offset) => (id, offset, &layer.record().path, &meta),
+                Some(offset) => (
+                    id.unwrap(),
+                    offset,
+                    &layer.as_ref().unwrap().record().path,
+                    &meta,
+                ),
                 None => {
                     let z = zero.as_ref().unwrap();
                     (z.page.layer, z.offset, &z.path, zero_meta.as_ref().unwrap())
@@ -415,7 +515,7 @@ impl Storage {
         let index_bytes = fs::metadata(self.catalog.root().join("nodes.data"))?.len() - before;
         let mut result = serde_json::json!({"version": 1, "delta": true, "catalog": self.catalog.root(),
             "generation": generation, "length": view.len(), "extents": extents,
-            "sealed_layer": id.0, "index_append_bytes": index_bytes, "body_copy_bytes": 0,
+            "sealed_layer": id.map(|id| id.0), "index_append_bytes": index_bytes, "body_copy_bytes": 0,
             "save_detail": save_detail, "storage_ms": {"load": load_ms, "register": register_ms, "apply": apply_ms, "save": save_ms}});
         if compact {
             result["version"] = 2.into();
@@ -448,7 +548,7 @@ mod tests {
         let mut storage = Storage::new(temp.path())?;
         storage
             .repo
-            .save_view("base", &ViewIndex::empty(4 * PAGE_SIZE))?;
+            .save_view("base", &ViewIndex::chunked(4 * PAGE_SIZE))?;
         let upper = temp.path().join("upper");
         fs::write(&upper, vec![7; 3 * PAGE_SIZE as usize])?;
         fs::set_permissions(&upper, fs::Permissions::from_mode(0o444))?;
@@ -502,7 +602,7 @@ mod tests {
         let mut storage = Storage::new(temp.path())?;
         storage
             .repo
-            .save_view("base", &ViewIndex::empty(3 * PAGE_SIZE))?;
+            .save_view("base", &ViewIndex::chunked(3 * PAGE_SIZE))?;
         storage.execute(Request::Preload {
             base: "base".into(),
         })?;
@@ -533,7 +633,7 @@ mod tests {
         // A live cache must observe same-name publication replacement.
         storage
             .repo
-            .save_view("next", &ViewIndex::empty(3 * PAGE_SIZE))?;
+            .save_view("next", &ViewIndex::chunked(3 * PAGE_SIZE))?;
         assert_eq!(
             storage.load("next")?.lookup(0, PAGE_SIZE)?[0].address,
             Address::Zero

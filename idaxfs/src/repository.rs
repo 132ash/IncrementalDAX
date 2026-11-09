@@ -5,7 +5,7 @@ use crate::{
     checkpoint::recovery_layers,
     durable::{read_json, sync_dir, write_json, Lock},
     index_store::StoredView,
-    view::{Address, Node, ViewIndex},
+    view::ViewIndex,
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::{
@@ -20,7 +20,6 @@ use std::{
 };
 
 pub(crate) struct NodeLease {
-    _children: Vec<Arc<NodeLease>>,
     _layers: Vec<Arc<Layer>>,
     pending: Vec<Arc<AtomicBool>>,
 }
@@ -39,6 +38,7 @@ pub struct PinStats {
     pub visited_nodes: u64,
     pub reused_subtrees: u64,
     pub opened_layers: u64,
+    pub reused_layers: u64,
 }
 #[derive(Default, serde::Serialize)]
 pub struct SaveStats {
@@ -107,7 +107,7 @@ impl ViewRepository {
             .insert(source.record().id, Arc::downgrade(source));
         let mut stats = SaveStats::default();
         let start = Instant::now();
-        let lease = self.pin_node(&view.root, &mut stats.pin)?;
+        let lease = self.pin_summary(view, &mut stats.pin)?;
         stats.pin_ms = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();
         let (stored, index) = view.persist_profiled(self.catalog.root())?;
@@ -132,7 +132,7 @@ impl ViewRepository {
             .unwrap()
             .retain(|_, layer| layer.strong_count() > 0);
         let mut stats = PinStats::default();
-        let lease = self.pin_node(&view.root, &mut stats)?;
+        let lease = self.pin_summary(view, &mut stats)?;
         ensure!(
             lease
                 .as_ref()
@@ -147,52 +147,43 @@ impl ViewRepository {
             stats,
         ))
     }
-    fn pin_node(
+    fn pin_summary(
         &self,
-        node: &Option<Arc<Node>>,
+        view: &ViewIndex,
         stats: &mut PinStats,
     ) -> Result<Option<Arc<NodeLease>>> {
-        let Some(node) = node else { return Ok(None) };
-        stats.visited_nodes += 1;
-        let mut leases = node.leases.lock().unwrap();
+        if view.layer_bytes.is_empty() {
+            return Ok(None);
+        }
+        stats.visited_nodes = 1;
+        let mut leases = view.leases.lock().unwrap();
         if let Some(lease) = leases.get(self.catalog.root()).and_then(Weak::upgrade) {
             stats.reused_subtrees += 1;
             return Ok(Some(lease));
         }
-        let mut children = Vec::with_capacity(2);
-        for child in [&node.left, &node.right] {
-            if let Some(lease) = self.pin_node(child, stats)? {
-                children.push(lease);
-            }
-        }
         let mut layers = Vec::new();
-        for span in &node.spans {
-            if let Address::Layer { id, .. } = span.address {
-                let mut cache = self.layers.lock().unwrap();
-                let layer = match cache.get(&id).and_then(Weak::upgrade) {
-                    Some(layer) => layer,
-                    None => {
-                        let layer = Arc::new(self.catalog.open_layer(id)?);
-                        cache.insert(id, Arc::downgrade(&layer));
-                        stats.opened_layers += 1;
-                        layer
-                    }
-                };
-                layers.push(layer);
-            }
+        for id in view.layer_ids() {
+            let mut cache = self.layers.lock().unwrap();
+            let layer = match cache.get(&id).and_then(Weak::upgrade) {
+                Some(layer) => {
+                    stats.reused_layers += 1;
+                    layer
+                }
+                None => {
+                    let layer = Arc::new(self.catalog.open_layer(id)?);
+                    cache.insert(id, Arc::downgrade(&layer));
+                    stats.opened_layers += 1;
+                    layer
+                }
+            };
+            layers.push(layer);
         }
-        let mut pending = Vec::new();
-        for flag in children
+        let pending = layers
             .iter()
-            .flat_map(|c| c.pending.iter())
-            .chain(layers.iter().map(|l| &l.ready))
-        {
-            if !flag.load(Ordering::Acquire) && !pending.iter().any(|p| Arc::ptr_eq(p, flag)) {
-                pending.push(flag.clone());
-            }
-        }
+            .filter(|layer| !layer.ready.load(Ordering::Acquire))
+            .map(|layer| layer.ready.clone())
+            .collect();
         let lease = Arc::new(NodeLease {
-            _children: children,
             _layers: layers,
             pending,
         });
@@ -252,7 +243,8 @@ impl ViewRepository {
         let _transaction = self.transaction()?;
         let _pin = self.pin(view)?;
         let _lock = Lock::exclusive(&self.catalog.root().join("views.lock"))?;
-        write_json(&path.with_extension("interrupted"), view)?;
+        let stored = view.persist(self.catalog.root())?;
+        write_json(&path.with_extension("interrupted"), &stored)?;
         bail!("injected view save failure before publication");
     }
     pub fn load_view(&self, name: &str) -> Result<ViewHandle> {
@@ -266,6 +258,28 @@ impl ViewRepository {
         fs::remove_file(self.path(name)?)?;
         sync_dir(&self.catalog.root().join("views"))
     }
+    pub(crate) fn track_prepared(&self, record: &Path, retained: bool) -> Result<()> {
+        let _transaction = self.transaction()?;
+        let _lock = Lock::exclusive(&self.catalog.root().join("prepared-roots.lock"))?;
+        let path = self.catalog.root().join("prepared-roots.json");
+        let mut roots: BTreeSet<PathBuf> = if path.exists() {
+            read_json(&path)?
+        } else {
+            BTreeSet::new()
+        };
+        let record = fs::canonicalize(record.parent().context("prepared record needs a parent")?)?
+            .join(record.file_name().context("prepared record needs a name")?);
+        let changed = if retained {
+            roots.insert(record)
+        } else {
+            roots.remove(&record)
+        };
+        if changed {
+            write_json(&path, &roots)
+        } else {
+            Ok(())
+        }
+    }
     pub(crate) fn track_instance(&self, directory: &Path) -> Result<()> {
         let _lock = Lock::exclusive(&self.catalog.root().join("instances.lock"))?;
         let path = self.catalog.root().join("instances.json");
@@ -274,8 +288,11 @@ impl ViewRepository {
         } else {
             BTreeSet::new()
         };
-        roots.insert(directory.into());
-        write_json(&path, &roots)
+        if roots.insert(directory.into()) {
+            write_json(&path, &roots)
+        } else {
+            Ok(())
+        }
     }
     /// Explicitly relinquish on-disk checkpoint recovery for a closed instance.
     /// Files owned by callers are never recursively deleted by this API.
@@ -301,11 +318,26 @@ impl ViewRepository {
     pub fn collect(&self) -> Result<Vec<LayerId>> {
         let _transaction = Lock::exclusive(&self.catalog.root().join("lifecycle.lock"))?;
         let mut retained = BTreeSet::new();
+        let mut stores = BTreeSet::new();
         for entry in fs::read_dir(self.catalog.root().join("views"))? {
             let path = entry?.path();
             if path.extension().is_some_and(|e| e == "json") {
                 let view = self.read_view_path(&path)?;
                 retained.extend(view.layer_ids());
+                stores.extend(view.stores.keys().copied());
+            }
+        }
+        let prepared = self.catalog.root().join("prepared-roots.json");
+        if prepared.exists() {
+            let roots: BTreeSet<PathBuf> = read_json(&prepared)?;
+            for record in roots {
+                if record.try_exists()? {
+                    let record: serde_json::Value = read_json(&record)?;
+                    let stored: StoredView = serde_json::from_value(record["root"].clone())?;
+                    let view = stored.load(self.catalog.root())?;
+                    retained.extend(view.layer_ids());
+                    stores.extend(view.stores.keys().copied());
+                }
             }
         }
         let path = self.catalog.root().join("instances.json");
@@ -313,19 +345,15 @@ impl ViewRepository {
             let roots: BTreeSet<PathBuf> = read_json(&path)?;
             for root in roots {
                 retained.extend(recovery_layers(&root, &self.catalog)?);
+                stores.extend(crate::checkpoint::recovery_stores(&root, &self.catalog)?);
             }
         }
+        crate::index_store::collect_stores(self.catalog.root(), &stores)?;
         self.catalog.collect_unreferenced(&retained)
     }
     fn read_view_path(&self, path: &Path) -> Result<ViewIndex> {
-        let value: serde_json::Value = read_json(path)?;
-        if value.get("format").is_some() {
-            let stored: StoredView = serde_json::from_value(value)?;
-            stored.load(self.catalog.root())
-        } else {
-            // Existing A1-A10 publications remain readable.
-            Ok(serde_json::from_value(value)?)
-        }
+        let stored: StoredView = read_json(path)?;
+        stored.load(self.catalog.root())
     }
     fn path(&self, name: &str) -> Result<PathBuf> {
         ensure!(

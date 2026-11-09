@@ -56,6 +56,9 @@ fn save(
     let export = ViewExport::prepare(store, view, generation)?;
     ViewRepository::new(store.preparer().catalog().clone())?
         .save_view(name, &export.prepared_view()?)?;
+    if name == "view1" {
+        incremental_dax::publication::prepare_base(store.preparer().catalog().root(), name)?;
+    }
     fs::write(
         root.join(format!("{name}.json")),
         serde_json::to_vec_pretty(&export.manifest)?,

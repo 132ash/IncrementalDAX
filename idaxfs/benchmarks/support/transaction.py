@@ -25,6 +25,7 @@ from staging import StagedUpper
 from pool import Pool
 from metrics import ProcessMonitor, daemon_pid
 from control_channel import host_channel
+from image import create_branch
 spec = importlib.util.spec_from_file_location('stock_overlaybd', ROOT / 'benchmarks/support/baseline.py')
 stock = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stock)
@@ -68,6 +69,10 @@ def run_one(parent, manifest, args, system):
             subprocess.run([str(ROOT / 'target/release/idax-filesystem-fixture'), str(parent / 'initial.ext4'), str(work / 'normalized')], check=True)
             preparation['normalize_ms'] = (time.perf_counter_ns() - start) / 1e6
             manifest = json.loads((work / 'normalized/manifest.json').read_text())
+            preparation['image_prepare_ms'] = preparation['normalize_ms']
+            instance_start = time.perf_counter_ns()
+            preparation['branch'] = create_branch(manifest['catalog'], work / 'catalog', args.control_bin)
+            manifest['catalog'] = preparation['branch']['catalog']
             preparation['base_layer_bytes'] = (work / 'normalized/base/upper.data').stat().st_size
             layers = [work / 'normalized/base/upper.data']
             service = OverlayService(args.service_bin, work / 'overlay', manifest['length'])
@@ -157,6 +162,8 @@ def run_one(parent, manifest, args, system):
             retain_last=getattr(args, 'resource_detail', False))
         gc.collect()
         gc.freeze()
+        if service:
+            preparation['instance_start_ms'] = (time.perf_counter_ns() - instance_start) / 1e6
         vm.qmp.execute('cont')
         if args.access:
             access = report(vm, 'CMP_ACCESS')

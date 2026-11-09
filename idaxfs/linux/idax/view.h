@@ -19,7 +19,7 @@ struct idax_device;
 /* One device reference per live binding, counted locally in logical pages.
  * Cached immutable metadata avoids MMIO for every page in a sealed layer. */
 struct idax_binding_usage {
-    u64 pages, generation, start, length, layer, file_offset;
+    u64 pages, generation, start, length, layer, file_offset, source_generation;
 };
 struct idax_view {
     struct idax_device *dev;
@@ -49,6 +49,9 @@ struct idax_view {
     struct task_struct *installer;
     struct workqueue_struct *io_queue;
     atomic64_t dax_calls, bio_bytes;
+    spinlock_t mmap_stats_lock;
+    struct idax_mmap_stats mmap_stats;
+    DECLARE_HASHTABLE(mmap_records, 10);
 };
 struct idax_device {
     struct pci_dev *pci;
@@ -80,4 +83,10 @@ void idax_retire_work(struct work_struct *);
 long idax_checkpoint_ioctl(struct idax_device *, unsigned int, void __user *);
 int idax_pool_attach(struct idax_device *, const struct idax_pool_attach *);
 int idax_pool_prepare(struct idax_device *, struct idax_pool_prepare *, bool);
+void idax_mmap_destroy(struct idax_view *);
+int idax_mmap_ioctl(struct idax_device *, unsigned int, void __user *);
+bool idax_mmap_profiling(struct dax_device *);
+int idax_mmap_update_dax(struct dax_device *, struct address_space *, pgoff_t,
+                         unsigned int, struct page **);
+void idax_mmap_event(struct dax_device *, const struct dax_mmap_event *);
 #endif

@@ -148,6 +148,29 @@ struct idax_transition_stats {
     __u64 registry_ready, registry_fallback, commit_calls;
 };
 #define IDAX_TRANSITION_STATS _IOWR('I', 34, struct idax_transition_stats)
+/* View-lifetime diagnostic totals; flags: bit 0 lazy, bit 1 profiling.
+ * Sample differences around a workload. Times are nanoseconds. */
+struct idax_mmap_stats {
+    __u32 id, flags;
+    __u64 source_switch_pages, switch_pages_with_ptes;
+    __u64 pte_revoked, pte_installed_write, vma_visits, vma_scan_pages;
+    __u64 unmap_ns, tlb_ns, faults, lazy_faults;
+    __u64 source_lookup_ns, pte_install_ns, pte_installed_fault;
+    __u64 first_revisits, first_revisit_ns, first_revisit_max_ns;
+    __u64 profile_dropped, input_copy_ns, state_update_ns;
+};
+#define IDAX_MMAP_STATS _IOWR('I', 35, struct idax_mmap_stats)
+/* Query a switched file page by st_ino and page offset, without touching it.
+ * source_generation is the checkpoint generation owning the selected page;
+ * current private pages belong to the next checkpoint generation. */
+struct idax_mmap_page {
+    __u32 id, flags;
+    __u64 inode, file_page, logical;
+    __u64 switch_generation, first_switch_generation;
+    __u64 source_generation, source_layer, source_private;
+    __u64 faults, installs, pending_ptes, first_revisit_ns;
+};
+#define IDAX_MMAP_PAGE _IOWR('I', 36, struct idax_mmap_page)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

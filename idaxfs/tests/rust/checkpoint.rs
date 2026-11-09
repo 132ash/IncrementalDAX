@@ -127,7 +127,7 @@ fn unchanged_seal_creates_no_layer() -> anyhow::Result<()> {
     let mut instance =
         Instance::create(tmp.path().join("instance"), ViewIndex::empty(8192), store)?;
     let view = instance.seal()?;
-    assert_eq!(view.node_count(), 0);
+    assert_eq!(view.node_count()?, 0);
     assert!(!tmp.path().join("store/catalog.json").exists());
     Ok(())
 }

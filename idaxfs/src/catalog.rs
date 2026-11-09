@@ -3,7 +3,7 @@ use crate::durable::{range, read_json, sync_dir, write_json, Lock};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -35,8 +35,10 @@ fn sealed_default() -> bool {
 fn raw_encoding() -> String {
     "raw".into()
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Registry {
+    #[serde(default)]
+    namespace: u32,
     next: u64,
     #[serde(default)]
     next_source: u64,
@@ -58,6 +60,113 @@ impl LayerCatalog {
     pub fn root(&self) -> &Path {
         &self.root
     }
+    /// Retain immutable layer inodes in a new branch with its own layer IDs.
+    /// Namespace allocation is shared by hard link, so descendants can branch
+    /// after the original catalog directory has been released.
+    pub fn branch(source: &Path, destination: &Path) -> Result<Self> {
+        let source = Self::new(source)?;
+        let _transaction = Lock::shared(&source.root.join("lifecycle.lock"))?;
+        let _catalog = source.lock()?;
+        let mut registry = source.registry()?;
+        fs::create_dir(destination).context("branch destination must be new")?;
+        let result = (|| {
+            let branch = Self::new(destination)?;
+            let _namespaces = Lock::exclusive(&source.root.join("namespaces.lock"))?;
+            let allocator_path = source.root.join("namespaces.data");
+            ensure!(
+                registry.namespace == 0 || allocator_path.exists(),
+                "missing branch namespace allocator"
+            );
+            let allocator = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .read(true)
+                .write(true)
+                .open(&allocator_path)?;
+            let length = allocator.metadata()?.len();
+            let complete = length / 8;
+            ensure!(complete < u32::MAX as u64, "branch namespaces exhausted");
+            if complete > 0 {
+                let mut last = [0u8; 8];
+                allocator.read_exact_at(&mut last, (complete - 1) * 8)?;
+                ensure!(
+                    u64::from_le_bytes(last) == complete,
+                    "invalid namespace allocator"
+                );
+            }
+            if length % 8 != 0 {
+                allocator.set_len(complete * 8)?;
+            }
+            let namespace = complete + 1;
+            allocator.write_all_at(&namespace.to_le_bytes(), complete * 8)?;
+            allocator.sync_all()?;
+            for name in ["namespaces.lock", "namespaces.data"] {
+                fs::hard_link(source.root.join(name), branch.root.join(name))?;
+            }
+            sync_dir(&source.root)?;
+            registry.namespace = namespace as u32;
+            registry.next = 0;
+            registry.next_source = 0;
+            registry.objects.retain(|_, record| record.sealed);
+            for record in registry.objects.values_mut() {
+                let target = branch
+                    .root
+                    .join("layers")
+                    .join(format!("{}.data", record.id.0));
+                if record.path.exists() {
+                    let meta = fs::metadata(&record.path)?;
+                    Self::validate_record(record, &meta)?;
+                    ensure!(meta.mode() & 0o222 == 0, "branch source must be immutable");
+                    fs::hard_link(&record.path, &target)?;
+                    let linked = fs::metadata(&target)?;
+                    ensure!(
+                        (meta.dev(), meta.ino()) == (linked.dev(), linked.ino()),
+                        "branch source changed during import"
+                    );
+                    record.device = linked.dev();
+                    record.inode = linked.ino();
+                }
+                record.path = target;
+            }
+            sync_dir(&branch.root.join("layers"))?;
+            write_json(&branch.root.join("catalog.json"), &registry)?;
+            sync_dir(&branch.root)?;
+            sync_dir(branch.root.parent().context("branch parent")?)?;
+            Ok(branch)
+        })();
+        if result.is_err() {
+            fs::remove_dir_all(destination)?;
+        }
+        result
+    }
+
+    fn allocate_layer_id(registry: &mut Registry) -> Result<LayerId> {
+        registry.next = registry.next.checked_add(1).context("layer ID exhausted")?;
+        ensure!(
+            registry.next <= u32::MAX as u64,
+            "local layer IDs exhausted"
+        );
+        Ok(LayerId(
+            (u64::from(registry.namespace) << 32) | registry.next,
+        ))
+    }
+
+    fn validate_record(record: &LayerRecord, metadata: &fs::Metadata) -> Result<()> {
+        ensure!(
+            metadata.is_file() && metadata.mode() & 0o222 == 0,
+            "published layer must be an immutable regular file"
+        );
+        ensure!(
+            (record.device == 0 && record.inode == 0)
+                || (record.device, record.inode) == (metadata.dev(), metadata.ino()),
+            "immutable layer identity changed"
+        );
+        ensure!(
+            record.encoding != "raw" || metadata.len() == record.length,
+            "immutable layer length changed"
+        );
+        Ok(())
+    }
     /// Reserve an unpublished source identity and retain its inode through GC.
     pub fn reserve_layer(&self, source_ref: &str, path: &Path) -> Result<Layer> {
         ensure!(!source_ref.is_empty(), "empty candidate identity");
@@ -73,8 +182,7 @@ impl LayerCatalog {
             );
             record.clone()
         } else {
-            registry.next = registry.next.checked_add(1).context("layer ID exhausted")?;
-            let id = LayerId(registry.next);
+            let id = Self::allocate_layer_id(&mut registry)?;
             let target = self.root.join("layers").join(format!("{}.data", id.0));
             if target.exists() {
                 fs::remove_file(&target)?;
@@ -154,7 +262,10 @@ impl LayerCatalog {
             .checked_add(1)
             .context("source IDs exhausted")?;
         write_json(&self.root.join("catalog.json"), &registry)?;
-        Ok(format!("owned-upper:{}", registry.next_source))
+        Ok(format!(
+            "owned-upper:{}:{}",
+            registry.namespace, registry.next_source
+        ))
     }
     /// Transfer a new immutable upper and retain it across registration/GC.
     /// Callers that replay a persisted intent should use its reserved source
@@ -192,6 +303,7 @@ impl LayerCatalog {
         if let Some(old) = &previous {
             if old.path.exists() {
                 ensure!(old.sealed, "candidate requires explicit activation");
+                Self::validate_record(old, &fs::metadata(&old.path)?)?;
                 return Ok(old.id);
             }
         }
@@ -210,8 +322,7 @@ impl LayerCatalog {
             );
             old.id
         } else {
-            registry.next = registry.next.checked_add(1).context("layer ID exhausted")?;
-            LayerId(registry.next)
+            Self::allocate_layer_id(&mut registry)?
         };
         let target = self.root.join("layers").join(format!("{}.data", id.0));
         // An unpublished link from an interrupted transaction has no readers.
@@ -255,12 +366,7 @@ impl LayerCatalog {
             .context("unknown layer ID")?;
         ensure!(record.sealed, "candidate layer is not published");
         let file = File::open(&record.path)?;
-        if record.encoding == "raw" {
-            ensure!(
-                file.metadata()?.len() == record.length,
-                "immutable layer length changed"
-            );
-        }
+        Self::validate_record(&record, &file.metadata()?)?;
         let lease = Lock::shared(&self.root.join("leases").join(id.0.to_string()))?;
         Ok(Layer {
             record,

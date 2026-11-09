@@ -4,7 +4,6 @@ import argparse
 from contextlib import contextmanager, nullcontext
 import fcntl
 import gzip
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +19,7 @@ from overlaybd import OverlayService, OverlayCheckpoint
 from staging import StagedUpper
 from pool import Pool
 from metrics import daemon_pid
+from image import file_identity
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -131,13 +131,9 @@ def observed(work, vms, reports, backing, backends, pools=()):
 
 
 def copy_catalog(source, destination):
-    """Give each writer its own index while sharing immutable layer inodes."""
-    def copy_file(src, dst):
-        if Path(src).parent.name == 'layers' and Path(src).suffix == '.data':
-            os.link(src, dst)
-            return dst
-        return shutil.copy2(src, dst)
-    shutil.copytree(source, destination, copy_function=copy_file)
+    """Create an empty branch index with shared immutable base objects."""
+    from image import create_branch
+    return create_branch(source, destination, ROOT / 'target/release/idax-control')
 
 
 def main():
@@ -381,7 +377,7 @@ def main():
         index_cache_included=True, catalog_immutable_hardlinks=True,
         independently_verified_snapshots=args.vms * len(systems) if args.inplace_seal else 0,
         vcpu_host_cpus=list(range(2, 2 + args.vms*8, 2)), other_host_cpus=list(range(34, 44, 2)),
-        artifacts={str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (args.kernel, args.service, args.baseline)},
+        artifacts=[file_identity(p) for p in (args.kernel, args.service, args.baseline)],
         systems={k: [{a: b for a, b in row.items() if a not in ('guest', 'processes', 'mapped_pages', 'backing_files', 'pool_files')}
                      for row in rows] for k, rows in results.items()})
     a9.save(args.output / 'summary.json', summary)

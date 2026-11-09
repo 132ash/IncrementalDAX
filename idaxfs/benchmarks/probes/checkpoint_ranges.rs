@@ -22,7 +22,7 @@ async fn measure(root: &Path, passes: u64) -> Result<Value> {
     let mut candidate = Candidate::create(
         &catalog,
         "base",
-        ViewIndex::empty(length),
+        ViewIndex::chunked(length),
         identity.clone(),
         &upper.path(),
     )?;

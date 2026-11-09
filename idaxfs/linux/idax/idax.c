@@ -19,6 +19,13 @@
 #include "view.h"
 #include "handoff.h"
 
+bool idax_lazy_mmap = true;
+module_param_named(lazy_mmap, idax_lazy_mmap, bool, 0444);
+MODULE_PARM_DESC(lazy_mmap, "Revoke changed pwrite mappings and rebuild on access");
+bool idax_mmap_profile;
+module_param_named(mmap_profile, idax_mmap_profile, bool, 0444);
+MODULE_PARM_DESC(mmap_profile, "Collect mapping counters and first revisit timing");
+
 u64 idax_binding_read(struct idax_device *d, u64 index, unsigned int field)
 {
     return readq(d->control + IDAX_TABLE + index * IDAX_RECORD_SIZE + field);
@@ -52,6 +59,7 @@ int idax_view_get(struct idax_view *v, const struct idax_extent *e, u64 pages)
         if (ret)
             return ret;
         b->generation = e->generation;
+        b->source_generation = v->generation;
         b->start = idax_binding_read(v->dev, e->binding, IDAX_OFFSET);
         b->length = idax_binding_read(v->dev, e->binding, IDAX_LENGTH);
         b->layer = idax_binding_read(v->dev, e->binding, IDAX_LAYER);
@@ -423,6 +431,9 @@ static const struct dax_operations idax_dax_ops = {
     .private_unmap = idax_private_unmap,
     .private_release = idax_private_release,
     .private_fault = idax_private_fault,
+    .mmap_profile = idax_mmap_profiling,
+    .mmap_update = idax_mmap_update_dax,
+    .mmap_event = idax_mmap_event,
 };
 
 struct idax_io {
@@ -555,6 +566,8 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     if (!v)
         return -ENOMEM;
     v->dev = d;
+    spin_lock_init(&v->mmap_stats_lock);
+    hash_init(v->mmap_records);
     v->bindings = kvcalloc(IDAX_MAX_BINDINGS, sizeof(*v->bindings), GFP_KERNEL);
     if (!v->bindings) {
         kfree(v);
@@ -645,6 +658,7 @@ free_view:
     if (v->io_queue)
         destroy_workqueue(v->io_queue);
     kvfree(v->bindings);
+    idax_mmap_destroy(v);
     kfree(v);
     return ret;
 }
@@ -676,6 +690,7 @@ static int destroy_view(struct idax_device *d, unsigned int id)
     idax_release_chunks(v);
     kvfree(v->extents);
     kvfree(v->bindings);
+    idax_mmap_destroy(v);
     kfree(v);
     return 0;
 }
@@ -769,6 +784,7 @@ static int attach_upper(struct idax_device *d, const struct idax_attach_upper *a
         return PTR_ERR(upper);
     v->upper = upper;
     upper->fault_gate = &v->fault_gate;
+    upper->view = v;
     set_disk_ro(v->disk, false);
     return 0;
 }
@@ -859,6 +875,10 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_MMAP_STATS:
+    case IDAX_MMAP_PAGE:
+        ret = idax_mmap_ioctl(d, cmd, arg);
+        break;
     case IDAX_TRANSITION_STATS:
         ret = transition_stats_ioctl(d, arg);
         break;

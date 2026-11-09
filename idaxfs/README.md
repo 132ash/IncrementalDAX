@@ -4,6 +4,8 @@ Incremental DAX 是由 ext4 文件语义、分层存储和定制 DAX 设备组�
 
 当前源码包含截至 P20 的全部优化：待用页与元数据准备、DAX 索引原位转换、批量页表更新、后台写回、常驻索引发布，以及保留映射的 durable／memory checkpoint。
 
+本轮新增基础索引共享、按需加载与懒 mmap，完整实现、测试和结果见[索引与映射优化](improvement/20261109-index-and-mmap/README.md)。
+
 | 入口 | 内容 |
 | --- | --- |
 | [文档目录](docs/README.md) | 总体架构、实现要点、构建、验证及技术细节 |

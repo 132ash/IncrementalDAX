@@ -29,10 +29,10 @@ fn three_page_example_and_structural_sharing() -> anyhow::Result<()> {
     assert_eq!(v0.lookup(P, P)?[0].address, layer(1, P));
     assert_eq!(v1.lookup(P, P)?[0].address, layer(2, 0));
     assert_eq!(v2.lookup(P, P)?[0].address, layer(2, 0));
-    assert!(v0.shares_page_index(&v1, 0));
-    assert!(v0.shares_page_index(&v1, 2));
-    assert!(!v0.shares_page_index(&v1, 1));
-    assert!(v1.shares_page_index(&v2, 1));
+    assert!(v0.shares_page_index(&v1, 0)?);
+    assert!(v0.shares_page_index(&v1, 2)?);
+    assert!(!v0.shares_page_index(&v1, 1)?);
+    assert!(v1.shares_page_index(&v2, 1)?);
     assert_eq!(v2.lookup(0, 3 * P)?.len(), 3);
     Ok(())
 }
@@ -70,14 +70,14 @@ fn randomized_partial_overlap_zero_and_holes() -> anyhow::Result<()> {
 #[test]
 fn deep_history_has_bounded_queries_and_index() -> anyhow::Result<()> {
     let mut view = ViewIndex::empty(3 * P).apply(0, 3 * P, layer(1, 0))?;
-    let count = view.node_count();
+    let count = view.node_count()?;
     let original = view.clone();
     for round in 0..10000 {
         view = view.apply(P, P, layer(round + 2, 0))?;
     }
-    assert_eq!(view.node_count(), count);
+    assert_eq!(view.node_count()?, count);
     assert_eq!(view.lookup_counted(P, 1)?.1, 53);
-    assert!(view.shares_page_index(&original, 0));
+    assert!(view.shares_page_index(&original, 0)?);
     assert_eq!(bytes(&view, 0, P), bytes(&original, 0, P));
     println!("history=10000, current nodes={count}, one-page node visits=53");
     Ok(())
@@ -107,8 +107,8 @@ fn batched_pages_match_individual_updates_and_retain_unmodified_nodes() -> anyho
         individual = individual.apply(offset, P, address)?;
     }
     assert_eq!(batch.lookup(0, 1024 * P)?, individual.lookup(0, 1024 * P)?);
-    assert!(base.shares_page_index(&batch, 1));
-    assert!(base.shares_page_index(&base.apply_pages(&[])?, 0));
+    assert!(base.shares_page_index(&batch, 1)?);
+    assert!(base.shares_page_index(&base.apply_pages(&[])?, 0)?);
     assert!(base
         .apply_pages(&[(P, Address::Zero), (P, Address::Zero)])
         .is_err());

@@ -90,3 +90,99 @@ fn owned_layer_registration_pins_against_concurrent_gc() -> anyhow::Result<()> {
         result
     })
 }
+
+#[test]
+fn branch_layer_namespaces_and_links_outlive_the_source_directory() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(dir.path().join("base"))?;
+    let path = dir.path().join("data");
+    fs::write(&path, b"base")?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+    let base = catalog.register_layer("base", &path)?;
+    let left = LayerCatalog::branch(catalog.root(), &dir.path().join("left"))?;
+    let right = LayerCatalog::branch(catalog.root(), &dir.path().join("right"))?;
+    for branch in [&left, &right] {
+        let layer = branch.open_layer(base)?;
+        assert!(layer.record().path.starts_with(branch.root()));
+        assert_eq!(
+            fs::metadata(&layer.record().path)?.ino(),
+            fs::metadata(&path)?.ino()
+        );
+    }
+    let left_id = left.register_owned_layer(&path)?.record().id;
+    let right_id = right.register_owned_layer(&path)?.record().id;
+    assert_ne!(left_id, right_id);
+    assert_ne!(left_id, base);
+    assert_ne!(right_id, base);
+    fs::remove_dir_all(catalog.root())?;
+    fs::remove_file(path)?;
+    assert_eq!(left.open_layer(base)?.read(0, 4)?, b"base");
+    assert_eq!(right.open_layer(base)?.read(0, 4)?, b"base");
+    let child = LayerCatalog::branch(left.root(), &dir.path().join("child"))?;
+    fs::remove_dir_all(left.root())?;
+    let inherited = child.open_layer(left_id)?;
+    assert_eq!(inherited.read(0, 4)?, b"base");
+    let next = child
+        .register_owned_layer(&inherited.record().path)?
+        .record()
+        .id;
+    assert!(next > left_id && next > right_id);
+    assert_eq!(child.open_layer(next)?.read(0, 4)?, b"base");
+    assert_eq!(right.open_layer(right_id)?.read(0, 4)?, b"base");
+    Ok(())
+}
+
+#[test]
+fn concurrent_branches_reserve_distinct_layer_namespaces() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let source = LayerCatalog::new(dir.path().join("base"))?;
+    let left = LayerCatalog::branch(source.root(), &dir.path().join("left"))?;
+    let right = LayerCatalog::branch(source.root(), &dir.path().join("right"))?;
+    let data = dir.path().join("data");
+    fs::write(&data, b"page")?;
+    fs::set_permissions(&data, fs::Permissions::from_mode(0o444))?;
+    let ids = std::thread::scope(|scope| -> anyhow::Result<Vec<_>> {
+        let handles: Vec<_> = (0..8)
+            .map(|number| {
+                let path = dir.path().join(format!("branch-{number}"));
+                let source = if number % 2 == 0 {
+                    left.root()
+                } else {
+                    right.root()
+                };
+                let data = &data;
+                scope.spawn(move || -> anyhow::Result<_> {
+                    let branch = LayerCatalog::branch(source, &path)?;
+                    Ok(branch.register_owned_layer(data)?.record().id)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    })?;
+    assert_eq!(
+        ids.iter().collect::<std::collections::BTreeSet<_>>().len(),
+        8
+    );
+    assert!(ids.iter().all(|id| id.0 & 0xffff_ffff == 1));
+    Ok(())
+}
+
+#[test]
+fn replaced_layer_identity_is_rejected_by_open_import_and_branch() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let catalog = LayerCatalog::new(dir.path().join("base"))?;
+    let data = dir.path().join("data");
+    fs::write(&data, b"base")?;
+    fs::set_permissions(&data, fs::Permissions::from_mode(0o444))?;
+    let id = catalog.register_layer("base", &data)?;
+    let path = catalog.open_layer(id)?.record().path.clone();
+    let replacement = dir.path().join("replacement");
+    fs::write(&replacement, b"oops")?;
+    fs::set_permissions(&replacement, fs::Permissions::from_mode(0o444))?;
+    fs::rename(replacement, path)?;
+    assert!(catalog.open_layer(id).is_err());
+    assert!(catalog.register_layer("base", &data).is_err());
+    assert!(LayerCatalog::branch(catalog.root(), &dir.path().join("child")).is_err());
+    assert!(!dir.path().join("child").exists());
+    Ok(())
+}

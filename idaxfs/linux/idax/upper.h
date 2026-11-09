@@ -25,6 +25,7 @@ struct dax_write_buffer;
 /* The upper owns each private page; registered DAX entries borrow that owner.
  * The private-page index lives for the view's lifetime. */
 struct idax_upper {
+    struct idax_view *view;
     struct idax_device *pool_dev;
     struct idax_pool_hold *pool_hold;
     u64 pool_binding, pool_generation, pool_start, pool_length;
@@ -138,5 +139,9 @@ int idax_upper_prepare_slot(struct idax_upper *, u64);
 u64 idax_upper_cancel_prepared(struct idax_upper *, u64, u64);
 int idax_upper_prepare_mappings(struct idax_upper *, u64, u64);
 struct folio *idax_pool_alloc(struct idax_upper *, u64);
+extern bool idax_lazy_mmap, idax_mmap_profile;
+int idax_mmap_update(struct idax_upper *, struct address_space *, pgoff_t,
+                    unsigned int, struct page **, struct page **);
+void idax_mmap_timing(struct idax_upper *, u64, u64);
 void idax_pool_close(struct idax_upper *);
 #endif

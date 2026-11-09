@@ -187,9 +187,22 @@ def main():
                                          control, view if dax else None)
             diagnostic.prepare()
         round_start = time.perf_counter_ns()
-        _, write_ms = perf.timed(write)
-        write_end = time.perf_counter_ns()
-        write_diagnostic = diagnostic.finish(generation, write_ms) if diagnostic else None
+        if config.get('write_workload'):
+            import importlib.util
+            options = config['write_workload']
+            spec = importlib.util.spec_from_file_location('write_workload', options['module'])
+            workload = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(workload)
+            write_diagnostic = workload.run(work, options, fd, mapping, size, dax,
+                channel, control, view if dax else None, generation)
+            write_ms = write_diagnostic['write_ms']
+            write_end = time.perf_counter_ns()
+            write_diagnostic['preparation_to_write_end_ms'] = (
+                write_end - write_diagnostic.pop('preparation_started_ns')) / 1e6
+        else:
+            _, write_ms = perf.timed(write)
+            write_end = time.perf_counter_ns()
+            write_diagnostic = diagnostic.finish(generation, write_ms) if diagnostic else None
         if diagnostic and config['write_diagnostics']['variant'].endswith('unmapped'):
             mapping = a11.Shared(fd, size)
             assert mapping.read() == expected
@@ -330,6 +343,8 @@ def main():
             handoff = dict(present_before_first_access=present, unchanged_ptes=len(unchanged),
                 changed_pfns=0 if inplace else pages, private_pages_after_install=remaining)
         if dax: extra['handoff'] = handoff
+        if config.get('write_workload'):
+            expected[first * PAGE:(first + pages) * PAGE] = bytes([65 + r % 26]) * pages * PAGE
         # Separate faults from copying a whole Python bytes object.
         def touch():
             return touch_pages(mapping.address, size)

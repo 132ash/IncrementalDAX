@@ -245,3 +245,21 @@ pub(crate) fn recovery_layers(
     }
     Ok(ids)
 }
+
+pub(crate) fn recovery_stores(
+    directory: &Path,
+    catalog: &crate::catalog::LayerCatalog,
+) -> Result<std::collections::BTreeSet<u64>> {
+    let mut ids = std::collections::BTreeSet::new();
+    let published = directory.join("published.json");
+    if published.try_exists()? {
+        let state: Published = read_json(&published)?;
+        ids.extend(state.view.load(catalog.root())?.stores.keys().copied());
+    }
+    let pending = directory.join("seal.json");
+    if pending.try_exists()? {
+        let state: Intent = read_json(&pending)?;
+        ids.extend(state.base.load(catalog.root())?.stores.keys().copied());
+    }
+    Ok(ids)
+}

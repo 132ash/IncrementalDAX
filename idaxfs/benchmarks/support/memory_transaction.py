@@ -15,6 +15,7 @@ from runtime_table import RuntimeTable
 from memory_checkpoint import MemoryCheckpoint, read_memory_root
 from memory_members import MemberIndex, ranges, decode
 from metrics import ProcessMonitor
+from image import create_branch
 
 
 def run_one(parent, manifest, args, system):
@@ -26,9 +27,14 @@ def run_one(parent, manifest, args, system):
     waiter = ThreadPoolExecutor(max_workers=1, thread_name_prefix='memory-ack')
     pools, retained, rows = [], [], []
     try:
+        image_start = time.perf_counter_ns()
         subprocess.run([str(ROOT / 'target/release/idax-filesystem-fixture'), str(parent / 'initial.ext4'),
                         str(work / 'normalized')], check=True)
         manifest = json.loads((work / 'normalized/manifest.json').read_text())
+        image_prepare_ms = (time.perf_counter_ns() - image_start) / 1e6
+        instance_start = time.perf_counter_ns()
+        branch = create_branch(manifest['catalog'], work / 'catalog', args.control_bin)
+        manifest['catalog'] = branch['catalog']
         service = OverlayService(args.service_bin, work / 'overlay', manifest['length'])
         vm = a9.VM(work, 'basic', a9.initrd(work, 'CMP', 'benchmarks/guest/guest_init.sh'), suite='CMP',
             drives=[service.drive], drive_cache='none', kernel_path=args.kernel,
@@ -49,6 +55,8 @@ def run_one(parent, manifest, args, system):
         ctl = MemoryCheckpoint(work / 'checkpoint', service, manifest['catalog'], args.control_bin)
         preparation_started_ns = time.time_ns()
         initial_preparation = ctl.prepare('view1')
+        initial_preparation.update(image_prepare_ms=image_prepare_ms, branch=branch,
+            instance_start_ms=(time.perf_counter_ns()-instance_start)/1e6)
         a9.save(work / 'publication-preparation.json', initial_preparation)
         members = None
         revision = 0

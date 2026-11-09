@@ -84,12 +84,15 @@ def main():
         '0029-idax-fault-cache-map.patch',
         '0030-idax-private-index.patch',
         '0031-idax-batch-tlb.patch',
-        '0032-idax-transition-lifecycle.patch')])
+        '0032-idax-transition-lifecycle.patch',
+        '0033-idax-lazy-mmap.patch',
+        '0034-kcsan-concurrent-snapshots.patch',
+        '0035-ext4-orphan-serialization.patch')])
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     patch(qemu, ROOT / "linux/patches/0021-qemu-kvm-seal.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
-    for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "protocol.h", "uapi.h", "Makefile"):
+    for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "mmap.c", "protocol.h", "uapi.h", "Makefile"):
         copy_changed(ROOT / "linux/idax" / name, target / name)
     copy_changed(ROOT / "linux/qemu/idax.c", qemu / "hw/misc/idax.c")
     copy_changed(ROOT / "linux/idax/protocol.h", qemu / "hw/misc/idax-protocol.h")

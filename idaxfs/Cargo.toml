@@ -48,6 +48,10 @@ name = "catalog"
 path = "tests/rust/catalog.rs"
 
 [[test]]
+name = "shared_index"
+path = "tests/rust/shared_index.rs"
+
+[[test]]
 name = "durability"
 path = "tests/rust/durability.rs"
 

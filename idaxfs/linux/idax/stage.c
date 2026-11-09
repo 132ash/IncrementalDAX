@@ -208,6 +208,7 @@ int idax_stage(struct idax_view *v, struct idax_checkpoint *a)
         b->start = checked[i].start;
         b->length = checked[i].length;
         b->layer = checked[i].layer;
+        b->source_generation = a->generation;
         b->file_offset = checked[i].file_offset;
         if (idax_binding_read(v->dev, i, IDAX_READY)) {
             ret = idax_binding_ref(v->dev, &e, true);
@@ -295,6 +296,7 @@ int idax_activate(struct idax_view *v, struct idax_checkpoint *a)
     fresh = idax_upper_open(dev, v->length >> PAGE_SHIFT);
     if (IS_ERR(fresh)) return PTR_ERR(fresh);
     fresh->fault_gate = &v->fault_gate;
+    fresh->view = v;
     ret = idax_upper_resident(fresh, v->upper->capacity);
     if (ret) { idax_upper_close(fresh); return ret; }
     mutex_lock(&v->upper_lifetime);

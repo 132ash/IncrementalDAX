@@ -1,6 +1,6 @@
 //! CLI and line protocol for the shared resident publisher.
 use anyhow::{ensure, Result};
-use incremental_dax::publication::{Changes, Request, Storage};
+use incremental_dax::publication::{branch_base, prepare_base, Changes, Request, Storage};
 use std::{
     io::{self, BufRead, BufWriter, Write},
     path::Path,
@@ -9,6 +9,31 @@ use std::{
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
+    if args.len() == 5 && args[1] == "--branch" {
+        println!(
+            "{}",
+            branch_base(Path::new(&args[2]), &args[3], Path::new(&args[4]))?
+        );
+        return Ok(());
+    }
+    if (args.len() == 4 && args[1] == "--delete-view") || (args.len() == 3 && args[1] == "--gc") {
+        let catalog = incremental_dax::catalog::LayerCatalog::new(&args[2])?;
+        let repo = incremental_dax::repository::ViewRepository::new(catalog)?;
+        if args[1] == "--delete-view" {
+            repo.delete_view(&args[3])?;
+            println!("{}", serde_json::json!({"deleted":args[3]}));
+        } else {
+            println!(
+                "{}",
+                serde_json::json!({"collected_layers":repo.collect()?})
+            );
+        }
+        return Ok(());
+    }
+    if args.len() == 4 && args[1] == "--prepare-base" {
+        println!("{}", prepare_base(Path::new(&args[2]), &args[3])?);
+        return Ok(());
+    }
     if args.len() == 3 && args[1] == "--worker" {
         let mut storage = Storage::new(Path::new(&args[2]))?;
         let mut output = BufWriter::with_capacity(64 * 1024, io::stdout().lock());
@@ -37,7 +62,7 @@ fn main() -> Result<()> {
     }
     ensure!(
         args.len() == 8 || (args.len() == 9 && args[8] == "--compact"),
-        "usage: idax-control CATALOG BASE NEXT UPPER CHANGES GENERATION OUTPUT [--compact] | --worker CATALOG"
+        "usage: idax-control CATALOG BASE NEXT UPPER CHANGES GENERATION OUTPUT [--compact] | --worker CATALOG | --prepare-base CATALOG BASE"
     );
     let started = Instant::now();
     let mut storage = Storage::new(Path::new(&args[1]))?;

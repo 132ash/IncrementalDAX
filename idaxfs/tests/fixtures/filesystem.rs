@@ -54,6 +54,7 @@ fn main() -> Result<()> {
     let store = SharedPageStore::new(Arc::new(PagePreparer::new(catalog.clone())?));
     let export = ViewExport::prepare(&store, &view, 1)?;
     repo.save_view("view1", &export.prepared_view()?)?;
+    incremental_dax::publication::prepare_base(catalog.root(), "view1")?;
     fs::write(
         root.join("manifest.json"),
         serde_json::to_vec(&export.manifest)?,

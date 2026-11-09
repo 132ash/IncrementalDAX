@@ -226,8 +226,9 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
         ret = PTR_ERR(fresh);
         goto out;
     }
+    fresh->fault_gate = &v->fault_gate;
+    fresh->view = v;
     if (v->upper->resident) {
-        fresh->fault_gate = &v->fault_gate;
         ret = idax_upper_resident(fresh, v->upper->capacity);
         if (ret) {
             idax_upper_close(fresh);
@@ -245,6 +246,7 @@ static int install(struct idax_view *v, struct idax_checkpoint *a)
                             updates[i], GFP_NOWAIT); /* xa_reserve above */
         BUG_ON(xa_is_err(replaced));
         kfree(replaced);
+        v->bindings[delta[i].binding].source_generation = a->generation;
         updates[i] = NULL;
     }
     held = 0; /* temporary page holds now belong to the live sparse view */

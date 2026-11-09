@@ -107,7 +107,7 @@ impl ViewExport {
     /// Save this prepared root before transferring the manifest to another
     /// process. It closes the GC gap before the receiver acquires file leases.
     pub fn prepared_view(&self) -> Result<ViewIndex> {
-        let mut view = ViewIndex::empty(self.manifest.length);
+        let mut view = ViewIndex::chunked(self.manifest.length);
         for e in &self.manifest.extents {
             view = view.apply(
                 e.logical,

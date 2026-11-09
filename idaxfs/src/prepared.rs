@@ -64,6 +64,7 @@ pub struct Candidate {
     view: ViewIndex,
     held: Option<PreparedView>,
     owners: BTreeMap<u64, u64>,
+    record_path: Option<PathBuf>,
 }
 impl Candidate {
     fn reference(identity: &Identity) -> String {
@@ -79,6 +80,10 @@ impl Candidate {
         identity: Identity,
         upper: &Path,
     ) -> Result<Self> {
+        ensure!(
+            view.is_prepared(),
+            "prepare the base before creating a candidate"
+        );
         let meta = fs::metadata(upper)?;
         ensure!(
             (meta.dev(), meta.ino()) == (identity.device, identity.inode),
@@ -99,9 +104,10 @@ impl Candidate {
             },
             chunks: BTreeMap::new(),
             source,
-            view: view.to_chunked()?,
+            view,
             held: None,
             owners: BTreeMap::new(),
+            record_path: None,
         })
     }
     pub fn view(&self) -> &ViewIndex {
@@ -122,12 +128,23 @@ impl Candidate {
         chunks: Vec<Chunk>,
         record: &Path,
     ) -> Result<serde_json::Value> {
+        let _transaction = repo.transaction()?;
         ensure!(
             base == self.record.base && from == self.revision() && revision >= from,
             "candidate cursor mismatch"
         );
         if revision == from {
             ensure!(chunks.is_empty(), "unchanged layout has chunks");
+            if self.held.is_none() {
+                let (held, stats) = repo.prepare_view(&self.view, &self.source)?;
+                self.record.root = serde_json::from_slice(held.root_record())?;
+                self.record.appended_nodes += stats.index.appended_nodes;
+                self.record.prepare_calls += 1;
+                repo.track_prepared(record, true)?;
+                write_json(record, &self.record)?;
+                self.held = Some(held);
+                self.record_path = Some(record.into());
+            }
             return self.description(record);
         }
         let meta = fs::metadata(&self.record.upper)?;
@@ -204,10 +221,13 @@ impl Candidate {
         }
         ensure!(previous == revision, "candidate stream incomplete");
         let added = changes.len() as u64;
+        let apply_start = Instant::now();
         let next = self
             .view
             .apply_pages(&changes.into_iter().collect::<Vec<_>>())?;
+        let apply_ms = apply_start.elapsed().as_secs_f64() * 1000.0;
         let (held, stats) = repo.prepare_view(&next, &self.source)?;
+        let publish_start = Instant::now();
         let mut updated = self.record.clone();
         updated.revision = revision;
         updated.appended_nodes += stats.index.appended_nodes;
@@ -228,6 +248,7 @@ impl Candidate {
             chunks,
         };
         updated.journal = journal_id;
+        repo.track_prepared(record, true)?;
         write_json(&Self::journal_path(record, journal_id), &journal)?;
         write_json(record, &updated)?;
         self.record = updated;
@@ -237,9 +258,14 @@ impl Candidate {
         self.owners.extend(owners);
         self.view = next;
         self.held = Some(held);
-        self.description(record)
+        self.record_path = Some(record.into());
+        let mut result = self.description(record)?;
+        result["metrics"] = serde_json::json!({"apply_ms":apply_ms,"index":stats.index,
+            "root_publish_ms":publish_start.elapsed().as_secs_f64()*1000.0});
+        Ok(result)
     }
     pub fn reopen(catalog: &LayerCatalog, repo: &ViewRepository, path: &Path) -> Result<Self> {
+        let _transaction = repo.transaction()?;
         let record: Record = read_json(path)?;
         let source =
             Arc::new(catalog.reserve_layer(&Self::reference(&record.identity), &record.upper)?);
@@ -298,6 +324,7 @@ impl Candidate {
             view,
             held: Some(held),
             owners,
+            record_path: Some(path.into()),
         })
     }
     pub fn description(&self, path: &Path) -> Result<serde_json::Value> {
@@ -305,7 +332,8 @@ impl Candidate {
         Ok(
             serde_json::json!({"record":path, "identity":self.identity(), "layout_revision":self.revision(),
             "layer":source.id.0, "path":source.path, "pages":self.record.pages,
-            "prepare_calls":self.record.prepare_calls, "prepared_nodes":self.record.appended_nodes}),
+            "prepare_calls":self.record.prepare_calls, "prepared_nodes":self.record.appended_nodes,
+            "metrics":{"apply_ms":0,"root_publish_ms":0,"index":crate::index_store::IndexStats::default()}}),
         )
     }
     pub fn publish(
@@ -330,6 +358,9 @@ impl Candidate {
             stats.index.appended_nodes == 0,
             "prepared publication appended nodes"
         );
+        if let Some(path) = &self.record_path {
+            repo.track_prepared(path, false)?;
+        }
         let save_ms = started.elapsed().as_secs_f64() * 1000.0;
         let source = self.source.record();
         Ok(
@@ -388,6 +419,7 @@ impl Candidate {
             fs::remove_file(path)?;
             crate::durable::sync_dir(path.parent().context("record directory")?)?;
         }
+        ViewRepository::new(catalog.clone())?.track_prepared(path, false)?;
         Ok(())
     }
 }

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Independent allocator diagnostic; never used in formal VM timing."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'benchmarks/support'))
 sys.path.insert(0, str(ROOT/'benchmarks/experiments'))
 from memory import copy_catalog
+from image import file_identity
 
 
 def main():
@@ -41,7 +41,7 @@ def main():
         assert row['result'] == 'PASS'
         rows.append(row)
     result = dict(result='PASS', samples=rows, work=str(work), fixture_disk_bytes=256 << 20,
-        fixture_file_bytes=64 << 20, binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+        fixture_file_bytes=64 << 20, binary=file_identity(binary),
         command=[str(binary),'CATALOG'], isolated_diagnostic=True)
     (args.output/'summary.json').write_text(json.dumps(result,indent=2)+'\n')
     shutil.rmtree(work)
