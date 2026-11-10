@@ -1,5 +1,7 @@
 # 实验工具
 
+最新 Agent 文件操作对比使用 [performance/scripts](../performance/scripts/README.md)。这里保留历史微基准、底层支持代码和回归测试依赖。
+
 在项目根目录执行。当前结果见 [performance](../performance/README.md)，配置与边界见[实验配置](../performance/CONFIGURATIONS.md)。目录只保留运行、验证和重建结果所需的入口及依赖；结果、VM 盘和生成的二进制分别放在 `performance/`、`runtime/`、`build/`。
 
 | 目录 | 职责 |

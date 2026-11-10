@@ -32,7 +32,7 @@ def render(data, output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     intro = ('数据来自 [current.json](../evidence/current.json)，补测于 2026-11-09，P20 文件系统及产物版本见'
-             '[配置表](../CONFIGURATIONS.md)。数值为独立轮次的中位数，方括号为最小–最大值；'
+             '[配置表](../history/20261109/CONFIGURATIONS.md)。数值为独立轮次的中位数，方括号为最小–最大值；'
              'N 列为实际轮数：主要条件三轮，部分映射消融、冷读和混合条件两轮。'
              '延迟为各轮分位数的中位数，每轮数据另存证据和 CSV。\n\n')
     def write(system, variant, size=4096):
@@ -71,7 +71,7 @@ def render(data, output):
             ('consumed','unprepared','old_bytes','index_converted','index_fallback')]]
         for variant in ('mapped','pool-range','pool-huge','pool-huge-unmapped','pool-huge-empty-ptes')
         if (g:=write('idax',variant))])
-    io += '路径分析见[瓶颈与原因](../details/BOTTLENECKS.md)。\n\n'
+    io += '路径分析见[瓶颈与原因](../history/20261109/BOTTLENECKS.md)。\n\n'
     mechanisms = [d for d in data['diagnostics'] if d.get('diagnostic') == 'mechanism']
     if mechanisms:
         names = sorted(set().union(*(d.get('mechanism_calls', {}) for d in mechanisms)))
@@ -136,7 +136,7 @@ def render(data, output):
     io += table(headers, write_rows)
     io += '## 冷读与第二遍\n\n64 MiB 文件、64 KiB 顺序读取。第 0 遍在缓存清理后执行，第 1 遍紧随其后；宿主层文件按 device/inode 去重。\n'
     io += table(['布局','遍','N（IDAX/OBD）','IDAX ms [范围]','OverlayBD ms [范围]','IDAX KVM fault','OverlayBD KVM fault','IDAX QEMU 读 MiB','OverlayBD 后端读 MiB'], cold_rows)
-    io += '来源页映射分析见[瓶颈与原因](../details/BOTTLENECKS.md)。\n\n'
+    io += '来源页映射分析见[瓶颈与原因](../history/20261109/BOTTLENECKS.md)。\n\n'
     io += '## 固定同步量\n\n512 MiB、128 次 fsync，延迟单位 ms。BIO／执行者等待是跨线程累计值。\n'
     io += table(['线程','IDAX MiB/s [范围]','OverlayBD MiB/s [范围]','IDAX fsync P50/P95/P99 [P99 范围]','OverlayBD fsync P50/P95/P99 [P99 范围]',
                  'IDAX BIO 等待 ms','IDAX 执行者等待 ms','IDAX 后端记账写 MiB','OverlayBD 后端记账写 MiB'],sync_rows)
@@ -159,7 +159,7 @@ def render(data, output):
                 f'{value(g,"mib_s")/value(other,"mib_s"):.2f}',fmt(g,'cpu_ns_per_byte',digits=3),fmt(other,'cpu_ns_per_byte',digits=3),
                 fmt(g,'backend_cpu_ms'),fmt(g,'kvm_pf_taken',digits=0)])
     io += table(['条件','IDAX/OverlayBD 带宽','IDAX CPU ns/B','OverlayBD CPU ns/B','IDAX 服务 CPU ms','IDAX KVM fault'],slow)
-    io += 'guest 路径与同步长尾分析见[瓶颈与原因](../details/BOTTLENECKS.md)。\n'
+    io += 'guest 路径与同步长尾分析见[瓶颈与原因](../history/20261109/BOTTLENECKS.md)。\n'
     access_profiles = [(d,p) for d in data['diagnostics'] for p in d.get('access_profiles',[])
         if p['threads']==1 and p['io_bytes']==4096 and
         p['workload'] in ('shared_read','private_read','write_same_random_4k')]
@@ -230,7 +230,7 @@ def render(data, output):
             [stage,*[f'{median(r[stage][k] for r in probes)/MIB:.2f}' for k in ('Pss','live_heap_bytes','free_heap_bytes')]]
             for stage in ('before','loaded','trimmed')])
         memory += (f"`malloc_trim(0)` 用时中位数 {median(r['trim_ms'] for r in probes):.2f} ms；整理后再次预加载命中同一缓存，内容长度保持一致。"
-                   '正式多 VM 测量使用常规分配器行为；堆驻留原因见[瓶颈分析](../details/BOTTLENECKS.md)。\n')
+                   '正式多 VM 测量使用常规分配器行为；堆驻留原因见[瓶颈分析](../history/20261109/BOTTLENECKS.md)。\n')
 
     checkpoint = '# checkpoint 开销\n\n' + intro
     checkpoint += '每 VM 连续两代，代号 2／3，各三轮。prepared 先完成 fsync＋来源登记，immediate 写完即切分。常规 immediate 第 3 代包含上一轮恢复后的 3 s 混合写；纯小修改对应第 2 代。\n\n## durable 暂停与确认\n'
@@ -274,7 +274,7 @@ def render(data, output):
          fmt(g,'request_to_service_confirmed_ms'),fmt(g,'request_to_durable_ack_ms'),fmt(g,'next_fsync_ms',spread=True),
          fmt(g,'next_generation_dependency_wait_ms')]
         for key,g in data['checkpoint_groups'].items() if '/memory/' in key])
-    checkpoint += 'memory 的请求至持久确认由 guest prepare／dump 时长与宿主 PREPARED→ACK 时长相加，完整定义见[配置](../CONFIGURATIONS.md)。\n\n'
+    checkpoint += 'memory 的请求至持久确认由 guest prepare／dump 时长与宿主 PREPARED→ACK 时长相加，完整定义见[配置](../history/20261109/CONFIGURATIONS.md)。\n\n'
     checkpoint += table(['场景／代','发布准备开始→恢复 ms [范围]','发布准备开始→durable ACK ms [范围]','恢复后混合 MiB/s','P50/P95/P99 μs'],[
         [key,fmt(g,'publication_preparation_to_resume_ms',spread=True),fmt(g,'publication_preparation_to_durable_ms',spread=True),
          fmt(g,'post_resume_mixed_mib_per_second'),'/'.join(fmt(g,'post_resume_mixed_'+p+'_ns',1000,3) for p in ('p50','p95','p99'))]
@@ -284,7 +284,7 @@ def render(data, output):
         [key,fmt(g,'refault_ms',digits=3),fmt(g,'warm_touch_ms',digits=3),fmt(g,'full_copy_bytes',MIB),fmt(g,'full_copy_ms',spread=True),
          fmt(g,'first_cow_ms',digits=3),fmt(g,'guest_minor_faults',digits=0)+'/'+fmt(g,'guest_major_faults',digits=0)]
         for key,g in data['checkpoint_groups'].items()])
-    checkpoint += '原因与优化方向见[瓶颈分析](../details/BOTTLENECKS.md)。\n'
+    checkpoint += '原因与优化方向见[瓶颈分析](../history/20261109/BOTTLENECKS.md)。\n'
     checkpoint += '## 持续／突发工作集的恢复成本\n\n四文件共 256 MiB；暂停＋收尾＋首遍在每轮内求和，再汇总中位数。\n'
     checkpoint += table(['场景／代','运行期登记累计 ms','登记 guest CPU ms','登记收尾 ms','首遍触读 ms [范围]',
                          '第二遍 ms','暂停＋收尾＋首遍 ms','首遍 guest minor/major'],[

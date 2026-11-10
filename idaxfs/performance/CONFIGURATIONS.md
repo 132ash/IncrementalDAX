@@ -1,49 +1,41 @@
-# 配置与测试对象
+# 实验配置
 
-当前数据来自 P20 实现 `754ece0`。OverlayBD 使用 AgentENV 的 `2998bdfe2f808479086b233bfafda6b4e66798b9` 加 FLUSH 修复，源码和构建见[对照说明](../docs/details/agentenv.md)。原始样本中的 `p20/overlaybd` 表示同轮测量组。
+本方案为 2026-11-10 更新后的 Agent 文件操作对比，基于当前工作树和 release 构建。实现起点是 `5da5080`，包含普通写入简化、稀疏池按需分配和增量 checkpoint 描述。
 
-## 系统路径
+## 两边采用相同设置
 
-| 对象 | 文件访问与存储路径 | 用途 |
-| --- | --- | --- |
-| P20 IDAX | ext4 → IDAX：共享页直接访问来源，修改进入私有池；写回经 virtio-blk／ublk 到 OverlayUpper | 评价共享访问、首次转换、写回及保留映射的封存 |
-| OverlayBD | ext4 页缓存 → virtio-blk → 宿主 ublk → AgentENV OverlayBD | 在相同文件语义、持久化和负载下比较块存储路径 |
-
-共享页直接访问称为 DAX。ublk 是 Linux 用户态块设备接口；FLUSH 是要求此前写入持久化的设备屏障。
-
-## 当前正式样本
-
-| 名称 | 初始状态及配置 | 样本数 | 结果回答的问题 |
-| --- | --- | ---: | --- |
-| P20 准备后首次写 | 预读并保留 mmap，准备全部目标池页、登记与索引；252 MiB 大页＋4 MiB 小页边界 | 3 | 资源就绪后，共享来源转为私有页的写入成本 |
-| P20 私有页重复写 | 先完整写入、fsync 并读回，再计时覆盖同一批私有页 | 1 | 已激活私有页路径的成本及首次写的附加工作 |
-| OverlayBD 预读后首次写 | 预读并保留 mmap，文件数据已在 guest 页缓存，计时覆盖 | 1 | 常规页缓存路径的写入、同步及资源成本 |
-
-文件为 256 MiB，1 GiB ext4 数据盘，4 KiB 顺序 pwrite，共 65,536 次。所有对象在写入前完成共同预读；IDAX 的额外池准备单独计时。写入后立即执行 durable checkpoint，恢复后两次逐页触读，再做完整内容比较及独立镜像 e2fsck。
-
-重复写的预写与 fsync 在写入计时前执行，其资源记录保留整个运行期间的成本。它与首次写一起用于定位状态转换成本。
-
-## 环境
-
-| 项目 | 当前配置 |
+| 项目 | 配置 |
 | --- | --- |
-| 宿主 | Intel Xeon Platinum 8562Y+，128 逻辑 CPU，约 503 GiB RAM，Linux 6.19.9+ |
-| guest／QEMU | Linux v6.19.9 加项目补丁，basic 配置；QEMU v8.2.2 加项目补丁 |
-| CPU | 16 vCPU，绑定宿主 CPU 2、4、…、32；控制与服务使用 34、36、…、42 |
-| 写线程 | guest CPU 0 |
-| 内存预算 | IDAX：3 GiB 普通 RAM＋1 GiB 池窗口；OverlayBD：4 GiB RAM |
-| 传输 | 两者均使用 ublk；virtio 数据盘 `cache=none` |
-| 调频 | 测量 CPU 使用 performance，结束恢复原值 |
-| 后台 | IDAX 共享提前写出执行者，guest 写回使用当前默认预算 |
-| checkpoint | durable；IDAX 启用 `--inplace-seal --preserve-ept` |
-| 计时 | 正式样本关闭逐调用探针，分配／机制／CPU 栈另测 |
+| 系统 | 当前 IDAX；AgentENV OverlayBD＋现有 FLUSH 修复 |
+| guest / QEMU | 当前 `kernel-basic`；当前项目 QEMU |
+| 每个 VM | 4 vCPU、3 GiB 普通 RAM、1 GiB ext4 数据盘、4 KiB 文件系统块 |
+| CPU | 第 i 个 VM 使用宿主 `2+8i, 4+8i, 6+8i, 8+8i`；控制器和后端使用 `34,36,38,40,42` |
+| guest 命令 | 顺序启动独立工具进程，固定在 guest CPU 0 |
+| IO | ublk、virtio-blk `cache=none`、ext4 `noatime`；IDAX 开启 DAX，OverlayBD 使用普通页缓存 |
+| IDAX 池 | 每代 1 GiB 稀疏窗口，按需分配；保留默认后台写回 |
+| 实例来源 | 同一源码镜像的独立可写工作区；不可变基础层由同组实例共享 |
+| 缓存 | 每组使用新 VM 和新 upper；组内保留自然访问形成的缓存；基础层在同批次复用 |
+| 调频 / KSM | 测量时 performance、KSM 关闭，QEMU `mem-merge=off`；结束后恢复 |
+| checkpoint | 每个工作区连续两次；IDAX 先发布内存视图再等待后台持久化；OverlayBD freeze、restack、同步命名快照、thaw |
 
-池窗口是地址空间容量，实际物理驻留随准备和写入增长。内存报告同时给出准备驻留与进程观察；多实例共享量使用 PFN 并集，PFN 是物理页号。
+池窗口是可寻址范围，实际驻留另行采集。两边普通 RAM 均为 3 GiB。当前主机为双路 Xeon Platinum 8562Y+、128 个逻辑 CPU、约 503 GiB RAM；上述亲和性使用 NUMA node 0 的物理核。
 
-## 统计与边界
+## 6 个场景
 
-多轮报告中位数和最小／最大值；单轮标为单轮。准备＋写入、准备至确认先在各样本内求和，再汇总。正式数据来自原始九个 P19／P20 回归样本中的五个当前版本／OverlayBD 样本。
+| 仓库 | 主要修改文件 | 同时运行的 VM |
+| --- | --- | --- |
+| Prettier #6604 | `src/language-js/needs-parens.js` | 1、4 |
+| Sphinx #7590 | `sphinx/domains/cpp.py` | 1、4 |
+| Xarray #6992 | `xarray/core/dataset.py` | 1、4 |
 
-应用暂停、请求到持久确认、写完到持久确认使用各自事件边界。写线程 CPU 单独采集；宿主进程 CPU 从 VM 启动运行统计到 guest 校验及排空，独立镜像展开随后执行。RSS 按各进程峰值记录，PSS 与去重物理占用另测。
+每个场景分别运行两个系统，按轮交替先后顺序。正式计时 5 轮；相同负载的内存观测 3 轮。共 60 组计时、36 组内存观测、240 次 VM 启动、480 个持久快照。4 VM 组内同时执行命令和 checkpoint。
 
-后续完整矩阵继续使用该配置，每个系统至少三轮交替顺序，诊断结果单独保存。待补场景见[实验计划](NEXT_EXPERIMENTS.md)。
+每组流程固定为：启动 → 浏览共享源码 → 修改源码 → checkpoint → 添加复现输入 → checkpoint。两个快照都保留到独立读回完成。命令和内容见[负载设计](details/WORKLOADS.md)。
+
+## 版本与输入
+
+运行入口使用当前 `target/release/`、`build/kernel-basic/`、`build/qemu/`，OverlayBD 使用 `build/agentenv-durable-target/`。启动前检查源码与主要构建产物的时间戳；记录 Git 提交号、工作树状态、产物路径、大小和修改时间。
+
+三份输入由 Git 导出任务指定提交的全部受跟踪文件，重新建立可独立使用的 Git 索引和 HEAD。既有工作目录保持原状。每个条件读取相同的冻结命令和字节参考内容，源码文件数、总字节数与完整命令写入 `inputs/<任务>/workload.json`。
+
+首次访问表示新 VM 第一次执行相关命令。后续搜索、读回和恢复后的读取使用已形成的缓存，分别报告。

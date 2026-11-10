@@ -1,72 +1,63 @@
-# 实验运行与结果重建
+# 执行与验证
 
-在 `incremental-dax/` 执行。先完成[构建](../docs/details/build.md)、[OverlayBD 构建](../docs/details/agentenv.md)和[正确性测试](../docs/TESTING.md)。所有性能 VM 串行运行，每轮交替系统顺序。
+本轮先更新脚本和文档。以下测量命令留待下一轮执行。
 
-## 环境与首次写
+## 1. 准备当前构建和完整源码
+
+在 `incremental-dax/` 下执行。构建过程见[构建说明](../docs/details/build.md)，对照后端见 [AgentENV](../docs/details/agentenv.md)。使用 basic 内核和 release 二进制。
 
 ```bash
 source env.sh
-export IDAX_BLOCK_TRANSPORT=ublk
-export IDAX_HOST_WRITEBACK=shared
-bash linux/host-kvm/modules.sh load
-python3 benchmarks/experiments/frequency.py performance --state build/benchmark-frequency.json
-python3 benchmarks/experiments/write_matrix.py --dry-run \
-  --rounds 3 --systems idax,overlaybd --variants mapped,pool-huge,hot \
-  --output results/current/write
-python3 benchmarks/experiments/write_matrix.py \
-  --rounds 3 --systems idax,overlaybd --variants mapped,pool-huge,hot \
-  --output results/current/write
-python3 benchmarks/experiments/write_report.py results/current/write \
-  --output results/current/write-summary.json
+python3 linux/idax/prepare.py
+bash linux/qemu/build.sh
+bash linux/env/build-kernel.sh basic
+cargo build --release --features ublk --bins
 ```
 
-`mapped` 为预读保留 mmap 后按需写入；`pool-huge` 为 IDAX 大页池准备后首次写；`hot` 为预写、fsync 后重复写。`pool-range` 使用普通页准备。`--sizes 4096,65536,262144` 选择写调用大小。`--dry-run` 打印完整矩阵；正常执行保留命令、源码版本、退出码和小型 VM 记录，通过验证后清理该次运行盘。
+`build/agent-sources/{prettier,sphinx,xarray}` 放置对应 Git 仓库，需包含下表提交。已有 Prettier fixture 可自动从 `build/prettier-6604/testbed` 读取。准备源码只需要仓库文件。
 
-## 读写与 checkpoint 单次入口
+| 任务 | 仓库 | 使用的提交 |
+| --- | --- | --- |
+| Prettier | `prettier/prettier` | `affa24ce764bd14ac087abeef0603012f5c635d6` |
+| Sphinx | `sphinx-doc/sphinx` | `2e506c5ab457cba743bb47eb5b8c8eb9dd51d23d` |
+| Xarray | `pydata/xarray` | `45c0a114e2b7b27b83c9618bc05b36afac82183c` |
+
+例如补齐本机尚缺的两个仓库：
 
 ```bash
-python3 benchmarks/experiments/case.py --system idax --kind read \
-  --core --threads 1,4,16 --seconds 3 --output results/current/read-idax-0
-python3 benchmarks/experiments/case.py --system overlaybd --kind read \
-  --core --threads 1,4,16 --seconds 3 --output results/current/read-overlaybd-0
-python3 benchmarks/experiments/case.py --system idax --kind write \
-  --core --threads 1,4,16 --seconds 3 --output results/current/io-idax-0
-python3 benchmarks/experiments/write_matrix.py --suite sync --variants mapped \
-  --systems idax,overlaybd --rounds 3 --output results/current/sync
-python3 benchmarks/experiments/case.py --system idax --kind mapped-immediate \
-  --completion-mode memory --post-resume-seconds 3 --resource-detail \
-  --output results/current/memory-checkpoint-0
-python3 benchmarks/memory.py --inplace-seal --output results/current/memory-0
+mkdir -p build/agent-sources
+git clone https://github.com/sphinx-doc/sphinx.git build/agent-sources/sphinx
+git clone https://github.com/pydata/xarray.git build/agent-sources/xarray
 ```
 
-读写单次命令按系统配对重跑三轮，每轮使用新目录。`--core` 使用同文件负载；省略时使用四文件矩阵。`--write-modes 4,5,6,7,8` 对应同文件随机写、多文件随机写、多文件 64 KiB 顺序写、混合访问及同步写。同步组每个线程配置写 512 MiB，累计 128 次 fsync。
+运行器使用 `git archive` 导出指定提交，生成相同 ext4 输入和普通文件系统上的字节参考结果。完整应用、依赖安装、构建和测试框架均不进入负载。
 
-checkpoint 的 `--kind` 支持 `small-prepared`、`large-prepared`、`large-immediate`、`mapped-prepared`、`mapped-immediate`、`sustained` 和 `burst`。prepared 指 checkpoint 前完成 fsync 与来源登记；写入变体中的 pool 准备指首次写之前准备目标页，两者分别计量。
-
-## 独立诊断
+## 2. 预览与脚本检查
 
 ```bash
-python3 benchmarks/experiments/write_matrix.py --systems idax --variants pool-huge \
-  --rounds 1 --sizes 4096,65536 --mechanism --output results/current/mechanisms
-python3 benchmarks/experiments/write_matrix.py --systems idax --variants pool-huge \
-  --rounds 1 --profile --output results/current/profile
-python3 benchmarks/experiments/write_matrix.py --systems idax --variants pool-huge \
-  --rounds 1 --allocations --output results/current/allocations
-python3 benchmarks/experiments/diagnose.py --results results/current \
-  --output results/current/diagnostics
+python3 performance/scripts/run.py --dry-run
+python3 -m unittest discover -s performance/scripts/tests -v
 ```
 
-机制、CPU 栈及分配栈分别采集，统计口径见[诊断方法](../docs/details/measurement.md)。完成全部 VM 后恢复环境：
+预览只输出命令、配置和执行顺序。单元测试检查计划覆盖、汇总和计量逻辑。
+
+## 3. 正式运行与汇总
 
 ```bash
-python3 benchmarks/experiments/frequency.py restore --state build/benchmark-frequency.json
-bash linux/host-kvm/modules.sh restore
+python3 performance/scripts/run.py --output performance/results/agent-files-20261110
+python3 performance/scripts/report.py performance/results/agent-files-20261110
 ```
 
-## 重建当前已发布结果
+输出目录须为新目录。只选择某个场景时使用 `--apps sphinx --vms 4`；正式报告采用默认 5 轮计时和 3 轮内存观测。失败记录保留，修复后以新批次重新执行对应场景。
 
-```bash
-python3 benchmarks/summarize.py
-```
+运行器持有测量锁和根盘共享锁，保存环境，按需加载本项目 KVM 模块，并在退出时恢复原 KVM 版本、KSM、调频与控制器亲和性。每组关闭 VM、后端和池，保留日志，再清理运行盘。当前版本 KVM 构建位于 `build/host-kvm/`。
 
-该命令从 `performance/evidence/current.json` 生成三份详细表。若从完整原始记录重建，先在临时目录解开[证据归档](evidence/README.md)，运行 `write_report.py` 汇总其中的 `E-first`、`E-hot`、`E-overlaybd`，加 `--build p20 --source-revision 754ece0` 选择当前测量组。原始路径和命令保留测量时的名称。
+## 4. 验收
+
+- 相同条件的两个系统、轮次、VM 数和命令覆盖齐全。
+- 命令输出与普通文件系统参考结果逐字节相同；编辑文件和复现输入内容一致。
+- 生产者退出后分别打开两代持久快照，执行 `e2fsck -fn` 并读回文件。
+- 正式计时与内存观测分别汇总；一个 4 VM 组作为一个重复样本。
+- 清理记录和环境恢复记录通过，汇总脚本才生成正式对比表。
+
+脚本职责、结果目录和原始记录见 [scripts/README.md](scripts/README.md)。旧微基准的复现入口保存在[历史方法](history/20261109/TESTING.md)。

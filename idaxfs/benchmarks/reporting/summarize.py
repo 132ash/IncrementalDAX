@@ -39,7 +39,7 @@ def main():
         return f"{value['minimum']:.{digits}f}–{value['maximum']:.{digits}f}"
 
     intro = ('数据来自 [current.json](../evidence/current.json)，实现版本为 `754ece0`（P20）。'
-             '表中多轮取中位数，单轮单列；配置与测试对象见[实验配置](../CONFIGURATIONS.md)。\n\n')
+             '表中多轮取中位数，单轮单列；配置与测试对象见[实验配置](../history/20261109/CONFIGURATIONS.md)。\n\n')
     io = '# 读写性能\n\n' + intro
     io += ('## 4 KiB 顺序 pwrite\n\n'
            '256 MiB 文件，预读后保留 mmap，65,536 次写入。吞吐由数据量除以写入墙钟时间换算。\n\n'
@@ -72,7 +72,7 @@ def main():
            '| 按需首次写与普通页准备 | P20 正式配对待测 | 显式准备耗时、写入与合计时间 |\n'
            '| 同步写 | P20 fsync 吞吐及尾延迟待测 | 每 4 MiB 同步，共 128 次 fsync |\n'
            '\nP50／P95／P99 是相应比例操作完成时的延迟分位点。'
-           '64 KiB 的现有机制诊断用于观察 TLB 刷新；正式计时按[后续实验](../NEXT_EXPERIMENTS.md)采集。\n')
+           '64 KiB 的现有机制诊断用于观察 TLB 刷新；正式计时按[后续实验](../history/20261109/NEXT_EXPERIMENTS.md)采集。\n')
 
     memory = '# 内存占用\n\n' + intro
     memory += ('## 显式准备成本\n\n'
@@ -96,7 +96,7 @@ def main():
                '## 多实例共享与去重内存\n\n'
                'P20 的 1／4 VM 文件映射、宿主层缓存、池页 PFN 并集及 PSS 待采集。'
                'PFN 是物理页号，PSS 按映射者数量分摊共享页。该组实验将回答共享读、每实例修改 4 MiB、封存及下一代写入的实际内存成本。'
-               '计量规则见[内存方法](../../docs/details/memory.md)，执行顺序见[后续实验](../NEXT_EXPERIMENTS.md)。\n')
+               '计量规则见[内存方法](../../docs/details/memory.md)，执行顺序见[后续实验](../history/20261109/NEXT_EXPERIMENTS.md)。\n')
 
     checkpoint = '# checkpoint 开销\n\n' + intro
     checkpoint += ('## durable 完成方式\n\n'
@@ -124,7 +124,7 @@ def main():
                    '## 待补场景\n\n'
                    'P20 memory 模式、预同步 checkpoint、mmap 写入、持续／突发负载和恢复后混合访问待做正式配对。'
                    'memory 模式分别记录内存确认、应用恢复和最终持久确认；每代的准备和后台资源一并计入。'
-                   '负载及记录字段见[后续实验](../NEXT_EXPERIMENTS.md)。\n')
+                   '负载及记录字段见[后续实验](../history/20261109/NEXT_EXPERIMENTS.md)。\n')
     args.output.mkdir(parents=True, exist_ok=True)
     for name, content in [('READ_WRITE.md',io),('MEMORY.md',memory),('CHECKPOINT.md',checkpoint)]:
         (args.output / name).write_text(content)

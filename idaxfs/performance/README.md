@@ -1,16 +1,17 @@
-# 当前实验：P20 与 OverlayBD
+# IDAX 与 OverlayBD：Agent 文件操作对比
 
-本目录集中保存当前实现的配置、实验结果和证据。实现版本为 `754ece0`（P20），正式计时采于 2026-11-08。源码及功能说明见[项目文档](../docs/README.md)。
+目标是在跨实例共享文件页的同时，保持文件访问和 checkpoint 性能。当前方案使用最新 IDAX、同一 guest 内核和 QEMU，对比 OverlayBD。负载来自 Prettier、Sphinx、Xarray 的真实修复任务，保留完整源码目录，只执行文件操作。
+
+**状态：脚本与方案已更新，实验待执行。**
 
 | 入口 | 内容 |
 | --- | --- |
-| [结果总览](RESULTS.md) | 当前结论、样本范围和覆盖状态 |
-| [配置与测试对象](CONFIGURATIONS.md) | 系统路径、CPU／内存、准备状态及对照意义 |
-| [读写结果](details/READ_WRITE.md) | 首次写、重复写、恢复后访问及完整矩阵缺项 |
-| [内存结果](details/MEMORY.md) | 准备页、元数据、进程 RSS 及共享内存缺项 |
-| [checkpoint 结果](details/CHECKPOINT.md) | 暂停、请求至确认、全流程成本及资源分项 |
-| [复现方法](TESTING.md) | 稳定实验入口及结果重建 |
-| [后续实验](NEXT_EXPERIMENTS.md) | 补齐读写、去重内存和 checkpoint 的优先顺序 |
-| [证据](evidence/README.md) | 当前五个样本、诊断、验证和原始归档 |
+| [实验配置](CONFIGURATIONS.md) | 两边配置、6 个场景、轮次和版本 |
+| [执行方法](TESTING.md) | 准备源码、预览、测量、汇总与清理 |
+| [结果状态](RESULTS.md) | 待测指标及历史结果入口 |
+| [负载设计](details/WORKLOADS.md) | Agent 命令、连续两轮编辑和 checkpoint |
+| [指标定义](details/METRICS.md) | 文件访问、暂停、持久确认、内存与共享 |
+| [脚本](scripts/README.md) | 各入口职责与输出结构 |
+| [执行顺序](NEXT_EXPERIMENTS.md) | 验收和分析顺序 |
 
-当前对照包含 P20 准备后首次写三轮、P20 重复写一轮、OverlayBD 预读后首次写一轮。详细表由 `python3 benchmarks/summarize.py` 生成。历史阶段文件由 Git 历史保存，当前目录按实验主题维护。
+目录分工：`scripts/` 保存代码，`details/` 保存技术说明，`results/<批次>/` 保存新结果。`history/20261109/`、`data/`、`evidence/` 保存旧微基准文档和证据。旧运行盘已经清理，见[清理记录](evidence/cleanup-20261110/cleanup.json)。
