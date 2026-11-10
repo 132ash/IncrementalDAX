@@ -1,0 +1,39 @@
+From: Incremental DAX developers
+Subject: [PATCH] snapshot device indices and per-CPU counters
+
+Virtio polling observes indices concurrently published by the device.
+Per-CPU additions run independently of the global fold lock. Read each
+value once while retaining the existing barriers and synchronization.
+
+--- a/drivers/virtio/virtio_ring.c
++++ b/drivers/virtio/virtio_ring.c
+@@ -924,7 +924,7 @@
+ 	struct vring_virtqueue *vq = to_vvq(_vq);
+ 
+ 	return (u16)last_used_idx != virtio16_to_cpu(_vq->vdev,
+-			vq->split.vring.used->idx);
++			READ_ONCE(vq->split.vring.used->idx));
+ }
+ 
+ static bool virtqueue_enable_cb_delayed_split(struct virtqueue *_vq)
+@@ -953,7 +953,7 @@
+ 			&vring_used_event(&vq->split.vring),
+ 			cpu_to_virtio16(_vq->vdev, vq->last_used_idx + bufs));
+ 
+-	if (unlikely((u16)(virtio16_to_cpu(_vq->vdev, vq->split.vring.used->idx)
++	if (unlikely((u16)(virtio16_to_cpu(_vq->vdev, READ_ONCE(vq->split.vring.used->idx))
+ 					- vq->last_used_idx) > bufs)) {
+ 		END_USE(vq);
+ 		return false;
+--- a/lib/percpu_counter.c
++++ b/lib/percpu_counter.c
+@@ -178,7 +178,8 @@
+ 	ret = fbc->count;
+ 	for_each_cpu_or(cpu, cpu_online_mask, cpu_dying_mask) {
+ 		s32 *pcount = per_cpu_ptr(fbc->counters, cpu);
+-		ret += *pcount;
++		/* Local additions continue while the global fold lock is held. */
++		ret += READ_ONCE(*pcount);
+ 	}
+ 	raw_spin_unlock_irqrestore(&fbc->lock, flags);
+ 	return ret;

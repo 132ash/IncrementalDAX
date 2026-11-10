@@ -9,7 +9,6 @@
 struct mmap_record {
     struct hlist_node node;
     struct idax_mmap_page page;
-    u64 pending_since;
 };
 
 static struct mmap_record *find_record(struct idax_view *v, u64 inode, u64 index)
@@ -68,7 +67,7 @@ void idax_mmap_timing(struct idax_upper *u, u64 copy_ns, u64 state_ns)
 
 static void account_update(struct idax_view *v, struct address_space *mapping,
                            pgoff_t first, unsigned int count, struct page **pages,
-                           const struct file_mapping_stats *stats, u64 started, u64 elapsed)
+                           const struct file_mapping_stats *stats, u64 elapsed)
 {
     unsigned int i;
     u64 inode = mapping->host->i_ino;
@@ -92,14 +91,7 @@ static void account_update(struct idax_view *v, struct address_space *mapping,
         if (!r)
             continue;
         r->page.switch_generation = v->generation + 1;
-        if (idax_lazy_mmap && stats->revoked[i]) {
-            if (!r->page.pending_ptes) {
-                r->pending_since = started;
-                r->page.first_switch_generation = v->generation + 1;
-                r->page.first_revisit_ns = 0;
-            }
-            r->page.pending_ptes += stats->revoked[i];
-        }
+
     }
     spin_unlock(&v->mmap_stats_lock);
 }
@@ -108,33 +100,20 @@ int idax_mmap_update(struct idax_upper *u, struct address_space *mapping,
                     pgoff_t first, unsigned int count, struct page **pages,
                     struct page **expected)
 {
-    struct file_mapping_stats stats = { .first = first };
+    struct file_mapping_stats stats = {};
     bool profile = idax_mmap_profile && u->view;
     u64 started = profile ? ktime_get_ns() : 0;
-    unsigned int i = 0;
     int ret = 0;
 
-    if (!count || count > ARRAY_SIZE(stats.revoked))
+    if (!count || count > 64)
         return -E2BIG;
-    if (idax_lazy_mmap) {
-        while (i < count) {
-            unsigned int begin;
-            while (i < count && !pages[i])
-                i++;
-            begin = i;
-            while (i < count && pages[i])
-                i++;
-            if (i > begin && mapping_mapped(mapping))
-                mapping_unmap_file_pages(mapping, first + begin, i - begin,
-                                         profile ? &stats : NULL);
-        }
-    } else if (mapping_mapped(mapping)) {
+    if (mapping_mapped(mapping)) {
         ret = mapping_replace_file_pages_profiled(mapping, first, count, pages,
                                                    expected, profile ? &stats : NULL);
     }
     if (profile)
         account_update(u->view, mapping, first, count, pages, &stats,
-                       started, ktime_get_ns() - started);
+                       ktime_get_ns() - started);
     return ret;
 }
 
@@ -156,7 +135,7 @@ void idax_mmap_event(struct dax_device *dax, const struct dax_mmap_event *e)
     struct mmap_record *r;
     const struct idax_extent *source;
     u64 source_generation, layer = 0;
-    u64 inode, now;
+    u64 inode;
     if (!idax_mmap_profile)
         return;
     if (!e->mapping) {
@@ -178,7 +157,6 @@ void idax_mmap_event(struct dax_device *dax, const struct dax_mmap_event *e)
         source_generation = 0;
     }
     prepare_record(v, inode, e->index);
-    now = ktime_get_ns();
     spin_lock(&v->mmap_stats_lock);
     v->mmap_stats.faults += e->fault;
     v->mmap_stats.source_lookup_ns += e->lookup_ns;
@@ -192,18 +170,7 @@ void idax_mmap_event(struct dax_device *dax, const struct dax_mmap_event *e)
         r->page.source_private = e->private_page;
         r->page.faults += e->fault;
         r->page.installs += e->installed;
-        if (r->page.pending_ptes) {
-            v->mmap_stats.lazy_faults += e->fault;
-            if (e->installed && !r->page.first_revisit_ns) {
-                u64 delay = now - r->pending_since;
-                r->page.first_revisit_ns = delay;
-                v->mmap_stats.first_revisits++;
-                v->mmap_stats.first_revisit_ns += delay;
-                v->mmap_stats.first_revisit_max_ns =
-                    max(v->mmap_stats.first_revisit_max_ns, delay);
-            }
-            r->page.pending_ptes -= min_t(u64, r->page.pending_ptes, e->installed);
-        }
+
     }
     spin_unlock(&v->mmap_stats_lock);
 }
@@ -211,7 +178,7 @@ void idax_mmap_event(struct dax_device *dax, const struct dax_mmap_event *e)
 int idax_mmap_ioctl(struct idax_device *d, unsigned int cmd, void __user *arg)
 {
     struct idax_view *v;
-    u32 id, flags = idax_lazy_mmap | (idax_mmap_profile << 1);
+    u32 id, flags = (idax_mmap_profile << 1);
     if (get_user(id, (u32 __user *)arg))
         return -EFAULT;
     if (id >= IDAX_MAX_VIEWS || !(v = d->views[id]))

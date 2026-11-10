@@ -172,8 +172,6 @@ def main():
     probe = Touch()
     touch(mapped.address, 8*PAGE, C.byref(probe))
     mapping_checks = params.get('idax.mapping') == '1'
-    lazy_parameter = Path('/sys/module/idax/parameters/lazy_mmap')
-    lazy_mmap = lazy_parameter.exists() and lazy_parameter.read_text().strip() in ('Y', '1')
     from write_ranges import RangeWrites
     ranges_test = RangeWrites(root, a11.Shared, Mapping) if mapping_checks else None
     fail_pool = Path('/sys/module/pool/parameters/pool_fail_pid')
@@ -232,11 +230,6 @@ def main():
         if mapping_checks:
             after_pwrite = present_pfns(alias)
             assert all(after_pwrite[i] == after_mmap[i] for i in range(8) if i != 2)
-            if lazy_mmap:
-                assert after_pwrite[2] is None and present_pfns(mapped)[2] is None
-                assert C.string_at(mapped.address + 2*PAGE, PAGE) == expected[2*PAGE:3*PAGE]
-                assert C.string_at(alias.address + 2*PAGE, PAGE) == expected[2*PAGE:3*PAGE]
-                after_pwrite = [alias.pfn(i) for i in range(8)]
             assert after_pwrite[2] == mapped.pfn(2)
             assert after_pwrite[2] != after_mmap[2]
             assert os.pwrite(fd, b'partial', 2*PAGE + 37) == 7
@@ -335,7 +328,7 @@ def main():
         emit('FINISHED', dict(generation=generation, present_pages=8, preserved_pfns=8,
                              alias_pages=8, pause_ms=pause_ms, minor_faults=minor,
                              major_faults=major, before=before, after=after,
-                             mapped_cow=mapping_checks, repeated_q=mapping_checks, lazy_mmap=lazy_mmap))
+                             mapped_cow=mapping_checks, repeated_q=mapping_checks))
         wait_file(work / f'finished-{generation}.json')
         if generation == 2 and ranges_test:
             if params.get('idax.pool_prepare') == '1':

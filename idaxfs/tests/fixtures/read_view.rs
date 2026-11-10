@@ -12,11 +12,18 @@ use std::{
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
-    ensure!(args.len() == 4, "usage: idax-read-view CATALOG NAME OUTPUT");
+    ensure!(
+        args.len() == 4 || (args.len() == 5 && args[4] == "--manifest"),
+        "usage: idax-read-view CATALOG NAME OUTPUT [--manifest]"
+    );
     let catalog = LayerCatalog::new(&args[1])?;
     let root = ViewRepository::new(catalog.clone())?.load_view(&args[2])?;
     let pages = SharedPageStore::new(Arc::new(PagePreparer::new(catalog)?));
     let export = ViewExport::prepare(&pages, root.view(), 1)?;
+    if args.len() == 5 {
+        std::fs::write(&args[3], serde_json::to_vec(&export.manifest)?)?;
+        return Ok(());
+    }
     let mut output = File::create(&args[3])?;
     output.set_len(export.manifest.length)?;
     for extent in &export.manifest.extents {

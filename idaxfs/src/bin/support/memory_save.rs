@@ -253,6 +253,22 @@ impl MemorySave {
         self.state.lock().unwrap().clone()
     }
 
+    pub fn wait_status(&self, request_id: &str, timeout: Duration) -> Result<Value> {
+        ensure!(request_id == self.task.request_id, "stale memory task");
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(self.state.lock().unwrap(), timeout, |value| {
+                value["state"] == "saving"
+            })
+            .unwrap();
+        let mut value = state.clone();
+        value["request_id"] = self.task.request_id.clone().into();
+        if value["state"] == "durable" {
+            value["service_confirmed_ns"] = now().into();
+        }
+        Ok(value)
+    }
+
     pub fn wait(&self) -> Result<()> {
         let mut state = self.state.lock().unwrap();
         while state["state"] == "saving" {
@@ -476,6 +492,45 @@ mod tests {
         repository::ViewRepository,
         view::{Address, ViewIndex},
     };
+
+    #[test]
+    fn completion_wait_checks_identity_timeout_and_failure() -> Result<()> {
+        let task: Task = serde_json::from_value(json!({
+            "request_id":"wait-test", "generation":2, "epoch":1, "length":4096,
+            "pool":"unused", "pool_device":0, "pool_inode":0, "pages":[], "dirty":[],
+            "catalog":"unused", "base":"base", "name":"next", "storage_tool":"unused",
+            "output":"unused", "requested_ns":0
+        }))?;
+        let worker = Arc::new(MemorySave {
+            task,
+            path: "unused".into(),
+            state: Mutex::new(json!({"state":"saving"})),
+            changed: Condvar::new(),
+            publisher: Publisher::default(),
+        });
+        assert!(worker.wait_status("stale", Duration::ZERO).is_err());
+        assert_eq!(
+            worker.wait_status("wait-test", Duration::from_millis(1))?["state"],
+            "saving"
+        );
+        let notified = worker.clone();
+        let thread = std::thread::spawn(move || {
+            notified
+                .wait_status("wait-test", Duration::from_secs(10))
+                .unwrap()
+        });
+        *worker.state.lock().unwrap() = json!({"state":"durable"});
+        worker.changed.notify_all();
+        let result = thread.join().unwrap();
+        assert_eq!(result["state"], "durable");
+        assert!(result["service_confirmed_ns"].as_u64().is_some());
+        *worker.state.lock().unwrap() = json!({"state":"failed", "error":"injected"});
+        assert_eq!(
+            worker.wait_status("wait-test", Duration::ZERO)?["error"],
+            "injected"
+        );
+        Ok(())
+    }
 
     #[test]
     fn frozen_ranges_remain_compact_and_reject_overlap() -> Result<()> {

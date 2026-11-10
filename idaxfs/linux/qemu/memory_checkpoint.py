@@ -40,13 +40,23 @@ class MemoryCheckpoint:
         self.catalog = str(Path(catalog).resolve())
         self.storage_tool = str(Path(storage_tool).resolve())
         self.prepared = None
+        self.runtime_base = None
 
-    def prepare(self, base):
+    def prepare(self, base, *, table=None):
         start = time.perf_counter_ns()
         current = self.service.call('memory_identity')
         next_upper = self.service.call('prepare', epoch=current['identity']['epoch'] + 1)
         next_upper_ms = (time.perf_counter_ns() - start) / 1e6
         preload = self.service.call('memory_preload', catalog=self.catalog, base=base)
+        if table is not None:
+            require(table['length'] == current['length'], 'runtime base length changed')
+            RuntimeTable(table)  # Validate coverage before retaining the base.
+            path = self.directory / f"base-{current['identity']['epoch']}.json"
+            if path.exists():
+                require(json.loads(path.read_text()) == table, 'runtime base changed')
+            else:
+                durable(path, table)
+            self.runtime_base = str(path)
         self.prepared = current
         return dict(preload=preload, next_upper=next_upper, next_upper_ms=next_upper_ms,
                     total_ms=(time.perf_counter_ns() - start) / 1e6)
@@ -63,7 +73,7 @@ class MemoryCheckpoint:
                                binding['index'], binding['generation'], logical])
         return dict(ranges=ranges, pages=len(pages), revision=revision, layer=binding['layer'])
 
-    def publish(self, generation, base, pool, binding, pages, dirty, table, *, hold=None, fault=None,
+    def publish(self, generation, base, pool, binding, pages, dirty, table=None, *, hold=None, fault=None,
                 compact=False, membership_revision=0):
         require(pool.sealed, 'memory publication requires a sealed pool')
         metadata = pool.path.stat()
@@ -71,8 +81,17 @@ class MemoryCheckpoint:
                 (metadata.st_dev, metadata.st_ino, pool.length, pool.layer), 'memory binding changed pool identity')
         path = self.directory / f'memory-{generation}.json'
         root_path = self.directory / f'root-{generation}.json'
+        existing = json.loads(path.read_text()) if path.exists() else None
+        if table is None:
+            source = existing['table']['base'] if existing else self.runtime_base
+            require(source is not None, 'prepare a runtime base before incremental publication')
+            runs = pages if compact else page_runs(pages)
+            table = dict(base=source, delta=dict(length=pool.length, generation=generation,
+                delta=True, compact_extents=True, extents=[
+                    [start, binding['offset'] + start, size, binding['index'], binding['generation']]
+                    for start, size in runs]))
         if path.exists():
-            record = json.loads(path.read_text())
+            record = existing
             require(record['generation'] == generation and record['pool_inode'] == metadata.st_ino
                     and record['pool_device'] == metadata.st_dev,
                     'memory replay changed pool identity')
@@ -98,7 +117,12 @@ class MemoryCheckpoint:
                 requested_ns=time.time_ns(), hold=str(hold) if hold else None, fault=fault)
             root = dict(request_id=request_id, generation=generation, pool=record['pool'],
                         membership_revision=membership_revision, description=str(path))
-            durable_many([(path, record), (root_path, root)])
+            try:
+                durable_many([(path, record), (root_path, root)])
+            except BaseException:
+                if not path.exists():
+                    retained.unlink(missing_ok=True)
+                raise
         if not root_path.exists():
             require('table' in record, 'memory description missing table')
             durable(root_path, dict(request_id=record['request_id'], generation=generation,
@@ -106,23 +130,27 @@ class MemoryCheckpoint:
         cut = self.service.call('memory_cut', task=str(path))
         self.prepared = None
         ack = dict(request_id=record['request_id'], generation=generation, mode='memory',
-                   memory_ns=time.time_ns(), requested_ns=record['requested_ns'], cut=cut)
+                   memory_ns=time.time_ns(), requested_ns=record['requested_ns'], cut=cut,
+                   pool=record['pool'], description_bytes=path.stat().st_size)
         ack_path = self.directory / f'memory-ack-{generation}.json'
         if ack_path.exists():
             ack = json.loads(ack_path.read_text())
         else:
             durable(ack_path, ack)
+        self.runtime_base = str(root_path)
         return ack
 
     def wait_durable(self, request_id, timeout=120):
         deadline = time.monotonic() + timeout
         while True:
-            state = self.service.call('memory_status')
-            require(state.get('request_id', request_id) == request_id, 'stale memory task')
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError('memory persistence task timed out')
+            state = self.service.call('memory_wait', request_id=request_id,
+                                      timeout_ms=max(1, min(1000, int(remaining * 1000))))
+            require(state.get('request_id') == request_id, 'stale memory task')
             if state['state'] == 'durable':
                 return state
             if state['state'] == 'failed':
                 raise RuntimeError(state['error'])
-            if time.monotonic() >= deadline:
-                raise TimeoutError('memory persistence task timed out')
-            time.sleep(.01)
+            require(state['state'] == 'saving', 'unknown memory persistence state')

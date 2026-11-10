@@ -1,13 +1,35 @@
 """Range authorization and bounded preparation against a real tmpfs object."""
 from pathlib import Path
+import os
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 ROOT = next(p for p in Path(__file__).resolve().parents if (p/'Cargo.toml').is_file())
 sys.path.insert(0, str(ROOT/'linux/qemu'))
 from pool import Pool, preparation_batches, PREPARE_LIMIT
 from bindings import BindingManager
 
 class PoolPreparationTests(unittest.TestCase):
+    def test_sparse_creation_and_failed_resize_cleanup(self):
+        with tempfile.TemporaryDirectory(dir='/dev/shm') as directory:
+            with patch('pool.os.ftruncate', side_effect=OSError('injected resize failure')):
+                before=set(Path('/proc/self/fd').iterdir())
+                with self.assertRaises(OSError):
+                    Pool(1<<30, directory)
+                self.assertEqual(set(Path('/proc/self/fd').iterdir()),before)
+            self.assertEqual(list(Path(directory).iterdir()),[])
+            pool=Pool(1<<30, directory)
+            try:
+                self.assertEqual(pool.path.stat().st_size,1<<30)
+                self.assertEqual(os.fstat(pool.fd).st_blocks,0)
+            finally:
+                pool.close()
+            for length in (0,-4096,1,True):
+                with self.assertRaises(ValueError):
+                    Pool(length,directory)
+            self.assertEqual(list(Path(directory).iterdir()),[])
+
     def test_pool_alignment_preserves_live_ranges(self):
         manager = object.__new__(BindingManager)
         records = [dict(index=0,offset=0,length=98304),

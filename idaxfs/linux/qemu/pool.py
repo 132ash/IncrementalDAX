@@ -45,11 +45,18 @@ def preparation_batches(ranges, length):
 
 class Pool:
     def __init__(self, length, directory=None, *, preserve_ept=False):
+        require(type(length) is int and length > 0 and length % 4096 == 0,
+                'pool length must be a positive page multiple')
         self.identity = uuid.uuid4().hex
         self.directory = Path(tempfile.mkdtemp(prefix='idax-pool-', dir=directory or '/dev/shm'))
         self.path = self.directory / self.identity
-        self.fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
-        os.ftruncate(self.fd, length)
+        self.fd = None
+        try:
+            self.fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+            os.ftruncate(self.fd, length)
+        except BaseException:
+            self.close()
+            raise
         self.length = length
         self.layer = (1 << 63) | (int(self.identity[:16], 16) >> 1)
         self.sealed = False

@@ -78,6 +78,7 @@ struct idax_upper {
     struct delayed_work writeback;
     bool resident; /* logical OverlayBD device, delayed ordinary writes */
     u64 count, prepared_count, capacity, cow_bytes, write_bytes, flushes;
+    struct idax_file_stats file_stats;
     struct idax_transition_stats transition; /* upper lock */
     atomic64_t read_bytes;
     struct idax_access_counters __percpu *access_counters;
@@ -139,7 +140,7 @@ int idax_upper_prepare_slot(struct idax_upper *, u64);
 u64 idax_upper_cancel_prepared(struct idax_upper *, u64, u64);
 int idax_upper_prepare_mappings(struct idax_upper *, u64, u64);
 struct folio *idax_pool_alloc(struct idax_upper *, u64);
-extern bool idax_lazy_mmap, idax_mmap_profile;
+extern bool idax_mmap_profile;
 int idax_mmap_update(struct idax_upper *, struct address_space *, pgoff_t,
                     unsigned int, struct page **, struct page **);
 void idax_mmap_timing(struct idax_upper *, u64, u64);

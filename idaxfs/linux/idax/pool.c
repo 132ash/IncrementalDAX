@@ -23,6 +23,9 @@ struct idax_pool_hold {
     struct delayed_work release;
     struct idax_device *dev;
     struct idax_extent extent;
+    /* Unique slots acquired by this upper, retained until its native users
+     * disappear. The upper lock serializes inserts before close. */
+    struct xarray slots;
 };
 
 static void release_pool(struct work_struct *work)
@@ -30,20 +33,29 @@ static void release_pool(struct work_struct *work)
     struct idax_pool_hold *hold = container_of(to_delayed_work(work),
                                                 struct idax_pool_hold, release);
     struct idax_device *d = hold->dev;
-    u64 offset;
+    unsigned long index;
+    void *entry;
     /* Keep the binding while any PTE, pipe or GUP user holds a native page
      * reference. Device pages outlive both the upper and its inode registry. */
-    for (offset = 0; offset < hold->extent.length; offset += PAGE_SIZE) {
-        struct page *page = pfn_to_page(PHYS_PFN(d->physical + hold->extent.offset + offset));
-        if (page_ref_count(page)) {
-            schedule_delayed_work(&hold->release, msecs_to_jiffies(100));
-            return;
+    xa_for_each(&hold->slots, index, entry) {
+        struct page *page = pfn_to_page(PHYS_PFN(d->physical + hold->extent.offset) + index);
+        atomic64_inc(&d->pool_scanned);
+        if (!page_ref_count(page)) {
+            xa_erase(&hold->slots, index);
+            atomic64_inc(&d->pool_released);
+            atomic64_dec(&d->pool_pending);
         }
         cond_resched();
     }
+    if (!xa_empty(&hold->slots)) {
+        schedule_delayed_work(&hold->release, msecs_to_jiffies(100));
+        return;
+    }
     mutex_lock(&d->lock);
     WARN_ON(idax_binding_ref(d, &hold->extent, false));
+    atomic64_dec(&d->pool_holds);
     mutex_unlock(&d->lock);
+    xa_destroy(&hold->slots);
     kfree(hold);
 }
 
@@ -74,6 +86,8 @@ int idax_pool_attach(struct idax_device *d, const struct idax_pool_attach *a)
     ret = idax_binding_ref(d, &e, true);
     if (ret) { kfree(hold); return ret; }
     INIT_DELAYED_WORK(&hold->release, release_pool);
+    xa_init(&hold->slots);
+    atomic64_inc(&d->pool_holds);
     hold->dev = d;
     hold->extent = e;
     hold->extent.offset = start;
@@ -107,6 +121,14 @@ struct folio *idax_pool_alloc(struct idax_upper *u, u64 logical)
     /* FS_DAX starts at zero; the upper owns one reference until handoff. */
     if (WARN_ON(folio_ref_count(folio)))
         return NULL;
+    lockdep_assert_held_write(&u->lock);
+    if (!xa_load(&u->pool_hold->slots, logical >> PAGE_SHIFT)) {
+        if (xa_err(xa_store(&u->pool_hold->slots, logical >> PAGE_SHIFT,
+                            xa_mk_value(1), GFP_NOIO)))
+            return NULL;
+        atomic64_inc(&u->pool_dev->pool_acquired);
+        atomic64_inc(&u->pool_dev->pool_pending);
+    }
     folio_ref_inc(folio);
     return folio;
 }

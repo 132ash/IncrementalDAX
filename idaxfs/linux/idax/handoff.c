@@ -371,6 +371,32 @@ static void free_retired(struct list_head *retired)
     }
 }
 
+/* invalidate_lock excludes faults while a writer cleans a file with no VMA.
+ * Native pins retain their registry entry until their references disappear. */
+void idax_untrack_range(struct idax_upper *u, struct address_space *mapping,
+                        pgoff_t first, pgoff_t count)
+{
+    pgoff_t index;
+    LIST_HEAD(retired);
+    lockdep_assert_held_write(&mapping->invalidate_lock);
+    mutex_lock(&u->mapping_lock);
+    idax_upper_lock(u);
+    for (index = first; index - first < count; index++) {
+        struct idax_mapping *m;
+        hash_for_each_possible(u->mapping_offsets, m, by_offset, offset_key(mapping, index)) {
+            if (m->inode == mapping->host && m->index == index) {
+                u64 before = u->mapping_count;
+                release_mapping(u, m, &retired);
+                u->file_stats.stale_registrations += before - u->mapping_count;
+                break;
+            }
+        }
+    }
+    idax_upper_unlock(u);
+    mutex_unlock(&u->mapping_lock);
+    free_retired(&retired);
+}
+
 void idax_cancel_prepared_mappings(struct idax_upper *u, u64 start, u64 length)
 {
     struct idax_mapping *m, *next;
@@ -619,13 +645,13 @@ static const struct mm_walk_ops capture_ops = { .pte_entry = capture_pte };
 /* PREPARE drains unreferenced registrations before freeze. Native folio
  * references include all forked PTEs and in-flight users, including TLB teardown.
  * The fault gate keeps a new registration from replacing a reclaimed PFN. */
-void idax_prune(struct idax_upper *u)
+static void prune_mappings(struct idax_upper *u, bool unlinked)
 {
     u64 remaining;
     LIST_HEAD(retired);
     if (!u || !u->resident)
         return;
-    if (!lazy_reclaim) {
+    if (!lazy_reclaim && !unlinked) {
         prune_legacy(u);
         return;
     }
@@ -637,7 +663,8 @@ void idax_prune(struct idax_upper *u)
     while (!u->mapping_frozen && remaining-- && !list_empty(&u->mappings)) {
         struct idax_mapping *m = list_first_entry(&u->mappings,
                                                   struct idax_mapping, node);
-        if (!release_mapping(u, m, &retired))
+        if ((unlinked && READ_ONCE(m->inode->i_nlink)) ||
+            !release_mapping(u, m, &retired))
             list_move_tail(&m->node, &u->mappings);
     }
     idax_upper_unlock(u);
@@ -645,6 +672,11 @@ void idax_prune(struct idax_upper *u)
     up_write(u->fault_gate);
     free_retired(&retired);
     mutex_unlock(&u->mapping_reclaim_lock);
+}
+
+void idax_prune(struct idax_upper *u)
+{
+    prune_mappings(u, false);
 }
 
 /* Caller excludes new private PTE insertion with the view's fault gate.
@@ -666,7 +698,10 @@ int idax_capture(struct idax_upper *u, u64 *scanned)
     struct idax_mapping *m;
     int ret = 0;
     *scanned = 0;
-    if (!u->lazy_handoff) idax_prune(u);
+    /* Closed, deleted files must finish eviction before ext4 is frozen.
+     * A deferred handoff keeps live caches, but must release these inode
+     * references together with the unlinked file cache in quiesce. */
+    prune_mappings(u, u->lazy_handoff);
     mutex_lock(&u->mapping_lock);
     u->mapping_frozen = true;
     mutex_unlock(&u->mapping_lock);

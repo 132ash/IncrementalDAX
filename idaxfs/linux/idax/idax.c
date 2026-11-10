@@ -19,12 +19,9 @@
 #include "view.h"
 #include "handoff.h"
 
-bool idax_lazy_mmap = true;
-module_param_named(lazy_mmap, idax_lazy_mmap, bool, 0444);
-MODULE_PARM_DESC(lazy_mmap, "Revoke changed pwrite mappings and rebuild on access");
 bool idax_mmap_profile;
 module_param_named(mmap_profile, idax_mmap_profile, bool, 0444);
-MODULE_PARM_DESC(mmap_profile, "Collect mapping counters and first revisit timing");
+MODULE_PARM_DESC(mmap_profile, "Collect mapping transition and fault counters");
 
 u64 idax_binding_read(struct idax_device *d, u64 index, unsigned int field)
 {
@@ -838,6 +835,18 @@ static noinline int transition_stats_ioctl(struct idax_device *d, void __user *a
     return copy_to_user(arg, &s, sizeof(s)) ? -EFAULT : 0;
 }
 
+static noinline int pool_stats_ioctl(struct idax_device *d, void __user *arg)
+{
+    struct idax_pool_stats stats = {
+        .acquired = atomic64_read(&d->pool_acquired),
+        .scanned = atomic64_read(&d->pool_scanned),
+        .released = atomic64_read(&d->pool_released),
+        .pending = atomic64_read(&d->pool_pending),
+        .holds = atomic64_read(&d->pool_holds),
+    };
+    return copy_to_user(arg, &stats, sizeof(stats)) ? -EFAULT : 0;
+}
+
 static long control_ioctl(struct file *file, unsigned int cmd, unsigned long value)
 {
     struct idax_device *d = container_of(file->private_data, struct idax_device, misc);
@@ -879,6 +888,31 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     case IDAX_MMAP_PAGE:
         ret = idax_mmap_ioctl(d, cmd, arg);
         break;
+    case IDAX_POOL_STATS:
+        ret = pool_stats_ioctl(d, arg);
+        break;
+    case IDAX_FILE_STATS: {
+        struct idax_file_stats stats;
+        struct idax_upper *u;
+        u32 id;
+        ret = -EFAULT;
+        if (copy_from_user(&stats, arg, sizeof(stats)))
+            break;
+        ret = -EINVAL;
+        if (stats.reserved || stats.id >= IDAX_MAX_VIEWS || !d->views[stats.id] ||
+            !(u = d->views[stats.id]->upper))
+            break;
+        id = stats.id;
+        mutex_lock(&u->mapping_lock);
+        down_read(&u->lock);
+        stats = u->file_stats;
+        stats.id = id;
+        stats.mappings = u->mapping_count;
+        up_read(&u->lock);
+        mutex_unlock(&u->mapping_lock);
+        ret = copy_to_user(arg, &stats, sizeof(stats)) ? -EFAULT : 0;
+        break;
+    }
     case IDAX_TRANSITION_STATS:
         ret = transition_stats_ioctl(d, arg);
         break;
@@ -1014,6 +1048,11 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
         goto release_regions;
     }
     d->pci = pci;
+    atomic64_set(&d->pool_acquired, 0);
+    atomic64_set(&d->pool_scanned, 0);
+    atomic64_set(&d->pool_released, 0);
+    atomic64_set(&d->pool_pending, 0);
+    atomic64_set(&d->pool_holds, 0);
     mutex_init(&d->lock);
     d->control = pcim_iomap(pci, 0, 0);
     if (!d->control || readq(d->control + IDAX_REG_VERSION) != IDAX_VERSION) {

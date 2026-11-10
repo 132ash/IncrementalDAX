@@ -882,9 +882,35 @@ fn main() -> Result<()> {
             write_control_response(&mut stream, &json!({"ok":{}}))?;
             continue;
         }
-        let response = serde_json::from_str(&request)
-            .map_err(anyhow::Error::from)
-            .and_then(|r| backend.blocking_lock().control(r));
+        let request: Value = serde_json::from_str(&request)?;
+        if request["operation"] == "memory_wait" {
+            // Hold neither the data-plane mutex nor the control listener while
+            // the saver runs. A disconnected waiter leaves publication alive.
+            let memory = backend.blocking_lock().memory.clone();
+            std::thread::spawn(move || {
+                let response = (|| -> Result<Value> {
+                    let id = request["request_id"]
+                        .as_str()
+                        .context("missing request_id")?;
+                    let timeout = request["timeout_ms"]
+                        .as_u64()
+                        .context("missing timeout_ms")?;
+                    ensure!(timeout <= 30_000, "memory wait exceeds 30 seconds");
+                    memory
+                        .context("no memory task")?
+                        .wait_status(id, std::time::Duration::from_millis(timeout))
+                })();
+                let value = match response {
+                    Ok(value) => json!({"ok":value}),
+                    Err(error) => json!({"error":format!("{error:#}")}),
+                };
+                if let Err(error) = write_control_response(&mut stream, &value) {
+                    eprintln!("memory waiter disconnected: {error}");
+                }
+            });
+            continue;
+        }
+        let response = backend.blocking_lock().control(request);
         let value = match response {
             Ok(value) => json!({"ok": value}),
             Err(error) => json!({"error": format!("{error:#}")}),

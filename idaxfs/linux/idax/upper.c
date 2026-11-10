@@ -313,6 +313,8 @@ int idax_upper_prepare_mappings(struct idax_upper *u, u64 start, u64 length)
     lockdep_assert_held_write(&u->lock);
     lockdep_assert_held(&u->mapping_lock);
     xa_for_each(&u->files, inode_index, file) {
+        if (!mapping_mapped(file->inode->i_mapping))
+            continue;
         xa_for_each(&file->chunks, chunk_index, chunk) {
             unsigned int slot;
             for (slot = 0; slot < IDAX_CACHE_PAGES; slot++) {
@@ -2319,10 +2321,24 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
     size_t done = 0;
     unsigned int slot = 0;
     int ret = 0;
+    bool mapped = mapping_mapped(mapping);
+    u64 removed = 0;
 
     *invalidate = false;
-    mutex_lock(&u->mapping_lock);
+    lockdep_assert_held_write(&mapping->invalidate_lock);
+    if (!mapped) {
+        pgoff_t first = pos >> PAGE_SHIFT;
+        unsigned int i, count = DIV_ROUND_UP(offset_in_page(pos) + size, PAGE_SIZE);
+        if (mapping->nrpages)
+            for (i = 0; i < count; i++)
+                removed += dax_invalidate_mapping_entry_sync(mapping, first + i);
+        if (READ_ONCE(u->mapping_count))
+            idax_untrack_range(u, mapping, first, count);
+    }
+    if (mapped)
+        mutex_lock(&u->mapping_lock);
     idax_upper_lock(u);
+    u->file_stats.stale_indexes += removed;
     while (done < size) {
         u64 logical = offset + done;
         u64 committed_at;
@@ -2332,11 +2348,13 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
         ret = update_locked(u, logical, n, buffer + done, lower, context);
         if (ret == -EAGAIN && !done && u->resident && u->resident_count >= u->capacity) {
             idax_upper_unlock(u);
-            mutex_unlock(&u->mapping_lock);
+            if (mapped)
+                mutex_unlock(&u->mapping_lock);
             up_read(u->fault_gate);
             ret = pressure_writeback(u);
             down_read(u->fault_gate);
-            mutex_lock(&u->mapping_lock);
+            if (mapped)
+                mutex_lock(&u->mapping_lock);
             idax_upper_lock(u);
             if (!ret)
                 continue;
@@ -2349,7 +2367,7 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
         /* A reused logical slot may already own this folio while the file
          * alias still maps a punched-hole zero page. Refresh generic writes;
          * valid cached rewrites keep their existing direct-copy path. */
-        {
+        if (mapped) {
             struct page *next = folio_page(p->folio, 0);
             bool changed;
             if (idax_track_prepared(u, mapping, (pos + done) >> PAGE_SHIFT,
@@ -2369,6 +2387,10 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
                     *invalidate = true;
             }
         }
+        if (mapped)
+            u->file_stats.mapped_pages++;
+        else
+            u->file_stats.unmapped_pages++;
         u->transition.commit_calls++;
         if (idax_mmap_profile)
             idax_mmap_timing(u, 0, ktime_get_ns() - committed_at);
@@ -2376,7 +2398,8 @@ ssize_t idax_upper_write_mapped(struct idax_upper *u, u64 offset,
         slot++;
     }
     idax_upper_unlock(u);
-    mutex_unlock(&u->mapping_lock);
+    if (mapped)
+        mutex_unlock(&u->mapping_lock);
     return done ? done : ret;
 }
 
@@ -2397,7 +2420,8 @@ static ssize_t cached_first_write(struct idax_upper *u, struct address_space *ma
     u64 committed_at;
     ssize_t ret = 0;
 
-    if (!u->pool_dev || size != PAGE_SIZE || offset_in_page(pos))
+    if (!u->pool_dev || size != PAGE_SIZE || offset_in_page(pos) ||
+        !mapping_mapped(mapping))
         return 0;
     filemap_invalidate_lock(mapping);
     down_read(u->fault_gate);

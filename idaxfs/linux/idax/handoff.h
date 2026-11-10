@@ -21,5 +21,6 @@ int idax_capture(struct idax_upper *, u64 *);
 int idax_restore(struct idax_upper *);
 void idax_forget(struct idax_upper *);
 void idax_prune(struct idax_upper *);
+void idax_untrack_range(struct idax_upper *, struct address_space *, pgoff_t, pgoff_t);
 void idax_wrprotect(struct idax_upper *, struct page *);
 #endif

@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+MIGRATIONS = {'0035-ext4-orphan-serialization.patch':
+              ROOT / 'linux/patches/migrations/lazy-mmap-to-direct.patch'}
 
 
 def copy_changed(source, destination):
@@ -24,13 +26,14 @@ def patch(tree, path):
     subprocess.run(command + [str(path)], check=True)
 
 
-def kernel_series(tree, paths):
+def kernel_series(tree, paths, migrations=None):
     """Reconstruct from the pinned upstream tree; overlapping patches are safe.
 
-    Accept only upstream or a known prefix of our series, so local edits are
+    Accept upstream, a known prefix, or a completed prior series, so local edits are
     never silently overwritten. Compare bytes, with no digest bookkeeping.
     """
-    names = sorted({line[6:] for path in paths for line in path.read_text().splitlines()
+    migrations = migrations or {}
+    names = sorted({line[6:] for path in [*paths, *migrations.values()] for line in path.read_text().splitlines()
                     if line.startswith('+++ b/')})
     known = {name: [] for name in names}
     with tempfile.TemporaryDirectory(prefix='idax-kernel-') as directory:
@@ -45,6 +48,12 @@ def kernel_series(tree, paths):
             subprocess.run(['git', 'apply', str(path)], cwd=staging, check=True)
             for name in names:
                 known[name].append((staging / name).read_bytes())
+            if path.name in migrations:
+                migration = str(migrations[path.name])
+                subprocess.run(['git', 'apply', '--reverse', migration], cwd=staging, check=True)
+                for name in names:
+                    known[name].append((staging / name).read_bytes())
+                subprocess.run(['git', 'apply', migration], cwd=staging, check=True)
         for name in names:
             if (tree / name).read_bytes() not in known[name]:
                 raise RuntimeError(f'Unrecognized local kernel edit: {name}; preserve it before prepare')
@@ -85,9 +94,10 @@ def main():
         '0030-idax-private-index.patch',
         '0031-idax-batch-tlb.patch',
         '0032-idax-transition-lifecycle.patch',
-        '0033-idax-lazy-mmap.patch',
+        '0033-idax-mmap-observation.patch',
         '0034-kcsan-concurrent-snapshots.patch',
-        '0035-ext4-orphan-serialization.patch')])
+        '0035-ext4-orphan-serialization.patch',
+        '0036-device-and-percpu-snapshots.patch')], MIGRATIONS)
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     patch(qemu, ROOT / "linux/patches/0021-qemu-kvm-seal.patch")
     target = kernel / "drivers/block/idax"

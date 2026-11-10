@@ -62,6 +62,7 @@ struct idax_device {
     struct mutex lock; /* control transactions and view lifetime */
     struct idax_view *views[IDAX_MAX_VIEWS];
     struct miscdevice misc;
+    atomic64_t pool_acquired, pool_scanned, pool_released, pool_pending, pool_holds;
     int major;
 };
 
