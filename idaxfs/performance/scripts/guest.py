@@ -49,6 +49,34 @@ def run_steps(steps, checkout, tools, env):
                 elapsed_ms=(time.perf_counter_ns() - start) / 1e6), outputs
 
 
+def memory_state(control=None):
+    def fields(path):
+        result = {}
+        for line in Path(path).read_text().splitlines():
+            if ':' in line and line.endswith(' kB'):
+                name, value = line.split(':', 1)
+                result[name] = int(value.split()[0]) * 1024
+        return result
+    result = dict(meminfo=fields('/proc/meminfo'), agent_process=fields('/proc/self/smaps_rollup'),
+                  agent_peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024)
+    if control is not None:
+        class Memmap(C.Structure):
+            _fields_ = [(name, C.c_uint64) for name in ('capacity', 'registered_pages',
+                'page_sizeof', 'metadata_bytes', 'regions', 'registration_ns')]
+        stats = Memmap()
+        data = bytearray(C.sizeof(stats))
+        try:
+            fcntl.ioctl(control, (2 << 30) | (len(data) << 16) | (ord('I') << 8) | 40, data)
+            C.memmove(C.addressof(stats), bytes(data), len(data))
+            result['device_memmap'] = {name: getattr(stats, name) for name, _ in stats._fields_}
+        except OSError as error:
+            import errno
+            if error.errno != errno.ENOTTY:
+                raise
+            result['device_memmap'] = None
+    return result
+
+
 def main():
     channel = guest_channel()
     params = dict(value.split('=', 1) for value in Path('/proc/cmdline').read_text().split() if '=' in value)
@@ -73,20 +101,24 @@ def main():
     checkout = root / 'repo'
     env = environment(checkout, config['worker'], tools)
     # The normal background writeback setting is retained on both arms.
-    channel.send('READY', dict(kernel=os.uname().release, background_writeback=(
-        Path('/sys/module/upper/parameters/background_enabled').read_text().strip() if dax else None)))
+    def observed(value):
+        if config.get('observe_memory'):
+            value['guest_memory'] = memory_state(control)
+        return value
+    channel.send('READY', observed(dict(kernel=os.uname().release, background_writeback=(
+        Path('/sys/module/upper/parameters/background_enabled').read_text().strip() if dax else None))))
     channel.receive('BROWSE')
     browse, outputs = run_steps(spec['browse'], checkout, tools, env)
     if outputs != oracle['browse']:
         raise RuntimeError('repository browsing output mismatch')
-    channel.send('BROWSED', browse)
+    channel.send('BROWSED', observed(browse))
     for number, turn in enumerate(spec['turns'], 1):
         generation = number + 1
         channel.receive('TURN')
         workload, outputs = run_steps(turn['steps'], checkout, tools, env)
         if outputs != oracle['turns'][number - 1]['outputs']:
             raise RuntimeError(f'command output mismatch in turn {number}')
-        channel.send('WORKLOAD', workload)
+        channel.send('WORKLOAD', observed(workload))
         channel.receive('CUT')
         fd = os.open(checkout / spec['source'], os.O_RDONLY)
         requested = time.perf_counter_ns()
@@ -139,7 +171,7 @@ def main():
                 raise RuntimeError(f'file content mismatch: {relative}')
         if (checkout / (spec['example'] + '.tmp')).exists():
             raise RuntimeError('atomic save left a temporary file')
-        channel.send('FINISHED', dict(generation=generation, content='PASS'))
+        channel.send('FINISHED', observed(dict(generation=generation, content='PASS')))
     channel.receive('STOP')
     subprocess.run(['umount', str(root)], check=True)
     if dax:

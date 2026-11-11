@@ -20,6 +20,7 @@ from staging import StagedUpper
 from pool import Pool
 from metrics import daemon_pid
 from image import file_identity
+from bindings import extent_rows
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -184,7 +185,7 @@ def main():
             system = 'agentenv' if selected == 'overlaybd' else selected
             vms, backends, reports, rows, pools, bindings, sealed = [], [], [], [], [], [], []
             inplace = args.inplace_seal and system == 'idax'
-            lower = [Path(e['path']) for e in manifest['extents']] if system == 'idax' else [work / 'packed/base.data']
+            lower = list({Path(source['path']) for _, _, source, _ in extent_rows(manifest)}) if system == 'idax' else [work / 'packed/base.data']
             # Remove fixture-creation residency before each system reads its own backing.
             for path in set(lower):
                 with path.open('rb') as source:

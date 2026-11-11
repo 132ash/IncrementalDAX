@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Prepare identical complete source trees and byte oracles for both systems."""
 import argparse
+import ctypes as C
 import json
 import os
+import mmap
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,6 +13,45 @@ import time
 
 from workloads import ROOT, FROZEN, CASES, manifest, create_input_script
 from cleanup import save
+
+
+def cached_bytes(path):
+    size = path.stat().st_size
+    if not size:
+        return 0
+    with path.open('rb') as stream, mmap.mmap(stream.fileno(), size, access=mmap.ACCESS_COPY) as mapping:
+        buffer = (C.c_char * size).from_buffer(mapping)
+        try:
+            flags = (C.c_ubyte * ((size + 4095) // 4096))()
+            if C.CDLL(None).mincore(C.c_void_p(C.addressof(buffer)), C.c_size_t(size), flags):
+                raise OSError('mincore failed')
+            return sum(bool(flag & 1) for flag in flags) * 4096
+        finally:
+            del buffer
+
+
+def evict_base_cache(directory):
+    """Drop only fixture backing caches, outside measurement, and verify residency."""
+    seen, rows = set(), []
+    for root in (directory / 'normalized', directory / 'packed'):
+        for path in sorted(root.rglob('*')):
+            if not path.is_file():
+                continue
+            st = path.stat()
+            identity = (st.st_dev, st.st_ino)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            before = cached_bytes(path)
+            with path.open('rb') as stream:
+                os.fsync(stream.fileno())
+                os.posix_fadvise(stream.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+            after = cached_bytes(path)
+            rows.append(dict(path=str(path.relative_to(directory)), bytes=st.st_size,
+                             before_resident_bytes=before, after_resident_bytes=after))
+            if after:
+                raise RuntimeError(f'fixture cache eviction incomplete: {path}: {after}')
+    return rows
 
 
 def environment(checkout, worker, tools):
@@ -31,7 +72,7 @@ def command_outputs(steps, checkout, tools, worker):
     return outputs
 
 
-def prepare(app, source, directory, binaries):
+def prepare(app, source, directory, binaries, filesystem_bytes=1 << 30):
     started = time.perf_counter_ns()
     spec = manifest(app)
     directory.mkdir(parents=True, exist_ok=False)
@@ -64,12 +105,13 @@ def prepare(app, source, directory, binaries):
     shutil.copy2(shutil.which('rg'), tools / 'rg')
     entries = [p for p in checkout.rglob('*') if p.is_file() and '.git' not in p.relative_to(checkout).parts]
     spec.update(repository_files=len(entries), repository_bytes=sum(p.stat().st_size for p in entries),
-                filesystem_bytes=1 << 30, workers=4)
+                filesystem_bytes=filesystem_bytes, workers=4)
     save(directory / 'workload.json', spec)
     raw = directory / 'base.ext4'
     with raw.open('xb') as stream:
         stream.truncate(spec['filesystem_bytes'])
-    subprocess.run(['mkfs.ext4', '-q', '-F', '-b', '4096', '-d', str(tree), str(raw)], check=True)
+    subprocess.run(['mkfs.ext4', '-q', '-F', '-b', '4096', '-N', '65536', '-J', 'size=32',
+                    '-d', str(tree), str(raw)], check=True)
     subprocess.run([str(binaries / 'idax-filesystem-fixture'), str(raw), str(directory / 'normalized')], check=True)
     subprocess.run([str(binaries / 'comparison-overlaybd-fixture'), 'pack', str(raw), str(directory / 'packed')], check=True)
     expected = directory / 'expected'
@@ -91,7 +133,8 @@ def prepare(app, source, directory, binaries):
     shutil.rmtree(tree)
     save(directory / 'preparation.json', dict(elapsed_ms=(time.perf_counter_ns() - started) / 1e6,
         repository_files=spec['repository_files'], repository_bytes=spec['repository_bytes'],
-        source=str(source), base_commit=spec['base_commit']))
+        source=str(source), base_commit=spec['base_commit'],
+        filesystem_header=subprocess.check_output(['dumpe2fs', '-h', str(raw)], text=True, stderr=subprocess.DEVNULL)))
     return spec
 
 

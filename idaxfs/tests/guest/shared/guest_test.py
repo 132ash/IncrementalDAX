@@ -43,6 +43,26 @@ def ioctl(control, number, obj, output=True):
 
 
 def create(control, table):
+    if table.get('range_version', 1) not in (1, 2):
+        raise ValueError('unknown runtime range version')
+    if table.get('range_version') == 2:
+        entries = (Extent * len(table['extents']))()
+        for i, row in enumerate(table['extents']):
+            if table.get('compact_extents'):
+                if len(row) not in (5, 6) or (len(row) == 6 and row[5] not in (0, 1)):
+                    raise ValueError('invalid range record')
+                values, repeat = row[:5], len(row) == 6 and row[5]
+            else:
+                values = [row[name] for name, _ in Extent._fields_]
+                repeat = row.get('repeat', False)
+            if not 0 <= values[1] < (1 << 63):
+                raise ValueError('range offset uses a reserved bit')
+            for (name, _), value in zip(Extent._fields_, values):
+                setattr(entries[i], name, value)
+            if repeat:
+                entries[i].offset |= 1 << 63
+        arg = Create(table['length'], table['generation'], C.addressof(entries), len(entries), 0)
+        return ioctl(control, 39, arg).id
     entries = (Extent * len(table["extents"]))(*[Extent(**e) for e in table["extents"]])
     arg = Create(table["length"], table["generation"], C.addressof(entries), len(entries), 0)
     return ioctl(control, 1, arg).id

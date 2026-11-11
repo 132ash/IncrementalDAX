@@ -288,6 +288,10 @@ fn interrupted_seal_only_recovers_forward() -> Result<()> {
             let state_path = path.join("state.json");
             let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&state_path)?)?;
             state["version"] = 2.into();
+            // Build the historical object-shaped wire representation explicitly;
+            // v4 stores compact tuples and one epoch identity.
+            state["pages"] = serde_json::to_value(sealed.pages.iter()
+                .map(|p| (p.logical, p)).collect::<std::collections::BTreeMap<_, _>>())?;
             state.as_object_mut().unwrap().remove("layout_revision");
             for receipt in state["pages"].as_object_mut().unwrap().values_mut() {
                 receipt.as_object_mut().unwrap().remove("layout_revision");

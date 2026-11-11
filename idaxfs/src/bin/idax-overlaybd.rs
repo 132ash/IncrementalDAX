@@ -123,7 +123,7 @@ impl Backend {
         };
         ensure!(
             next.identity().epoch == epoch
-                && next.identity().owner == self.owner
+                && next.identity().owner.as_ref() == self.owner
                 && next.delta().is_empty(),
             "unexpected unpublished next upper"
         );
@@ -305,7 +305,7 @@ impl Backend {
                         ))?
                     };
                     ensure!(
-                        old.fence.identity.owner == self.owner
+                        old.fence.identity.owner.as_ref() == self.owner
                             && old.fence.identity.epoch == requested
                             && request["sequence"].as_u64() == Some(old.fence.sequence),
                         "stale terminal fence"
@@ -782,9 +782,13 @@ fn write_control_response(stream: impl Write, value: &Value) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
     ensure!(
-        args.len() == 5 || (args.len() == 6 && args[5] == "--ublk"),
-        "usage: idax-overlaybd DIRECTORY NBD_SOCKET CONTROL_SOCKET LENGTH [--ublk]"
+        args.len() >= 5,
+        "usage: idax-overlaybd DIRECTORY NBD_SOCKET CONTROL_SOCKET LENGTH [--ublk [--ublk-depth=N] [--ublk-buffer-bytes=N]]"
     );
+    #[cfg(feature = "ublk")]
+    let ublk_config = ublk::Config::parse(&args[5..])?;
+    #[cfg(not(feature = "ublk"))]
+    ensure!(args.len() == 5, "build with --features ublk to select ublk");
     let directory = PathBuf::from(&args[1]);
     fs::create_dir_all(&directory)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -825,7 +829,7 @@ fn main() -> Result<()> {
         (upper, None)
     };
     ensure!(
-        upper.length() == args[4].parse::<u64>()? && upper.identity().owner == owner,
+        upper.length() == args[4].parse::<u64>()? && upper.identity().owner.as_ref() == owner,
         "service identity/length mismatch"
     );
     let publisher = memory_save::Publisher::default();
@@ -849,13 +853,7 @@ fn main() -> Result<()> {
         publisher,
     }));
     #[cfg(feature = "ublk")]
-    let mut ublk_device = if args.len() == 6 {
-        Some(ublk::Device::start(backend.clone())?)
-    } else {
-        None
-    };
-    #[cfg(not(feature = "ublk"))]
-    ensure!(args.len() == 5, "build with --features ublk to select ublk");
+    let mut ublk_device = ublk_config.map(|config| ublk::Device::start(backend.clone(), config)).transpose()?;
     let data_listener = UnixListener::bind(&args[2])?;
     let control_listener = UnixListener::bind(&args[3])?;
     let data_backend = backend.clone();
@@ -883,6 +881,12 @@ fn main() -> Result<()> {
             continue;
         }
         let request: Value = serde_json::from_str(&request)?;
+        #[cfg(feature = "ublk")]
+        if request["operation"] == "ublk_metrics" {
+            let value = ublk_device.as_ref().map(|device| device.metrics());
+            write_control_response(&mut stream, &json!({"ok":value}))?;
+            continue;
+        }
         if request["operation"] == "memory_wait" {
             // Hold neither the data-plane mutex nor the control listener while
             // the saver runs. A disconnected waiter leaves publication alive.
@@ -1059,6 +1063,7 @@ mod tests {
                 pages: vec![0].into(),
                 dirty: vec![0].into(),
                 membership_revision: 1,
+                release_cache: false,
                 catalog: directory.path().join("catalog"),
                 base: "base".into(),
                 name: "next".into(),

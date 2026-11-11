@@ -17,16 +17,30 @@ PRESENT = 1 << 63
 def descendants(pid):
     result = {pid}
     for task in Path(f'/proc/{pid}/task').glob('*'):
-        for child in (task / 'children').read_text().split():
+        try:
+            children = (task / 'children').read_text().split()
+        except FileNotFoundError:
+            continue
+        for child in children:
             result.update(descendants(int(child)))
     return result
 
 
 def smaps(pid):
     rows = Path(f'/proc/{pid}/smaps_rollup').read_text().splitlines()
-    return {name: int(value.split()[0]) * 1024
+    values = {name: int(value.split()[0]) * 1024
         for name, value in (line.split(':', 1) for line in rows if ':' in line)
         if value.strip().endswith('kB')}
+    fields = Path(f'/proc/{pid}/stat').read_text().split(') ', 1)[1].split()
+    values['host_counters'] = dict(minor_faults=int(fields[7]), major_faults=int(fields[9]),
+        user_seconds=int(fields[11])/os.sysconf('SC_CLK_TCK'),
+        system_seconds=int(fields[12])/os.sysconf('SC_CLK_TCK'))
+    # Kernel-maintained lifetime RSS high-water mark also captures allocations
+    # that disappeared before READY. It is not a simultaneous physical union.
+    status = Path(f'/proc/{pid}/status').read_text().splitlines()
+    values['process_peak_rss_bytes'] = next(int(line.split()[1])*1024
+        for line in status if line.startswith('VmHWM:'))
+    return values
 
 
 def process_pages(pid, backing_ids):
@@ -93,8 +107,35 @@ def observe(request):
     for item in request['processes']:
         for pid in descendants(item['pid']):
             processes.setdefault(pid, dict(pid=pid, role=item['role']))
+    # Exclude this observer and its launch helpers, while retaining all other
+    # runtime auxiliaries and the controller in the expanded deployment union.
+    excluded = set()
+    ancestor = os.getpid()
+    controller_pid = request.get('controller_pid')
+    while ancestor and ancestor != controller_pid:
+        excluded.add(ancestor)
+        status = Path(f'/proc/{ancestor}/status').read_text()
+        ancestor = int(next(line.split()[1] for line in status.splitlines() if line.startswith('PPid:')))
+    extra_processes = {}
+    if controller_pid:
+        for pid in descendants(controller_pid) - excluded - processes.keys():
+            extra_processes[pid] = dict(pid=pid, role='controller' if pid == controller_pid else 'auxiliary')
+    # Open-but-unlinked experiment objects remain part of the account.
+    roots = tuple(str(Path(root).resolve()) + '/' for root in request.get('backing_roots', []))
+    for pid in [*processes, *extra_processes]:
+        for fd in Path(f'/proc/{pid}/fd').glob('*'):
+            try:
+                target = os.readlink(fd)
+                if roots and target.startswith(roots) and target.endswith(' (deleted)'):
+                    st = fd.stat()
+                    if st.st_size and __import__('stat').S_ISREG(st.st_mode):
+                        paths.setdefault((st.st_dev, st.st_ino), fd)
+            except FileNotFoundError:
+                continue
     # Capture PSS before the observer temporarily maps resident backing pages.
     for item in processes.values():
+        item.update(smaps(item['pid']))
+    for item in extra_processes.values():
         item.update(smaps(item['pid']))
     controller = smaps(request['controller_pid']) if 'controller_pid' in request else None
     union, file_union, qemu_counts = set(), set(), Counter()
@@ -116,7 +157,30 @@ def observe(request):
         files.append(dict(path=str(path), logical_bytes=st.st_size,
             allocated_bytes=st.st_blocks * 512, resident_bytes=len(pages) * PAGE))
     rows = list(processes.values())
-    return dict(processes=rows, files=files,
+    expanded = union | backing
+    extra_files = []
+    for value in request.get('extra_backing', []):
+        path = Path(value)
+        pages = resident_file(path)
+        expanded.update(pages)
+        extra_files.append(dict(path=str(path), logical_bytes=path.stat().st_size,
+                               resident_bytes=len(pages) * PAGE))
+    for item in extra_processes.values():
+        pages, mapped, special = process_pages(item['pid'], paths)
+        expanded.update(pages)
+        item.update(unique_resident_bytes=len(pages) * PAGE, special_pagemap_entries=special)
+    host_kernel = {}
+    for line in Path('/proc/meminfo').read_text().splitlines():
+        name, value = line.split(':', 1)
+        if name in ('Slab', 'SReclaimable', 'SUnreclaim', 'PageTables', 'SecPageTables', 'KernelStack'):
+            host_kernel[name] = int(value.split()[0]) * 1024
+    return dict(processes=rows, files=files, extra_files=extra_files,
+        auxiliary_processes=list(extra_processes.values()),
+        expanded_physical_union_bytes=len(expanded) * PAGE,
+        auxiliary_private_bytes=sum(p.get('Private_Clean', 0) + p.get('Private_Dirty', 0)
+                                    for p in extra_processes.values()),
+        host_kernel_global_bytes=host_kernel,
+        host_kernel_scope='global counters only; not an attributed per-group charge',
         controller_pss_bytes=controller['Pss'] if controller else None,
         qemu_pss_bytes=sum(p['Pss'] for p in rows if p['role'] == 'qemu'),
         backend_pss_bytes=sum(p['Pss'] for p in rows if p['role'] == 'backend'),

@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
     fs::{self, File},
+    os::fd::AsRawFd,
     os::unix::fs::{FileExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex},
@@ -47,6 +48,8 @@ pub struct Task {
     pub dirty: PageRanges,
     #[serde(default)]
     pub membership_revision: u64,
+    #[serde(default)]
+    pub release_cache: bool,
     pub catalog: PathBuf,
     pub base: String,
     pub name: String,
@@ -358,7 +361,7 @@ impl MemorySave {
                     base: task.base.clone(),
                     upper: upper.path(),
                     identity: incremental_dax::prepared::Identity {
-                        owner: identity.owner.clone(),
+                        owner: identity.owner.to_string(),
                         epoch: identity.epoch,
                         device: identity.device,
                         inode: identity.inode,
@@ -373,6 +376,7 @@ impl MemorySave {
             preparation_ns += start.elapsed().as_nanos() as u64;
             Ok(())
         };
+        let mut cache_ranges = Vec::new();
         let sealed = runtime.block_on(async {
             let state: Value = serde_json::from_slice(&fs::read(epoch.join("state.json"))?)?;
             if !state["seal_eof"].is_null() || epoch.join("seal-intent.json").exists() {
@@ -380,6 +384,7 @@ impl MemorySave {
                 let sealed = recover_seal(&epoch).await?;
                 let terminal = OverlayUpper::open_terminal(&epoch, 256)?;
                 advance(&terminal)?;
+                if task.release_cache { cache_ranges = terminal.data_ranges(); }
                 return Ok(sealed);
             }
             let pool = File::open(&task.pool)?;
@@ -442,6 +447,7 @@ impl MemorySave {
             );
             let fence = upper.flush().await?;
             advance(&upper)?;
+            if task.release_cache { cache_ranges = upper.data_ranges(); }
             upper.seal_compact(&fence).await
         })?;
         drop(advance);
@@ -456,7 +462,7 @@ impl MemorySave {
                 record: candidate,
                 name: task.name.clone(),
                 identity: incremental_dax::prepared::Identity {
-                    owner: identity.owner.clone(),
+                    owner: identity.owner.to_string(),
                     epoch: identity.epoch,
                     device: identity.device,
                     inode: identity.inode,
@@ -479,6 +485,36 @@ impl MemorySave {
         save(&self.path.with_extension("ack.json"), &ack)?;
         ack["ack_save_ns"] = (ack_start.elapsed().as_nanos() as u64).into();
         ack["ack_saved_ns"] = now().into();
+        if task.release_cache {
+            // Root and ACK are durable. Keep only the explicitly corresponding
+            // payload offsets eligible; indices and all base sources stay hot.
+            let start = Instant::now();
+            let released = (|| -> Result<Value> {
+                let pool = File::open(&task.pool)?;
+                let meta = pool.metadata()?;
+                ensure!(meta.dev() == task.pool_device && meta.ino() == task.pool_inode
+                    && meta.len() == task.length && meta.permissions().mode() & 0o222 == 0,
+                    "sealed pool no longer supplies this version");
+                let file = File::open(&sealed.path)?;
+                let file_length = file.metadata()?.len();
+                let mut bytes = 0;
+                for &(offset, length) in &cache_ranges {
+                    ensure!(offset % 4096 == 0 && length % 4096 == 0
+                        && offset.checked_add(length).is_some_and(|end| end <= file_length),
+                        "invalid writeback payload range");
+                    let error = unsafe { libc::posix_fadvise(file.as_raw_fd(), offset as i64,
+                        length as i64, libc::POSIX_FADV_DONTNEED) };
+                    ensure!(error == 0, "writeback cache advice failed: {error}");
+                    bytes += length;
+                }
+                Ok(json!({"advised_bytes":bytes,"ranges":cache_ranges.len()}))
+            })();
+            ack["cache_release"] = match released {
+                Ok(value) => value,
+                Err(error) => json!({"error":format!("{error:#}")}),
+            };
+            ack["cache_release_ns"] = (start.elapsed().as_nanos() as u64).into();
+        }
         self.inject("after-ack")?;
         Ok(ack)
     }
@@ -597,6 +633,7 @@ mod tests {
                     pages: (0..length).step_by(4096).collect(),
                     dirty: (0..length).step_by(4096).collect(),
                     membership_revision: length / 4096,
+                    release_cache: true,
                     catalog: catalog.root().to_path_buf(),
                     base: if epoch == 1 {
                         "base".into()

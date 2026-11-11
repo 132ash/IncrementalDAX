@@ -85,6 +85,15 @@ int idax_pool_attach(struct idax_device *d, const struct idax_pool_attach *a)
     if (!hold) return -ENOMEM;
     ret = idax_binding_ref(d, &e, true);
     if (ret) { kfree(hold); return ret; }
+    /* Register before publishing the pool, with only the control mutex held.
+     * memremap_pages takes CPU-hotplug locks: invoking it under filesystem,
+     * mapping or upper locks on the first write creates a reclaim cycle. */
+    ret = idax_map_pages(d, start, length);
+    if (ret) {
+        WARN_ON(idax_binding_ref(d, &e, false));
+        kfree(hold);
+        return ret;
+    }
     INIT_DELAYED_WORK(&hold->release, release_pool);
     xa_init(&hold->slots);
     atomic64_inc(&d->pool_holds);

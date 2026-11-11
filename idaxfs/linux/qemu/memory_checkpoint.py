@@ -42,7 +42,7 @@ class MemoryCheckpoint:
         self.prepared = None
         self.runtime_base = None
 
-    def prepare(self, base, *, table=None):
+    def prepare(self, base, *, table=None, table_path=None):
         start = time.perf_counter_ns()
         current = self.service.call('memory_identity')
         next_upper = self.service.call('prepare', epoch=current['identity']['epoch'] + 1)
@@ -51,9 +51,24 @@ class MemoryCheckpoint:
         if table is not None:
             require(table['length'] == current['length'], 'runtime base length changed')
             RuntimeTable(table)  # Validate coverage before retaining the base.
+            # Compact callers may hold tuples; JSON round trips them as lists.
+            expected = dict(table, extents=[list(row) for row in table['extents']]) if table.get('compact_extents') else table
             path = self.directory / f"base-{current['identity']['epoch']}.json"
             if path.exists():
-                require(json.loads(path.read_text()) == table, 'runtime base changed')
+                require(json.loads(path.read_text()) == expected, 'runtime base changed')
+            elif table_path is not None:
+                source = Path(table_path).resolve()
+                require(json.loads(source.read_text()) == expected, 'runtime base file changed')
+                # One immutable object is both the guest installation input and
+                # the recovery base. Sync it before making the second name durable.
+                with source.open('rb') as stream:
+                    os.fsync(stream.fileno())
+                os.link(source, path)
+                descriptor = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(descriptor)
+                finally:
+                    os.close(descriptor)
             else:
                 durable(path, table)
             self.runtime_base = str(path)
@@ -112,6 +127,7 @@ class MemoryCheckpoint:
                 length=pool.length, pool=str(retained), pool_device=metadata.st_dev, pool_inode=metadata.st_ino,
                 pages=pages if compact else page_runs(pages), dirty=dirty if compact else page_runs(dirty),
                 membership_revision=membership_revision, table=table, binding=binding,
+                release_cache=os.environ.get('IDAX_RELEASE_CACHE', '1') == '1',
                 catalog=self.catalog, base=base, name=f'memory-{generation}',
                 storage_tool=self.storage_tool, output=str(self.directory / f'durable-{generation}.json'),
                 requested_ns=time.time_ns(), hold=str(hold) if hold else None, fault=fault)

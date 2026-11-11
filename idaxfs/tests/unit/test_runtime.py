@@ -20,6 +20,26 @@ def page(logical, binding, offset=None):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_repeated_source_splits_without_advancing_its_offset(self):
+        length = 1 << 30
+        initial = dict(length=length, generation=1, range_version=2, extents=[
+            dict(page(0, 1, 8192), length=length, repeat=True)])
+        table = RuntimeTable(initial)
+        self.assertEqual(table.lookup(length - PAGE)['offset'], 8192)
+        table.apply(dict(length=length, generation=2, extents=[page(PAGE, 2, 0)]))
+        result = table.export()
+        self.assertEqual(len(result['extents']), 3)
+        self.assertEqual([e['offset'] for e in result['extents']], [8192, 0, 8192])
+        self.assertEqual(result['range_version'], 2)
+        restored = RuntimeTable(json.loads(json.dumps(result)))
+        self.assertEqual(restored.lookup(2 * PAGE)['offset'], 8192)
+        self.assertEqual(restored.lookup(PAGE)['binding'], 2)
+        self.assertEqual(len(restored.base), 3)
+        with self.assertRaises(ValueError):
+            RuntimeTable(dict(initial, range_version=3))
+        with self.assertRaises(ValueError):
+            restored.apply(dict(initial, generation=3))
+
     def test_random_overwrites_and_retries(self):
         rng = random.Random(913)
         length = 512 * PAGE
@@ -96,6 +116,44 @@ class FakeQMP:
 
 
 class BindingTests(unittest.TestCase):
+    def test_retire_requires_sealed_unreferenced_unprotected_pool(self):
+        qmp = FakeQMP()
+        qmp.idax_capacity = 128 << 30
+        for index in range(5):
+            qmp.records[index] = dict(index=index, generation=7, layer=index,
+                offset=index << 30, length=1 << 30, ready=True, refs=int(index == 1),
+                pool=index != 4, writable=index == 2)
+        manager = BindingManager(qmp)
+        self.assertEqual(manager.capacity, 128 << 30)
+        self.assertEqual([b['index'] for b in manager.reclaim_pools(protected_layers=[3])], [0])
+        self.assertEqual(set(qmp.records), {1, 2, 3, 4})
+        self.assertEqual(manager._allocate(1 << 30), (0, 0))
+
+    def test_repeated_range_authorizes_only_one_source_page(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'leases').mkdir()
+            path = root / 'page'
+            path.write_bytes(b'R' * PAGE)
+            path.chmod(0o444)
+            st = path.stat()
+            manifest = dict(version=3, generation=1, length=1 << 30, catalog=str(root),
+                sources=[dict(path=str(path), device=st.st_dev, inode=st.st_ino, layer=1)],
+                extents=[[0, 1 << 30, 0, 0, 1]])
+            manager = BindingManager(FakeQMP())
+            table = manager.publish(manifest)
+            self.assertEqual(len(table['extents']), 1)
+            self.assertTrue(table['extents'][0]['repeat'])
+            self.assertEqual(manager.bindings[0]['length'], PAGE)
+            self.assertEqual(manager.publish(manifest), table)
+            packed = manager.publish(manifest, compact=True)
+            self.assertEqual(RuntimeTable(packed).lookup((1 << 30) - PAGE)['offset'], 0)
+            for row in [[0, 1 << 30, 0, 0, 2], [0, 1 << 30, 0, 0, 0],
+                        [0, 1 << 30, 0, PAGE, 1], [0, 1 << 30, -1, 0, 1]]:
+                with self.assertRaises(ValueError):
+                    manager.publish(dict(manifest, extents=[row]))
+            self.assertEqual(len(manager.bindings), 1)
+
     def test_dense_physical_scattered_logical_and_partial_retry(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

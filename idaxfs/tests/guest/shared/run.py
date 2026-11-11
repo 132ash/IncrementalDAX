@@ -94,7 +94,7 @@ def fixture(work, image_mib=32, bench_pages=0):
 
 
 class VM:
-    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None, drive_cache="writeback", extra_args=()):
+    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None, drive_cache="writeback", extra_args=(), idax_device=True, aperture_bytes=CAPACITY):
         self.work = work
         self.suite = suite
         name = "peer" if peer else "main"
@@ -116,9 +116,14 @@ class VM:
             "-nographic", "-no-reboot", "-nodefaults", "-serial", "stdio", "-monitor", "none",
             "-qmp", f"unix:{self.socket},server=on,wait=off", "-S",
             "-trace", f"enable=kvm_set_user_memory,file={work / (name + '-kvm.log')}",
-            "-drive", f"file={root},format=qcow2,if=virtio", "-device", "incremental-dax",
+            "-drive", f"file={root},format=qcow2,if=virtio",
             "-fsdev", f"local,id=host,path={ROOT},security_model=none,readonly=on",
             "-device", "virtio-9p-pci,fsdev=host,mount_tag=host"]
+        if idax_device:
+            command += ["-device", "incremental-dax" +
+                        (f',aperture-size={aperture_bytes}' if aperture_bytes != CAPACITY else '')]
+            if aperture_bytes > CAPACITY:
+                command += ['-global', f'q35-pcihost.pci-hole64-size={2 * aperture_bytes}']
         for index, drive in enumerate(drives):
             command += ["-drive", f"file={drive},format=raw,if=virtio,cache={drive_cache},node-name=upper{index}"]
         command.extend(extra_args)
@@ -132,7 +137,8 @@ class VM:
                 raise RuntimeError(f"QEMU failed: {self.log.read_text()}")
             time.sleep(0.05)
         self.qmp = QMP(self.socket)
-        self.manager = BindingManager(self.qmp)
+        self.qmp.idax_capacity = aperture_bytes
+        self.manager = BindingManager(self.qmp) if idax_device else None
 
     def _read(self):
         with self.log.open("w") as f:
@@ -344,7 +350,9 @@ def main():
                  "late_bind_bytes": sum(b["length"] for b in after) - sum(b["length"] for b in before),
                  "kvm_aperture_slots": sorted(set(slot for slot, _ in slots)),
                  "live_file_vmas_before": len(maps["main"]),
-                 "page_descriptors": CAPACITY // 4096,
+                 "aperture_pages": CAPACITY // 4096,
+                 "page_descriptor_bytes": json.loads(next(line.split('A9_SURVIVING ', 1)[1]
+                     for line in reversed(main_vm.seen) if 'A9_SURVIVING ' in line))['page_metadata_bytes'],
                  "dax_address_holes_after": CAPACITY - sum(b["length"] for b in after),
                  "costs": costs,
                  "seal_costs": seal_costs,

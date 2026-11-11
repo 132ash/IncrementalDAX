@@ -12,6 +12,26 @@ from memory_checkpoint import MemoryCheckpoint, read_memory_root
 
 
 class MemoryPublicationTests(unittest.TestCase):
+    def test_compact_initial_table_reuses_one_durable_file_and_rejects_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def call(operation, **kwargs):
+                return dict(identity=dict(epoch=1), length=1 << 30) if operation == 'memory_identity' else {}
+            ctl = MemoryCheckpoint(root/'checkpoint', types.SimpleNamespace(call=call), root/'catalog', 'unused')
+            table = dict(length=1 << 30, generation=1, range_version=2, compact_extents=True,
+                         extents=[(0, 0, 1 << 30, 0, 1, 1)])
+            source = root/'table.json'
+            source.write_text(json.dumps(table))
+            ctl.prepare('base', table=table, table_path=source)
+            base = Path(ctl.runtime_base)
+            self.assertEqual(source.stat().st_ino, base.stat().st_ino)
+            self.assertEqual(base.stat().st_nlink, 2)
+            ctl.prepare('base', table=table, table_path=source)
+            with self.assertRaises(ValueError):
+                ctl.prepare('base', table=dict(table, generation=2), table_path=source)
+            source.unlink()
+            self.assertEqual(read_memory_root(base)['extents'], [[0, 0, 1 << 30, 0, 1, 1]])
+
     def test_incremental_roots_replay_and_failed_publication_releases_pool(self):
         with tempfile.TemporaryDirectory(dir='/dev/shm') as directory:
             root=Path(directory)

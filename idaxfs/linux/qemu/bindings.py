@@ -22,23 +22,26 @@ def require(condition, message):
 
 def extent_rows(manifest, *, validated=False):
     """Yield logical, length, shared source object, offset without page dicts."""
-    if manifest['version'] == 2:
+    if manifest['version'] in (2, 3):
         sources = [dict(s, page=dict(layer=s['layer']),
                         _key=(s['device'], s['inode'], s['layer'])) for s in manifest['sources']]
         for row in manifest['extents']:
             if not validated:
-                require(len(row) == 4 and all(type(v) is int for v in row), 'invalid compact extent')
-            logical, length, source, offset = row
+                require(len(row) == (5 if manifest['version'] == 3 else 4)
+                        and all(type(v) is int for v in row), 'invalid compact extent')
+            logical, length, source, offset = row[:4]
+            repeat = row[4] if manifest['version'] == 3 else 0
             if not validated:
                 require(0 <= source < len(sources), 'invalid source index')
-            yield logical, length, sources[source], offset
+                require(repeat in (0, 1), 'unknown source range mode')
+            yield logical, length, dict(sources[source], _repeat=True) if repeat else sources[source], offset
     else:
         for e in manifest['extents']:
             yield e['logical'], e['length'], e, e['file_offset']
 
 
 def validate(manifest):
-    require(manifest["version"] in (1, 2) and manifest["generation"] > 0, "manifest version/generation")
+    require(manifest["version"] in (1, 2, 3) and manifest["generation"] > 0, "manifest version/generation")
     require(0 < manifest["length"] <= CAPACITY and manifest["length"] % PAGE == 0, "view size")
     end = 0
     for logical, length, source, offset in extent_rows(manifest):
@@ -62,7 +65,7 @@ def authorized_ranges(manifest, *, validated=False):
         key = source_key(source)
         require(key not in sources or sources[key]['path'] == source['path'], 'conflicting source path')
         sources[key] = source
-        groups[key].append((offset, offset + length))
+        groups[key].append((offset, offset + (PAGE if source.get('_repeat') else length)))
     result = []
     for key, entries in groups.items():
         runs = []
@@ -79,6 +82,7 @@ class BindingManager:
     def __init__(self, qmp, *, preparing=False):
         self.preparing = preparing
         self.qmp = qmp
+        self.capacity = getattr(qmp, 'idax_capacity', CAPACITY)
         records = qmp.execute("x-query-idax", {"include-retired": True})
         self.bindings = [b for b in records if b["ready"] or b.get("prepared")]
         self.generations = {b["index"]: b["generation"] for b in records}
@@ -93,11 +97,27 @@ class BindingManager:
                 break
             start = b["offset"] + b["length"]
         start = (start + alignment - 1) & -alignment
-        require(start + length <= CAPACITY, "DAX address capacity exhausted")
+        require(start + length <= self.capacity, "DAX address capacity exhausted")
         used = {b["index"] for b in records}
         index = next((n for n in range(MAX_BINDINGS) if n not in used), None)
         require(index is not None, "binding record capacity exhausted")
         return index, start
+
+    def reclaim_pools(self, *, protected_layers=()):
+        """Retire only sealed pools with no device/native-page reference.
+
+        Callers protect saving tasks and any memory roots requiring this exact
+        binding identity. A durable root alone needs no aperture reservation.
+        Old binding handles remain invalid after reuse, through generation checks.
+        """
+        self._refresh()
+        released = []
+        for b in list(self.bindings):
+            if (b.get('pool') and not b.get('writable') and not b['refs']
+                    and b['layer'] not in protected_layers):
+                self.unbind(b)
+                released.append(b)
+        return released
 
     def bind(self, manifest, extent, file_offset=None, length=None):
         """Bind only a complete-page subset of an authorized manifest extent."""
@@ -240,6 +260,14 @@ class BindingManager:
         extents = []
         for logical, size, source, file_offset in extent_rows(manifest, validated=True):
             key = source_key(source)
+            if source.get('_repeat'):
+                first, stop, b = coverage[key][bisect_right(starts[key], file_offset) - 1]
+                require(first <= file_offset and file_offset + PAGE <= stop, 'binding coverage gap')
+                row = (logical, b['offset'] + file_offset - b['file-offset'], size,
+                       b['index'], b['generation'])
+                extents.append((*row, 1) if compact else dict(
+                    zip(('logical', 'offset', 'length', 'binding', 'generation'), row), repeat=True))
+                continue
             off, end = file_offset, file_offset + size
             while off < end:
                 first, stop, b = coverage[key][bisect_right(starts[key], off) - 1]
@@ -254,6 +282,8 @@ class BindingManager:
                                dict(zip(('logical', 'offset', 'length', 'binding', 'generation'), row)))
                 off += length
         result = dict(length=manifest['length'], generation=manifest['generation'], extents=extents)
+        if manifest['version'] == 3:
+            result['range_version'] = 2
         if compact:
             result['compact_extents'] = True
         return result

@@ -31,9 +31,14 @@ class OverlayService:
         require(self.transport in ('nbd', 'ublk'), 'unknown block transport')
         command = [str(tool), str(self.directory), str(self.data), str(self.control), str(length)]
         if self.transport == 'ublk':
+            options = []
+            for variable, option in [('IDAX_UBLK_DEPTH', '--ublk-depth'),
+                                     ('IDAX_UBLK_BUFFER_BYTES', '--ublk-buffer-bytes')]:
+                if variable in os.environ:
+                    options.append(f'{option}={int(os.environ[variable])}')
             command = ['sudo', '-n', 'setpriv', '--reuid', str(os.getuid()), '--regid', str(os.getgid()),
                        '--init-groups', '--inh-caps=+sys_admin', '--ambient-caps=+sys_admin', '--',
-                       *command, '--ublk']
+                       *command, '--ublk', *options]
         self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT)
         try:
             start = time.monotonic()

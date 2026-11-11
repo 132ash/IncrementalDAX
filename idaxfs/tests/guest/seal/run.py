@@ -33,6 +33,7 @@ def main():
     p.add_argument('--resident-pages', type=int, default=8192)
     p.add_argument('--prepare-pool', action='store_true')
     p.add_argument('--kernel', type=Path, help='Use a separate diagnostic kernel')
+    p.add_argument('--kernel-append', default='', help='Additional diagnostic kernel parameters')
     args = p.parse_args()
     subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                     str(ROOT / 'tests/guest/seal/touch.c'), '-o', str(ROOT / 'build/seal-probe.so')], check=True)
@@ -56,7 +57,7 @@ def main():
                 kernel_append=f'i8042.nokbd i8042.noaux idax.resident={args.resident_pages} ' + ('idax.stress=1 ' if args.stress else '') +
                     ('idax.pool_prepare=1 ' if args.prepare_pool else '') +
                     ('idax.mapping=1 ' if args.mapping_checks else '') +
-                    ('idax.core_stress=1 ' if args.core_stress else ''),
+                    ('idax.core_stress=1 ' if args.core_stress else '') + args.kernel_append,
                 extra_args=['-machine', 'mem-merge=off'])
         table = vm.manager.publish(manifest)
         save(work / 'table1.json', table)

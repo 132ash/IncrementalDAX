@@ -32,7 +32,7 @@ use std::{
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpperIdentity {
-    pub owner: String,
+    pub owner: Arc<str>,
     pub epoch: u64,
     pub device: u64,
     pub inode: u64,
@@ -57,7 +57,8 @@ pub struct Fence {
     pub sequence: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "StoredState")]
 struct State {
     version: u32,
     identity: UpperIdentity,
@@ -70,13 +71,141 @@ struct State {
     seal_eof: Option<u64>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
+#[serde(try_from = "StoredDelta")]
 struct LayoutDelta {
     identity: UpperIdentity,
     sequence: u64,
     #[serde(default)]
     layout_revision: u64,
     pages: Vec<Receipt>,
+}
+
+// Version 4 stores owner/epoch/object identity once. Runtime receipts retain
+// the public shape; source strings are shared within an epoch, and streaming
+// serialization never clones a full table merely to change its wire format.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredPage {
+    Compact((Option<u64>, u64, u64, u64)),
+    Legacy(Receipt),
+}
+#[derive(Deserialize)]
+struct StoredState {
+    version: u32,
+    identity: UpperIdentity,
+    length: u64,
+    sequence: u64,
+    #[serde(default)]
+    layout_revision: u64,
+    pages: BTreeMap<u64, StoredPage>,
+    seal_eof: Option<u64>,
+}
+fn restore_receipt(page: StoredPage, logical: u64, identity: &UpperIdentity, version: u32) -> std::result::Result<Receipt, String> {
+    match page {
+        StoredPage::Compact((offset, allocation_generation, sequence, layout_revision)) => {
+            if version != 4 { return Err("compact page requires state version 4".into()); }
+            Ok(Receipt { identity:identity.clone(), logical, offset, allocation_generation, sequence, layout_revision })
+        }
+        StoredPage::Legacy(mut receipt) => {
+            if receipt.logical != logical || &receipt.identity != identity {
+                return Err("stored receipt identity/logical changed".into());
+            }
+            receipt.identity = identity.clone();
+            Ok(receipt)
+        }
+    }
+}
+impl TryFrom<StoredState> for State {
+    type Error = String;
+    fn try_from(s: StoredState) -> std::result::Result<Self, String> {
+        if !(1..=4).contains(&s.version) { return Err("unsupported upper state version".into()); }
+        let mut pages = BTreeMap::new();
+        for (logical, page) in s.pages {
+            pages.insert(logical, restore_receipt(page, logical, &s.identity, s.version)?);
+        }
+        Ok(Self { version:s.version, identity:s.identity, length:s.length, sequence:s.sequence,
+            layout_revision:s.layout_revision, pages, seal_eof:s.seal_eof })
+    }
+}
+struct StatePages<'a>(&'a BTreeMap<u64, Receipt>);
+impl Serialize for StatePages<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (logical, p) in self.0 {
+            map.serialize_entry(logical, &(p.offset, p.allocation_generation, p.sequence, p.layout_revision))?;
+        }
+        map.end()
+    }
+}
+impl Serialize for State {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut s = serializer.serialize_struct("State", 7)?;
+        s.serialize_field("version", &4u32)?;
+        s.serialize_field("identity", &self.identity)?;
+        s.serialize_field("length", &self.length)?;
+        s.serialize_field("sequence", &self.sequence)?;
+        s.serialize_field("layout_revision", &self.layout_revision)?;
+        s.serialize_field("pages", &StatePages(&self.pages))?;
+        s.serialize_field("seal_eof", &self.seal_eof)?;
+        s.end()
+    }
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredDeltaPage {
+    Compact((u64, Option<u64>, u64, u64, u64)),
+    Legacy(Receipt),
+}
+#[derive(Deserialize)]
+struct StoredDelta {
+    #[serde(default)]
+    version: u32,
+    identity: UpperIdentity,
+    sequence: u64,
+    #[serde(default)]
+    layout_revision: u64,
+    pages: Vec<StoredDeltaPage>,
+}
+impl TryFrom<StoredDelta> for LayoutDelta {
+    type Error = String;
+    fn try_from(s: StoredDelta) -> std::result::Result<Self, String> {
+        if !matches!(s.version, 0 | 4) { return Err("unsupported layout delta version".into()); }
+        let mut pages = Vec::with_capacity(s.pages.len());
+        for page in s.pages {
+            let (logical, page) = match page {
+                StoredDeltaPage::Compact((l,o,a,q,r)) => (l, StoredPage::Compact((o,a,q,r))),
+                StoredDeltaPage::Legacy(p) => (p.logical, StoredPage::Legacy(p)),
+            };
+            pages.push(restore_receipt(page, logical, &s.identity, s.version)?);
+        }
+        Ok(Self { identity:s.identity, sequence:s.sequence, layout_revision:s.layout_revision, pages })
+    }
+}
+struct DeltaPages<'a>(&'a [Receipt]);
+impl Serialize for DeltaPages<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
+        for p in self.0 {
+            seq.serialize_element(&(p.logical, p.offset, p.allocation_generation, p.sequence, p.layout_revision))?;
+        }
+        seq.end()
+    }
+}
+impl Serialize for LayoutDelta {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut s = serializer.serialize_struct("LayoutDelta", 5)?;
+        s.serialize_field("version", &4u32)?;
+        s.serialize_field("identity", &self.identity)?;
+        s.serialize_field("sequence", &self.sequence)?;
+        s.serialize_field("layout_revision", &self.layout_revision)?;
+        s.serialize_field("pages", &DeltaPages(&self.pages))?;
+        s.end()
+    }
 }
 #[derive(Serialize, Deserialize)]
 struct SealIntent {
@@ -407,7 +536,7 @@ impl OverlayUpper {
         let file = create_file_rw(info).await?;
         let meta = fs::metadata(directory.join("upper.data"))?;
         let state = State {
-            version: 3,
+            version: 4,
             identity: UpperIdentity {
                 owner: owner.into(),
                 epoch,
@@ -458,6 +587,22 @@ impl OverlayUpper {
     }
     pub fn delta(&self) -> Vec<Receipt> {
         self.state.pages.values().cloned().collect()
+    }
+    /// Physical payload ranges, excluding the container header and index.
+    /// Identity/offset lineage, never byte contents, defines these copies.
+    pub fn data_ranges(&self) -> Vec<(u64, u64)> {
+        let mut offsets: Vec<_> = self.state.pages.values().filter_map(|p| p.offset).collect();
+        offsets.sort_unstable();
+        offsets.dedup();
+        let mut ranges: Vec<(u64, u64)> = Vec::new();
+        for offset in offsets {
+            if let Some(last) = ranges.last_mut().filter(|last| last.0 + last.1 == offset) {
+                last.1 += 4096;
+            } else {
+                ranges.push((offset, 4096));
+            }
+        }
+        ranges
     }
     pub fn sequence(&self) -> u64 {
         self.state.sequence
@@ -1166,6 +1311,10 @@ fn read_sealed_state(directory: &Path) -> Result<State> {
             "sealed directory sequence mismatch"
         );
         for page in delta.pages {
+            ensure!(page.identity == state.identity && page.sequence <= sequence
+                && page.logical < state.length && page.logical % PAGE_SIZE == 0
+                && page.offset.is_none_or(|o| o % PAGE_SIZE == 0),
+                "invalid sealed layout delta");
             state.pages.insert(page.logical, page);
         }
         state.sequence = sequence;
@@ -1192,7 +1341,7 @@ fn upgrade_layout(state: &mut State) -> Result<()> {
             receipt.layout_revision = state.layout_revision;
         }
     }
-    state.version = 3;
+    state.version = 4;
     Ok(())
 }
 
@@ -1219,7 +1368,7 @@ fn layout_deltas(directory: &Path) -> Result<Vec<(u64, PathBuf)>> {
 fn validate_identity(directory: &Path, state: &State) -> Result<()> {
     let meta = fs::metadata(directory.join("upper.data"))?;
     ensure!(
-        matches!(state.version, 1 | 2 | 3)
+        matches!(state.version, 1 | 2 | 3 | 4)
             && meta.dev() == state.identity.device
             && meta.ino() == state.identity.inode,
         "upper identity changed"
@@ -1294,6 +1443,46 @@ pub async fn recover_seal(directory: impl AsRef<Path>) -> Result<SealedUpper> {
 #[cfg(test)]
 mod receipt_cursor_tests {
     use super::*;
+
+    #[test]
+    fn compact_state_interns_identity_and_rejects_incompatible_records() -> Result<()> {
+        let identity = UpperIdentity { owner: "shared-owner".into(), epoch: 2, device: 3, inode: 4 };
+        let pages = (0..64).map(|n| (n * PAGE_SIZE, Receipt {
+            identity: identity.clone(), logical: n * PAGE_SIZE, offset: Some((n + 1) * PAGE_SIZE),
+            allocation_generation: 1, sequence: n + 1, layout_revision: n + 1,
+        })).collect();
+        let state = State { version: 4, identity, length: 64 * PAGE_SIZE, sequence: 64,
+            layout_revision: 64, pages, seal_eof: None };
+        let compact = serde_json::to_value(&state)?;
+        assert_eq!(compact["version"], 4);
+        let restored: State = serde_json::from_value(compact.clone())?;
+        assert_eq!(restored.pages, state.pages);
+        assert!(restored.pages.values().all(|p| Arc::ptr_eq(&p.identity.owner, &restored.identity.owner)));
+        let mut legacy = compact.clone();
+        legacy["version"] = 3.into();
+        legacy["pages"] = serde_json::to_value(&state.pages)?;
+        assert!(serde_json::to_vec(&compact)?.len() * 3 < serde_json::to_vec(&legacy)?.len());
+        let restored: State = serde_json::from_value(legacy.clone())?;
+        assert_eq!(restored.pages, state.pages);
+        legacy["pages"]["0"]["identity"]["epoch"] = 9.into();
+        assert!(serde_json::from_value::<State>(legacy).is_err());
+        let mut wrong = compact;
+        wrong["version"] = 3.into();
+        assert!(serde_json::from_value::<State>(wrong.clone()).is_err());
+        wrong["version"] = 5.into();
+        assert!(serde_json::from_value::<State>(wrong).is_err());
+        let delta = LayoutDelta { identity: state.identity, sequence: state.sequence,
+            layout_revision: state.layout_revision, pages: state.pages.into_values().collect() };
+        let compact = serde_json::to_value(&delta)?;
+        assert_eq!(serde_json::from_value::<LayoutDelta>(compact.clone())?.pages, delta.pages);
+        let mut legacy = compact;
+        legacy.as_object_mut().unwrap().remove("version");
+        legacy["pages"] = serde_json::to_value(&delta.pages)?;
+        assert_eq!(serde_json::from_value::<LayoutDelta>(legacy.clone())?.pages, delta.pages);
+        legacy["pages"][0]["identity"]["owner"] = "foreign".into();
+        assert!(serde_json::from_value::<LayoutDelta>(legacy).is_err());
+        Ok(())
+    }
 
     #[test]
     fn shared_writeback_drains_epochs_and_isolates_errors() -> Result<()> {

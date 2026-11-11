@@ -59,6 +59,10 @@ struct idax_device {
     void *address;
     u64 physical, capacity;
     struct dev_pagemap pgmap;
+    struct xarray page_maps;
+    struct mutex page_map_lock;
+    atomic64_t mapped_pages, page_map_ns, page_map_misses;
+    bool lazy_memmap;
     struct mutex lock; /* control transactions and view lifetime */
     struct idax_view *views[IDAX_MAX_VIEWS];
     struct miscdevice misc;
@@ -69,6 +73,7 @@ struct idax_device {
 
 u64 idax_binding_read(struct idax_device *, u64, unsigned int);
 int idax_binding_ref(struct idax_device *, const struct idax_extent *, bool);
+int idax_map_pages(struct idax_device *, u64 offset, u64 length);
 int idax_view_get(struct idax_view *, const struct idax_extent *, u64 pages);
 void idax_view_put(struct idax_view *, const struct idax_extent *, u64 pages);
 void idax_view_release(struct idax_view *);

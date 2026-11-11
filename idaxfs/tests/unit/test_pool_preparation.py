@@ -32,6 +32,7 @@ class PoolPreparationTests(unittest.TestCase):
 
     def test_pool_alignment_preserves_live_ranges(self):
         manager = object.__new__(BindingManager)
+        manager.capacity = 4 << 30
         records = [dict(index=0,offset=0,length=98304),
                    dict(index=1,offset=4<<20,length=4096)]
         index,offset = manager._allocate(2<<20, records, alignment=2<<20)

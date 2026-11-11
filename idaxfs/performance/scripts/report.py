@@ -40,16 +40,27 @@ def observations(row):
     if row['mode'] == 'timing':
         result.update(group_start_ms=row['group_start_ms'], active_group_ms=row['active_group_ms'],
             start_plus_active_ms=row['group_start_ms'] + row['active_group_ms'])
+        if row.get('startup'):
+            result['startup.group_setup_ms'] = row['group_start_ms'] - sum(s['instance_start_ms'] for s in row['startup'])
+            for metric in ('instance_start_ms', 'initial_checkpoint_prepare_ms', 'pool_create_bind_ms'):
+                result['startup.' + metric] = statistics.mean(s[metric] for s in row['startup'])
+            for metric in ('backend_ms', 'vm_construct_ms', 'base_publish_ms', 'guest_boot_mount_ms'):
+                result['startup.' + metric] = statistics.mean(s.get('stages', {}).get(metric, 0) for s in row['startup'])
         total = [worker['command_ms'] for worker in row['browse']]
         result['browse.command_ms'] = statistics.mean(total)
         for worker in range(row['vms']):
             total[worker] += sum(turn['workload'][worker]['command_ms'] for turn in row['turns'])
         result['all_commands_per_worker_ms'] = statistics.mean(total)
         result['all_commands_slowest_worker_ms'] = max(total)
+        result['commands_after_initial_status_ms'] = statistics.mean(
+            total[i] - row['browse'][i]['steps'][0]['milliseconds'] for i in range(row['vms']))
         for phase, workloads in [('browse', row['browse'])] + [
                 (f'turn-{turn["turn"]}', turn['workload']) for turn in row['turns']]:
             for number, step in enumerate(workloads[0]['steps']):
                 result[f'{phase}.{step["name"]}_ms'] = statistics.mean(w['steps'][number]['milliseconds'] for w in workloads)
+                for metric in ('cpu_ms', 'minor_faults', 'major_faults'):
+                    if metric in step:
+                        result[f'{phase}.{step["name"]}.{metric}'] = statistics.mean(w['steps'][number][metric] for w in workloads)
             for category in ('read', 'write', 'metadata'):
                 result[f'{phase}.{category}_ms'] = statistics.mean(sum(
                     s['milliseconds'] for s in w['steps'] if s['category'] == category) for w in workloads)
@@ -62,6 +73,13 @@ def observations(row):
                 values = [c[metric] for c in turn['checkpoint']]
                 result[prefix + '.' + metric] = statistics.mean(values)
                 result[prefix + '.max_' + metric] = max(values)
+            for metric in ('prepare_ms', 'next_pool_ms', 'request_to_completed_ms'):
+                if metric in turn['checkpoint'][0]:
+                    result[prefix + '.' + metric] = statistics.mean(c[metric] for c in turn['checkpoint'])
+            # Keep asymmetric protocol stages in the raw samples; common stages are paired.
+            for metric in ('prepare_roundtrip_ms', 'install_resume_ms'):
+                if metric in turn['checkpoint'][0].get('stages', {}):
+                    result[prefix + '.' + metric] = statistics.mean(c['stages'][metric] for c in turn['checkpoint'])
     else:
         metrics = ('qemu_pss_bytes', 'backend_pss_bytes', 'process_pss_bytes',
             'observed_physical_union_bytes', 'backing_outside_processes_bytes',

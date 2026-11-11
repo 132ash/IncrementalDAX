@@ -119,10 +119,11 @@ def preflight(args, sources):
     for app, source in sources.items():
         subprocess.run(['git', '-C', str(source), 'cat-file', '-e', manifest(app)['base_commit'] + '^{commit}'], check=True)
     # Source/build timestamps catch the common mistake of testing a stale kernel/backend.
-    kernel_sources = list((ROOT / 'linux/idax').glob('*.[ch]')) + list((ROOT / 'linux/patches').glob('*.patch'))
-    rust_sources = list((ROOT / 'src').rglob('*.rs')) + [ROOT / 'Cargo.toml', ROOT / 'Cargo.lock']
+    source_root = args.build_source_root
+    kernel_sources = list((source_root / 'linux/idax').glob('*.[ch]')) + list((source_root / 'linux/patches').glob('*.patch'))
+    rust_sources = list((source_root / 'src').rglob('*.rs')) + [source_root / 'Cargo.toml', source_root / 'Cargo.lock']
     for binary, sources_for_binary in [(args.kernel, kernel_sources), (args.binaries / 'idax-overlaybd', rust_sources)]:
-        newer = [str(path.relative_to(ROOT)) for path in sources_for_binary if path.stat().st_mtime_ns > binary.stat().st_mtime_ns]
+        newer = [str(path.relative_to(source_root)) for path in sources_for_binary if path.stat().st_mtime_ns > binary.stat().st_mtime_ns]
         if newer:
             raise RuntimeError(f'rebuild {binary}; newer source files: {newer}')
     return [artifact(path) for path in artifacts]
@@ -134,23 +135,38 @@ def main():
     parser.add_argument('--vms', nargs='+', type=int, choices=(1, 4), default=[1, 4])
     parser.add_argument('--rounds', type=int, default=5)
     parser.add_argument('--memory-rounds', type=int, default=3)
+    parser.add_argument('--base-cache', choices=('natural', 'evict'), default='natural',
+                        help='retain preparation cache, or evict fixture cache before each group')
+    parser.add_argument('--overlaybd-compat-device', action='store_true',
+                        help='historical control with an unused IDAX PCI device; default is pure OverlayBD')
+    parser.add_argument('--filesystem-mib', type=int, choices=(256, 1024), default=1024)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--sources', type=Path, default=ROOT / 'build/agent-sources')
     parser.add_argument('--binaries', type=Path, default=ROOT / 'target/release')
+    parser.add_argument('--build-source-root', type=Path, default=ROOT,
+                        help='source snapshot used to build frozen comparison artifacts')
+    parser.add_argument('--kernel-append', default='')
+    parser.add_argument('--in-process-controller', action='store_true',
+                        help='diagnostic reuse of one controller; default launches a fresh controller per group')
     parser.add_argument('--kernel', type=Path, default=ROOT / 'build/kernel-basic/arch/x86/boot/bzImage')
     parser.add_argument('--baseline', type=Path, default=ROOT / 'build/agentenv-durable-target/release/uvm-ublk-daemon')
     parser.add_argument('--dry-run', action='store_true', help='print workload and schedule; never create images or start VMs')
     args = parser.parse_args()
-    if args.rounds < 1 or args.memory_rounds < 0:
-        parser.error('rounds must be positive; memory-rounds must be nonnegative')
+    if min(args.rounds, args.memory_rounds) < 0 or args.rounds + args.memory_rounds == 0:
+        parser.error('round counts must be nonnegative with at least one observation')
     if len(set(args.apps)) != len(args.apps) or len(set(args.vms)) != len(args.vms):
         parser.error('apps and vms must be distinct')
     conditions = schedule(args.apps, args.vms, args.rounds, args.memory_rounds)
     plan = dict(schema=1, status='PLANNED', systems=['idax', 'overlaybd'],
         implementation='current working tree and current release build',
-        vm=dict(vcpus=4, ram_mib=3072, filesystem_bytes=1 << 30, pool='sparse, on demand',
+        vm=dict(vcpus=4, ram_mib=3072, filesystem_bytes=args.filesystem_mib << 20, pool='sparse, on demand',
                 vcpu_host_cpus=list(range(2, 34, 2)), control_cpus=[34, 36, 38, 40, 42]),
         checkpoints_per_worker=2, timing_rounds=args.rounds, memory_rounds=args.memory_rounds,
+        base_cache=args.base_cache,
+        overlaybd_device='idax-compat' if args.overlaybd_compat_device else 'none',
+        ublk_overrides={key: os.environ[key] for key in ('IDAX_UBLK_DEPTH', 'IDAX_UBLK_BUFFER_BYTES') if key in os.environ},
+        build_source_root=str(args.build_source_root), kernel_append=args.kernel_append,
+        controller='reused' if args.in_process_controller else 'fresh process per group',
         workloads=[manifest(app) for app in args.apps], schedule=conditions,
         groups=len(conditions), vm_starts=sum(row['vms'] for row in conditions))
     if args.dry_run:
@@ -159,13 +175,15 @@ def main():
     if args.output is None:
         parser.error('--output is required for measurements')
     args.output = args.output.resolve()
-    for name in ('sources', 'binaries', 'kernel', 'baseline'):
+    for name in ('sources', 'binaries', 'kernel', 'baseline', 'build_source_root'):
         setattr(args, name, getattr(args, name).resolve())
     sources = source_paths(args)
     identities = preflight(args, sources)
-    from prepare import prepare
+    from prepare import prepare, evict_base_cache
     from session import sample
     args.output.mkdir(parents=True, exist_ok=False)
+    shutil.copytree(ROOT / 'performance/scripts', args.output / 'harness',
+                    ignore=shutil.ignore_patterns('__pycache__'))
     save(args.output / 'plan.json', plan)
     save(args.output / 'builds.json', dict(artifacts=identities,
         revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
@@ -185,7 +203,7 @@ def main():
                 inputs = {}
                 for app in args.apps:
                     inputs[app] = work / app
-                    prepare(app, sources[app], inputs[app], args.binaries)
+                    prepare(app, sources[app], inputs[app], args.binaries, args.filesystem_mib << 20)
                     dst = args.output / 'inputs' / app
                     dst.mkdir(parents=True)
                     shutil.copy2(inputs[app] / 'workload.json', dst / 'workload.json')
@@ -195,9 +213,21 @@ def main():
                 for condition in conditions:
                     label = '{app}-{vms}vm-{mode}-{repeat}-{system}'.format(**condition)
                     output, run = args.output / 'samples' / label, work / 'sample'
+                    if args.base_cache == 'evict':
+                        cache = evict_base_cache(inputs[condition['app']])
+                        cache_dir = args.output / 'cache-control'
+                        cache_dir.mkdir(exist_ok=True)
+                        save(cache_dir / (label + '.json'), dict(files=cache, result='PASS'))
                     print('START', label, flush=True)
                     try:
-                        row = sample(run, output, inputs[condition['app']], condition, args)
+                        if args.in_process_controller:
+                            row = sample(run, output, inputs[condition['app']], condition, args)
+                        else:
+                            request = work / 'sample-request.json'
+                            request.write_text(json.dumps(dict(work=run, output=output,
+                                inputs=inputs[condition['app']], condition=condition, args=vars(args)), default=str))
+                            subprocess.run([sys.executable, str(ROOT / 'performance/scripts/sample.py'), str(request)], check=True)
+                            row = json.loads((output / 'summary.json').read_text())
                         rows.append(row)
                         save(args.output / 'summary.json', dict(status='RUNNING', samples=rows))
                     finally:

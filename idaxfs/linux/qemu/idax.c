@@ -5,6 +5,7 @@
 #include "qapi/qapi-commands-idax.h"
 #include "hw/pci/pci.h"
 #include "hw/pci/pci_device.h"
+#include "hw/qdev-properties.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
 #include "qemu/error-report.h"
@@ -28,7 +29,7 @@ typedef struct IDaxState {
     MemoryRegion control, data, backing;
     void *address;
     Binding bindings[IDAX_MAX_BINDINGS];
-    uint64_t selected, generation, result;
+    uint64_t selected, generation, result, capacity;
     Error *migration_blocker;
 } IDaxState;
 
@@ -60,8 +61,8 @@ void qmp_x_idax_pool(uint64_t index, uint64_t generation, uint64_t layer,
     if (fd < 0) { return; }
     mode = writable ? PROT_READ | PROT_WRITE : PROT_READ;
     if (index >= IDAX_MAX_BINDINGS || !generation || !layer || !length ||
-        ((offset | length) & 4095) || offset >= IDAX_CAPACITY ||
-        length > IDAX_CAPACITY - offset || fstat(fd, &st) ||
+        ((offset | length) & 4095) || offset >= s->capacity ||
+        length > s->capacity - offset || fstat(fd, &st) ||
         !S_ISREG(st.st_mode) || length != st.st_size ||
         (writable && (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDWR) ||
         (!writable && ((st.st_mode & 0222) || (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDONLY))) {
@@ -235,7 +236,7 @@ static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
     unsigned i;
     if (index >= IDAX_MAX_BINDINGS || !generation || !layer || !length ||
         ((offset | length | file_offset) & 4095) ||
-        offset >= IDAX_CAPACITY || length > IDAX_CAPACITY - offset ||
+        offset >= s->capacity || length > s->capacity - offset ||
         fstat(fd, &st) || !S_ISREG(st.st_mode) || (!prepared && (st.st_mode & 0222)) ||
         (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDONLY ||
         file_offset > st.st_size || length > st.st_size - file_offset) {
@@ -587,7 +588,7 @@ static uint64_t control_read(void *opaque, hwaddr addr, unsigned size)
     unsigned index;
     switch (addr) {
     case IDAX_REG_VERSION: return IDAX_VERSION;
-    case IDAX_REG_CAPACITY: return IDAX_CAPACITY;
+    case IDAX_REG_CAPACITY: return s->capacity;
     case IDAX_REG_RESULT: return s->result;
     }
     if (addr < IDAX_TABLE) {
@@ -651,11 +652,16 @@ static void realize(PCIDevice *pci, Error **errp)
     IDaxState *s = IDAX(pci);
     void *reservation;
     size_t head, alignment = 2 << 20;
+    if (s->capacity < IDAX_CAPACITY || s->capacity > (128ULL << 30) ||
+        !is_power_of_2(s->capacity)) {
+        error_setg(errp, "aperture-size must be a power of two from 4 to 128 GiB");
+        return;
+    }
     if (!kvm_enabled() || !kvm_readonly_mem_enabled()) {
         error_setg(errp, "incremental-dax requires KVM_CAP_READONLY_MEM");
         return;
     }
-    reservation = mmap(NULL, IDAX_CAPACITY + alignment, PROT_READ,
+    reservation = mmap(NULL, s->capacity + alignment, PROT_READ,
                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (reservation == MAP_FAILED) {
         error_setg_errno(errp, errno, "reserve DAX address space");
@@ -666,10 +672,10 @@ static void realize(PCIDevice *pci, Error **errp)
     if (head) {
         munmap(reservation, head);
     }
-    munmap(s->address + IDAX_CAPACITY, alignment - head);
-    memory_region_init(&s->data, OBJECT(s), "idax-data", IDAX_CAPACITY);
+    munmap(s->address + s->capacity, alignment - head);
+    memory_region_init(&s->data, OBJECT(s), "idax-data", s->capacity);
     memory_region_init_ram_ptr(&s->backing, OBJECT(s), "idax-sources",
-                               IDAX_CAPACITY, s->address);
+                               s->capacity, s->address);
     memory_region_set_readonly(&s->backing, true);
     memory_region_add_subregion(&s->data, 0, &s->backing);
     memory_region_init_io(&s->control, OBJECT(s), &control_ops, s,
@@ -682,6 +688,11 @@ static void realize(PCIDevice *pci, Error **errp)
     migrate_add_blocker(&s->migration_blocker, &error_fatal);
 }
 
+static Property properties[] = {
+    DEFINE_PROP_SIZE("aperture-size", IDaxState, capacity, IDAX_CAPACITY),
+    DEFINE_PROP_END_OF_LIST(),
+};
+
 static void class_init(ObjectClass *klass, void *data)
 {
     PCIDeviceClass *pc = PCI_DEVICE_CLASS(klass);
@@ -693,6 +704,7 @@ static void class_init(ObjectClass *klass, void *data)
     pc->class_id = PCI_CLASS_MEMORY_RAM;
     dc->desc = "Experimental immutable layered DAX export";
     dc->hotpluggable = false;
+    device_class_set_props(dc, properties);
 }
 
 static const TypeInfo info = {

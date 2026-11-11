@@ -21,6 +21,12 @@ struct idax_inspect {
     __u64 page_metadata_bytes;
 };
 #define IDAX_CREATE _IOWR('I', 1, struct idax_create)
+/* Versioned range installation; the record size stays 40 bytes. Bit 63 of
+ * offset means repeat this one source page across the logical range. All
+ * other offset bits name its aperture address. CREATE v1 rejects this bit;
+ * it is never legal in pending pages, READY or checkpoint delta records. */
+#define IDAX_OFFSET_REPEAT (1ULL << 63)
+#define IDAX_CREATE_RANGES _IOWR('I', 39, struct idax_create)
 #define IDAX_DESTROY _IOW('I', 2, __u32)
 #define IDAX_INSPECT _IOWR('I', 3, struct idax_inspect)
 /* Attach a fresh, exclusive block file before any view opens. No reattach. */
@@ -182,6 +188,10 @@ struct idax_pool_stats {
     __u64 acquired, scanned, released, pending, holds;
 };
 #define IDAX_POOL_STATS _IOR('I', 38, struct idax_pool_stats)
+struct idax_memmap_stats {
+    __u64 capacity, registered_pages, page_sizeof, metadata_bytes, regions, registration_ns;
+};
+#define IDAX_MEMMAP_STATS _IOR('I', 40, struct idax_memmap_stats)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

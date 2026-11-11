@@ -35,6 +35,13 @@ long idax_ready_ioctl(struct idax_device *d, void __user *arg)
     if (v->dying || v->configuring || v->candidate || v->paused || v->checkpoint_state ||
         a.view_generation != v->generation || a.extent.logical >= v->length)
         goto out;
+    /* Acquire/register the source before taking any upper lock. Sparse
+     * descriptor registration takes CPU-hotplug locks and may sleep. */
+    ret = idax_view_get(v, &a.extent, 1);
+    if (ret)
+        goto out;
+    held = true;
+    ret = -ESTALE;
     /* Serialize against a complete-page write that needs no old source data. */
     if (v->upper)
         idax_upper_lock(v->upper);
@@ -51,10 +58,6 @@ long idax_ready_ioctl(struct idax_device *d, void __user *arg)
     }
     if (old->generation != a.token)
         goto unlock_upper;
-    ret = idax_view_get(v, &a.extent, 1);
-    if (ret)
-        goto unlock_upper;
-    held = true;
     start = v->bindings[a.extent.binding].start;
     length = v->bindings[a.extent.binding].length;
     ret = -ERANGE;

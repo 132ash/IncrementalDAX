@@ -22,6 +22,16 @@
 bool idax_mmap_profile;
 module_param_named(mmap_profile, idax_mmap_profile, bool, 0444);
 MODULE_PARM_DESC(mmap_profile, "Collect mapping transition and fault counters");
+static bool lazy_memmap;
+module_param(lazy_memmap, bool, 0444);
+MODULE_PARM_DESC(lazy_memmap, "Register source ranges and entire writable pools during control operations");
+
+static u64 source_offset(const struct idax_extent *e, u64 logical)
+{
+    u64 delta = logical - e->logical;
+    return (e->offset & ~IDAX_OFFSET_REPEAT) +
+        (e->offset & IDAX_OFFSET_REPEAT ? offset_in_page(delta) : delta);
+}
 
 u64 idax_binding_read(struct idax_device *d, u64 index, unsigned int field)
 {
@@ -62,11 +72,20 @@ int idax_view_get(struct idax_view *v, const struct idax_extent *e, u64 pages)
         b->layer = idax_binding_read(v->dev, e->binding, IDAX_LAYER);
         b->file_offset = idax_binding_read(v->dev, e->binding, IDAX_FILE_OFFSET);
     }
-    if (e->offset < b->start || e->offset - b->start >= b->length ||
-        e->length > b->length - (e->offset - b->start)) {
+    if (source_offset(e, e->logical) < b->start ||
+        source_offset(e, e->logical) - b->start >= b->length ||
+        (e->offset & IDAX_OFFSET_REPEAT ? PAGE_SIZE : e->length) >
+            b->length - (source_offset(e, e->logical) - b->start)) {
         if (!b->pages)
             WARN_ON(idax_binding_ref(v->dev, e, false));
         return -ERANGE;
+    }
+    ret = idax_map_pages(v->dev, source_offset(e, e->logical),
+                        e->offset & IDAX_OFFSET_REPEAT ? PAGE_SIZE : e->length);
+    if (ret) {
+        if (!b->pages)
+            WARN_ON(idax_binding_ref(v->dev, e, false));
+        return ret;
     }
     b->pages += pages;
     return 0;
@@ -135,7 +154,7 @@ static int read_lower(void *context, u64 logical, void *buffer, size_t size)
             return -EAGAIN;
         /* An override may begin on the next page inside a base extent. */
         n = min_t(u64, size, PAGE_SIZE - offset_in_page(logical));
-        memcpy(buffer, v->dev->address + e->offset + logical - e->logical, n);
+        memcpy(buffer, v->dev->address + source_offset(e, logical), n);
         buffer += n;
         logical += n;
         size -= n;
@@ -190,6 +209,8 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
             if (!e) { ret = -ENXIO; break; }
             if (e->binding == U64_MAX) { ret = -EAGAIN; break; }
             n = min_t(u64, shared, e->length - (pos - e->logical));
+            if (e->offset & IDAX_OFFSET_REPEAT)
+                n = min_t(size_t, n, PAGE_SIZE - offset_in_page(pos));
             if (n > PAGE_SIZE - offset_in_page(pos) &&
                 xa_find(&v->ready_pages, &next, ULONG_MAX, XA_PRESENT))
                 n = min_t(u64, n, ((u64)next << PAGE_SHIFT) - pos);
@@ -201,7 +222,7 @@ static ssize_t idax_private_rw(struct dax_device *dax, u64 pos, size_t len,
                 if (members) boundary = (pos & ~((1ULL << 18) - 1)) + (__ffs64(members) << PAGE_SHIFT);
                 n = min_t(u64, n, boundary - pos);
             }
-            address = v->dev->address + e->offset + pos - e->logical;
+            address = v->dev->address + source_offset(e, pos);
             if (v->upper)
                 idax_upper_cache_shared(v->upper, mapping, file_pos + done,
                                         cookie, pos, address, n);
@@ -291,7 +312,7 @@ static long idax_direct_access(struct dax_device *dax, pgoff_t page, long nr,
         return -ENXIO;
     if (e->binding == U64_MAX)
         return -EAGAIN;
-    off = e->offset + logical - e->logical;
+    off = source_offset(e, logical);
     if (kaddr)
         *kaddr = v->dev->address + off;
     if (pfn)
@@ -390,7 +411,7 @@ static void idax_private_cache_map(struct dax_device *dax, struct address_space 
         const void *address;
         if (!e || e->binding == U64_MAX)
             return;
-        address = v->dev->address + e->offset + logical + done - e->logical;
+        address = v->dev->address + source_offset(e, logical + done);
         n = min_t(size_t, PAGE_SIZE, length - done);
         /* A lower extent can span newer per-page overrides. Resolve each
          * page before coalescing physically contiguous source addresses. */
@@ -399,7 +420,7 @@ static void idax_private_cache_map(struct dax_device *dax, struct address_space 
             const void *next_address;
             if (!next || next->binding == U64_MAX)
                 break;
-            next_address = v->dev->address + next->offset + logical + done + n - next->logical;
+            next_address = v->dev->address + source_offset(next, logical + done + n);
             if (next_address != address + n)
                 break;
             n += min_t(size_t, PAGE_SIZE, length - done - n);
@@ -542,7 +563,7 @@ static const struct block_device_operations idax_fops = {
 };
 
 /* Called with lock held; each acquired range is undone on every failure. */
-static int create_view(struct idax_device *d, struct idax_create *arg)
+static int create_view(struct idax_device *d, struct idax_create *arg, bool ranges)
 {
     struct queue_limits lim = {
         .logical_block_size = PAGE_SIZE, .physical_block_size = PAGE_SIZE,
@@ -553,7 +574,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
     unsigned int i, id;
     int ret;
     if (!arg->generation || !arg->length || !PAGE_ALIGNED(arg->length) ||
-        arg->length > IDAX_CAPACITY || !arg->count || arg->count > IDAX_MAX_EXTENTS)
+        arg->length > d->capacity || !arg->count || arg->count > IDAX_MAX_EXTENTS)
         return -EINVAL;
     for (id = 0; id < IDAX_MAX_VIEWS && d->views[id]; id++)
         ;
@@ -593,6 +614,7 @@ static int create_view(struct idax_device *d, struct idax_create *arg)
         struct idax_extent *e = &v->extents[i];
         ret = -EINVAL;
         if (e->logical != end || !e->length ||
+            (!ranges && (e->offset & IDAX_OFFSET_REPEAT)) ||
             !PAGE_ALIGNED(e->offset | e->length) ||
             e->length > v->length - end ||
             (e->binding != U64_MAX && e->binding >= IDAX_MAX_BINDINGS))
@@ -728,7 +750,7 @@ static int inspect(struct idax_device *d, struct idax_inspect *arg)
     fdput(f);
     arg->pfn = arg->shares = 0;
     if (e->binding != U64_MAX) {
-        arg->pfn = PHYS_PFN(d->physical + e->offset + arg->logical - e->logical);
+        arg->pfn = PHYS_PFN(d->physical + source_offset(e, arg->logical));
         folio = page_folio(pfn_to_page(arg->pfn));
         arg->shares = folio->mapping ? 1 : folio->share;
     }
@@ -741,7 +763,7 @@ static int inspect(struct idax_device *d, struct idax_inspect *arg)
     arg->dax_calls = atomic64_read(&v->dax_calls);
     arg->bio_bytes = atomic64_read(&v->bio_bytes);
     arg->capacity = d->capacity;
-    arg->page_metadata_bytes = (d->capacity >> PAGE_SHIFT) * sizeof(struct page);
+    arg->page_metadata_bytes = atomic64_read(&d->mapped_pages) * sizeof(struct page);
     return 0;
 }
 
@@ -884,6 +906,18 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_checkpoint_ioctl(d, cmd, arg);
     mutex_lock(&d->lock);
     switch (cmd) {
+    case IDAX_MEMMAP_STATS: {
+        struct idax_memmap_stats stats = {
+            .capacity = d->capacity,
+            .registered_pages = atomic64_read(&d->mapped_pages),
+            .page_sizeof = sizeof(struct page),
+            .metadata_bytes = atomic64_read(&d->mapped_pages) * sizeof(struct page),
+            .regions = d->lazy_memmap ? atomic64_read(&d->page_map_misses) : 1,
+            .registration_ns = atomic64_read(&d->page_map_ns),
+        };
+        ret = copy_to_user(arg, &stats, sizeof(stats)) ? -EFAULT : 0;
+        break;
+    }
     case IDAX_MMAP_STATS:
     case IDAX_MMAP_PAGE:
         ret = idax_mmap_ioctl(d, cmd, arg);
@@ -1005,10 +1039,11 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
             ret = -EFAULT;
         break;
     case IDAX_CREATE:
+    case IDAX_CREATE_RANGES:
         ret = -EFAULT;
         if (copy_from_user(&create, arg, sizeof(create)))
             break;
-        ret = create_view(d, &create);
+        ret = create_view(d, &create, cmd == IDAX_CREATE_RANGES);
         if (!ret && copy_to_user(arg, &create, sizeof(create))) {
             destroy_view(d, create.id);
             ret = -EFAULT;
@@ -1054,6 +1089,9 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
     atomic64_set(&d->pool_pending, 0);
     atomic64_set(&d->pool_holds, 0);
     mutex_init(&d->lock);
+    mutex_init(&d->page_map_lock);
+    xa_init(&d->page_maps);
+    d->lazy_memmap = lazy_memmap;
     d->control = pcim_iomap(pci, 0, 0);
     if (!d->control || readq(d->control + IDAX_REG_VERSION) != IDAX_VERSION) {
         ret = -ENODEV;
@@ -1062,7 +1100,9 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
     d->physical = pci_resource_start(pci, 2);
     d->capacity = pci_resource_len(pci, 2);
     if (d->capacity != readq(d->control + IDAX_REG_CAPACITY) ||
-        d->capacity != IDAX_CAPACITY) {
+        d->capacity < IDAX_CAPACITY || d->capacity > (128ULL << 30) ||
+        !is_power_of_2(d->capacity) || !IS_ALIGNED(d->physical, SZ_2M) ||
+        (d->capacity > IDAX_CAPACITY && !lazy_memmap)) {
         ret = -EINVAL;
         goto release_regions;
     }
@@ -1071,11 +1111,12 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
     d->pgmap.nr_range = 1;
     d->pgmap.type = MEMORY_DEVICE_FS_DAX;
     d->pgmap.owner = d;
-    d->address = devm_memremap_pages(&pci->dev, &d->pgmap);
+    d->address = lazy_memmap ? __va(d->physical) : devm_memremap_pages(&pci->dev, &d->pgmap);
     if (IS_ERR(d->address)) {
         ret = PTR_ERR(d->address);
         goto release_regions;
     }
+    atomic64_set(&d->mapped_pages, lazy_memmap ? 0 : d->capacity >> PAGE_SHIFT);
     d->major = register_blkdev(0, "idax");
     if (d->major < 0) {
         ret = d->major;
