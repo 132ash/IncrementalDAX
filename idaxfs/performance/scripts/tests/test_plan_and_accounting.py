@@ -45,7 +45,7 @@ class PlanTests(unittest.TestCase):
 
     def test_real_edits_and_two_generations_are_declared(self):
         for app in workloads.CASES:
-            manifest = workloads.manifest(app)
+            manifest = workloads.workload(app)
             self.assertEqual(len(manifest['turns']), 2)
             self.assertIn(manifest['source'], manifest['turns'][1]['verify'])
             self.assertIn(manifest['example'], manifest['turns'][1]['verify'])

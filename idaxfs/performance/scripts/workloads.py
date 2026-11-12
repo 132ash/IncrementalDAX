@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 
 ROOT = Path(__file__).resolve().parents[2]
-FROZEN = ROOT / 'improvement/20261110-agent-write-and-pool/results/inputs'
+FROZEN = ROOT / 'performance/fixtures'
 CASES = {
     'prettier': dict(repository='prettier/prettier', directories=['src', 'tests'],
         source='src/language-js/needs-parens.js', pattern='TSParenthesizedType', lines='383,420',
@@ -17,9 +17,9 @@ CASES = {
 }
 
 
-def manifest(app):
+def workload(app):
     case = CASES[app]
-    frozen = json.loads((FROZEN / app / 'manifest.json').read_text())
+    frozen = json.loads((FROZEN / app / 'workload.json').read_text())
     source, pattern, example = case['source'], case['pattern'], case['example']
     directories = ' '.join(case['directories'])
     def step(name, category, command):

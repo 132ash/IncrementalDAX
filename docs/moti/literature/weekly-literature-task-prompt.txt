@@ -1,0 +1,41 @@
+请创建一个每周重复的文献检索任务，名称为“Incremental DAX 每周相关文献”，每周一北京时间 09:00（Asia/Shanghai）运行，在当前对话中用中文返回报告。创建后确认保存的时区、周期和下一次运行时间。以下是每次执行的完整要求。
+
+研究背景
+我正在研究 Incremental DAX 文件系统，为 agentic reinforcement learning 的 rollout／sandbox 提供可充分共享的文件内容，降低物理内存占用并提高性能。系统使用 ext4 前端、分层存储核心和定制 DAX 设备：基础镜像及历史 checkpoint 层不可变；当前写入采用页级私有 COW；checkpoint 将 upper 原文件封成新只读层，按“层身份＋偏移”保留共享身份，供父实例和多个后代 VM 直接映射同一宿主物理页。它不依赖内容哈希去重，也不要求真实 PMem 硬件。需要兼顾增量索引、read/write/mmap 一致性、fd/VMA 交接、长 epoch 私有页回收、映射／元数据成本及并发扩展性。
+这是研究背景而非要求你读取本地仓库；网页版无法访问我的本机目录时，仅以这些背景和当前对话中可访问的资料为准。
+
+检索范围，按重要性排序
+1. Agent sandbox 的 filesystem checkpoint/restore、fork/clone、不可变层、增量快照、跨分支或跨 microVM 文件页共享。
+2. Guest/host page-cache 重复、DAX、virtio-pmem、virtiofs DAX、CoW-aware page cache、来源／模板身份共享、内存去重与压缩、回收及快照恢复。
+3. 真正执行工具和修改环境的 agentic RL：中间状态 branching、tool-prefix reuse、MCTS、verifier/reward-judge fork、长程代码任务，以及相应环境／文件访问 trace。
+4. 能直接借鉴的 serverless、操作系统、文件系统研究：冷启动、工作集预取、映射失效、TLB、并发写、快照一致性、层回收及共享域。
+5. CXL/RDMA 远程快照或共享内存仅作次级方向，说明与当前单机跨 VM 共享的距离。
+
+已知工作与检索种子
+原先已关注：DeltaBox（2605.22781）、Crab（2604.28138）、AgentENV（kvcache-ai/AgentENV 官方项目）、AgentZip / Memory Compression for High-Fanout Agent Sandboxes（2609.11294）、RunD（USENIX ATC 2022）、TrEnv-X（2509.09525）、VenusRL（2610.03286）、DSec（2609.22978）。
+2026-10-28 调研已覆盖：TClone（2605.17320）、CPC: Coordinated Page Cache for Serverless Computing（PACT 2025，10.1109/PACT65351.2025.00019）、DADI（ATC 2020）、Satori（ATC 2009）、SPROUT（2610.14405）、TVCACHE: A Stateful Tool-Value Cache for Post-Training LLM Agents（2602.10986）、SnapShare（2610.13318）、Medes、FaaSnap、REAP、Spice（2509.14292）、NOVA-Fortis、CUA-Sandbox（2609.32750）、RollArt（OSDI 2026）、BPO（2607.14171）、ProRL Agent（2603.18815）、ThunderSyncRL（2610.05935）、Sabre、MITOSIS、Aquifer（2606.24079）、FaaSlim（ICS 2026）、DAXFS（2604.01620）。
+这些是已知清单，不要作为新论文重复介绍；有新版本、关键证据变化或新 artifact 时可以报告。TVCACHE 指工具状态缓存论文，不是同名视觉 token 缓存论文。
+
+执行方法
+- 必须联网搜索。优先查看 arXiv 的 cs.OS、cs.DC、cs.PF、cs.SE、cs.AI、cs.LG，以及 SOSP、OSDI、NSDI、FAST、EuroSys、ASPLOS、ATC、SoCC、PACT、ICS、MLSys、TOCS 和相关 ML 会议的一手页面；追踪种子论文的引用与后续工作。
+- 组合使用机制词，不只搜“agentic RL”。例如 agent sandbox + filesystem snapshot；microVM + page cache sharing；checkpoint + DAX；CoW file cache；rollout + intermediate state restoration；tool prefix + sandbox fork。DAX 必须限定为 Direct Access／文件系统，排除金融指数及 Power BI。
+- 首次运行回看最近 30 天。之后以距上次成功运行的时间为主，并回看至少 14 天补漏；首次发表于本周、旧论文新版本、artifact 发布、旧文补漏分开标记。若没有可靠上次运行记录，明确说明并使用最近 14 天，不声称已完成历史去重。
+- 检查初稿日期、最近修订日期、正式录用／发表信息和代码发布时间，不把网页抓取日当发表日，不把 arXiv 当已录用。
+- 核对标题、作者、arXiv/DOI、摘要，最相关论文尽量读方法和评测原文。用作者论文、会议官网、官方仓库佐证；聚合站仅用于发现。拿不到全文时标“仅摘要核实”，不得补写机制细节。
+- 若本次无法联网或关键来源不可访问，明确报告检索未完成及覆盖缺口，不输出“本周没有新文献”来代替失败。
+
+筛选与判断
+只保留能影响研究定位、实现、baseline 或实验设计的工作。一般 RL 算法、纯 KV-cache／GPU 优化、泛 agent 编排和产品宣传不列为核心，除非明确关联环境执行或文件状态复用。
+逐篇区分：磁盘去重、宿主缓存共享、guest 文件页共享、匿名内存共享、快照文件压缩；逻辑对话树与实际 sandbox fork；文件系统恢复与完整进程／VM 恢复；同机共享与跨节点传输。
+核查是否支持运行中新产生的文件历史，是否依赖父实例热缓存，回收后重读能否继续共享，有无 read/write/mmap 与并发失效语义，隔离边界是否可比。
+性能数字必须标明 workload、baseline、硬件／模拟条件和指标范围；不要把冷读速度、文件数据内存节省或工具时间收益直接当成整机／端到端 RL 收益。作者未披露的 fork rate、并发数和页重叠率标“未披露”。
+
+输出格式
+1. 写明本次运行日期、检索时间窗与覆盖限制，用三句话以内指出最值得关注的变化。
+2. 最多推荐 8 篇，按 P0（直接竞争或改变定位）、P1（可借鉴机制／可复现 workload）、P2（外围跟踪）排序；宁缺毋滥。表格包含准确标题、作者／机构简写、发表或更新日期、venue／预印本状态、一手链接、与项目的关联、阅读优先级和证据级别。
+3. 对前 3 篇各给一个短评：关键机制、与 Incremental DAX 的重合／互补／区别、证据限制、最值得读的章节，以及一个具体的实验或实现启发。区别必须有证据，缺少描述只写“未核实”。
+4. 单列已知工作的重大更新和最多 2 篇值得补读的旧文；没有更新就简写。旧文不得混作本周新论文。
+5. 给出本周最值得做的 1–3 个研究动作。没有高相关新增时直接说明，不凑数。
+6. 如果当前对话可访问前次结果，按 DOI／arXiv ID／规范化标题去重。末尾附简短清单“标识符 | 版本或日期 | 本次结论”供后续核对；没有持久记录能力时说明限制，不声称已保存外部数据库。
+
+每篇推荐必须有可打开的一手链接。明确区分论文事实、作者声称与针对我项目的推论；不要编造论文、录用信息、代码地址或实验结果。

@@ -11,8 +11,8 @@ import subprocess
 import sys
 import tempfile
 
-from workloads import ROOT, CASES, manifest
-from cleanup import save, retain, inactive
+from workloads import ROOT, CASES, workload
+from runtime import save, inactive
 
 
 def schedule(apps, counts, rounds, memory_rounds):
@@ -54,13 +54,11 @@ def owned_runtime(output):
         inactive([work])
         subprocess.run(['sudo', '-n', 'chown', '-R', f'{os.getuid()}:{os.getgid()}', str(work)], check=True)
         shutil.rmtree(work)
-        save(output / 'runtime-cleanup.json', dict(path=str(work), removed=not work.exists()))
 
 
 @contextmanager
 def measurement_environment(output):
     before = environment()
-    save(output / 'environment-before.json', before)
     loaded = False
     try:
         users = subprocess.run(['sudo', '-n', 'fuser', '/dev/kvm'], capture_output=True, text=True)
@@ -79,7 +77,7 @@ def measurement_environment(output):
         write_setting('/sys/kernel/mm/ksm/run', 0)
         for path in before['governors']:
             write_setting(path, 'performance')
-        save(output / 'environment-during.json', environment())
+        save(output / 'environment.json', environment())
         yield
     finally:
         errors = []
@@ -94,10 +92,8 @@ def measurement_environment(output):
             except Exception as error:
                 errors.append(str(error))
         after = environment()
-        save(output / 'environment-after.json', dict(before=before, after=after,
-            restored=before == after, errors=errors))
         if before != after or errors:
-            raise RuntimeError('environment restoration failed; see environment-after.json')
+            raise RuntimeError(f'environment restoration failed: {errors}; after={after}')
 
 
 def source_paths(args):
@@ -117,7 +113,7 @@ def preflight(args, sources):
     if missing:
         raise RuntimeError('missing inputs/builds:\n' + '\n'.join(missing))
     for app, source in sources.items():
-        subprocess.run(['git', '-C', str(source), 'cat-file', '-e', manifest(app)['base_commit'] + '^{commit}'], check=True)
+        subprocess.run(['git', '-C', str(source), 'cat-file', '-e', workload(app)['base_commit'] + '^{commit}'], check=True)
     # Source/build timestamps catch the common mistake of testing a stale kernel/backend.
     source_root = args.build_source_root
     kernel_sources = list((source_root / 'linux/idax').glob('*.[ch]')) + list((source_root / 'linux/patches').glob('*.patch'))
@@ -131,11 +127,11 @@ def preflight(args, sources):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--apps', nargs='+', choices=CASES, default=list(CASES))
+    parser.add_argument('--apps', nargs='+', choices=CASES, default=['prettier'])
     parser.add_argument('--vms', nargs='+', type=int, choices=(1, 4), default=[1, 4])
-    parser.add_argument('--rounds', type=int, default=5)
+    parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--memory-rounds', type=int, default=3)
-    parser.add_argument('--base-cache', choices=('natural', 'evict'), default='natural',
+    parser.add_argument('--base-cache', choices=('natural', 'evict'), default='evict',
                         help='retain preparation cache, or evict fixture cache before each group')
     parser.add_argument('--overlaybd-compat-device', action='store_true',
                         help='historical control with an unused IDAX PCI device; default is pure OverlayBD')
@@ -167,7 +163,7 @@ def main():
         ublk_overrides={key: os.environ[key] for key in ('IDAX_UBLK_DEPTH', 'IDAX_UBLK_BUFFER_BYTES') if key in os.environ},
         build_source_root=str(args.build_source_root), kernel_append=args.kernel_append,
         controller='reused' if args.in_process_controller else 'fresh process per group',
-        workloads=[manifest(app) for app in args.apps], schedule=conditions,
+        workloads=[workload(app) for app in args.apps], schedule=conditions,
         groups=len(conditions), vm_starts=sum(row['vms'] for row in conditions))
     if args.dry_run:
         print(json.dumps(plan, ensure_ascii=False, indent=2))
@@ -182,12 +178,8 @@ def main():
     from prepare import prepare, evict_base_cache
     from session import sample
     args.output.mkdir(parents=True, exist_ok=False)
-    shutil.copytree(ROOT / 'performance/scripts', args.output / 'harness',
-                    ignore=shutil.ignore_patterns('__pycache__'))
     save(args.output / 'plan.json', plan)
-    save(args.output / 'builds.json', dict(artifacts=identities,
-        revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-        worktree=subprocess.check_output(['git', 'status', '--short'], cwd=ROOT, text=True)))
+    save(args.output / 'builds.json', dict(artifacts=identities))
     os.environ.update(IDAX_BLOCK_TRANSPORT='ublk', IDAX_HOST_WRITEBACK='shared')
     original_affinity = os.sched_getaffinity(0)
     rows = []
@@ -235,10 +227,8 @@ def main():
                             output.mkdir(parents=True, exist_ok=True)
                             # The stock daemon owns a few files as root.
                             subprocess.run(['sudo', '-n', 'chown', '-R', f'{os.getuid()}:{os.getgid()}', str(run)], check=True)
-                            records = retain(run, output / 'records.tar.xz')
                             inactive([run])
                             shutil.rmtree(run)
-                            save(output / 'records.json', dict(files=records, runtime_removed=True))
                     print('PASS', label, flush=True)
         save(args.output / 'summary.json', dict(status='PASS', samples=rows))
     except BaseException as error:

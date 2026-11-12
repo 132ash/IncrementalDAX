@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import statistics
 
-from cleanup import save
+from runtime import save
 
 
 def key(row):
@@ -127,18 +127,6 @@ def main():
     plan = json.loads((args.directory / 'plan.json').read_text())
     summary = json.loads((args.directory / 'summary.json').read_text())
     validate(plan, summary)
-    after = json.loads((args.directory / 'environment-after.json').read_text())
-    if not after['restored'] or after['errors']:
-        raise ValueError('environment was not restored')
-    if not json.loads((args.directory / 'runtime-cleanup.json').read_text())['removed']:
-        raise ValueError('fixture runtime directory remains')
-    for row in summary['samples']:
-        directory = args.directory / 'samples' / '{app}-{vms}vm-{mode}-{repeat}-{system}'.format(**row)
-        clean = json.loads((directory / 'cleanup.json').read_text())['workers']
-        if len(clean) != row['vms'] or any(v['result'] != 'PASS' for v in clean):
-            raise ValueError('worker cleanup incomplete')
-        if not json.loads((directory / 'records.json').read_text())['runtime_removed']:
-            raise ValueError('runtime directory remains')
     comparisons, flat = aggregate(summary['samples'])
     save(args.directory / 'analysis.json', dict(status='PASS', groups=len(summary['samples']), comparisons=comparisons))
     with (args.directory / 'samples.csv').open('w') as stream:

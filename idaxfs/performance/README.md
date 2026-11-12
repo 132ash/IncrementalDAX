@@ -1,17 +1,14 @@
-# IDAX 与 OverlayBD：Agent 文件操作对比
+# 性能实验
 
-目标是在跨实例共享文件页的同时，保持文件访问和 checkpoint 性能。当前方案使用最新 IDAX、同一 guest 内核和 QEMU，对比 OverlayBD。负载来自 Prettier、Sphinx、Xarray 的真实修复任务，保留完整源码目录，只执行文件操作。
-
-**状态：脚本与方案已更新，实验待执行。**
+目标是用少量实验说明共享收益、普通 IO 成本和 checkpoint 成本。历史结果按实现阶段分别保存；下一轮按[实现与测试计划](../improvement/20261112-overlaybd-native/README.md)逐阶段验收。
 
 | 入口 | 内容 |
 | --- | --- |
-| [实验配置](CONFIGURATIONS.md) | 两边配置、6 个场景、轮次和版本 |
-| [执行方法](TESTING.md) | 准备源码、预览、测量、汇总与清理 |
-| [结果状态](RESULTS.md) | 待测指标及历史结果入口 |
-| [负载设计](details/WORKLOADS.md) | Agent 命令、连续两轮编辑和 checkpoint |
-| [指标定义](details/METRICS.md) | 文件访问、暂停、持久确认、内存与共享 |
-| [脚本](scripts/README.md) | 各入口职责与输出结构 |
-| [执行顺序](NEXT_EXPERIMENTS.md) | 验收和分析顺序 |
+| [RESULTS.md](RESULTS.md) | 历史关键结论、读写/同步瓶颈、Agent 工作区结果 |
+| [CONFIGURATIONS.md](CONFIGURATIONS.md) | 对照配置、计时边界、物理内存计算 |
+| [TESTING.md](TESTING.md) | 四组关键实验及执行命令 |
+| [data/](data/README.md) | 逐轮测量、CSV、统计和关键分解 |
+| [scripts/](scripts/README.md) | 工作区实验、IO/mmap/生命周期实验、汇总工具 |
+| [fixtures/](fixtures/) | 三个历史 Agent 任务的固定修改输入 |
 
-目录分工：`scripts/` 保存代码，`details/` 保存技术说明，`results/<批次>/` 保存新结果。`history/20261109/`、`data/`、`evidence/` 保存旧微基准文档和证据。旧运行盘已经清理，见[清理记录](evidence/cleanup-20261110/cleanup.json)。
+优化阶段的设计和结果统一见 [improvement/history](../improvement/history/README.md)。系统架构、构建和功能验证见 [docs](../docs/README.md)。

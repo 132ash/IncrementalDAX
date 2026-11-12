@@ -1,41 +1,59 @@
-# 实验配置
+# 配置与测量口径
 
-本方案为 2026-11-10 更新后的 Agent 文件操作对比，基于当前工作树和 release 构建。实现起点是 `5da5080`，包含普通写入简化、稀疏池按需分配和增量 checkpoint 描述。
+## 对照配置
 
-## 两边采用相同设置
+两个系统使用同一 ext4 镜像、guest 内核、QEMU、CPU 亲和性与普通 RAM。基础层文件在各组启动前定向驱逐，之后保留自然访问形成的缓存。每组新建 upper 和 VM，交替两个系统的执行顺序。
 
-| 项目 | 配置 |
-| --- | --- |
-| 系统 | 当前 IDAX；AgentENV OverlayBD＋现有 FLUSH 修复 |
-| guest / QEMU | 当前 `kernel-basic`；当前项目 QEMU |
-| 每个 VM | 4 vCPU、3 GiB 普通 RAM、1 GiB ext4 数据盘、4 KiB 文件系统块 |
-| CPU | 第 i 个 VM 使用宿主 `2+8i, 4+8i, 6+8i, 8+8i`；控制器和后端使用 `34,36,38,40,42` |
-| guest 命令 | 顺序启动独立工具进程，固定在 guest CPU 0 |
-| IO | ublk、virtio-blk `cache=none`、ext4 `noatime`；IDAX 开启 DAX，OverlayBD 使用普通页缓存 |
-| IDAX 池 | 每代 1 GiB 稀疏窗口，按需分配；保留默认后台写回 |
-| 实例来源 | 同一源码镜像的独立可写工作区；不可变基础层由同组实例共享 |
-| 缓存 | 每组使用新 VM 和新 upper；组内保留自然访问形成的缓存；基础层在同批次复用 |
-| 调频 / KSM | 测量时 performance、KSM 关闭，QEMU `mem-merge=off`；结束后恢复 |
-| checkpoint | 每个工作区连续两次；IDAX 先发布内存视图再等待后台持久化；OverlayBD freeze、restack、同步命名快照、thaw |
-
-池窗口是可寻址范围，实际驻留另行采集。两边普通 RAM 均为 3 GiB。当前主机为双路 Xeon Platinum 8562Y+、128 个逻辑 CPU、约 503 GiB RAM；上述亲和性使用 NUMA node 0 的物理核。
-
-## 6 个场景
-
-| 仓库 | 主要修改文件 | 同时运行的 VM |
+| 项目 | 2026-11-10 历史配置 | 后续关键实验配置 |
 | --- | --- | --- |
-| Prettier #6604 | `src/language-js/needs-parens.js` | 1、4 |
-| Sphinx #7590 | `sphinx/domains/cpp.py` | 1、4 |
-| Xarray #6992 | `xarray/core/dataset.py` | 1、4 |
+| 宿主 | 双路 Xeon Platinum 8562Y+，128 逻辑 CPU，约 503 GiB RAM | 同一宿主独占实验窗口 |
+| VM | 4 vCPU、3 GiB RAM、1 GiB 数据盘 | 保持一致 |
+| ext4 | 4 KiB 块、65,536 inode、32 MiB journal、noatime | 保持一致 |
+| 数据通路 | ublk，virtio-blk cache=none | 保持一致 |
+| ublk 缓冲 | IDAX 128×1 MiB；OverlayBD 16×256 KiB | 两边16×256 KiB，共4 MiB |
+| CPU | 第 i 台 VM：2+8i、4+8i、6+8i、8+8i；控制与后端：34、36、38、40、42 | 保持一致 |
+| 调频与去重 | performance；KSM 关闭；QEMU mem-merge=off | 保持一致 |
+| 采样 | 主批次5轮计时、3轮内存；补测3轮 | 关键性能实验3轮，功能转换场景1轮 |
+| checkpoint | IDAX 内存发布后持久化；OverlayBD freeze、restack、同步命名快照、thaw | 按新路线统一为原生持久封层和共享交接 |
 
-每个场景分别运行两个系统，按轮交替先后顺序。正式计时 5 轮；相同负载的内存观测 3 轮。共 60 组计时、36 组内存观测、240 次 VM 启动、480 个持久快照。4 VM 组内同时执行命令和 checkpoint。
+历史 ublk 预算差为124 MiB/实例。2026-11-11 已将 IDAX 默认预算收敛到4 MiB；最新优化结果见[历史优化汇总](../improvement/history/RESULTS.md)。每批 `plan.json` 保存实际负载和调度，`summary.json` 保存逐轮测量。构建检查使用源码和产物修改时间；保留版本、路径与运行配置。
 
-每组流程固定为：启动 → 浏览共享源码 → 修改源码 → checkpoint → 添加复现输入 → checkpoint。两个快照都保留到独立读回完成。命令和内容见[负载设计](details/WORKLOADS.md)。
+2026-11-10 的主批次使用自然基础层缓存；`base-cache-evicted-20261110` 使用定向驱逐后的基础层，`capacity-256m-20261110` 将盘容量改为256 MiB，`guest-peak-1g-20261110` 记录1 GiB初始化峰值。批次分别统计。2026-11-09微基准使用P20池实现，256 MiB IO工作集；细粒度参数随每条样本保存。
 
-## 版本与输入
+## 计时与统计
 
-运行入口使用当前 `target/release/`、`build/kernel-basic/`、`build/qemu/`，OverlayBD 使用 `build/agentenv-durable-target/`。启动前检查源码与主要构建产物的时间戳；记录 Git 提交号、工作树状态、产物路径、大小和修改时间。
+| 指标 | 起止 |
+| --- | --- |
+| 文件命令 | guest启动命令到子进程退出，另列CPU时间 |
+| IO | C probe 内部读写循环，另列fsync次数与累计耗时 |
+| checkpoint暂停 | guest开始冻结/准备到安装新视图并恢复 |
+| 请求至持久确认 | host发出请求到数据和命名快照持久化完成 |
+| 恢复首遍读取 | 恢复后立即读取指定文件或整个工作集 |
+| 活动周期 | 浏览、修改、checkpoint和恢复的组墙钟 |
+| 启动加活动 | 初始化加活动周期 |
 
-三份输入由 Git 导出任务指定提交的全部受跟踪文件，重新建立可独立使用的 Git 索引和 HEAD。既有工作目录保持原状。每个条件读取相同的冻结命令和字节参考内容，源码文件数、总字节数与完整命令写入 `inputs/<任务>/workload.json`。
+暂停、durable和首遍读取分别报告。后台持久化与恢复可能重叠，按照原始时间戳计算组合区间。微基准报告循环内耗时；Agent命令包含进程启动和输出捕获。
 
-首次访问表示新 VM 第一次执行相关命令。后续搜索、读回和恢复后的读取使用已形成的缓存，分别报告。
+同一轮的多个VM合为一个样本，再计算独立轮次的中位数、最小值、最大值与配对比。内容校验在正式计时后执行。内存观测放在独立轮次；正式耗时只使用计时轮。
+
+## 内存口径
+
+工作区实验在启动、共同读取、第1轮修改/持久化、第2轮修改/持久化六处观察。只在这些边界运行采集工具。
+
+- QEMU和后端PSS用于分解组件成本；控制器PSS单列。
+- 实验基础层、upper、索引与描述文件按device/inode去重，统计实际驻留页。
+- QEMU、后端和实验backing的物理页按PFN取并集，得到物理总量；进程与文件缓存的重叠只计一次。
+- 共享正文分别列出跨VM共用的物理字节，以及相比每VM各持一份减少的重复字节。
+- guest的meminfo、进程堆和文件缓存用于解释QEMU内部构成，与宿主物理总量分别列示。
+
+历史物理页并集覆盖QEMU、后端和实验backing；控制器PSS及宿主内核分配另列。后续阶段验收按新计划补齐控制器私有部分和新增设备描述成本。比较绝对总量，同时比较1→4 VM的增量。
+
+## 固定工作区输入
+
+| 任务 | 文件数 | 源码字节 | 主要修改文件 |
+| --- | ---: | ---: | --- |
+| Prettier #6604 | 5,840 | 11,068,765 | src/language-js/needs-parens.js |
+| Sphinx #7590 | 1,415 | 16,049,654 | sphinx/domains/cpp.py |
+| Xarray #6992 | 320 | 7,473,837 | xarray/core/dataset.py |
+
+固定任务版本与编辑保存在 `fixtures/<任务>/workload.json`、`edit.py`、`original-source`。默认使用Prettier验证小文件、搜索和共享；另两个任务保留历史复现输入。

@@ -10,7 +10,7 @@ import sys
 import time
 
 from workloads import ROOT
-from cleanup import save
+from runtime import save
 
 sys.path.insert(0, str(ROOT / 'benchmarks/support'))
 sys.path.insert(0, str(ROOT / 'linux/qemu'))
@@ -348,7 +348,6 @@ def sample(work, output, inputs, condition, args):
         parallel(sessions, lambda s: s.stop_guest())
     finally:
         cleanup = [session.close() for session in sessions]
-        save(output / 'cleanup.json', dict(workers=cleanup))
     if any(item['result'] != 'PASS' for item in cleanup):
         raise RuntimeError(f'worker cleanup failed: {cleanup}')
     # All producers and their memory pools have exited before durable roots are read.

@@ -1,17 +1,17 @@
 # Incremental DAX
 
-Incremental DAX 是由 ext4 文件语义、分层存储和定制 DAX 设备组成的独立文件系统。多个实例共享只读来源，修改按 4 KiB 页进入本代私有池；checkpoint 将当前池封存为新来源，父实例保持原挂载并接入下一代。
+Incremental DAX 让多个 VM 共享不可变文件的宿主页缓存，并在 checkpoint 后将新增内容纳入共享。目标是在降低 page cache 和总内存的同时，使读写、文件同步和 checkpoint 性能接近 OverlayBD。
 
-当前源码包含截至 P20 的全部优化：待用页与元数据准备、DAX 索引原位转换、批量页表更新、后台写回、常驻索引发布，以及保留映射的 durable／memory checkpoint。
+当前实现由 ext4 文件语义、分层存储和定制 DAX 设备组成：修改进入本代私有池，checkpoint 封存池并接入下一代。前三轮优化已经完成索引共享、撤销懒 mmap、无映射写入快路径、缓冲缩减和描述压缩，设计与结果集中在 [历史优化](improvement/history/README.md)。
 
-本轮新增基础索引共享、按需加载与懒 mmap，完整实现、测试和结果见[索引与映射优化](improvement/20261109-index-and-mmap/README.md)。
+[下一版计划](improvement/20261112-overlaybd-native/README.md)基于 OverlayBD 原生私有写层和原位封层，将普通私有页、写回与持久索引交回原生实现，在 checkpoint 完成共享转换。该路线目前处于文档规划阶段。
 
 | 入口 | 内容 |
 | --- | --- |
-| [文档目录](docs/README.md) | 总体架构、实现要点、构建、验证及技术细节 |
-| [实验结果](performance/README.md) | 当前 P20 与 OverlayBD 的配置、读写、内存及 checkpoint 数据 |
-| [后续实验](performance/NEXT_EXPERIMENTS.md) | 完整读写矩阵、多实例内存、memory checkpoint 的补测顺序 |
-| [实验工具](benchmarks/README.md) | 稳定的运行、诊断与汇总入口 |
+| [项目文档](docs/README.md) | 当前架构、内存与 IO 分解、演进、构建和语义验证 |
+| [性能实验](performance/README.md) | 关键实验脚本、配置、逐轮数据与结果 |
+| [优化目录](improvement/README.md) | 合并后的历史记录与下一版阶段计划 |
+| [底层实验支持](benchmarks/README.md) | 工作负载、VM 支持和诊断入口 |
 
 ```text
 src/                  Rust 存储、索引、持久化及服务
@@ -21,9 +21,10 @@ linux/qemu/           共享设备、池绑定及 checkpoint 控制
 linux/host-kvm/       保留映射的宿主封存支持
 linux/env/            内核与 guest 环境构建
 tests/                存储、单元、guest 与恢复测试
-benchmarks/           负载、采集工具及 experiments/ 实验入口
-docs/                 当前实现文档
-performance/          当前实验结果、配置、证据和补测方案
+benchmarks/           底层负载、支持代码与诊断
+docs/                 当前实现与分析
+performance/          关键实验脚本、输入、数据与结果
+improvement/          历史优化与下一版实施计划
 ```
 
 在本目录执行：
@@ -34,4 +35,4 @@ cargo build --release --features ublk --bins
 python3 -m unittest discover -s tests/unit -v
 ```
 
-完整构建见[构建环境](docs/details/build.md)，文件系统验证见[测试方案](docs/TESTING.md)。构建产物、临时 VM 盘和新样本分别放在 `build/`、`runtime/`、`results/`。历史优化计划和原始阶段目录保存在 Git 历史，整理前版本为 `754ece0`。
+完整构建见[构建环境](docs/BUILD.md)，文件系统验证见[语义验证](docs/TESTING.md)。构建产物、临时 VM 盘和新样本分别放在 `build/`、`runtime/`、`results/`。

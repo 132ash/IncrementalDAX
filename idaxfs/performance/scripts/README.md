@@ -1,39 +1,16 @@
-# Agent 对比脚本
+# 实验工具
 
-从 `incremental-dax/` 执行，具体步骤见[TESTING](../TESTING.md)。默认比较当前 IDAX 和 OverlayBD，3 个任务、1/4 VM、5 轮计时与 3 轮内存观测。
+执行命令见[TESTING.md](../TESTING.md)。默认只运行Prettier的1/4 VM关键对照，两个系统各3轮计时和3轮内存。
 
-```bash
-python3 performance/scripts/run.py --dry-run
-python3 performance/scripts/run.py --output performance/results/agent-files-20261110
-python3 performance/scripts/report.py performance/results/agent-files-20261110
-```
-
-| 文件 | 职责 |
+| 脚本 | 职责 |
 | --- | --- |
-| `workloads.py` | 完整源码上的浏览、原编辑和复现输入命令 |
-| `prepare.py` | 导出任务提交、制作两边共用镜像、生成字节参考 |
-| `run.py` | 预览、构建检查、配对顺序、环境保存恢复和运行目录清理 |
-| `session.py` | 当前 IDAX/OverlayBD VM、两次 checkpoint、生产者退出后的独立读回 |
-| `guest.py` | 相同文件命令计时、checkpoint 握手和内容验收 |
-| `memory.py` | QEMU/后端 PSS、宿主缓存和物理页去重；由运行器以 sudo 调用 |
-| `report.py` | 覆盖和清理验收、组级统计、配对差、Markdown/CSV |
-| `cleanup.py` | 旧测试残留的定向归档清理；默认只预览 |
-| `tests/` | 计划覆盖、配对统计和内存去重的单元测试 |
+| run.py、session.py、guest.py | 配对工作区运行、VM与checkpoint适配、guest命令 |
+| workloads.py、prepare.py | 固定负载、共用输入和逐字节参考 |
+| focused.py、focused_guest.py、io_probe.c | IO/fsync、mmap别名、16代生命周期 |
+| memory.py | 阶段边界的PSS、backing驻留及物理页去重 |
+| report.py、breakdown.py | 逐轮统计和启动/checkpoint/内存分解 |
+| sample.py | 每组独立控制进程入口 |
+| runtime.py | 测量记录写入与实验运行目录释放 |
+| tests/ | 配对统计、计划和内存计算校验 |
 
-`prepare.py` 可单独生成输入：`--app sphinx --source build/agent-sources/sphinx --output runtime/runs/source-fixture`。正式运行器自动完成该步骤并清理输入盘。
-
-## 输出
-
-```text
-results/<批次>/
-  plan.json, builds.json, environment-*.json
-  inputs/<任务>/                 命令、编辑脚本、内容参考
-  samples/<任务>-<VM数>-<模式>-<轮次>-<系统>/
-    summary.json, cleanup.json, records.json
-    records.tar.xz               控制消息、guest/后端日志和描述
-    memory-*.json                仅内存观测轮
-  summary.json, analysis.json, samples.csv, RESULTS.md
-  runtime-cleanup.json
-```
-
-每个工作区的命令和 checkpoint 明细先保留，再按组汇总。进程仍在使用运行目录时，清理保留目录并报错。旧 `benchmarks/` 为已有底层工具、回归测试和历史微基准服务；本轮入口全部在这里。
+`fixtures/` 的固定输入位于脚本目录之外。运行器复用 `benchmarks/support`、`tests/guest/shared` 和 `linux/qemu` 的现有接口。存储输入中的 `normalized/manifest.json` 是当前镜像视图描述，由fixture工具生成并由Session读取。

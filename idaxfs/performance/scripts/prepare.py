@@ -11,8 +11,8 @@ import subprocess
 import tarfile
 import time
 
-from workloads import ROOT, FROZEN, CASES, manifest, create_input_script
-from cleanup import save
+from workloads import ROOT, FROZEN, CASES, workload, create_input_script
+from runtime import save
 
 
 def cached_bytes(path):
@@ -74,7 +74,7 @@ def command_outputs(steps, checkout, tools, worker):
 
 def prepare(app, source, directory, binaries, filesystem_bytes=1 << 30):
     started = time.perf_counter_ns()
-    spec = manifest(app)
+    spec = workload(app)
     directory.mkdir(parents=True, exist_ok=False)
     tree, tools = directory / 'tree', directory / 'tools'
     checkout = tree / 'repo'
