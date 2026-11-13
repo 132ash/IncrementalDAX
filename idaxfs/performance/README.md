@@ -12,3 +12,5 @@
 | [fixtures/](fixtures/) | 三个历史 Agent 任务的固定修改输入 |
 
 优化阶段的设计和结果统一见 [improvement/history](../improvement/history/README.md)。系统架构、构建和功能验证见 [docs](../docs/README.md)。
+
+原生路线 P1 的独立入口为 `scripts/native_e1.py`；配置、五组配对结果、同步重开与性能分解见 [native P1 结果](../improvement/20261112-overlaybd-native/RESULTS.md)。

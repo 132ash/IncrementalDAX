@@ -23,6 +23,9 @@ use tokio::sync::Mutex;
 #[cfg(feature = "ublk")]
 #[path = "support/ublk.rs"]
 mod ublk;
+#[cfg(feature = "ublk")]
+#[path = "support/native.rs"]
+mod native;
 
 #[derive(Default, Serialize)]
 struct RequestStats {
@@ -781,6 +784,10 @@ fn write_control_response(stream: impl Write, value: &Value) -> Result<()> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
+    #[cfg(feature = "ublk")]
+    if args.get(1).is_some_and(|arg| arg.starts_with("native-")) {
+        return native::main(&args[1..]);
+    }
     ensure!(
         args.len() >= 5,
         "usage: idax-overlaybd DIRECTORY NBD_SOCKET CONTROL_SOCKET LENGTH [--ublk [--ublk-depth=N] [--ublk-buffer-bytes=N]]"

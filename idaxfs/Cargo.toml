@@ -12,7 +12,7 @@ anyhow = "1"
 libc = "0.2"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
-overlaybd = { path = "../baselines/AgentENV/storage/overlaybd", default-features = false, optional = true }
+overlaybd = { path = "../baselines/AgentENV/storage/overlaybd", default-features = false, features = ["skip-layer-digest"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "sync"], optional = true }
 uvm-ublk = { path = "../baselines/AgentENV/storage/ublk", optional = true }
 storage-util = { path = "../baselines/AgentENV/storage/util", features = ["io-uring"], optional = true }

@@ -6,6 +6,7 @@
 | --- | --- |
 | run.py、session.py、guest.py | 配对工作区运行、VM与checkpoint适配、guest命令 |
 | workloads.py、prepare.py | 固定负载、共用输入和逐字节参考 |
+| native_e1.py、native_guest.py | 原生 P1 配对 IO、双队列同步重开及运行目录清理 |
 | focused.py、focused_guest.py、io_probe.c | IO/fsync、mmap别名、16代生命周期 |
 | memory.py | 阶段边界的PSS、backing驻留及物理页去重 |
 | report.py、breakdown.py | 逐轮统计和启动/checkpoint/内存分解 |

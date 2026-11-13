@@ -1,5 +1,11 @@
 # 设计演进与保留结论
 
+## 2026-11-13：OverlayBD native P1
+
+增加 `idax-overlaybd native-*` 独立模式，使用普通 ext4/page cache 与原生 LogStructured data/index；FLUSH/FUA 共用跨队列同步屏障。增加 native 来源类型和索引查询，持有不可变来源引用并核对 active upper 优先级。本地构建关闭内容摘要和预合并索引摘要缓存。
+
+E1 五组配对、双队列同步重开及 Rust/Python 回归通过。配置、逐轮数值与瓶颈分解见 [P1 结果](../improvement/20261112-overlaybd-native/RESULTS.md)。P2 共享缓存、P3 checkpoint 和 P4 部署验证待实现。
+
 本页串联当前设计的来源。优化数据集中在 [历史结果](../improvement/history/RESULTS.md)和[性能结果](../performance/RESULTS.md)，当前机制见[架构](ARCHITECTURE.md)。
 
 | 阶段 | 设计变化 | 实测或实现留下的结论 |

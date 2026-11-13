@@ -12,7 +12,7 @@ ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'Cargo.toml').is
 
 
 class OverlayBD:
-    def __init__(self, work, raw, io_engine=0, packed=None, binary=None):
+    def __init__(self, work, raw, io_engine=0, packed=None, binary=None, cpu_affinity=None):
         self.work, self.devices = work, []
         self.socket_dir = tempfile.TemporaryDirectory(prefix='idax-cmp-')
         self.socket = Path(self.socket_dir.name) / 'ublk.sock'
@@ -28,7 +28,10 @@ class OverlayBD:
             subprocess.run([str(ROOT / 'target/release/comparison-overlaybd-fixture'),
                             'pack', str(raw), str(packed)], check=True)
         binary = binary or ROOT / 'build/agentenv-target/release/uvm-ublk-daemon'
-        self.process = subprocess.Popen(['sudo', '-n', str(binary),
+        command = ['sudo', '-n']
+        if cpu_affinity:
+            command += ['taskset', '-c', ','.join(map(str, cpu_affinity))]
+        self.process = subprocess.Popen([*command, str(binary),
             '--socket-path', str(self.socket), '--global-config', str(self.config),
             '--resize-global-config', str(self.config), '--metrics-listen-addr', '',
             '--log-level', 'warn'], stdout=self.log, stderr=subprocess.STDOUT)
