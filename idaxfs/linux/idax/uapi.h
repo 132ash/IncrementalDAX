@@ -198,6 +198,7 @@ struct idax_native_install {
     __u32 count;
     __u64 extents, installed, reserved;
 };
+#define IDAX_NATIVE_HANDOFF 1ULL /* reserved: preserve shared and absent entries */
 #define IDAX_NATIVE_INSTALL _IOWR('I', 41, struct idax_native_install)
 struct idax_native_status {
     __s32 fd;
@@ -207,6 +208,8 @@ struct idax_native_status {
 #define IDAX_NATIVE_STATUS _IOWR('I', 42, struct idax_native_status)
 struct idax_native_profile { __u64 values[10]; };
 #define IDAX_NATIVE_PROFILE _IOR('I', 43, struct idax_native_profile)
+struct idax_native_handoff_profile { __u64 values[8]; };
+#define IDAX_NATIVE_HANDOFF_PROFILE _IOR('I', 44, struct idax_native_handoff_profile)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

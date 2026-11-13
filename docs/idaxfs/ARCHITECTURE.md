@@ -1,14 +1,14 @@
 # 实现架构
 
-本文先介绍 native P1/P2 入口，再保留 P20 及三轮内存、读写优化后的池实现记录。
+本文先介绍 native P1–P4 入口，再保留 P20 及三轮内存、读写优化后的池实现记录。
 
-## native P1/P2
+## native P1–P4
 
 `idax-overlaybd native-*` 使用普通 ext4 与 OverlayBD 原生 LogStructured data/index。P2 将不可变来源条目放入同一 inode 的 `mapping->i_pages`，第一次修改后由普通私有 folio 接管缓存所有权、dirty/writeback 与回收。只读来源按 native index 的连续 run 解析，经 `SCM_RIGHTS` 传递文件引用；来源设备页采用独立 owner 引用，在来源与 PTE/GUP 引用退出、最后 put 完成后撤销登记。
 
 已有映射通过原生 VMA 树处理；连续完整覆盖按 256 KiB 批量撤销映射，全部私有化后以 64 页 fault-around 恢复驻留 folio。实现细节见 [native 设计](../improvement/20261112-overlaybd-native/DESIGN.md)，检查入口见 [E2](../improvement/20261112-overlaybd-native/TESTING.md#e2-共享与首次-cow)。
 
-G2 在 `schedutil` 主配置下完成，E2、规定的 E1 私有热读/同步回归与 KASAN/lockdep 检查通过。完整 E1 扩展回归和 governor 敏感性中的未达标项见[阶段结果](../improvement/20261112-overlaybd-native/RESULTS.md)。本轮按用户要求止于 G2；P3 checkpoint 和 P4 完整 VM 部署未开始。以下各节记录历史池路径。
+G2 在 `schedutil` 主配置下完成，E2、规定的 E1 私有热读/同步回归与 KASAN/lockdep 检查通过。完整 E1 扩展回归和 governor 敏感性中的未达标项见[阶段结果](../improvement/20261112-overlaybd-native/RESULTS.md)。P3 用原 upper inode 原位 seal、native index 复用与持久配置发布完成 checkpoint；缓存交接保留未变化的共享条目，并将驻留 clean folio 转为 sealed 来源。P4 按实际来源登记/释放描述，使用 free-page reporting 归还空闲 RAM，通过 QEMU VMState 保存和校验外部来源绑定。详细语义见 [原生 checkpoint 与完整 VM 恢复](NATIVE-CHECKPOINT.md)。以下各节记录历史池路径。
 
 ## 历史池实现：职责和数据路径
 

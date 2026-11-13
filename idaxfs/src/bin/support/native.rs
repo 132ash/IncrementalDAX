@@ -272,6 +272,7 @@ fn initialize(directory: &Path, length: u64, lowers: &[String]) -> Result<()> {
 }
 async fn open(directory: &Path) -> Result<Arc<ImageFile>> {
     let service = ImageService::from_config_path(directory.join("global.json")).await?;
+    ImageFile::recover_native_snapshot(&directory.join("image.json"), &service).await?;
     Ok(Arc::new(
         service
             .create_image_file(directory.join("image.json"))
@@ -310,6 +311,10 @@ pub fn main(args: &[String]) -> Result<()> {
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
+        // Parallel lower-file opens use Tokio's blocking pool. Bound that pool
+        // independently of snapshot depth so restored consumers have a fixed
+        // thread/stack budget; data IO continues through the io_uring queues.
+        .max_blocking_threads(4)
         .enable_all()
         .build()?;
     let image = runtime.block_on(open(directory))?;
@@ -384,6 +389,14 @@ pub fn main(args: &[String]) -> Result<()> {
                                 let _guard = target.barrier.write().await;
                                 sources::resolve(&target.image, &request).await
                             }),
+                            Some("checkpoint") => runtime.block_on(async {
+                                let _guard = target.barrier.write().await;
+                                let snapshot = target
+                                    .image
+                                    .native_snapshot(&directory.join("image.json"))
+                                    .await?;
+                                Ok(serde_json::to_value(snapshot)?.into())
+                            }),
                             _ => bail!("unknown native control operation"),
                         }
                     })();
@@ -414,6 +427,75 @@ pub fn main(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_checkpoint_recovery_and_in_place_isolation() -> Result<()> {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            for cut in ["partial", "sealed", "published"] {
+                let tmp = tempfile::tempdir()?;
+                initialize(tmp.path(), 32768, &[])?;
+                let image = open(tmp.path()).await?;
+                image.write_at(0, &[0x31; 8192]).await?;
+                image.sync().await?;
+                let data = tmp.path().join("upper.data");
+                let inode = fs::metadata(&data)?.ino();
+                let payload = fs::read(&data)?;
+                if cut == "partial" {
+                    // A truncated index/trailer append cannot change payload
+                    // locations recorded by the synced writable index.
+                    fs::OpenOptions::new()
+                        .append(true)
+                        .open(&data)?
+                        .write_all(&[0xee; 1237])?;
+                    fs::set_permissions(&data, fs::Permissions::from_mode(0o444))?;
+                } else if cut == "sealed" {
+                    image.close_seal(&data).await?;
+                    fs::File::open(&data)?.sync_all()?;
+                } else {
+                    let snapshot = image
+                        .native_snapshot(&tmp.path().join("image.json"))
+                        .await?;
+                    assert_eq!(snapshot.payload_copy_bytes, 0);
+                }
+                drop(image);
+                let recovered = open(tmp.path()).await?;
+                assert_eq!(&recovered.read_at(0, 8192).await?[..], &[0x31; 8192]);
+                assert_eq!(fs::metadata(&data)?.ino(), inode);
+                assert!(fs::read(&data)?.starts_with(&payload));
+                for generation in 0..16u8 {
+                    let expected = vec![0x40 + generation; 4096];
+                    recovered.write_at(4096, &expected).await?;
+                    recovered.sync().await?;
+                    let snapshot = recovered
+                        .native_snapshot(&tmp.path().join("image.json"))
+                        .await?;
+                    let service =
+                        ImageService::from_config_path(tmp.path().join("global.json")).await?;
+                    let frozen = service.create_image_file(&snapshot.snapshot_config).await?;
+                    let runs = frozen.source_runs(4096, 4096).await?;
+                    assert!(!runs.is_empty());
+                    recovered.write_at(4096, &[0x7f; 4096]).await?;
+                    assert_eq!(&frozen.read_at(4096, 4096).await?[..], expected.as_slice());
+                    assert_eq!(&recovered.read_at(0, 4096).await?[..], &[0x31; 4096]);
+                }
+                // A checkpoint with no intervening write must still preserve
+                // the lower tags and be independently reopenable.
+                for _ in 0..2 {
+                    let snapshot = recovered
+                        .native_snapshot(&tmp.path().join("image.json"))
+                        .await?;
+                    let service =
+                        ImageService::from_config_path(tmp.path().join("global.json")).await?;
+                    let frozen = service.create_image_file(&snapshot.snapshot_config).await?;
+                    assert_eq!(&frozen.read_at(4096, 4096).await?[..], &[0x7f; 4096]);
+                }
+            }
+            Ok(())
+        })
+    }
     #[test]
     fn flush_has_no_range_and_sector_overflow_is_rejected() {
         let desc = |op, sector, count| ublk_sys::ublksrv_io_desc {

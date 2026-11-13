@@ -890,6 +890,8 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_native_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_PROFILE)
         return idax_native_profile_ioctl(arg);
+    if (cmd == IDAX_NATIVE_HANDOFF_PROFILE)
+        return idax_native_handoff_profile_ioctl(arg);
     if (cmd == IDAX_NATIVE_STATUS) {
         struct idax_native_status a;
         struct file *target;

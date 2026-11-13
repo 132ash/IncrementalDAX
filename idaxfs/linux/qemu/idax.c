@@ -12,6 +12,7 @@
 #include "sysemu/kvm.h"
 #include "monitor/monitor.h"
 #include "migration/blocker.h"
+#include "migration/vmstate.h"
 #include "idax-protocol.h"
 
 typedef struct Binding {
@@ -24,6 +25,11 @@ typedef struct Binding {
     int fd, lease;
 } Binding;
 
+typedef struct NativeBindingState {
+    bool ready;
+    uint64_t generation, layer, offset, length, file_offset, refs, device, inode;
+} NativeBindingState;
+
 typedef struct IDaxState {
     PCIDevice parent;
     MemoryRegion control, data, backing;
@@ -31,6 +37,9 @@ typedef struct IDaxState {
     Binding bindings[IDAX_MAX_BINDINGS];
     uint64_t selected, generation, result, capacity;
     Error *migration_blocker;
+    bool external_sources;
+    uint64_t migration_capacity;
+    NativeBindingState saved[IDAX_MAX_BINDINGS];
 } IDaxState;
 
 #define TYPE_IDAX "incremental-dax"
@@ -647,6 +656,72 @@ static const MemoryRegionOps control_ops = {
     .impl = { .min_access_size = 8, .max_access_size = 8 },
 };
 
+static int native_pre_save(void *opaque)
+{
+    IDaxState *s = opaque;
+    unsigned i;
+    if (!s->external_sources) return -EINVAL;
+    s->migration_capacity = s->capacity;
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        Binding *b = &s->bindings[i];
+        if (b->pool || b->prepared || b->writable) return -EBUSY;
+        s->saved[i] = (NativeBindingState) { b->ready, b->generation,
+            b->layer, b->offset, b->length, b->file_offset, b->refs, b->device, b->inode };
+    }
+    return 0;
+}
+
+static int native_post_load(void *opaque, int version)
+{
+    IDaxState *s = opaque;
+    unsigned i;
+    if (!s->external_sources || s->migration_capacity != s->capacity) return -EINVAL;
+    /* The controller restores authorized read-only descriptors before loading
+     * RAM. A migration stream cannot introduce a path or rebind an identity. */
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        Binding *b = &s->bindings[i];
+        NativeBindingState *a = &s->saved[i];
+        if (b->ready != a->ready || b->pool || b->prepared || b->writable) return -EINVAL;
+        if (a->ready && (b->generation != a->generation || b->layer != a->layer ||
+            b->offset != a->offset || b->length != a->length ||
+            b->file_offset != a->file_offset || b->device != a->device || b->inode != a->inode))
+            return -EINVAL;
+    }
+    for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
+        s->bindings[i].refs = s->saved[i].refs;
+        s->bindings[i].generation = s->saved[i].generation;
+    }
+    return 0;
+}
+
+static const VMStateDescription native_binding_state = {
+    .name = "idax/native-binding", .version_id = 1, .minimum_version_id = 1,
+    .fields = (VMStateField[]) {
+        VMSTATE_BOOL(ready, NativeBindingState),
+        VMSTATE_UINT64(generation, NativeBindingState),
+        VMSTATE_UINT64(layer, NativeBindingState),
+        VMSTATE_UINT64(offset, NativeBindingState),
+        VMSTATE_UINT64(length, NativeBindingState),
+        VMSTATE_UINT64(file_offset, NativeBindingState),
+        VMSTATE_UINT64(refs, NativeBindingState),
+        VMSTATE_UINT64(device, NativeBindingState),
+        VMSTATE_UINT64(inode, NativeBindingState), VMSTATE_END_OF_LIST()
+    }
+};
+
+static const VMStateDescription native_vmstate = {
+    .name = "idax/native", .version_id = 1, .minimum_version_id = 1,
+    .pre_save = native_pre_save, .post_load = native_post_load,
+    .fields = (VMStateField[]) {
+        VMSTATE_PCI_DEVICE(parent, IDaxState),
+        VMSTATE_UINT64(migration_capacity, IDaxState),
+        VMSTATE_UINT64(selected, IDaxState), VMSTATE_UINT64(generation, IDaxState),
+        VMSTATE_UINT64(result, IDaxState),
+        VMSTATE_STRUCT_ARRAY(saved, IDaxState, IDAX_MAX_BINDINGS, 1,
+            native_binding_state, NativeBindingState), VMSTATE_END_OF_LIST()
+    }
+};
+
 static void realize(PCIDevice *pci, Error **errp)
 {
     IDaxState *s = IDAX(pci);
@@ -684,12 +759,15 @@ static void realize(PCIDevice *pci, Error **errp)
     pci_register_bar(pci, 2, PCI_BASE_ADDRESS_SPACE_MEMORY |
                      PCI_BASE_ADDRESS_MEM_TYPE_64 | PCI_BASE_ADDRESS_MEM_PREFETCH,
                      &s->data);
-    error_setg(&s->migration_blocker, "A9 bindings require explicit restore; migration unsupported");
-    migrate_add_blocker(&s->migration_blocker, &error_fatal);
+    if (!s->external_sources) {
+        error_setg(&s->migration_blocker, "Enable external-sources for native binding restoration");
+        migrate_add_blocker(&s->migration_blocker, &error_fatal);
+    }
 }
 
 static Property properties[] = {
     DEFINE_PROP_SIZE("aperture-size", IDaxState, capacity, IDAX_CAPACITY),
+    DEFINE_PROP_BOOL("external-sources", IDaxState, external_sources, false),
     DEFINE_PROP_END_OF_LIST(),
 };
 
@@ -704,6 +782,7 @@ static void class_init(ObjectClass *klass, void *data)
     pc->class_id = PCI_CLASS_MEMORY_RAM;
     dc->desc = "Experimental immutable layered DAX export";
     dc->hotpluggable = false;
+    dc->vmsd = &native_vmstate;
     device_class_set_props(dc, properties);
 }
 

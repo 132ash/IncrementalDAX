@@ -57,3 +57,9 @@
 | Xarray #6992 | 320 | 7,473,837 | xarray/core/dataset.py |
 
 固定任务版本与编辑保存在 `fixtures/<任务>/workload.json`、`edit.py`、`original-source`。默认使用Prettier验证小文件、搜索和共享；另两个任务保留历史复现输入。
+
+## Native P3/P4 配置
+
+原生阶段采用 4 vCPU、3072 MiB RAM、1 GiB ext4、`noatime`，单 ublk 队列和 4 MiB 缓冲。vCPU 固定宿主 2/4/6/8，后端 10/12，模拟线程 14/16；`schedutil`、KSM 关闭。双方启用同样的 free-page reporting/hint；报告最小 order 和 3 秒内存稳定窗口写入每次 config。来源按 128 KiB 最小文件策略选择，25,804 B 源码保留普通缓存。冷/热 base 的条件分别记录，计时内不驱逐缓存。
+
+E3/E6 以完整连续流程与分段耗时配对，E4/E5 以扩大 PFN 并集计内存。完整 VM 保存/恢复独立记录，含外部来源绑定和恢复后实际读写。负载、字节量、耐久完成边界和正式配置见 [阶段报告](../improvement/20261112-overlaybd-native/RESULTS.md#14-p3p4-实现与实验配置)。

@@ -72,3 +72,9 @@ cargo build --release --locked --manifest-path build/agentenv-durable-source/Car
 性能运行指定该目录下的 `uvm-ublk-daemon`。同步检查通过 fsync、fdatasync、O_DSYNC 和重开后的逐字节读回确认 data/index 持久化。checkpoint 使用原生 restack，封存 upper 并创建新 upper。
 
 实验命令及参数见 [performance/TESTING.md](../performance/TESTING.md)，当前配置见 [performance/CONFIGURATIONS.md](../performance/CONFIGURATIONS.md)。
+
+## Native P3/P4 构建与运行
+
+`linux/env/build-kernel.sh` 为 basic/KASAN 配置启用 `VIRTIO_BALLOON` 与 `PAGE_REPORTING`。重新构建 QEMU 以包含 `incremental-dax.external-sources=on` 和 native VMState。normal/native 默认保持迁移阻止；完整 VM 控制器显式开启外部来源恢复，并拒绝 writable/prepared binding。
+
+原生 checkpoint 的控制请求是 `{"operation":"checkpoint"}`，响应含 durable snapshot 配置、sealed 数据路径、代号、正文复制字节数和 seal/index/publish 分段。调用方在请求前冻结 ext4、完成驻留缓存交接后 thaw。接口语义见 [NATIVE-CHECKPOINT](NATIVE-CHECKPOINT.md)，成套构建与实验命令见 [P3/P4 测试入口](../improvement/20261112-overlaybd-native/TESTING.md#p3p4-native-checkpoint-与部署入口)。

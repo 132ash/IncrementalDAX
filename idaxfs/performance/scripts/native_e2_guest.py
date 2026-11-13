@@ -71,10 +71,10 @@ def layout(path):
     assert all(e[5]&~1==0 for e in entries), entries
     return dict(bytes=path.stat().st_size,extents=[dict(logical=e[0],physical=e[1],length=e[2]) for e in entries])
 
-def install(path, extents):
+def install(path, extents, handoff=False):
     values=(Extent*len(extents))(*(Extent(**e) for e in extents))
     with path.open('rb') as stream, open('/dev/idax-control','rb') as control:
-        a=Install(stream.fileno(),len(values),C.addressof(values),0,0)
+        a=Install(stream.fileno(),len(values),C.addressof(values),0,int(handoff))
         fcntl.ioctl(control,0xc0204929,a,True)
     return dict(installed=a.installed,**status(path))
 

@@ -45,11 +45,12 @@ def pss(pid):
 
 
 class Native:
-    def __init__(self, directory, packed, queues=1, reopen=False):
+    def __init__(self, directory, packed, queues=1, reopen=False, snapshot=None):
         self.directory = directory
         binary = ROOT / 'target/release/idax-overlaybd'
         if not reopen:
-            run(binary, 'native-init', directory, 1 << 30, packed / 'base.data')
+            lowers = [p['file'] for p in json.loads(Path(snapshot).read_text())['lowers']] if snapshot else [packed/'base.data']
+            run(binary, 'native-init', directory, 1 << 30, *lowers)
         self.log = (directory / 'service.log').open('a')
         self.process = subprocess.Popen(['sudo', '-n', 'taskset', '-c', '10,12', str(binary), 'native-serve', str(directory), str(queues)],
             stdout=self.log, stderr=subprocess.STDOUT)
@@ -98,31 +99,65 @@ class Native:
 
 
 class Guest:
-    def __init__(self, work, device, *, profile='basic', script='native_guest.py', shared_device=False):
+    def __init__(self, work, device, *, profile='basic', script='native_guest.py', shared_device=False, reporting=False,
+                 deferred=False, root_snapshot=None, external_sources=False, reporting_order=9,
+                 io_threads=0, mount_options='noatime', expedited_rcu=False, disable_thp=False):
         work.mkdir()
         init = (ROOT / 'benchmarks/guest/guest_init.sh').read_text().replace(
             'benchmarks/guest/guest.py', f'performance/scripts/{script}')
+        import shlex
+        init = init.replace('#!/bin/bash', '#!/bin/bash\nexport IDAX_NATIVE_MOUNT=' + shlex.quote(mount_options), 1)
+        if external_sources:
+            source = '/host/performance/scripts/' + script
+            local = '/run/native_checkpoint_guest.py'
+            body = f'python3 {local}; if [[ $? == 0 ]]; then echo CMP_GUEST_PASS; else echo CMP_GUEST_FAIL; fi; sync; /bin/busybox poweroff -f'
+            init = init.replace('python3 ' + source,
+                f'cp {source} {local}\nexec /bin/bash -c ' + shlex.quote(body))
         (work / 'init.sh').write_text(init)
         self.vm = vm_module.VM.__new__(vm_module.VM)
         self.channel = None
         try:
             affinity=os.sched_getaffinity(0)
             os.sched_setaffinity(0, {14,16})
+            old_thp = None
             try:
+                if disable_thp:
+                    import ctypes
+                    libc = ctypes.CDLL(None,use_errno=True)
+                    old_thp = libc.prctl(42,0,0,0,0)  # PR_GET_THP_DISABLE
+                    if old_thp < 0 or libc.prctl(41,1,0,0,0):
+                        raise OSError(ctypes.get_errno(),'disable QEMU THP')
                 self.vm.__init__(work, profile, vm_module.initrd(work, 'CMP', str((work/'init.sh').relative_to(ROOT))),
-                suite='CMP', drives=[device], drive_cache='none', idax_device=shared_device,
-                kernel_append='i8042.nokbd i8042.noaux idax.lazy_memmap=1', extra_args=[
+                suite='CMP', drives=[device], drive_cache='none', idax_device=shared_device, root_snapshot=root_snapshot,
+                kernel_append='i8042.nokbd i8042.noaux idax.lazy_memmap=1' +
+                    (f' page_reporting.page_reporting_order={reporting_order}' if reporting else '') +
+                    (' rcupdate.rcu_expedited=1' if expedited_rcu else ''), extra_args=[
+                    *(['-incoming', 'defer'] if deferred else []),
+                    *(['-global', 'incremental-dax.external-sources=on'] if external_sources else []),
+                    *(['-object', f'main-loop,id=mainloop,thread-pool-max={io_threads}'] if io_threads else []),
+                    *(['-object', 'iothread,id=reporter', '-device',
+                       'virtio-balloon-pci,free-page-reporting=on,free-page-hint=on,iothread=reporter'] if reporting else []),
                     '-machine', 'mem-merge=off', '-m', '3072', '-smp', '4',
                     '-device', 'virtio-serial-pci', '-chardev',
                     f'socket,id=bench,path={work / "control.sock"},server=on,wait=off',
                     '-device', 'virtserialport,chardev=bench,name=idax-bench'])
             finally:
-                os.sched_setaffinity(0, affinity)
+                try:
+                    if old_thp is not None and old_thp >= 0:
+                        if libc.prctl(41,old_thp,0,0,0):
+                            raise OSError(ctypes.get_errno(),'restore controller THP policy')
+                finally:
+                    os.sched_setaffinity(0, affinity)
             for item in self.vm.qmp.execute('query-cpus-fast'):
                 os.sched_setaffinity(item['thread-id'], {2 + 2 * item['cpu-index']})
+            if disable_thp:
+                status = Path(f'/proc/{self.vm.process.pid}/status').read_text()
+                assert any(line.split(':',1)[1].strip() == '0' for line in status.splitlines()
+                    if line.startswith('THP_enabled:')), 'QEMU THP remains enabled'
             self.channel = host_channel(work)
-            self.vm.qmp.execute('cont')
-            self.ready = self.channel.receive('READY')
+            if not deferred:
+                self.vm.qmp.execute('cont')
+                self.ready = self.channel.receive('READY')
         except Exception:
             self.close()
             raise

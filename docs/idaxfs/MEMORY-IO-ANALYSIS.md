@@ -1,8 +1,18 @@
 # 内存与 IO 成本分解
 
-分析日期：2026-11-12。当前实现采用 11 月 11 日优化后的默认 eager 设备描述与 4 MiB ublk 缓冲。实现机制见[架构](ARCHITECTURE.md)，历史阶段见[合并结果](../improvement/history/RESULTS.md)。
+以下编号第 1–8 节保留 2026-11-12 的历史池路径分析。当时实现采用 11 月 11 日优化后的默认 eager 设备描述与 4 MiB ublk 缓冲。实现机制见[架构](ARCHITECTURE.md)，历史阶段见[合并结果](../improvement/history/RESULTS.md)。
 
 主要成本为：**每 VM 固定 64 MiB 的设备页描述、活动池与持久 upper 的双份正文、自有私有页状态、重复持久化记录，以及大写集 checkpoint 的第二套索引构造。** 现有只读共享已经节省正文，但这些成本使小源码负载的总内存仍高于 OverlayBD。
+
+## Native P3/P4 当前成本
+
+native 已退出 active pool、自有私有页状态、重复恢复提交与持久 radix 构造。原位 seal 保留正文 inode/offset，index 由内存中的 native 映射构造；来源绑定按 inode 合并物理区间，设备描述随实际引用退出。机制见 [NATIVE-CHECKPOINT](NATIVE-CHECKPOINT.md)。
+
+四 VM 冷缓存实验中，checkpoint 后正文物理并集为 272 MiB；唯一必要版本为 `252 + 4×4 = 268 MiB`，另有仍在来源映射中的旧 base 前 4 MiB。扩大 PFN 并集的配对中位比为 0.6132，减少 38.7%。设备描述约 4.09 MiB/VM；固定开销的比较使用后端加控制器 PSS。
+
+大写集承担普通 folio 转不可变来源的交接成本。交付 basic #168 下，256 MiB 已有 mmap 覆盖的单对诊断中，native 暂停 441.886 ms，对照 231.168 ms；freeze 275.708 ms、后端 seal/index/发布 1.566 ms、来源绑定 28.385 ms、guest install 129.423 ms。install 内来源登记 32.928 ms、PTE 撤销 16.608 ms、逐页失效 42.643 ms；交接后的完整映射重访另需 206.804 ms。主要优化对象是写回/冻结、来源控制、批量缓存/PTE 交接与重访。
+
+Prettier 与 16 代生命周期包含双方相同的 free-page reporting。2 MiB 报告粒度留下的小块空闲 RAM 会造成 QEMU 匿名驻留波动；4 KiB 粒度的配对验证与完整组件分解见[当前阶段结果](../improvement/20261112-overlaybd-native/RESULTS.md#14-p3p4-实现与实验配置)。
 
 ## 1 数据和口径
 

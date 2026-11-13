@@ -8,18 +8,37 @@
 #include <linux/uio.h>
 #include <linux/moduleparam.h>
 #include <linux/ktime.h>
+#include <linux/swap.h>
 #include "view.h"
 #include "protocol.h"
 #include "page_map.h"
+
+/* Built-in file-cache integration uses the same XArray shadow-node accounting
+ * as mm/truncate.c while switching an ordinary mapping to native entries. */
+extern void workingset_update_node(struct xa_node *node);
 
 static bool profile;
 module_param(profile, bool, 0644);
 /* Diagnostic-only clocks. Normal measurements keep profile disabled. */
 static atomic64_t stats[10];
+static atomic64_t handoff_stats[8];
+enum { H_SCAN, H_KEEP_SHARED, H_PINNED, H_REGISTER_NS, H_UNMAP_NS,
+       H_INVALIDATE_NS, H_INSERT_NS, H_TOTAL_NS };
 enum { FULL_CALLS, COW_CALLS, PREPARE_NS, BEGIN_NS, END_NS, ALIAS_NS,
        COPY_NS, ALLOC_NS, TOTAL_NS, COW_NS };
 static u64 stamp(void) { return profile ? ktime_get_ns() : 0; }
 static void elapsed(unsigned n, u64 start) { if (start) atomic64_add(ktime_get_ns() - start, &stats[n]); }
+static void handoff_elapsed(unsigned n, u64 start)
+{
+    if (start) atomic64_add(ktime_get_ns() - start, &handoff_stats[n]);
+}
+long idax_native_handoff_profile_ioctl(void __user *arg)
+{
+    struct idax_native_handoff_profile a;
+    unsigned int i;
+    for (i = 0; i < ARRAY_SIZE(handoff_stats); i++) a.values[i] = atomic64_read(&handoff_stats[i]);
+    return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
+}
 long idax_native_profile_ioctl(void __user *arg)
 {
     struct idax_native_profile a;
@@ -43,13 +62,36 @@ struct native_entry {
     u64 started, copy_started;
 };
 
+static void destroy_native_retire_queue(void *queue)
+{
+    destroy_workqueue(queue);
+}
+
+/* Descriptor removal sleeps on memory-hotplug and RCU synchronization. A
+ * single ordered queue prevents many source/map jobs from each occupying a
+ * system worker while waiting for the same device locks. Create it only when
+ * native sources are used; ordinary-cache-only guests need no retire worker. */
+static int prepare_retire_queue(struct idax_device *d)
+{
+    struct workqueue_struct *queue;
+    int ret;
+    lockdep_assert_held(&d->lock);
+    if (d->native_retire_queue) return 0;
+    queue = alloc_ordered_workqueue("idax-native-retire", WQ_MEM_RECLAIM);
+    if (!queue) return -ENOMEM;
+    ret = devm_add_action_or_reset(&d->pci->dev, destroy_native_retire_queue, queue);
+    if (ret) return ret;
+    d->native_retire_queue = queue;
+    return 0;
+}
+
 static void native_source_release(struct work_struct *work)
 {
     struct native_source *s = container_of(to_delayed_work(work), struct native_source, release);
     /* PTEs have already been revoked. Short-term GUP may still own device
      * pages; keep the backing binding until those references also leave. */
     if (idax_pages_busy(s->dev, s->extent.offset, s->extent.length)) {
-        schedule_delayed_work(&s->release, msecs_to_jiffies(20));
+        queue_delayed_work(s->dev->native_retire_queue, &s->release, msecs_to_jiffies(20));
         return;
     }
     mutex_lock(&s->dev->lock);
@@ -62,7 +104,7 @@ static void native_source_release(struct work_struct *work)
 static void source_put(struct native_source *s)
 {
     if (refcount_dec_and_test(&s->refs))
-        schedule_delayed_work(&s->release, 0);
+        queue_delayed_work(s->dev->native_retire_queue, &s->release, 0);
 }
 static void entry_put(struct native_entry *e)
 {
@@ -396,8 +438,9 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
     u64 end = 0;
     unsigned int i;
     int ret;
+    u64 started = stamp(), work;
     if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
-    if (a.reserved || !a.count || a.count > IDAX_MAX_EXTENTS) return -EINVAL;
+    if (a.reserved & ~IDAX_NATIVE_HANDOFF || !a.count || a.count > IDAX_MAX_EXTENTS) return -EINVAL;
     file = fget(a.fd);
     if (!file) return -EBADF;
     mapping = file->f_mapping;
@@ -414,7 +457,10 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
     sources = kcalloc(a.count, sizeof(*sources), GFP_KERNEL);
     if (!sources) { ret = -ENOMEM; goto free_extents; }
     /* Validate and register source descriptors before taking inode locks. */
+    work = stamp();
     mutex_lock(&d->lock);
+    ret = prepare_retire_queue(d);
+    if (ret) goto unlock_device;
     for (i = 0; i < a.count; i++) {
         struct idax_extent *e = &extents[i];
         u64 base, length;
@@ -445,14 +491,32 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
         end = e->logical + e->length;
     }
     mutex_unlock(&d->lock);
+    handoff_elapsed(H_REGISTER_NS, work);
+    if (a.reserved & IDAX_NATIVE_HANDOFF)
+        lru_add_drain_all();
     inode_lock(file_inode(file));
     ret = filemap_write_and_wait(mapping);
     if (ret) goto unlock_inode;
     filemap_invalidate_lock(mapping);
-    ret = invalidate_inode_pages2(mapping);
-    if (ret) goto unlock_mapping;
-    if (!mapping_empty(mapping)) { ret = -EBUSY; goto unlock_mapping; }
-    set_bit(AS_IDAX_NATIVE, &mapping->flags);
+    if (!(a.reserved & IDAX_NATIVE_HANDOFF)) {
+        ret = invalidate_inode_pages2(mapping);
+        if (ret) goto unlock_mapping;
+        if (!mapping_empty(mapping)) { ret = -EBUSY; goto unlock_mapping; }
+    }
+    if (!mapping_idax_native(mapping)) {
+        XA_STATE(xas, &mapping->i_pages, 0);
+        void *value;
+        /* Ordinary mappings may contain workingset shadow values. They must
+         * leave before the native value interpretation becomes visible. */
+        xas_set_update(&xas, workingset_update_node);
+        spin_lock(&mapping->host->i_lock);
+        xas_lock_irq(&xas);
+        xas_for_each(&xas, value, ULONG_MAX)
+            if (xa_is_value(value)) xas_store(&xas, NULL);
+        set_bit(AS_IDAX_NATIVE, &mapping->flags);
+        xas_unlock_irq(&xas);
+        spin_unlock(&mapping->host->i_lock);
+    }
     mapping_set_folio_order_range(mapping, 0, 0);
     a.installed = 0;
     for (i = 0; i < a.count; i++) {
@@ -460,8 +524,57 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
         struct native_source *source = sources[i];
         u64 pos;
         for (pos = 0; pos < extent->length; pos += PAGE_SIZE) {
-            struct native_entry *e = kzalloc(sizeof(*e), GFP_KERNEL);
+            struct native_entry *e;
             pgoff_t index = (extent->logical + pos) >> PAGE_SHIFT;
+            if (a.reserved & IDAX_NATIVE_HANDOFF) {
+                void *old = xa_load(&mapping->i_pages, index);
+                struct folio *folio;
+                bool busy;
+                if (profile) atomic64_inc(&handoff_stats[H_SCAN]);
+                /* The invalidate lock excludes file faults and fills. Clean
+                 * pinned folios remain ordinary cache; their references and
+                 * accounting stay with Linux. Unchanged shared PTEs survive. */
+                if (!old || xa_is_value(old)) {
+                    if (old && profile) atomic64_inc(&handoff_stats[H_KEEP_SHARED]);
+                    continue;
+                }
+                folio = filemap_get_folio(mapping, index);
+                if (IS_ERR(folio)) continue;
+                /* A write pin must keep the authoritative ordinary folio.
+                 * Revoke file PTEs before testing references so fast GUP cannot
+                 * acquire a new write pin after this check. Faults are excluded
+                 * by the mapping invalidate lock. */
+                if (folio_test_mlocked(folio) || folio_order(folio)) {
+                    folio_put(folio);
+                    if (profile) atomic64_inc(&handoff_stats[H_PINNED]);
+                    continue;
+                }
+                work = stamp();
+                if (mapping_mapped(mapping))
+                    unmap_mapping_pages(mapping, index, 1, false);
+                handoff_elapsed(H_UNMAP_NS, work);
+                folio_lock(folio);
+                busy = folio->mapping != mapping || folio_test_dirty(folio) ||
+                    folio_test_writeback(folio) || folio_maybe_dma_pinned(folio) ||
+                    folio_ref_count(folio) > 2 + folio_test_private(folio);
+                folio_unlock(folio);
+                folio_put(folio);
+                if (busy) {
+                    if (profile) atomic64_inc(&handoff_stats[H_PINNED]);
+                    continue;
+                }
+                work = stamp();
+                ret = invalidate_inode_pages2_range(mapping, index, index);
+                handoff_elapsed(H_INVALIDATE_NS, work);
+                if (ret == -EBUSY) {
+                    if (profile) atomic64_inc(&handoff_stats[H_PINNED]);
+                    ret = 0;
+                    continue;
+                }
+                if (ret) break;
+            }
+            work = stamp();
+            e = kzalloc(sizeof(*e), GFP_KERNEL);
             if (!e) { ret = -ENOMEM; break; }
             e->source = source;
             e->pfn = (d->physical + extent->offset + pos) >> PAGE_SHIFT;
@@ -474,6 +587,7 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
             xa_unlock_irq(&mapping->i_pages);
             if (ret) { entry_put(e); break; }
             a.installed++;
+            handoff_elapsed(H_INSERT_NS, work);
         }
         if (ret) break;
     }
@@ -496,5 +610,6 @@ free_extents:
     kvfree(extents);
 put_file:
     fput(file);
+    handoff_elapsed(H_TOTAL_NS, started);
     return ret;
 }

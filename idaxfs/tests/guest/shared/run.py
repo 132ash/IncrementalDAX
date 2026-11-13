@@ -94,7 +94,7 @@ def fixture(work, image_mib=32, bench_pages=0):
 
 
 class VM:
-    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None, drive_cache="writeback", extra_args=(), idax_device=True, aperture_bytes=CAPACITY):
+    def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None, drive_cache="writeback", extra_args=(), idax_device=True, aperture_bytes=CAPACITY, root_snapshot=None):
         self.work = work
         self.suite = suite
         name = "peer" if peer else "main"
@@ -102,8 +102,11 @@ class VM:
         self.lines = queue.Queue()
         self.seen = []
         root = work / f"{name}.qcow2"
-        run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b",
-            ROOT / "runtime/images/guest-root.ext4", root)
+        if root_snapshot:
+            run('cp', '--reflink=auto', root_snapshot, root)
+        else:
+            run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b",
+                ROOT / "runtime/images/guest-root.ext4", root)
         self.socket = work / f"{name}.qmp"
         command = [str(qemu_path or ROOT / "build/qemu/qemu-system-x86_64"),
             "-machine", "q35,accel=kvm", "-cpu", "host", "-m", "1024", "-smp", "4",
@@ -116,7 +119,7 @@ class VM:
             "-nographic", "-no-reboot", "-nodefaults", "-serial", "stdio", "-monitor", "none",
             "-qmp", f"unix:{self.socket},server=on,wait=off", "-S",
             "-trace", f"enable=kvm_set_user_memory,file={work / (name + '-kvm.log')}",
-            "-drive", f"file={root},format=qcow2,if=virtio",
+            "-drive", f"file={root},format=qcow2,if=virtio,node-name=rootdisk",
             "-fsdev", f"local,id=host,path={ROOT},security_model=none,readonly=on",
             "-device", "virtio-9p-pci,fsdev=host,mount_tag=host"]
         if idax_device:
@@ -174,7 +177,8 @@ class VM:
                 self.process.kill()
                 self.process.wait()
         self.reader.join(timeout=5)
-        self.qmp.close()
+        if hasattr(self, 'qmp'):
+            self.qmp.close()
 
 
 def rejected(action, exception):

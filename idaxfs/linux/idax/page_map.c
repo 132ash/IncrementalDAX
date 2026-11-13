@@ -92,7 +92,7 @@ static void release_map(struct work_struct *work)
         return;
     }
     if (pages_busy(map)) {
-        schedule_delayed_work(&map->release, msecs_to_jiffies(20));
+        queue_delayed_work(d->native_retire_queue, &map->release, msecs_to_jiffies(20));
         mutex_unlock(&d->page_map_lock);
         return;
     }
@@ -110,7 +110,7 @@ static void put_map_locked(struct idax_page_map *map)
         map->release_queued = true;
         /* Coalesce source retirement outside the syscall which drops its
          * last cache entry. Memory hotplug removal can issue global TLB work. */
-        schedule_delayed_work(&map->release, msecs_to_jiffies(20));
+        queue_delayed_work(map->dev->native_retire_queue, &map->release, msecs_to_jiffies(20));
     }
 }
 

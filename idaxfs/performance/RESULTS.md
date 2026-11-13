@@ -1,6 +1,12 @@
 # 历史性能结果与关键瓶颈
 
-本页保存2026-11-09微基准和2026-11-10工作区实验。2026-11-11的内存优化结果统一见[历史优化汇总](../improvement/history/RESULTS.md)，2026-11-13的 native P1/P2 结果见[阶段报告](../improvement/20261112-overlaybd-native/RESULTS.md)。
+本页保存2026-11-09微基准和2026-11-10工作区实验。2026-11-11的内存优化结果统一见[历史优化汇总](../improvement/history/RESULTS.md)，2026-11-13的 native P1–P4 结果见[阶段报告](../improvement/20261112-overlaybd-native/RESULTS.md)。
+
+## 2026-11-13 native P3/P4
+
+原位 seal、durable 配置恢复、驻留缓存交接、范围生命周期和完整 VM 保存/恢复已实现。四 VM 冷缓存实验的 checkpoint 后扩大 PFN 并集比值为 **0.6132**，正文并集 **272 MiB**。Prettier 采用双方 4 KiB 空闲页报告，完整周期、工具、最终内存比值为 **1.0139、1.0171、0.9978**。E3 采用双方 expedited RCU，首次读改/连续两代比值 **0.9618/0.9598**；有序退休队列下 E5 两 VM 额外增长中位数 **−0.148 MiB**。完整 VM 流程计入恢复首读后，比值为 **0.9668**；两个消费者 256 MiB 正文对应同一组宿主 PFN。
+
+256 MiB 已有 mmap 覆盖的单对诊断中，暂停加重访为 **648.690/246.837 ms**，额外交接和缺页成本仍然明显。正式 E3/E5 配置、逐轮门槛、失败迭代及 breakdown 见[阶段报告第 14 节起](../improvement/20261112-overlaybd-native/RESULTS.md#14-p3p4-实现与实验配置)。
 
 ## 2026-11-13 native P2
 
@@ -8,7 +14,7 @@ G2 在 `schedutil` 主配置、basic #163 内核下完成。E2 五组配对中�
 
 完整 E1 扩展回归的 256 KiB 四线程写操作 P99 比值为 **1.2994**，超过 1.10 上限，记录为未达标。mapped-store 附加诊断的首次覆盖加重访比值为 **1.2288**；`performance` governor 的独立敏感性测量也有未达标项。各项分段成本和瓶颈见[完整结果](../improvement/20261112-overlaybd-native/RESULTS.md)。
 
-按用户要求，本轮在 G2 后停止；P3 原位 checkpoint、P4 部署内存与完整 VM 验证未开始。下文保留此前实验的配置和结论。
+P3/P4 后续实现与实测见本页上节；下文保留此前实验的配置和结论。
 
 ## 历史微基准揭示的核心成本
 

@@ -55,3 +55,7 @@ python3 performance/scripts/focused.py --kind chain --generations 16 --patterns 
 每批保留配置、逐轮测量、内容验证结果及必要分项。工作区汇总生成 `analysis.json` 与 `samples.csv`；重点实验保存 `summary.json`。`report.py` 只依赖 `plan.json` 和 `summary.json`，历史工作区批次可直接重新汇总。
 
 三轮性能结果按同轮配对计算，再按阶段阈值验收。出现退化时，只增加能区分原因的实验：首次/重复写区分转换成本，空PTE对照定位映射更新，冷/热首遍区分映射建立，fsync分项区分数据与索引提交，1/4 VM增量区分共享收益与每实例固定成本。
+
+## Native 原位封层与部署
+
+使用 `scripts/native_stages.py --stage e3|e4|e5|e6`、`scripts/native_vm.py` 和 `scripts/native_report.py`。完整命令、三对补至五对规则、KASAN pin 检查、恢复中断位置和 profile 解释见 [P3/P4 入口](../improvement/20261112-overlaybd-native/TESTING.md#p3p4-native-checkpoint-与部署入口)。结果写入显式指定的新目录；脚本删除 VM、ublk 和临时磁盘，保留 config、逐样本 JSON、CSV 与 cleanup。

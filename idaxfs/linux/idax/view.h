@@ -61,6 +61,7 @@ struct idax_device {
     struct dev_pagemap pgmap;
     struct xarray page_maps;
     struct mutex page_map_lock;
+    struct workqueue_struct *native_retire_queue;
     atomic64_t mapped_pages, page_map_ns, page_map_misses;
     bool lazy_memmap;
     struct mutex lock; /* control transactions and view lifetime */
@@ -84,6 +85,7 @@ void idax_release_ready(struct idax_view *);
 long idax_ready_ioctl(struct idax_device *, void __user *);
 long idax_native_ioctl(struct idax_device *, void __user *);
 long idax_native_profile_ioctl(void __user *);
+long idax_native_handoff_profile_ioctl(void __user *);
 int idax_stage(struct idax_view *, struct idax_checkpoint *);
 int idax_activate(struct idax_view *, struct idax_checkpoint *);
 void idax_cancel_stage(struct idax_view *);

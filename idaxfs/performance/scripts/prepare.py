@@ -72,7 +72,7 @@ def command_outputs(steps, checkout, tools, worker):
     return outputs
 
 
-def prepare(app, source, directory, binaries, filesystem_bytes=1 << 30):
+def prepare(app, source, directory, binaries, filesystem_bytes=1 << 30, *, normalize=True, workers=4):
     started = time.perf_counter_ns()
     spec = workload(app)
     directory.mkdir(parents=True, exist_ok=False)
@@ -105,19 +105,20 @@ def prepare(app, source, directory, binaries, filesystem_bytes=1 << 30):
     shutil.copy2(shutil.which('rg'), tools / 'rg')
     entries = [p for p in checkout.rglob('*') if p.is_file() and '.git' not in p.relative_to(checkout).parts]
     spec.update(repository_files=len(entries), repository_bytes=sum(p.stat().st_size for p in entries),
-                filesystem_bytes=filesystem_bytes, workers=4)
+                filesystem_bytes=filesystem_bytes, workers=workers)
     save(directory / 'workload.json', spec)
     raw = directory / 'base.ext4'
     with raw.open('xb') as stream:
         stream.truncate(spec['filesystem_bytes'])
     subprocess.run(['mkfs.ext4', '-q', '-F', '-b', '4096', '-N', '65536', '-J', 'size=32',
                     '-d', str(tree), str(raw)], check=True)
-    subprocess.run([str(binaries / 'idax-filesystem-fixture'), str(raw), str(directory / 'normalized')], check=True)
+    if normalize:
+        subprocess.run([str(binaries / 'idax-filesystem-fixture'), str(raw), str(directory / 'normalized')], check=True)
     subprocess.run([str(binaries / 'comparison-overlaybd-fixture'), 'pack', str(raw), str(directory / 'packed')], check=True)
     expected = directory / 'expected'
     expected.mkdir()
     # Run reference commands only during fixture preparation, outside all measurements.
-    for worker in range(4):
+    for worker in range(workers):
         subprocess.run(['git', 'reset', '--hard', '-q', 'HEAD'], cwd=checkout, env=env, check=True)
         (checkout / spec['example']).unlink(missing_ok=True)
         row = dict(browse=command_outputs(spec['browse'], checkout, tools, worker), turns=[])
