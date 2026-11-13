@@ -67,11 +67,11 @@ class Native:
             self.close()
             raise
 
-    def call(self, operation):
+    def call(self, operation, **arguments):
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(30)
             sock.connect(str(self.directory / 'control.sock'))
-            sock.sendall((json.dumps(dict(operation=operation)) + '\n').encode())
+            sock.sendall((json.dumps(dict(operation=operation, **arguments)) + '\n').encode())
             result = json.loads(sock.makefile('r').readline())
             if 'error' in result:
                 raise RuntimeError(result)
@@ -98,21 +98,26 @@ class Native:
 
 
 class Guest:
-    def __init__(self, work, device):
+    def __init__(self, work, device, *, profile='basic', script='native_guest.py', shared_device=False):
         work.mkdir()
         init = (ROOT / 'benchmarks/guest/guest_init.sh').read_text().replace(
-            'benchmarks/guest/guest.py', 'performance/scripts/native_guest.py')
+            'benchmarks/guest/guest.py', f'performance/scripts/{script}')
         (work / 'init.sh').write_text(init)
         self.vm = vm_module.VM.__new__(vm_module.VM)
         self.channel = None
         try:
-            self.vm.__init__(work, 'basic', vm_module.initrd(work, 'CMP', str((work/'init.sh').relative_to(ROOT))),
-                suite='CMP', drives=[device], drive_cache='none', idax_device=False,
-                kernel_append='i8042.nokbd i8042.noaux', extra_args=[
+            affinity=os.sched_getaffinity(0)
+            os.sched_setaffinity(0, {14,16})
+            try:
+                self.vm.__init__(work, profile, vm_module.initrd(work, 'CMP', str((work/'init.sh').relative_to(ROOT))),
+                suite='CMP', drives=[device], drive_cache='none', idax_device=shared_device,
+                kernel_append='i8042.nokbd i8042.noaux idax.lazy_memmap=1', extra_args=[
                     '-machine', 'mem-merge=off', '-m', '3072', '-smp', '4',
                     '-device', 'virtio-serial-pci', '-chardev',
                     f'socket,id=bench,path={work / "control.sock"},server=on,wait=off',
                     '-device', 'virtserialport,chardev=bench,name=idax-bench'])
+            finally:
+                os.sched_setaffinity(0, affinity)
             for item in self.vm.qmp.execute('query-cpus-fast'):
                 os.sched_setaffinity(item['thread-id'], {2 + 2 * item['cpu-index']})
             self.channel = host_channel(work)
@@ -253,7 +258,8 @@ def main():
     try:
         run('sudo', '-n', 'tee', '/sys/kernel/mm/ksm/run', input='0\n', text=True, stdout=subprocess.DEVNULL)
         save(args.output / 'config.json', dict(label='native-p1-e1', mode='semantics-only' if args.semantics_only else 'paired', kernel='basic', build='release',
-            vcpus=4, ram_mib=3072, filesystem_mib=1024, vcpu_host_cpus=[2,4,6,8], backend_host_cpus=[10,12], probe_guest_cpus=[0,1,2,3],
+            vcpus=4, ram_mib=3072, filesystem_mib=1024, vcpu_host_cpus=[2,4,6,8], backend_host_cpus=[10,12],
+            qemu_emulator_host_cpus=[14,16], probe_guest_cpus=[0,1,2,3],
             ublk_queues=1, ublk_depth=16, ublk_buffer_bytes=262144, buffer_budget_mib=4,
             ksm=False, drive_cache='none', cases=CASES, working_set_mib=256,
             completion='IO with periodic and final fsync; byte comparison outside timing',

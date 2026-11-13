@@ -1,6 +1,14 @@
 # 历史性能结果与关键瓶颈
 
-本页保存2026-11-09微基准和2026-11-10工作区实验。2026-11-11的内存优化结果统一见[历史优化汇总](../improvement/history/RESULTS.md)。下一轮按[OverlayBD原生路线计划](../improvement/20261112-overlaybd-native/README.md)推进。
+本页保存2026-11-09微基准和2026-11-10工作区实验。2026-11-11的内存优化结果统一见[历史优化汇总](../improvement/history/RESULTS.md)，2026-11-13的 native P1/P2 结果见[阶段报告](../improvement/20261112-overlaybd-native/RESULTS.md)。
+
+## 2026-11-13 native P2
+
+G2 在 `schedutil` 主配置、basic #163 内核下完成。E2 五组配对中，无 mmap 和已有 mmap 的首次覆盖加完整重访配对中位比值分别为 **0.5878、1.0322**；G2 规定的 E1 私有热读/同步五组回归与 KASAN/lockdep 检查通过。
+
+完整 E1 扩展回归的 256 KiB 四线程写操作 P99 比值为 **1.2994**，超过 1.10 上限，记录为未达标。mapped-store 附加诊断的首次覆盖加重访比值为 **1.2288**；`performance` governor 的独立敏感性测量也有未达标项。各项分段成本和瓶颈见[完整结果](../improvement/20261112-overlaybd-native/RESULTS.md)。
+
+按用户要求，本轮在 G2 后停止；P3 原位 checkpoint、P4 部署内存与完整 VM 验证未开始。下文保留此前实验的配置和结论。
 
 ## 历史微基准揭示的核心成本
 

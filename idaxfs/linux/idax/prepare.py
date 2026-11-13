@@ -98,13 +98,15 @@ def main():
         '0034-kcsan-concurrent-snapshots.patch',
         '0035-ext4-orphan-serialization.patch',
         '0036-device-and-percpu-snapshots.patch',
-        '0037-zone-device-flags-snapshot.patch')], MIGRATIONS)
+        '0037-zone-device-flags-snapshot.patch',
+        '0038-native-file-cache.patch')], MIGRATIONS)
     patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
     patch(qemu, ROOT / "linux/patches/0021-qemu-kvm-seal.patch")
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
-    for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "mmap.c", "page_map.c", "protocol.h", "uapi.h", "Makefile"):
+    for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "mmap.c", "page_map.c", "page_map.h", "native_cache.c", "protocol.h", "uapi.h", "Makefile"):
         copy_changed(ROOT / "linux/idax" / name, target / name)
+    copy_changed(ROOT / "linux/idax/native_cache.h", kernel / "include/linux/idax_native_cache.h")
     copy_changed(ROOT / "linux/qemu/idax.c", qemu / "hw/misc/idax.c")
     copy_changed(ROOT / "linux/idax/protocol.h", qemu / "hw/misc/idax-protocol.h")
     copy_changed(ROOT / "linux/qemu/idax.json", qemu / "qapi/idax.json")

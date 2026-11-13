@@ -82,6 +82,8 @@ const struct idax_extent *idax_lookup(struct idax_view *, u64);
 void idax_release_chunks(struct idax_view *);
 void idax_release_ready(struct idax_view *);
 long idax_ready_ioctl(struct idax_device *, void __user *);
+long idax_native_ioctl(struct idax_device *, void __user *);
+long idax_native_profile_ioctl(void __user *);
 int idax_stage(struct idax_view *, struct idax_checkpoint *);
 int idax_activate(struct idax_view *, struct idax_checkpoint *);
 void idax_cancel_stage(struct idax_view *);

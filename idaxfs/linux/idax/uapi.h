@@ -192,6 +192,21 @@ struct idax_memmap_stats {
     __u64 capacity, registered_pages, page_sizeof, metadata_bytes, regions, registration_ns;
 };
 #define IDAX_MEMMAP_STATS _IOR('I', 40, struct idax_memmap_stats)
+/* File-coordinate immutable runs, resolved from the frozen native index. */
+struct idax_native_install {
+    __s32 fd;
+    __u32 count;
+    __u64 extents, installed, reserved;
+};
+#define IDAX_NATIVE_INSTALL _IOWR('I', 41, struct idax_native_install)
+struct idax_native_status {
+    __s32 fd;
+    __u32 reserved;
+    __u64 shared_pages, private_pages;
+};
+#define IDAX_NATIVE_STATUS _IOWR('I', 42, struct idax_native_status)
+struct idax_native_profile { __u64 values[10]; };
+#define IDAX_NATIVE_PROFILE _IOR('I', 43, struct idax_native_profile)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
 #endif

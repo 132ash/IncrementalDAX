@@ -1,4 +1,6 @@
 //! Ordinary ext4 block IO backed only by OverlayBD's native writable index.
+#[path = "native_sources.rs"]
+mod sources;
 use anyhow::{bail, ensure, Context, Result};
 use async_trait::async_trait;
 use overlaybd::{
@@ -365,18 +367,31 @@ pub fn main(args: &[String]) -> Result<()> {
                 for stream in listener.incoming() {
                     let mut stream = stream?;
                     let mut line = String::new();
-                    BufReader::new(&stream).read_line(&mut line)?;
-                    let result = (|| -> Result<Value> {
+                    match BufReader::new(&stream).read_line(&mut line) {
+                        Ok(0) => continue,
+                        Ok(_) => {}
+                        Err(error) => {
+                            eprintln!("native control request: {error}");
+                            continue;
+                        }
+                    }
+                    let result = (|| -> Result<sources::Reply> {
                         let request: Value = serde_json::from_str(&line)?;
                         match request["operation"].as_str() {
-                            Some("metrics") => Ok(target.stats.value()),
-                            Some("shutdown") => Ok(json!({"shutdown":true})),
+                            Some("metrics") => Ok(target.stats.value().into()),
+                            Some("shutdown") => Ok(json!({"shutdown":true}).into()),
+                            Some("sources") => runtime.block_on(async {
+                                let _guard = target.barrier.write().await;
+                                sources::resolve(&target.image, &request).await
+                            }),
                             _ => bail!("unknown native control operation"),
                         }
                     })();
-                    let response = result.unwrap_or_else(|e| json!({"error":e.to_string()}));
-                    writeln!(stream, "{response}")?;
-                    if response["shutdown"] == true {
+                    let response = result.unwrap_or_else(|e| json!({"error":e.to_string()}).into());
+                    if let Err(error) = sources::send(&mut stream, &response) {
+                        eprintln!("native control reply: {error:#}");
+                    }
+                    if response.value["shutdown"] == true {
                         break;
                     }
                 }
@@ -588,6 +603,118 @@ mod tests {
                 drop(image);
                 let mut bytes = [0; 4096];
                 source.read_into(&mut bytes).await?;
+                assert_eq!(bytes, [0x31; 4096]);
+                Ok::<_, anyhow::Error>(())
+            })
+    }
+
+    #[test]
+    fn native_runs_cover_mixed_boundaries_and_export_the_held_inode() -> Result<()> {
+        use overlaybd::{
+            backend::local::LocalFile,
+            index_file::{create_file_rw, LayerInfo, PageSource},
+        };
+        use std::os::fd::FromRawFd;
+        use std::os::unix::fs::{FileExt, MetadataExt};
+        let tmp = tempfile::tempdir()?;
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(async {
+                let data = tmp.path().join("lower.data");
+                let lower = create_file_rw(LayerInfo::new(
+                    Arc::new(LocalFile::new(&data)?),
+                    Some(Arc::new(LocalFile::new(tmp.path().join("lower.index"))?)),
+                    65536,
+                ))
+                .await?;
+                lower.write_at(0, &[0x31; 32768]).await?;
+                lower.discard(32768, 8192).await?;
+                lower.write_at(40960, &[0x52; 512]).await?;
+                lower.close_seal().await?;
+                lower.sync().await?;
+                drop(lower);
+                let directory = tmp.path().join("image");
+                initialize(&directory, 65536, &[data.to_string_lossy().into_owned()])?;
+                let image = open(&directory).await?;
+                let runs = image.source_runs(0, 65536).await?;
+                assert_eq!(runs.len(), 3);
+                assert_eq!(runs.iter().map(|r| r.length).sum::<u64>(), 65536);
+                assert_eq!(runs[0].length, 32768);
+                assert!(matches!(runs[1].source, PageSource::Zero));
+                assert!(matches!(runs[2].source, PageSource::Buffered));
+                let reply = sources::resolve(&image, &json!({"offset":0,"length":65536})).await?;
+                assert_eq!(reply.files.len(), 1);
+                assert_eq!(reply.value["runs"][0]["kind"], "immutable");
+                // Receive the descriptor with only the first JSON byte, then read
+                // the remaining frame. Stream framing must not duplicate or lose
+                // the inode reference when data and ancillary messages are split.
+                let (mut sender, receiver) = std::os::unix::net::UnixStream::pair()?;
+                receiver.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;
+                sources::send(&mut sender, &reply)?;
+                let mut byte = [0u8; 1];
+                let mut control = [0usize; 8];
+                let mut iov = libc::iovec {
+                    iov_base: byte.as_mut_ptr().cast(),
+                    iov_len: byte.len(),
+                };
+                let mut message: libc::msghdr = unsafe { std::mem::zeroed() };
+                message.msg_iov = &mut iov;
+                message.msg_iovlen = 1;
+                message.msg_control = control.as_mut_ptr().cast();
+                message.msg_controllen = std::mem::size_of_val(&control);
+                let file = unsafe {
+                    assert_eq!(
+                        libc::recvmsg(receiver.as_raw_fd(), &mut message, libc::MSG_CMSG_CLOEXEC),
+                        1
+                    );
+                    assert_eq!(message.msg_flags & libc::MSG_CTRUNC, 0);
+                    let header = libc::CMSG_FIRSTHDR(&message);
+                    assert!(!header.is_null());
+                    assert_eq!((*header).cmsg_level, libc::SOL_SOCKET);
+                    assert_eq!((*header).cmsg_type, libc::SCM_RIGHTS);
+                    assert_eq!(
+                        (*header).cmsg_len,
+                        libc::CMSG_LEN(std::mem::size_of::<i32>() as _) as usize
+                    );
+                    fs::File::from_raw_fd(libc::CMSG_DATA(header).cast::<i32>().read_unaligned())
+                };
+                let mut frame = String::from_utf8(byte.to_vec())?;
+                BufReader::new(&receiver).read_line(&mut frame)?;
+                assert_eq!(serde_json::from_str::<Value>(&frame)?, reply.value);
+                assert_eq!(
+                    unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) } & libc::O_ACCMODE,
+                    libc::O_RDONLY
+                );
+                assert_ne!(
+                    unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFD) } & libc::FD_CLOEXEC,
+                    0
+                );
+                assert_eq!(file.metadata()?.ino(), fs::metadata(&data)?.ino());
+                let physical = reply.value["runs"][0]["file_offset"].as_u64().unwrap();
+                drop(receiver);
+                assert!(sources::send(&mut sender, &reply).is_err());
+                drop(reply);
+                // Active writes splitting a sealed page make the entire page buffered.
+                image.write_at(3584, &[0x73; 1024]).await?;
+                let changed = image.source_runs(0, 16384).await?;
+                assert_eq!(changed.len(), 2);
+                assert_eq!(changed[0].length, 8192);
+                assert!(matches!(changed[0].source, PageSource::Buffered));
+                assert!(matches!(changed[1].source, PageSource::Immutable(_)));
+                assert!(image.source_runs(0, 0).await.is_err());
+                assert!(image.source_runs(1, 4096).await.is_err());
+                assert!(image.source_runs(61440, 8192).await.is_err());
+                assert!(
+                    sources::resolve(&image, &json!({"offset":0,"length":(256u64<<20)+4096}))
+                        .await
+                        .is_err()
+                );
+                drop(image);
+                fs::rename(&data, tmp.path().join("renamed.data"))?;
+                fs::write(&data, [0x99; 4096])?;
+                let mut bytes = [0; 4096];
+                file.read_exact_at(&mut bytes, physical)?;
                 assert_eq!(bytes, [0x31; 4096]);
                 Ok::<_, anyhow::Error>(())
             })

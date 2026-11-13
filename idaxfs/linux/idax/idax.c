@@ -886,6 +886,24 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
         return -EPERM;
+    if (cmd == IDAX_NATIVE_INSTALL)
+        return idax_native_ioctl(d, arg);
+    if (cmd == IDAX_NATIVE_PROFILE)
+        return idax_native_profile_ioctl(arg);
+    if (cmd == IDAX_NATIVE_STATUS) {
+        struct idax_native_status a;
+        struct file *target;
+        if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
+        if (a.reserved) return -EINVAL;
+        target = fget(a.fd);
+        if (!target) return -EBADF;
+        xa_lock_irq(&target->f_mapping->i_pages);
+        a.shared_pages = target->f_mapping->nr_shared;
+        a.private_pages = target->f_mapping->nrpages;
+        xa_unlock_irq(&target->f_mapping->i_pages);
+        fput(target);
+        return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
+    }
     if (cmd == IDAX_READY_PAGE)
         return idax_ready_ioctl(d, arg);
     if (cmd == IDAX_CHECKPOINT_STATS) {

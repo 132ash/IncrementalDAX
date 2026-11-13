@@ -71,6 +71,34 @@ def process_pages(pid, backing_ids):
     return all_pages, file_pages, special
 
 
+def backing_positions(pid, backing_ids):
+    """Resident source PFNs keyed by backing identity and byte offset."""
+    result = {}
+    with open(f'/proc/{pid}/pagemap', 'rb', buffering=0) as stream:
+        for line in Path(f'/proc/{pid}/maps').read_text().splitlines():
+            fields = line.split(maxsplit=5)
+            device = os.makedev(*(int(value, 16) for value in fields[3].split(':')))
+            identity = (device, int(fields[4]))
+            if identity not in backing_ids:
+                continue
+            start, end = (int(value, 16) for value in fields[0].split('-'))
+            offset = int(fields[2], 16)
+            for address in range(start, end, PAGE * 8192):
+                size = min(PAGE * 8192, end-address)
+                data = os.pread(stream.fileno(), size // PAGE * 8, address // PAGE * 8)
+                if len(data) != size // PAGE * 8:
+                    raise RuntimeError(f'short source pagemap read: {pid}')
+                for index, (value,) in enumerate(struct.iter_unpack('Q', data)):
+                    if value & PRESENT:
+                        if not value & PFN:
+                            raise RuntimeError(f'source PFN unavailable: {pid}')
+                        key = (*identity, offset + address-start + index*PAGE)
+                        previous = result.setdefault(key, value & PFN)
+                        if previous != value & PFN:
+                            raise RuntimeError(f'one source offset has different PFNs: {pid}')
+    return result
+
+
 def resident_file(path):
     size = path.stat().st_size
     if not size:
@@ -174,7 +202,17 @@ def observe(request):
         name, value = line.split(':', 1)
         if name in ('Slab', 'SReclaimable', 'SUnreclaim', 'PageTables', 'SecPageTables', 'KernelStack'):
             host_kernel[name] = int(value.split()[0]) * 1024
+    offset_comparison = None
+    if request.get('compare_source_offsets'):
+        positions = [backing_positions(p['pid'], paths) for p in rows if p['role']=='qemu']
+        if len(positions) != 2:
+            raise ValueError('source-offset comparison requires exactly two QEMUs')
+        common = positions[0].keys() & positions[1].keys()
+        equal = sum(positions[0][key] == positions[1][key] for key in common)
+        offset_comparison = dict(common_bytes=len(common)*PAGE, equal_pfn_bytes=equal*PAGE,
+                                 different_pfn_bytes=(len(common)-equal)*PAGE)
     return dict(processes=rows, files=files, extra_files=extra_files,
+        source_offset_comparison=offset_comparison,
         auxiliary_processes=list(extra_processes.values()),
         expanded_physical_union_bytes=len(expanded) * PAGE,
         auxiliary_private_bytes=sum(p.get('Private_Clean', 0) + p.get('Private_Dirty', 0)

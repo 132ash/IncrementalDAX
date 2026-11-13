@@ -1,10 +1,16 @@
 # 设计演进与保留结论
 
+## 2026-11-13：OverlayBD native P2
+
+普通 ext4 inode 的 `mapping->i_pages` 同时保存不可变来源条目和普通私有 folio。首次修改完成来源转换，后续访问、dirty/writeback 与回收复用 Linux page cache；来源通过 native index 和只读 FD 传递，设备描述随来源及 PTE/GUP 引用退出。连续覆盖采用 256 KiB 批量映射撤销，并在全部私有化后用 64 页 fault-around 恢复映射。
+
+G2 在 `schedutil` 主配置下完成：E2 五组配对、G2 规定的 E1 私有热读/同步五组回归和 KASAN/lockdep 检查通过。完整 E1 扩展回归的 256 KiB 操作 P99 未达标；`performance` governor 敏感性测量也有未达标项，mapped-store 附加诊断保留首次转换差额。配置与分解见 [P1/P2 结果](../improvement/20261112-overlaybd-native/RESULTS.md)。按用户要求，本轮在 G2 后停止，P3、P4 未开始。
+
 ## 2026-11-13：OverlayBD native P1
 
 增加 `idax-overlaybd native-*` 独立模式，使用普通 ext4/page cache 与原生 LogStructured data/index；FLUSH/FUA 共用跨队列同步屏障。增加 native 来源类型和索引查询，持有不可变来源引用并核对 active upper 优先级。本地构建关闭内容摘要和预合并索引摘要缓存。
 
-E1 五组配对、双队列同步重开及 Rust/Python 回归通过。配置、逐轮数值与瓶颈分解见 [P1 结果](../improvement/20261112-overlaybd-native/RESULTS.md)。P2 共享缓存、P3 checkpoint 和 P4 部署验证待实现。
+E1 五组配对、双队列同步重开及 Rust/Python 回归通过。配置、逐轮数值与瓶颈分解见 [P1 结果](../improvement/20261112-overlaybd-native/RESULTS.md)。后续 P2 变化见上节，P3 checkpoint 和 P4 部署验证保留为计划。
 
 本页串联当前设计的来源。优化数据集中在 [历史结果](../improvement/history/RESULTS.md)和[性能结果](../performance/RESULTS.md)，当前机制见[架构](ARCHITECTURE.md)。
 

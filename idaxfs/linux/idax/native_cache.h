@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef _LINUX_IDAX_NATIVE_CACHE_H
+#define _LINUX_IDAX_NATIVE_CACHE_H
+#include <linux/pagemap.h>
+#include <linux/mm.h>
+
+#ifdef CONFIG_IDAX
+int idax_cache_write_begin(const struct kiocb *, struct address_space *, loff_t,
+    unsigned, struct folio **, void **,
+    int (*)(const struct kiocb *, struct address_space *, loff_t, unsigned, struct folio **, void **));
+int idax_cache_write_end(const struct kiocb *, struct address_space *, loff_t,
+    unsigned, unsigned, struct folio *, void *,
+    int (*)(const struct kiocb *, struct address_space *, loff_t, unsigned, unsigned, struct folio *, void *));
+int idax_cache_cow(struct address_space *, pgoff_t, gfp_t);
+ssize_t idax_cache_read(struct kiocb *, struct iov_iter *);
+vm_fault_t idax_cache_fault(struct vm_fault *);
+vm_fault_t idax_cache_mkwrite(struct vm_fault *);
+void idax_cache_erase(struct address_space *, void *);
+void idax_cache_invalidate(struct address_space *, pgoff_t, pgoff_t);
+int idax_cache_materialize(struct address_space *, pgoff_t, pgoff_t);
+#else
+static inline int idax_cache_cow(struct address_space *m, pgoff_t i, gfp_t g) { return 0; }
+static inline ssize_t idax_cache_read(struct kiocb *i, struct iov_iter *v) { return 0; }
+static inline vm_fault_t idax_cache_fault(struct vm_fault *v) { return 0; }
+static inline vm_fault_t idax_cache_mkwrite(struct vm_fault *v) { return VM_FAULT_SIGBUS; }
+static inline void idax_cache_erase(struct address_space *m, void *e) { }
+static inline void idax_cache_invalidate(struct address_space *m, pgoff_t s, pgoff_t e) { }
+static inline int idax_cache_materialize(struct address_space *m, pgoff_t s, pgoff_t e) { return 0; }
+#endif
+#endif
