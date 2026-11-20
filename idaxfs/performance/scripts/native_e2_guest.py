@@ -20,12 +20,33 @@ class Extent(C.Structure):
 class Install(C.Structure):
     _fields_ = [('fd',C.c_int32),('count',C.c_uint32),('extents',C.c_uint64),('installed',C.c_uint64),('reserved',C.c_uint64)]
 
+def dump_ranges(path, flags):
+    rows, cursor = [], 0
+    with path.open('rb') as stream, open('/dev/idax-control','rb') as control:
+        while True:
+            values = (Extent * 8192)()
+            request = Install(stream.fileno(), len(values), C.addressof(values), cursor, flags)
+            fcntl.ioctl(control, 0xc020492e, request, True)
+            rows.extend({k:getattr(e,k) for k,_ in Extent._fields_} for e in values[:request.count])
+            cursor = request.installed
+            if request.count < len(values):
+                break
+    return rows
+
 def status(path):
     with path.open('rb') as stream, open('/dev/idax-control', 'rb') as control:
         data = bytearray(struct.pack('=iIQQ', stream.fileno(),0,0,0))
         fcntl.ioctl(control, 0xc018492a, data, True)
         shared,private=struct.unpack_from('=QQ',data,8)
         return dict(shared_pages=shared,private_pages=private)
+
+def ranges(path):
+    with path.open('rb') as stream, open('/dev/idax-control', 'rb') as control:
+        data = bytearray(struct.pack('=iI6Q', stream.fileno(), 0, 0, 0, 0, 0, 0, 0))
+        fcntl.ioctl(control, 0xc038492d, data, True)
+    return dict(zip(('shared_pages', 'private_pages', 'ranges', 'singleton_ranges', 'range_bytes', 'xarray_bytes'),
+        struct.unpack_from('=6Q', data, 8)))
+
 
 def profile():
     with open('/dev/idax-control', 'rb') as control:
@@ -147,7 +168,7 @@ def main():
             assert locked_bytes()==ordinary['before_lock']+4096
             assert mapped[:]==b'Q'*(8*4096) and path.read_bytes()==b'Q'*(8*4096)
             complete=status(path)
-            assert complete==dict(shared_pages=0,private_pages=8),complete
+            assert complete==dict(shared_pages=7,private_pages=1),complete
             during_lock=locked_bytes()
             assert during_lock==ordinary['before_lock']+4096
             lock_page(ordinary['address'],unlock=True)

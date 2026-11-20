@@ -14,6 +14,13 @@
 #define IDAX_REG_GENERATION 24
 #define IDAX_REG_HOLD 32
 #define IDAX_REG_RESULT 40
+#define IDAX_REG_PREPARE 48
+/* DMA request: binding, generation, offset, length, completed, errno,
+ * prediction flag, done. Two owned 64-byte slots; one demand and one forecast.
+ * QEMU bounds all asynchronous source work to 16 MiB per device. */
+#define IDAX_MAP_WORDS 8
+#define IDAX_MAP_BYTES 64
+#define IDAX_MAP_BUDGET (16ULL << 20)
 #define IDAX_TABLE 4096
 #define IDAX_RECORD_SIZE 64
 #define IDAX_READY 0

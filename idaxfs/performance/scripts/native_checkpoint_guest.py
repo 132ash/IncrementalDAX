@@ -13,7 +13,7 @@ import time
 
 sys.path[:0] = ['/host/performance/scripts', '/host/benchmarks/support']
 from control_channel import guest_channel
-from native_e2_guest import install, layout, memmap, status, retired_memmap
+from native_e2_guest import install, layout, memmap, status, retired_memmap, ranges, dump_ranges
 
 ROOT = Path('/mnt/native-checkpoint')
 SOURCE = 'repo/src/language-js/needs-parens.js'
@@ -34,12 +34,19 @@ def handoff_profile():
         'invalidate_ns','insert_ns','total_ns'),struct.unpack('=8Q',data)))
 
 
-def scan_layout(path, resident, minimum=128 << 10):
+def scan_layout(path, resident, minimum=128 << 10, legacy=False):
     if not path.is_file() or path.stat().st_size < minimum:
         return None
     if resident and status(path)['private_pages'] == 0:
         return None
-    return layout(path)
+    result = layout(path)
+    if resident and not legacy:
+        ordinary = dump_ranges(path, 1)
+        result['extents'] = [dict(logical=begin, physical=e['physical']+begin-e['logical'], length=end-begin)
+            for e in result['extents'] for r in ordinary
+            for begin,end in [(max(e['logical'],r['logical']),
+                min(e['logical']+e['length'],r['logical']+r['length']))] if begin < end]
+    return result
 
 
 def main():
@@ -61,13 +68,19 @@ def main():
         native=native, mount_options=mount_options,
         reporting=Path('/sys/bus/virtio/drivers/virtio_balloon').exists()))
     held = {}
+    native_files = set()
     pin = None
     profiling = False
+    mapping_commands = None
     while True:
         req = channel.receive('COMMAND')
         op = req['operation']
         path = ROOT / req.get('file', SOURCE)
-        if op in ('freeze', 'thaw'):
+        if op.startswith('mapping-'):
+            if mapping_commands is None:
+                import native_mapping_guest as mapping_commands
+            result = mapping_commands.command(ROOT, req, native)
+        elif op in ('freeze', 'thaw'):
             fd = os.open(ROOT, os.O_RDONLY)
             try:
                 _, ns = timed(lambda: fcntl.ioctl(fd, 0xc0045877 if op == 'freeze' else 0xc0045878, 0))
@@ -80,10 +93,11 @@ def main():
                 names = [str(p.relative_to(ROOT)) for p in ROOT.rglob('*') if p.is_file()]
             result = {}
             for name in names:
-                value = scan_layout(ROOT / name, req.get('resident', False), req.get('minimum', 128 << 10))
+                value = scan_layout(ROOT / name, req.get('resident', False), req.get('minimum', 128 << 10), req.get('legacy',False))
                 if value:
                     result[name] = value
         elif op == 'install-many':
+            native_files.update(r['file'] for r in req['files'])
             before = handoff_profile() if profiling else None
             registration = memmap() if profiling else None
             result = {r['file']: install(ROOT / r['file'], r['extents'], req.get('handoff', False))
@@ -93,6 +107,11 @@ def main():
                 after_registration = memmap()
                 result['_device_registration'] = {k:after_registration[k]-registration[k]
                     for k in ('registrations','registration_ns')}
+        elif op == 'ranges':
+            result = ranges(path)
+        elif op == 'hot-ranges':
+            result = [e for name in sorted(native_files) if (ROOT/name).exists()
+                for e in dump_ranges(ROOT/name, 2)]
         elif op == 'profile':
             profiling = req['enabled']
             Path('/sys/module/native_cache/parameters/profile').write_text('Y' if profiling else 'N')
@@ -142,6 +161,7 @@ def main():
                 minor_faults=after.ru_minflt-before.ru_minflt, major_faults=after.ru_majflt-before.ru_majflt)
         elif op == 'read':
             fd = os.open(path, os.O_RDONLY)
+            before = resource.getrusage(resource.RUSAGE_SELF)
             try:
                 if req.get('mmap'):
                     if str(path) not in held:
@@ -155,7 +175,9 @@ def main():
                     _, ns = timed(read_all)
             finally:
                 os.close(fd)
-            result = dict(elapsed_ns=ns, cache=status(path) if native else None)
+            after = resource.getrusage(resource.RUSAGE_SELF)
+            result = dict(elapsed_ns=ns, minor_faults=after.ru_minflt-before.ru_minflt,
+                major_faults=after.ru_majflt-before.ru_majflt, cache=status(path) if native else None)
         elif op == 'write':
             fd = os.open(path, os.O_RDWR)
             data = bytes([req['byte']]) * min(req['bytes'], 1 << 20)
@@ -249,11 +271,15 @@ def main():
             subprocess.run(['umount', '/host'], check=True)
             result = dict(unmounted=True)
         elif op == 'stop':
+            if mapping_commands:
+                mapping_commands.close_all()
             for view in held.values():
                 view.close()
             held.clear()
             subprocess.run(['umount', str(ROOT)], check=True)
             result = dict(memmap=retired_memmap() if native else None)
+            if native and req.get('native_stats') and mapping_commands:
+                result['mapping'] = mapping_commands.counters()
             channel.send('RESULT', result)
             print('CMP_GUEST_PASS', flush=True)
             return

@@ -472,6 +472,18 @@ mod tests {
                     let snapshot = recovered
                         .native_snapshot(&tmp.path().join("image.json"))
                         .await?;
+                    // Sealed payloads retain their inode but no writable descriptor.
+                    let sealed_inode = fs::metadata(&snapshot.sealed_data)?;
+                    for entry in fs::read_dir("/proc/self/fd")? {
+                        let entry = entry?;
+                        if fs::metadata(entry.path()).map(|m|
+                            (m.dev(), m.ino()) == (sealed_inode.dev(), sealed_inode.ino())
+                        ).unwrap_or(false) {
+                            let fd: i32 = entry.file_name().to_string_lossy().parse()?;
+                            assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETFL) } & libc::O_ACCMODE,
+                                libc::O_RDONLY, "sealed inode has a writable descriptor");
+                        }
+                    }
                     let service =
                         ImageService::from_config_path(tmp.path().join("global.json")).await?;
                     let frozen = service.create_image_file(&snapshot.snapshot_config).await?;

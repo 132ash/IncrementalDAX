@@ -1,5 +1,6 @@
 """Native sealed-source bindings and checkpoint handoff (no content digests)."""
 import array
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 import os
@@ -43,6 +44,24 @@ def sources(backend, offset, length):
         raise
 
 
+def handoff_mapping(guest, requests, ranges):
+    """Keep the application frozen until independent EPT and PTE work joins."""
+    def prepare():
+        start = time.perf_counter_ns()
+        result = guest.vm.qmp.execute('x-idax-prefault', {'ranges': ranges})
+        return result, time.perf_counter_ns() - start
+    started = time.perf_counter_ns()
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        pending = executor.submit(prepare)
+        begin = time.perf_counter_ns()
+        installed = guest.call('install-many', files=requests, handoff=True)
+        install_ns = time.perf_counter_ns() - begin
+        prepared, prefault_ns = pending.result()
+    total = time.perf_counter_ns() - started
+    return dict(files=installed,prepared=prepared,install_ns=install_ns,prefault_ns=prefault_ns,
+        work_ns=total,overlap_ns=max(0,install_ns+prefault_ns-total))
+
+
 class NativeBindings:
     def __init__(self, backend, guest):
         self.backend, self.guest = backend, guest
@@ -58,6 +77,12 @@ class NativeBindings:
     def bind_ranges(self, source, fd, runs):
         ranges = []
         for begin,end in sorted((r['file_offset'],r['file_offset']+r['length']) for r in runs):
+            # The readonly descriptor authorizes this inode. Map its enclosing
+            # complete file pages so a payload edge need not split a host PMD.
+            # Guest entries and hot records still describe only requested data.
+            if getattr(self.guest,'mapping_enabled',True) and 'bytes' in source:
+                begin = begin // (2<<20) * (2<<20)
+                end = min((end+(2<<20)-1)//(2<<20)*(2<<20),source['bytes']//4096*4096)
             if ranges and begin <= ranges[-1][1]:
                 ranges[-1][1] = max(end,ranges[-1][1])
             else:
@@ -66,7 +91,8 @@ class NativeBindings:
         for begin,end in ranges:
             if self.coordinate(source,begin,end-begin):
                 continue
-            index, aperture = self.manager._allocate(end-begin,records=planned,alignment=2<<20)
+            index, aperture = self.manager._allocate(end-begin,records=planned,alignment=2<<20,
+                residue=begin % (2<<20) if getattr(self.guest,'mapping_enabled',True) else 0)
             generation = self.manager.generations.get(index,0)+1
             row = dict(index=index,generation=generation,offset=aperture,length=end-begin,
                 **{'file-offset':begin})
@@ -89,7 +115,8 @@ class NativeBindings:
 
     def install(self, names, *, handoff=False):
         start = time.perf_counter_ns()
-        layouts = self.guest.call('layouts', files=names, resident=handoff)
+        enabled = getattr(self.guest, 'mapping_enabled', True)
+        layouts = self.guest.call('layouts', files=names, resident=handoff, legacy=not enabled)
         layout_ns = time.perf_counter_ns() - start
         resolve_ns = bind_ns = 0
         requests = []
@@ -132,9 +159,17 @@ class NativeBindings:
             if extents:
                 requests.append(dict(file=name, extents=sorted(extents,key=lambda e:e['logical'])))
         start = time.perf_counter_ns()
-        installed = self.guest.call('install-many', files=requests, handoff=handoff) if requests else {}
-        return dict(layout_ns=layout_ns, resolve_ns=resolve_ns, bind_ns=bind_ns,
-            install_ns=time.perf_counter_ns() - start, files=installed)
+        ranges = [dict(index=e['binding'], **{k:e[k] for k in ('generation','offset','length')})
+            for request in requests for e in request['extents']]
+        from native_memory import merge_ranges
+        ranges = merge_ranges(ranges)
+        if enabled and handoff and ranges:
+            work = handoff_mapping(self.guest, requests, ranges)
+        else:
+            installed = self.guest.call('install-many', files=requests, handoff=handoff) if requests else {}
+            work = dict(files=installed,prepared={},prefault_ns=0,install_ns=time.perf_counter_ns()-start,
+                work_ns=time.perf_counter_ns()-start,overlap_ns=0)
+        return dict(layout_ns=layout_ns, resolve_ns=resolve_ns, bind_ns=bind_ns, **work)
 
     def reclaim(self):
         self.manager._refresh()

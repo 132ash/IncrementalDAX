@@ -45,12 +45,12 @@ def pss(pid):
 
 
 class Native:
-    def __init__(self, directory, packed, queues=1, reopen=False, snapshot=None):
+    def __init__(self, directory, packed, queues=1, reopen=False, snapshot=None, image_bytes=1<<30, binary=None):
         self.directory = directory
-        binary = ROOT / 'target/release/idax-overlaybd'
+        binary = binary or ROOT / 'target/release/idax-overlaybd'
         if not reopen:
             lowers = [p['file'] for p in json.loads(Path(snapshot).read_text())['lowers']] if snapshot else [packed/'base.data']
-            run(binary, 'native-init', directory, 1 << 30, *lowers)
+            run(binary, 'native-init', directory, image_bytes, *lowers)
         self.log = (directory / 'service.log').open('a')
         self.process = subprocess.Popen(['sudo', '-n', 'taskset', '-c', '10,12', str(binary), 'native-serve', str(directory), str(queues)],
             stdout=self.log, stderr=subprocess.STDOUT)
@@ -101,7 +101,9 @@ class Native:
 class Guest:
     def __init__(self, work, device, *, profile='basic', script='native_guest.py', shared_device=False, reporting=False,
                  deferred=False, root_snapshot=None, external_sources=False, reporting_order=9,
-                 io_threads=0, mount_options='noatime', expedited_rcu=False, disable_thp=False):
+                 io_threads=0, mount_options='noatime', expedited_rcu=False, disable_thp=False,
+                 qemu_path=None, kernel_path=None, mapping_enabled=True, file_thp=False):
+        self.mapping_enabled = mapping_enabled
         work.mkdir()
         init = (ROOT / 'benchmarks/guest/guest_init.sh').read_text().replace(
             'benchmarks/guest/guest.py', f'performance/scripts/{script}')
@@ -129,11 +131,13 @@ class Guest:
                         raise OSError(ctypes.get_errno(),'disable QEMU THP')
                 self.vm.__init__(work, profile, vm_module.initrd(work, 'CMP', str((work/'init.sh').relative_to(ROOT))),
                 suite='CMP', drives=[device], drive_cache='none', idax_device=shared_device, root_snapshot=root_snapshot,
+                qemu_path=qemu_path, kernel_path=kernel_path,
                 kernel_append='i8042.nokbd i8042.noaux idax.lazy_memmap=1' +
                     (f' page_reporting.page_reporting_order={reporting_order}' if reporting else '') +
                     (' rcupdate.rcu_expedited=1' if expedited_rcu else ''), extra_args=[
                     *(['-incoming', 'defer'] if deferred else []),
                     *(['-global', 'incremental-dax.external-sources=on'] if external_sources else []),
+                    *(['-global', 'incremental-dax.file-thp=on'] if file_thp else []),
                     *(['-object', f'main-loop,id=mainloop,thread-pool-max={io_threads}'] if io_threads else []),
                     *(['-object', 'iothread,id=reporter', '-device',
                        'virtio-balloon-pci,free-page-reporting=on,free-page-hint=on,iothread=reporter'] if reporting else []),

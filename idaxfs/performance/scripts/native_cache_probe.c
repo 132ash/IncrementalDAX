@@ -4,6 +4,7 @@
 #include <inttypes.h>
 #include <linux/capability.h>
 #include <sched.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,6 +94,51 @@ static void aliases(int fd, unsigned char *a, unsigned char *b,
   check(!memcmp(a, want, n) && !memcmp(b, want, n), "shared alias mismatch");
   check(!memcmp(p, private_want, PAGE), "anonymous COW changed");
 }
+struct interleave {
+  int fd;
+  unsigned char *a, *b;
+  pthread_barrier_t start, done;
+};
+static void *concurrent_reader(void *opaque) {
+  struct interleave *t = opaque;
+  unsigned char expected[PAGE], actual[PAGE];
+  memset(expected, 'Q', PAGE);
+  for (unsigned int round = 0; round < 32; round++) {
+    pthread_barrier_wait(&t->start);
+    for (unsigned int n = 0; n < 64; n++) {
+      io(t->fd, actual, PAGE, 7 * PAGE, 0);
+      check(!memcmp(actual, expected, PAGE), "concurrent neighboring read");
+      check(!memcmp(t->a + 7 * PAGE, expected, PAGE), "concurrent neighboring alias");
+    }
+    pthread_barrier_wait(&t->done);
+    check(!memcmp(t->a + 6 * PAGE, expected, PAGE) &&
+          !memcmp(t->b + 6 * PAGE, expected, PAGE), "published interleaved version");
+  }
+  return NULL;
+}
+static void concurrent_ranges(int fd, unsigned char *a, unsigned char *b) {
+  struct interleave t = { .fd = fd, .a = a, .b = b };
+  pthread_t reader;
+  unsigned char bytes[PAGE];
+  check(!pthread_barrier_init(&t.start, NULL, 2) &&
+        !pthread_barrier_init(&t.done, NULL, 2), "barrier init");
+  check(!pthread_create(&reader, NULL, concurrent_reader, &t), "reader create");
+  for (unsigned int round = 0; round < 32; round++) {
+    pthread_barrier_wait(&t.start);
+    memset(bytes, 'R', PAGE);
+    io(fd, bytes, PAGE, 6 * PAGE, 1);
+    if (fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, 6 * PAGE + 512, 512))
+      die("interleaved hole");
+    memset(bytes, 'Q', PAGE);
+    io(fd, bytes, PAGE, 6 * PAGE, 1);
+    if (madvise(a + 6 * PAGE, PAGE, MADV_DONTNEED) ||
+        madvise(b + 6 * PAGE, PAGE, MADV_DONTNEED)) die("interleaved invalidation");
+    pthread_barrier_wait(&t.done);
+  }
+  check(!pthread_join(reader, NULL), "reader join");
+  pthread_barrier_destroy(&t.start);
+  pthread_barrier_destroy(&t.done);
+}
 static void semantics(int fd, size_t n) {
   check(n == 8 * PAGE, "semantics requires 8 pages");
   unsigned char *want = malloc(n), *a = map(fd, n, MAP_SHARED),
@@ -113,9 +159,15 @@ static void semantics(int fd, size_t n) {
       die("ordinary mmap munlock");
     check(locked_bytes() == before_lock, "ordinary mmap lock not released");
   }
+  /* A read destination fault reenters the same inode's private COW path. */
+  unsigned char *destination = map(fd, n, MAP_PRIVATE);
+  io(fd, destination, PAGE, 0, 0);
+  check(!memcmp(destination, want, PAGE), "read into faulting file mapping");
+  munmap(destination, n);
   memcpy(private_want, want, PAGE);
   private_want[0] = 'P';
   p[0] = 'P';
+  concurrent_ranges(fd, a, b);
 
   /* Exercise metadata updates on the original first shared-to-private write.
    * CAP_FSETID would let a root writer preserve S_ISUID; clear only that
@@ -291,7 +343,7 @@ static void semantics(int fd, size_t n) {
          "\"full_page_efault\":true,\"short_write_bytes\":%zu,"
          "\"pinned_reference\":true,\"pinned_native_conversion\":%s,"
          "\"redirty_fsync\":true,\"truncate_hole\":true,\"reclaimed_pages\":8,"
-         "\"discard_reread\":true,\"splice\":true}\n",
+         "\"discard_reread\":true,\"splice\":true,\"interleaved_versions\":32}\n",
          dropped_fsetid ? "true" : "false", native ? "false" : "true",
          native ? 0U : PAGE, prefix, native ? "true" : "false");
 }

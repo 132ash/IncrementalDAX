@@ -1,5 +1,62 @@
 # Experimental A9 control plane. QMP and passed descriptors are host privileged.
 ##
+# @IdaxMapRange:
+# @index: Binding record.
+# @generation: Expected generation.
+# @offset: Aperture byte coordinate.
+# @length: Requested byte length.
+# Since: 8.2
+##
+{ 'struct': 'IdaxMapRange', 'data': { 'index': 'uint64', 'generation': 'uint64',
+  'offset': 'uint64', 'length': 'uint64' } }
+##
+# @IdaxMapResult:
+# @bytes: Bytes completed.
+# @ranges: Ranges completed.
+# @calls: KVM ioctl calls.
+# @elapsed-ns: Total preparation time.
+# Since: 8.2
+##
+{ 'struct': 'IdaxMapResult', 'data': { 'bytes': 'uint64', 'ranges': 'uint64',
+  'calls': 'uint64', 'elapsed-ns': 'uint64' } }
+##
+# @x-idax-prefault:
+# Prepare immutable source EPT on a vCPU, including host file faults.
+# @ranges: Generation-checked, page-aligned source ranges.
+# Returns: Completed bytes, ranges, calls and elapsed time.
+# Since: 8.2
+##
+{ 'command': 'x-idax-prefault', 'data': { 'ranges': ['IdaxMapRange'] },
+  'returns': 'IdaxMapResult' }
+##
+# @IdaxMappingStats:
+# @requests: Runtime requests.
+# @bytes: Runtime completed bytes.
+# @predictions: Asynchronous predictions.
+# @inflight: Pending bytes.
+# @peak: Peak pending bytes.
+# @huge-bytes: Successfully collapsed byte requests.
+# @huge-ns: File collapse time.
+# @huge-errors: Failed collapse requests.
+# @huge-errno: Last collapse error.
+# @file-thp: File THP policy.
+# @source-prefetch: Host KVM source-neighbor preparation is active.
+# @readahead-bytes: Bounded file readahead request bytes.
+# @readahead-ns: Readahead submission time.
+# Since: 8.2
+##
+{ 'struct': 'IdaxMappingStats', 'data': { 'requests': 'uint64', 'bytes': 'uint64',
+  'predictions': 'uint64', 'inflight': 'uint64', 'peak': 'uint64',
+  'huge-bytes': 'uint64', 'huge-ns': 'uint64', 'huge-errors': 'uint64', 'huge-errno': 'uint64', 'file-thp': 'bool',
+  'source-prefetch': 'bool', 'readahead-bytes': 'uint64', 'readahead-ns': 'uint64' } }
+##
+# @x-idax-query-mapping:
+# Drain submitted predictions and return runtime mapping counters.
+# Returns: Mapping and file-THP statistics.
+# Since: 8.2
+##
+{ 'command': 'x-idax-query-mapping', 'returns': 'IdaxMappingStats' }
+##
 # @IdaxBinding:
 #
 # One live immutable mapping in the A9 PCI aperture.
@@ -208,3 +265,10 @@
 { 'command': 'x-idax-prepare-pool', 'data': { 'index': 'uint64',
   'generation': 'uint64', 'layer': 'uint64', 'ranges': ['IdaxPoolRange'],
   '*huge': 'bool' }, 'returns': 'IdaxPoolPrepared' }
+
+##
+# @x-idax-drop-mappings:
+# Drop immutable host mappings while retaining file cache and guest PTEs.
+# Since: 8.2
+##
+{ 'command': 'x-idax-drop-mappings' }

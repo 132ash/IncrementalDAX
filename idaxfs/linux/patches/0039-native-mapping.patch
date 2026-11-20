@@ -1,0 +1,181 @@
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -2324,6 +2324,7 @@
+ 	pgoff_t first;
+ 	struct mmu_notifier_range range;
+ 	bool fallback;
++	bool protect;
+ };
+ 
+ static __always_inline int file_page_replace_begin(unsigned long start, unsigned long end,
+@@ -2350,7 +2351,7 @@
+ 
+ 	/* Keep old pages alive until every CPU has dropped the old translation.
+ 	 * One VMA traversal covers at most the caller's 64-page write batch. */
+-	if (r->nr_retired) {
++	if (r->flush_end > r->flush_start) {
+ 		u64 started = r->stats ? ktime_get_ns() : 0;
+ 		if (r->flush_end - r->flush_start == PAGE_SIZE)
+ 			flush_tlb_page(walk->vma, r->flush_start);
+@@ -2370,10 +2371,20 @@
+ {
+ 	struct file_page_replace *r = walk->private;
+ 	struct vm_area_struct *vma = walk->vma;
+-	struct page *old, *page = r->pages[linear_page_index(vma, addr) - r->first];
++	struct page *old, *page = r->protect ? NULL : r->pages[linear_page_index(vma, addr) - r->first];
+ 	pte_t entry = ptep_get(ptep);
+ 
+-	if (!page || !pte_present(entry))
++	if (page && is_zone_device_page(page) && pte_none(entry) &&
++	    (vma->vm_flags & VM_MIXEDMAP)) {
++		folio_get(page_folio(page));
++		inc_mm_counter(vma->vm_mm, mm_counter_file(page_folio(page)));
++		folio_add_file_rmap_pte(page_folio(page), page, vma);
++		set_pte_at(walk->mm, addr, ptep,
++			pte_wrprotect(mk_pte(page, vma->vm_page_prot)));
++		update_mmu_cache(vma, addr, ptep);
++		return 0;
++	}
++	if ((!r->protect && !page) || !pte_present(entry))
+ 		return 0;
+ 	old = vm_normal_page(vma, addr, entry);
+ 	if (!old) {
+@@ -2382,6 +2393,21 @@
+ 	}
+ 	if (old == page || PageAnon(old))
+ 		return 0;
++	if (r->protect) {
++		if (pte_write(entry)) {
++			ptep_set_wrprotect(walk->mm, addr, ptep);
++			r->flush_start = min(r->flush_start, addr);
++			r->flush_end = max(r->flush_end, addr + PAGE_SIZE);
++		}
++		return 0;
++	}
++	if (is_zone_device_page(page)) {
++		if (!(vma->vm_flags & VM_MIXEDMAP)) {
++			r->fallback = true;
++			return 0;
++		}
++		entry = pte_wrprotect(entry);
++	}
+ 	if (r->expected && old != r->expected[linear_page_index(vma, addr) - r->first]) {
+ 		r->fallback = true;
+ 		return 0;
+@@ -2399,7 +2425,8 @@
+ 	folio_get(page_folio(page));
+ 	folio_remove_rmap_pte(page_folio(old), old, vma);
+ 	folio_add_file_rmap_pte(page_folio(page), page, vma);
+-	set_pte_at(walk->mm, addr, ptep, mk_pte(page, pte_pgprot(entry)));
++	set_pte_at(walk->mm, addr, ptep, mk_pte(page, pte_pgprot(
++		is_zone_device_page(page) ? pte_wrprotect(entry) : entry)));
+ 	update_mmu_cache(vma, addr, ptep);
+ 	r->retired[r->nr_retired++] = old;
+ 	if (r->stats) {
+@@ -2408,6 +2435,55 @@
+ 		r->stats->present_mask |= BIT_ULL(linear_page_index(vma, addr) - r->first);
+ 	}
+ 	return 0;
++}
++
++/* Convert pre-existing VMAs under their mmap write lock. Do not acquire
++ * mmap_lock under i_mmap_rwsem or invalidate_lock: file faults take them in
++ * the opposite order. mmget keeps each selected address space alive. */
++void mapping_native_vmas(struct address_space *mapping)
++{
++	struct vm_area_struct *vma;
++	struct mm_struct *mm;
++	for (;;) {
++		mm = NULL;
++		i_mmap_lock_read(mapping);
++		vma_interval_tree_foreach(vma, &mapping->i_mmap, 0, ULONG_MAX) {
++			if (!(vma->vm_flags & (VM_MIXEDMAP | VM_LOCKED)) &&
++			    mmget_not_zero(vma->vm_mm)) {
++				mm = vma->vm_mm;
++				break;
++			}
++		}
++		i_mmap_unlock_read(mapping);
++		if (!mm) break;
++		mmap_write_lock(mm);
++		{
++			VMA_ITERATOR(vmi, mm, 0);
++			for_each_vma(vmi, vma)
++				if (vma->vm_file && vma->vm_file->f_mapping == mapping &&
++				    !(vma->vm_flags & VM_LOCKED))
++					vm_flags_set(vma, VM_MIXEDMAP);
++		}
++		mmap_write_unlock(mm);
++		mmput(mm);
++	}
++}
++
++int mapping_native_writeprotect(struct address_space *mapping, pgoff_t index,
++		unsigned int count)
++{
++	struct file_page_replace r = { .first = index, .protect = true };
++	const struct mm_walk_ops ops = {
++		.pre_vma = file_page_replace_begin,
++		.post_vma = file_page_replace_end,
++		.pte_entry = file_page_replace_pte,
++	};
++	int ret;
++	lockdep_assert_held(&mapping->invalidate_lock);
++	i_mmap_lock_read(mapping);
++	ret = walk_page_mapping(mapping, index, count, &ops, &r);
++	i_mmap_unlock_read(mapping);
++	return ret ?: (r.fallback ? -EAGAIN : 0);
+ }
+ 
+ /* Replace file-supported 4K aliases after a hybrid DAX COW publication.
+@@ -2603,6 +2679,16 @@
+ out:
+ 	*num = remaining_pages_total;
+ 	return ret;
++}
++
++int mapping_native_insert(struct vm_area_struct *vma, unsigned long addr,
++		struct page **pages, unsigned long *num)
++{
++	pgprot_t prot;
++	if (!*num || !(vma->vm_flags & VM_MIXEDMAP) || addr < vma->vm_start ||
++	    *num > (vma->vm_end - addr) >> PAGE_SHIFT) return -EINVAL;
++	prot = pte_pgprot(pte_wrprotect(mk_pte(pages[0], vma->vm_page_prot)));
++	return insert_pages(vma, addr, pages, num, prot);
+ }
+ 
+ /**
+--- a/mm/truncate.c
++++ b/mm/truncate.c
+@@ -405,6 +405,11 @@
+ 	else
+ 		end = (lend + 1) >> PAGE_SHIFT;
+ 
++	/* A multi-index native value can span a complete folio batch. Trim
++	 * the requested interval before generic iteration advances past it. */
++	if (mapping_idax_native(mapping) && start < end)
++		idax_cache_invalidate(mapping, start, end - 1);
++
+ 	folio_batch_init(&fbatch);
+ 	index = start;
+ 	while (index < end && find_lock_entries(mapping, &index, end - 1,
+@@ -550,6 +555,9 @@
+ 	unsigned long ret;
+ 	unsigned long count = 0;
+ 	int i;
++
++	if (mapping_idax_native(mapping))
++		idax_cache_invalidate(mapping, start, end);
+ 
+ 	folio_batch_init(&fbatch);
+ 	while (find_lock_entries(mapping, &index, end, &fbatch, indices)) {
+@@ -693,6 +701,9 @@
+ 	if (mapping_empty(mapping))
+ 		return 0;
+ 
++	if (mapping_idax_native(mapping))
++		idax_cache_invalidate(mapping, start, end);
++
+ 	folio_batch_init(&fbatch);
+ 	index = start;
+ 	while (find_get_entries(mapping, &index, end, &fbatch, indices)) {

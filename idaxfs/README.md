@@ -2,15 +2,15 @@
 
 Incremental DAX 让多个 VM 共享不可变文件的宿主页缓存，并在 checkpoint 后将新增内容纳入共享。目标是在降低 page cache 和总内存的同时，使读写、文件同步和 checkpoint 性能接近 OverlayBD。
 
-当前实现由 ext4 文件语义、分层存储和定制 DAX 设备组成：修改进入本代私有池，checkpoint 封存池并接入下一代。前三轮优化已经完成索引共享、撤销懒 mmap、无映射写入快路径、缓冲缩减和描述压缩，设计与结果集中在 [历史优化](improvement/history/README.md)。
+当前 native 实现由 ext4 文件语义、OverlayBD 原生写层和共享来源设备组成：修改进入普通 page cache，原生写回后原位封层；checkpoint 将驻留缓存和已有文件映射交接给 sealed 来源。前三轮池模式设计与结果保存在 [历史优化](improvement/history/README.md)。
 
-[下一版计划](improvement/20261112-overlaybd-native/README.md)基于 OverlayBD 原生私有写层和原位封层，将普通私有页、写回与持久索引交回原生实现，在 checkpoint 完成共享转换。该路线目前处于文档规划阶段。
+[Native 写层与恢复](improvement/20261112-overlaybd-native/README.md)已接通原位封层、普通私有页和完整 VM 恢复；[本轮映射优化](improvement/20261120-native-mapping/README.md)实现范围描述、热映射交接、暂停恢复预建、冷范围队列和宿主文件大页。
 
 | 入口 | 内容 |
 | --- | --- |
 | [项目文档](docs/README.md) | 当前架构、内存与 IO 分解、演进、构建和语义验证 |
 | [性能实验](performance/README.md) | 关键实验脚本、配置、逐轮数据与结果 |
-| [优化目录](improvement/README.md) | 合并后的历史记录与下一版阶段计划 |
+| [优化目录](improvement/README.md) | 历史记录、阶段实现与验收结果 |
 | [底层实验支持](benchmarks/README.md) | 工作负载、VM 支持和诊断入口 |
 
 ```text
@@ -18,7 +18,7 @@ src/                  Rust 存储、索引、持久化及服务
 linux/idax/           guest 私有页、文件缓存、映射和写回
 linux/patches/        Linux / ext4 / DAX 与 QEMU 补丁
 linux/qemu/           共享设备、池绑定及 checkpoint 控制
-linux/host-kvm/       保留映射的宿主封存支持
+linux/host-kvm/       宿主封存、来源邻页准备与文件大页实验内核
 linux/env/            内核与 guest 环境构建
 tests/                存储、单元、guest 与恢复测试
 benchmarks/           底层负载、支持代码与诊断

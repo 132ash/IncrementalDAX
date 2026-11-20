@@ -38,6 +38,10 @@ def smaps(pid):
     # Kernel-maintained lifetime RSS high-water mark also captures allocations
     # that disappeared before READY. It is not a simultaneous physical union.
     status = Path(f'/proc/{pid}/status').read_text().splitlines()
+    values['host_page_table_bytes'] = next(int(line.split()[1])*1024
+        for line in status if line.startswith('VmPTE:'))
+    values['file_pmd_mapped_bytes'] = sum(int(line.split()[1])*1024
+        for line in Path(f'/proc/{pid}/smaps').read_text().splitlines() if line.startswith('FilePmdMapped:'))
     values['process_peak_rss_bytes'] = next(int(line.split()[1])*1024
         for line in status if line.startswith('VmHWM:'))
     return values

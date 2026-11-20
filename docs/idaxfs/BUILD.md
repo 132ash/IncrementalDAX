@@ -78,3 +78,16 @@ cargo build --release --locked --manifest-path build/agentenv-durable-source/Car
 `linux/env/build-kernel.sh` 为 basic/KASAN 配置启用 `VIRTIO_BALLOON` 与 `PAGE_REPORTING`。重新构建 QEMU 以包含 `incremental-dax.external-sources=on` 和 native VMState。normal/native 默认保持迁移阻止；完整 VM 控制器显式开启外部来源恢复，并拒绝 writable/prepared binding。
 
 原生 checkpoint 的控制请求是 `{"operation":"checkpoint"}`，响应含 durable snapshot 配置、sealed 数据路径、代号、正文复制字节数和 seal/index/publish 分段。调用方在请求前冻结 ext4、完成驻留缓存交接后 thaw。接口语义见 [NATIVE-CHECKPOINT](NATIVE-CHECKPOINT.md)，成套构建与实验命令见 [P3/P4 测试入口](../improvement/20261112-overlaybd-native/TESTING.md#p3p4-native-checkpoint-与部署入口)。
+
+## Native 范围映射与文件大页
+
+`0039-native-mapping.patch` 接入驻留 PTE 交接和范围失效，宿主 KVM `0002-idax-source-prefetch.patch` 提供只读来源 fault 的邻页准备，QEMU 通过 `0040-qemu-native-source.patch` 接入登记接口。`prepare.py` 按顺序应用这些补丁，复制当前驱动和设备模型。
+
+文件大页实验启用 `CONFIG_READ_ONLY_THP_FOR_FS`。可构建独立宿主内核，在专用 L1 VM 中运行配对实验：
+
+```bash
+DAX_BUILD_JOBS=16 bash linux/host-kvm/build-lab.sh
+python3 performance/scripts/native_mapping_lab.py --output results/native-mapping-run --stage e1 e2 e3 e4 --rounds 3 --modes n0 n1 --file-thp
+```
+
+`build-lab.sh` 基于 basic 配置加入 KVM、ublk、文件 THP 和 tracing histogram，产物为 `build/kernel-native-host/arch/x86/boot/bzImage`。N0 构建保存方法、对照矩阵、探针编译及完整命令见 [映射测试](../improvement/20261120-native-mapping/TESTING.md)。后端依赖 AgentENV 的只读 `sealed_live_view`；原位封层后关闭旧 upper 的可写引用，使 sealed inode 可以聚合为文件 THP。

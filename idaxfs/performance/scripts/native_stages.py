@@ -87,7 +87,7 @@ class Session:
                 baseline_source = work/'source'
                 baseline_source.mkdir()
                 shutil.copyfile(snapshot, baseline_source/'image.json')
-            self.backend = Native(work/'active', packed, snapshot=snapshot) if system == 'native' else OverlayBD(
+            self.backend = Native(work/'active', packed, snapshot=snapshot, image_bytes=raw.stat().st_size, binary=getattr(args,'native_binary',None)) if system == 'native' else OverlayBD(
                 work, raw, packed=baseline_source, binary=args.baseline, cpu_affinity=[10,12])
             if system != 'native':
                 run('sudo','-n','chown',os.getuid(),work/'active')
@@ -95,7 +95,9 @@ class Session:
                 script='native_checkpoint_guest.py', shared_device=system=='native', reporting=True,
                 external_sources=args.stage=='vm', reporting_order=getattr(args,'reporting_order',9),
                 io_threads=getattr(args,'io_threads',0),mount_options=getattr(args,'mount_options','noatime'),
-                expedited_rcu=getattr(args,'expedited_rcu',False),disable_thp=getattr(args,'disable_thp',False))
+                expedited_rcu=getattr(args,'expedited_rcu',False),disable_thp=getattr(args,'disable_thp',False),
+                qemu_path=getattr(args,'qemu_path',None),kernel_path=getattr(args,'kernel_path',None),
+                mapping_enabled=getattr(args,'mapping_enabled',True),file_thp=getattr(args,'file_thp',False))
             self.bindings = NativeBindings(self.backend, self.guest) if system=='native' else None
         except BaseException:
             self.close()
@@ -162,7 +164,7 @@ class Session:
             freeze_trace=trace)
 
     def stop(self):
-        result = self.call('stop')
+        result = self.call('stop',native_stats=getattr(self.guest,'mapping_enabled',False))
         self.guest.vm.wait('CMP_GUEST_PASS')
         check_kernel(self.guest)
         return result

@@ -87,16 +87,17 @@ class BindingManager:
         self.bindings = [b for b in records if b["ready"] or b.get("prepared")]
         self.generations = {b["index"]: b["generation"] for b in records}
 
-    def _allocate(self, length, records=None, *, alignment=PAGE):
+    def _allocate(self, length, records=None, *, alignment=PAGE, residue=0):
         require(alignment >= PAGE and alignment & (alignment - 1) == 0, 'invalid binding alignment')
+        require(0 <= residue < alignment and residue % PAGE == 0, 'invalid binding residue')
         records = self.bindings if records is None else records
         start = 0
         for b in sorted(records, key=lambda b: b["offset"]):
-            start = (start + alignment - 1) & -alignment
+            start = ((start - residue + alignment - 1) & -alignment) + residue
             if start + length <= b["offset"]:
                 break
             start = b["offset"] + b["length"]
-        start = (start + alignment - 1) & -alignment
+        start = ((start - residue + alignment - 1) & -alignment) + residue
         require(start + length <= self.capacity, "DAX address capacity exhausted")
         used = {b["index"] for b in records}
         index = next((n for n in range(MAX_BINDINGS) if n not in used), None)

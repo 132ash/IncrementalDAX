@@ -99,9 +99,11 @@ def main():
         '0035-ext4-orphan-serialization.patch',
         '0036-device-and-percpu-snapshots.patch',
         '0037-zone-device-flags-snapshot.patch',
-        '0038-native-file-cache.patch')], MIGRATIONS)
-    patch(qemu, ROOT / "linux/patches/0002-qemu-idax-build.patch")
-    patch(qemu, ROOT / "linux/patches/0021-qemu-kvm-seal.patch")
+        '0038-native-file-cache.patch',
+        '0039-native-mapping.patch')]+[ROOT / 'linux/host-kvm/0002-idax-source-prefetch.patch'], MIGRATIONS)
+    kernel_series(qemu, [ROOT / 'linux/patches' / name for name in (
+        '0002-qemu-idax-build.patch', '0021-qemu-kvm-seal.patch',
+        '0040-qemu-native-source.patch')])
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
     for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "mmap.c", "page_map.c", "page_map.h", "native_cache.c", "protocol.h", "uapi.h", "Makefile"):

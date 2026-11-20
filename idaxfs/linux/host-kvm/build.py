@@ -26,7 +26,6 @@ def main():
     record = output / 'source.json'
     if not tree.exists():
         tree.mkdir()
-        commit = subprocess.check_output(git + ['rev-parse', 'HEAD'], text=True).strip()
         archive = subprocess.Popen(git + ['archive', 'HEAD'], stdout=subprocess.PIPE)
         with tarfile.open(fileobj=archive.stdout, mode='r|') as tar:
             tar.extractall(tree, filter='data')
@@ -34,14 +33,15 @@ def main():
             raise RuntimeError('host source archive failed')
         for name in ('.config', 'Module.symvers'):
             (tree / name).write_bytes(subprocess.check_output(['sudo', '-n', 'cat', f'{source}/{name}']))
-        record.write_text(json.dumps(dict(source=source, commit=commit,
+        record.write_text(json.dumps(dict(source=source, source_reference='HEAD archive',
             running_kernel=os.uname().release, localversion=args.localversion), indent=2) + '\n')
-    patch = ROOT / 'linux/host-kvm/0001-idax-seal-slot.patch'
-    command = ['git', 'apply']
-    if subprocess.run(command + ['--reverse', '--check', str(patch)], cwd=tree,
-                      capture_output=True).returncode:
-        subprocess.run(command + ['--check', str(patch)], cwd=tree, check=True)
-        subprocess.run(command + [str(patch)], cwd=tree, check=True)
+    for name in ('0001-idax-seal-slot.patch', '0002-idax-source-prefetch.patch'):
+        patch = ROOT / 'linux/host-kvm' / name
+        command = ['git', 'apply']
+        if subprocess.run(command + ['--reverse', '--check', str(patch)], cwd=tree,
+                          capture_output=True).returncode:
+            subprocess.run(command + ['--check', str(patch)], cwd=tree, check=True)
+            subprocess.run(command + [str(patch)], cwd=tree, check=True)
     make = ['make', '-C', str(tree), f'-j{args.jobs}', f'LOCALVERSION={args.localversion}']
     subprocess.run(make + ['olddefconfig', 'modules_prepare'], check=True)
     subprocess.run(make + ['M=arch/x86/kvm', 'modules'], check=True)

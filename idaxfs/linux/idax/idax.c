@@ -888,6 +888,12 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return -EPERM;
     if (cmd == IDAX_NATIVE_INSTALL)
         return idax_native_ioctl(d, arg);
+    if (cmd == IDAX_NATIVE_RANGES)
+        return idax_native_ranges_ioctl(arg);
+    if (cmd == IDAX_NATIVE_DUMP)
+        return idax_native_dump_ioctl(d, arg);
+    if (cmd == IDAX_NATIVE_MAPPING_STATS)
+        return idax_native_mapping_stats_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_PROFILE)
         return idax_native_profile_ioctl(arg);
     if (cmd == IDAX_NATIVE_HANDOFF_PROFILE)
@@ -1103,12 +1109,14 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
         goto release_regions;
     }
     d->pci = pci;
+    pci_set_master(pci);
     atomic64_set(&d->pool_acquired, 0);
     atomic64_set(&d->pool_scanned, 0);
     atomic64_set(&d->pool_released, 0);
     atomic64_set(&d->pool_pending, 0);
     atomic64_set(&d->pool_holds, 0);
     mutex_init(&d->lock);
+    mutex_init(&d->native_map_lock);
     mutex_init(&d->page_map_lock);
     xa_init(&d->page_maps);
     d->lazy_memmap = lazy_memmap;

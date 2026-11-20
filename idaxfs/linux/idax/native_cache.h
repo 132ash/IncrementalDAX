@@ -5,6 +5,10 @@
 #include <linux/mm.h>
 
 #ifdef CONFIG_IDAX
+long idax_native_ranges_ioctl(void __user *);
+void mapping_native_vmas(struct address_space *);
+int mapping_native_writeprotect(struct address_space *, pgoff_t, unsigned int);
+int mapping_native_insert(struct vm_area_struct *, unsigned long, struct page **, unsigned long *);
 int idax_cache_write_begin(const struct kiocb *, struct address_space *, loff_t,
     unsigned, struct folio **, void **,
     int (*)(const struct kiocb *, struct address_space *, loff_t, unsigned, struct folio **, void **));

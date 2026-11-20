@@ -14,10 +14,22 @@
 #include "migration/blocker.h"
 #include "migration/vmstate.h"
 #include "idax-protocol.h"
+#include "sysemu/cpus.h"
+#include "hw/core/cpu.h"
+#include <sys/ioctl.h>
+#include <linux/kvm.h>
+
+#ifndef KVM_PRE_FAULT_MEMORY
+struct kvm_pre_fault_memory {
+    uint64_t gpa, size, flags, padding[5];
+};
+#define KVM_PRE_FAULT_MEMORY _IOWR(KVMIO, 0xd5, struct kvm_pre_fault_memory)
+#endif
 
 typedef struct Binding {
     bool ready, prepared;
     bool pool, writable, ept_sealed;
+    bool prefetch_registered, mapping_managed;
     MemoryRegion *region;
     void *staging;
     uint64_t generation, layer, offset, length, file_offset, refs;
@@ -40,6 +52,12 @@ typedef struct IDaxState {
     bool external_sources;
     uint64_t migration_capacity;
     NativeBindingState saved[IDAX_MAX_BINDINGS];
+    uint64_t mapping_inflight, mapping_peak, mapping_requests, mapping_bytes;
+    uint64_t mapping_predictions;
+    bool file_thp;
+    uint64_t huge_bytes, huge_ns, huge_errors, huge_errno;
+    uint64_t readahead_bytes, readahead_ns;
+    int source_prefetch;
 } IDaxState;
 
 #define TYPE_IDAX "incremental-dax"
@@ -52,6 +70,245 @@ static IDaxState *device(Error **errp)
         error_setg(errp, "incremental-dax device is absent");
     }
     return obj ? IDAX(obj) : NULL;
+}
+
+static int register_source(IDaxState *s, uint64_t index)
+{
+    Binding *b = &s->bindings[index];
+    int ret;
+    if (!b->mapping_managed) {
+        /* Native windows own readahead; a random source fault stays bounded. */
+        madvise(s->address + b->offset, b->length, MADV_RANDOM);
+        /* Only the measured sequential/collapse windows opt into file THP.
+         * This also keeps the 4K policy stable when cache already has folios. */
+        madvise(s->address + b->offset, b->length, MADV_NOHUGEPAGE);
+        b->mapping_managed = true;
+    }
+    if (b->prefetch_registered || s->source_prefetch < 0) return 0;
+    ret = kvm_idax_source(index, b->generation, s->parent.io_regions[2].addr + b->offset,
+        b->length, false);
+    if (ret == -ENOTTY) { s->source_prefetch = -1; return 0; }
+    if (!ret) { s->source_prefetch = 1; b->prefetch_registered = true; }
+    return ret;
+}
+
+typedef struct Prefault {
+    struct kvm_pre_fault_memory range;
+    uint64_t calls;
+    int error;
+} Prefault;
+
+static void prefault_cpu(CPUState *cpu, run_on_cpu_data data)
+{
+    Prefault *p = data.host_ptr;
+    while (p->range.size) {
+        uint64_t remaining = p->range.size;
+        int ret = ioctl(cpu->kvm_fd, KVM_PRE_FAULT_MEMORY, &p->range);
+        if (ret < 0) ret = -errno;
+        p->calls++;
+        if (ret < 0 && ret != -EINTR) { p->error = -ret; break; }
+        if (ret >= 0 && p->range.size == remaining) { p->error = EIO; break; }
+    }
+}
+
+typedef struct PrefaultBatch {
+    IDaxState *s;
+    IdaxMapRangeList *ranges;
+    IdaxMapResult *result;
+    uint64_t base, stopped;
+    int error;
+} PrefaultBatch;
+
+static void prepare_file_huge(IDaxState *s, uint64_t index, uint64_t offset, uint64_t length)
+{
+    Binding *b = &s->bindings[index];
+    uintptr_t start, end;
+    uint64_t started;
+    if (length >= (64 << 10)) {
+        started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+        madvise(s->address + offset, length, MADV_WILLNEED);
+        s->readahead_bytes += length;
+        s->readahead_ns += qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
+    }
+    if (!s->file_thp || length < (256 << 10)) return;
+    start = MAX(QEMU_ALIGN_DOWN((uintptr_t)s->address + offset, 2 << 20),
+        QEMU_ALIGN_UP((uintptr_t)s->address + b->offset, 2 << 20));
+    end = MIN(QEMU_ALIGN_UP((uintptr_t)s->address + offset + length, 2 << 20),
+        QEMU_ALIGN_DOWN((uintptr_t)s->address + b->offset + b->length, 2 << 20));
+    started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    for (; start < end; start += 2 << 20) {
+        madvise((void *)start, 2 << 20, MADV_HUGEPAGE);
+        if (madvise((void *)start, 2 << 20, 25 /* MADV_COLLAPSE */)) { s->huge_errors++; s->huge_errno = errno; }
+        else s->huge_bytes += 2 << 20;
+    }
+    s->huge_ns += qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
+}
+
+static void prefault_batch_cpu(CPUState *cpu, run_on_cpu_data data)
+{
+    PrefaultBatch *batch = data.host_ptr;
+    IdaxMapRangeList *row;
+    /* References were acquired under BQL. File collapse and KVM population
+     * can run alongside guest cache/PTE handoff on another vCPU. */
+    qemu_mutex_unlock_iothread();
+    for (row = batch->ranges; row; row = row->next) {
+        IdaxMapRange *r = row->value;
+        Prefault p = { .range = { .gpa = batch->base + r->offset, .size = r->length } };
+        prepare_file_huge(batch->s, r->index, r->offset, r->length);
+        prefault_cpu(cpu, RUN_ON_CPU_HOST_PTR(&p));
+        batch->result->bytes += r->length - p.range.size;
+        batch->result->calls += p.calls;
+        if (p.error) {
+            batch->error = p.error;
+            batch->stopped = r->offset + r->length - p.range.size;
+            break;
+        }
+        batch->result->ranges++;
+    }
+    qemu_mutex_lock_iothread();
+    for (row = batch->ranges; row; row = row->next)
+        batch->s->bindings[row->value->index].refs--;
+}
+
+typedef struct RuntimeMap {
+    IDaxState *s;
+    uint64_t dma, words[IDAX_MAP_WORDS];
+} RuntimeMap;
+
+static void runtime_map_cpu(CPUState *cpu, run_on_cpu_data data)
+{
+    RuntimeMap *request = data.host_ptr;
+    IDaxState *s = request->s;
+    Binding *b = &s->bindings[request->words[0]];
+    Prefault p = { .range = { .gpa = s->parent.io_regions[2].addr + request->words[2],
+                              .size = request->words[3] } };
+    p.error = -register_source(s, request->words[0]);
+    if (!p.error) {
+        prepare_file_huge(s, request->words[0], request->words[2], request->words[3]);
+        prefault_cpu(cpu, RUN_ON_CPU_HOST_PTR(&p));
+    }
+    request->words[4] = request->words[3] - p.range.size;
+    request->words[5] = p.error;
+    s->mapping_bytes += request->words[4];
+    s->mapping_inflight -= request->words[3];
+    b->refs--;
+    /* Publish completion after the entire requested EPT interval. */
+    pci_dma_write(&s->parent, request->dma + 4 * 8, &request->words[4], 2 * 8);
+    request->words[7] = 1;
+    pci_dma_write(&s->parent, request->dma + 7 * 8, &request->words[7], 8);
+    g_free(request);
+}
+
+static CPUState *mapping_cpu(void)
+{
+    CPUState *cpu = qemu_get_cpu(1);
+    return cpu ? cpu : first_cpu;
+}
+
+static void runtime_map(IDaxState *s, uint64_t dma)
+{
+    RuntimeMap *r = g_new0(RuntimeMap, 1);
+    Binding *b;
+    r->s = s;
+    r->dma = dma;
+    if (pci_dma_read(&s->parent, dma, r->words, sizeof(r->words)) != MEMTX_OK) {
+        g_free(r);
+        return;
+    }
+    if (r->words[0] >= IDAX_MAX_BINDINGS) goto invalid;
+    b = &s->bindings[r->words[0]];
+    if (!b->ready || b->pool || b->writable || b->generation != r->words[1] ||
+        !r->words[3] || r->words[3] > (2 << 20) ||
+        ((r->words[2] | r->words[3]) & 4095) || r->words[2] < b->offset ||
+        r->words[2] - b->offset >= b->length ||
+        r->words[3] > b->length - (r->words[2] - b->offset) ||
+        s->mapping_inflight + r->words[3] > IDAX_MAP_BUDGET) goto invalid;
+    b->refs++;
+    s->mapping_requests++;
+    s->mapping_predictions += !!r->words[6];
+    s->mapping_inflight += r->words[3];
+    s->mapping_peak = MAX(s->mapping_peak, s->mapping_inflight);
+    async_run_on_cpu(mapping_cpu(), runtime_map_cpu, RUN_ON_CPU_HOST_PTR(r));
+    return;
+invalid:
+    r->words[5] = EINVAL;
+    r->words[7] = 1;
+    pci_dma_write(&s->parent, dma + 4 * 8, &r->words[4], 4 * 8);
+    g_free(r);
+}
+
+static void mapping_barrier(CPUState *cpu, run_on_cpu_data data) { }
+
+IdaxMappingStats *qmp_x_idax_query_mapping(Error **errp)
+{
+    IDaxState *s = device(errp);
+    IdaxMappingStats *r;
+    if (!s) return NULL;
+    run_on_cpu(mapping_cpu(), mapping_barrier, RUN_ON_CPU_HOST_PTR(NULL));
+    r = g_new0(IdaxMappingStats, 1);
+    *r = (IdaxMappingStats) { .requests = s->mapping_requests, .bytes = s->mapping_bytes,
+        .predictions = s->mapping_predictions, .inflight = s->mapping_inflight,
+        .peak = s->mapping_peak, .huge_bytes = s->huge_bytes, .huge_ns = s->huge_ns,
+        .huge_errors = s->huge_errors, .huge_errno = s->huge_errno, .file_thp = s->file_thp,
+        .source_prefetch = s->source_prefetch > 0, .readahead_bytes = s->readahead_bytes,
+        .readahead_ns = s->readahead_ns };
+    return r;
+}
+
+void qmp_x_idax_drop_mappings(Error **errp)
+{
+    IDaxState *s = device(errp);
+    if (!s) return;
+    run_on_cpu(mapping_cpu(), mapping_barrier, RUN_ON_CPU_HOST_PTR(NULL));
+    for (unsigned int n = 0; n < IDAX_MAX_BINDINGS; n++) {
+        Binding *b = &s->bindings[n];
+        if (!b->ready || b->pool || b->writable) continue;
+        /* File cache survives; MMU notifiers revoke only this host mapping. */
+        if (madvise(s->address + b->offset, b->length, MADV_DONTNEED)) {
+            error_setg_errno(errp, errno, "drop immutable mapping");
+            return;
+        }
+    }
+}
+
+IdaxMapResult *qmp_x_idax_prefault(IdaxMapRangeList *ranges, Error **errp)
+{
+    IDaxState *s = device(errp);
+    IdaxMapRangeList *row;
+    IdaxMapResult *result;
+    uint64_t started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    if (!s) return NULL;
+    /* Validate the complete batch before performing any preparation. */
+    for (row = ranges; row; row = row->next) {
+        IdaxMapRange *r = row->value;
+        Binding *b;
+        if (r->index >= IDAX_MAX_BINDINGS) goto invalid;
+        b = &s->bindings[r->index];
+        if (!b->ready || b->pool || b->writable || b->generation != r->generation ||
+            !r->length || ((r->offset | r->length) & 4095) ||
+            r->offset < b->offset || r->offset - b->offset >= b->length ||
+            r->length > b->length - (r->offset - b->offset)) goto invalid;
+        if (register_source(s, r->index)) goto invalid;
+    }
+    result = g_new0(IdaxMapResult, 1);
+    {
+        PrefaultBatch batch = { .s = s, .ranges = ranges, .result = result,
+            .base = s->parent.io_regions[2].addr };
+        for (row = ranges; row; row = row->next)
+            s->bindings[row->value->index].refs++;
+        run_on_cpu(mapping_cpu(), prefault_batch_cpu, RUN_ON_CPU_HOST_PTR(&batch));
+        if (batch.error) {
+            error_setg_errno(errp, batch.error, "IDAX prefault stopped at aperture offset 0x%" PRIx64,
+                batch.stopped);
+            g_free(result);
+            return NULL;
+        }
+    }
+    result->elapsed_ns = qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
+    return result;
+invalid:
+    error_setg(errp, "invalid immutable prefault range or generation");
+    return NULL;
 }
 
 /* Each epoch has one KVM slot. Protection changes leave its host address and
@@ -353,6 +610,11 @@ void qmp_x_idax_unbind(uint64_t index, uint64_t generation, Error **errp)
         return;
     }
     if (!b->ready) { return; }
+    if (b->prefetch_registered) {
+        int ret = kvm_idax_source(index, b->generation, 0, 0, true);
+        if (ret) { error_setg_errno(errp, -ret, "release KVM source range"); return; }
+        b->prefetch_registered = false;
+    }
     if (mmap(s->address + b->offset, b->length, PROT_READ,
              MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) {
         int saved_errno = errno;
@@ -371,6 +633,8 @@ void qmp_x_idax_unbind(uint64_t index, uint64_t generation, Error **errp)
         b->region = NULL;
     }
     b->ready = false;
+    if (b->mapping_managed && !b->writable && !b->pool)
+        posix_fadvise(b->fd, b->file_offset, b->length, POSIX_FADV_DONTNEED);
     close(b->fd);
     close(b->lease); /* release the host catalog lease only after unmapping */
 }
@@ -626,7 +890,9 @@ static void control_write(void *opaque, hwaddr addr, uint64_t value, unsigned si
 {
     IDaxState *s = opaque;
     Binding *b;
-    if (addr == IDAX_REG_SELECT) {
+    if (addr == IDAX_REG_PREPARE) {
+        runtime_map(s, value);
+    } else if (addr == IDAX_REG_SELECT) {
         s->selected = value;
     } else if (addr == IDAX_REG_GENERATION) {
         s->generation = value;
@@ -661,6 +927,8 @@ static int native_pre_save(void *opaque)
     IDaxState *s = opaque;
     unsigned i;
     if (!s->external_sources) return -EINVAL;
+    run_on_cpu(mapping_cpu(), mapping_barrier, RUN_ON_CPU_HOST_PTR(NULL));
+    if (s->mapping_inflight) return -EBUSY;
     s->migration_capacity = s->capacity;
     for (i = 0; i < IDAX_MAX_BINDINGS; i++) {
         Binding *b = &s->bindings[i];
@@ -768,6 +1036,7 @@ static void realize(PCIDevice *pci, Error **errp)
 static Property properties[] = {
     DEFINE_PROP_SIZE("aperture-size", IDaxState, capacity, IDAX_CAPACITY),
     DEFINE_PROP_BOOL("external-sources", IDaxState, external_sources, false),
+    DEFINE_PROP_BOOL("file-thp", IDaxState, file_thp, false),
     DEFINE_PROP_END_OF_LIST(),
 };
 

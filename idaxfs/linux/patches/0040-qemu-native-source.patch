@@ -1,0 +1,27 @@
+--- a/accel/kvm/kvm-all.c
++++ b/accel/kvm/kvm-all.c
+@@ -287,6 +287,16 @@
+     kvm_slots_unlock();
+ 
+     return ret;
++}
++
++struct kvm_idax_source_args { uint64_t index, generation, gpa, size, flags; };
++#define KVM_IDAX_SOURCE _IOW(KVMIO, 0xe1, struct kvm_idax_source_args)
++
++int kvm_idax_source(uint64_t index, uint64_t generation, uint64_t gpa,
++                    uint64_t size, bool remove)
++{
++    struct kvm_idax_source_args a = { index, generation, gpa, size, remove };
++    return kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
+ }
+ 
+ /* Private ABI shared with linux/host-kvm/0001-idax-seal-slot.patch. */
+--- a/include/sysemu/kvm.h
++++ b/include/sysemu/kvm.h
+@@ -539,4 +539,5 @@
+ 
+ uint32_t kvm_dirty_ring_size(void);
+ int kvm_idax_seal_memory(MemoryRegion *mr, uint64_t epoch);
++int kvm_idax_source(uint64_t, uint64_t, uint64_t, uint64_t, bool);
+ #endif
