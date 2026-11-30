@@ -1,0 +1,42 @@
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -160,7 +160,8 @@
+ static ssize_t ext4_file_read_iter(struct kiocb *iocb, struct iov_iter *to)
+ {
+ 	struct inode *inode = file_inode(iocb->ki_filp);
+-	int native_ret = idax_catalog_activate(inode->i_mapping);
++	int native_ret = idax_catalog_activate(inode->i_mapping, iocb->ki_pos >> PAGE_SHIFT,
++        DIV_ROUND_UP_ULL(min_t(u64, i_size_read(inode), iocb->ki_pos + iov_iter_count(to)), PAGE_SIZE));
+ 	if (native_ret) return native_ret;
+ 
+ 	if (unlikely(ext4_forced_shutdown(inode->i_sb)))
+@@ -1004,7 +1005,7 @@
+ 	if (!daxdev_mapping_supported(desc->vm_flags, file_inode(file), dax_dev))
+ 		return -EOPNOTSUPP;
+ 
+-	ret = idax_catalog_activate(inode->i_mapping);
++	ret = idax_catalog_activate(inode->i_mapping, 0, 0);
+ 	if (ret) return ret;
+ 	file_accessed(file);
+ 	if (IS_DAX(file_inode(file))) {
+@@ -1112,7 +1113,7 @@
+ 		filp->f_mode |= FMODE_CAN_ATOMIC_WRITE;
+ 
+ 	filp->f_mode |= FMODE_NOWAIT | FMODE_CAN_ODIRECT;
+-	ret = idax_catalog_activate(inode->i_mapping);
++	ret = idax_catalog_activate(inode->i_mapping, 0, 0);
+ 	if (ret) return ret;
+ 	return dquot_file_open(inode, filp);
+ }
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -3552,7 +3552,8 @@
+ 	if (unlikely(index >= max_idx))
+ 		return VM_FAULT_SIGBUS;
+ 
+-	if (idax_catalog_activate(mapping)) return VM_FAULT_OOM;
++	if (idax_catalog_fault(mapping, max_t(pgoff_t, index & ~15UL, vmf->vma->vm_pgoff),
++        min_t(pgoff_t, (index & ~15UL) + ((vmf->vma->vm_idax_stream & 1023) >= 16 ? 2048 : 16), max_idx))) return VM_FAULT_OOM;
+ 	ret = idax_cache_fault(vmf);
+ 	if (ret) return ret;
+ 

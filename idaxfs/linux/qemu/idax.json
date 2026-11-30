@@ -29,10 +29,23 @@
 { 'command': 'x-idax-prefault', 'data': { 'ranges': ['IdaxMapRange'] },
   'returns': 'IdaxMapResult' }
 ##
+# @x-idax-prefault-data:
+# Prepare immutable sources using sealed binary range data.
+# @fdname: Consumed sealed memfd: IDAXPFT1, little-endian u32 version (1),
+#     u32 count (1..32768), then count rows of four little-endian u64 values
+#     (index, generation, offset, length). All bytes must be present.
+# Returns: Completed bytes, ranges, calls and elapsed time.
+# Since: 8.2
+##
+{ 'command': 'x-idax-prefault-data', 'data': { 'fdname': 'str' },
+  'returns': 'IdaxMapResult' }
+##
 # @IdaxMappingStats:
 # @requests: Runtime requests.
 # @bytes: Runtime completed bytes.
 # @predictions: Asynchronous predictions.
+# @hint-requests: Source policy requests; adaptive mode also prepares small known reads.
+# @hint-bytes: Requested source coverage including overlapping hints.
 # @inflight: Pending bytes.
 # @peak: Peak pending bytes.
 # @huge-bytes: Successfully collapsed byte requests.
@@ -46,7 +59,7 @@
 # Since: 8.2
 ##
 { 'struct': 'IdaxMappingStats', 'data': { 'requests': 'uint64', 'bytes': 'uint64',
-  'predictions': 'uint64', 'inflight': 'uint64', 'peak': 'uint64',
+  'predictions': 'uint64', 'hint-requests': 'uint64', 'hint-bytes': 'uint64', 'inflight': 'uint64', 'peak': 'uint64',
   'huge-bytes': 'uint64', 'huge-ns': 'uint64', 'huge-errors': 'uint64', 'huge-errno': 'uint64', 'file-thp': 'bool',
   'source-prefetch': 'bool', 'readahead-bytes': 'uint64', 'readahead-ns': 'uint64' } }
 ##
@@ -272,3 +285,23 @@
 # Since: 8.2
 ##
 { 'command': 'x-idax-drop-mappings' }
+
+##
+# @x-idax-register-sources:
+# Register restored immutable source windows after PCI/RAM state is loaded.
+# This operation applies source fault policy without fetching source contents.
+# Since: 8.2
+##
+{ 'command': 'x-idax-register-sources' }
+
+##
+# @x-idax-source-policy:
+#
+# Use small folios outside trained dense windows, without body reads.
+# The caller advances the guest source_policy_epoch after changing this policy.
+# @enabled: Enable density-based source allocation.
+# @ranges: Generation-checked, 2 MiB aligned dense windows.
+# @dense-hint-bytes: Minimum known runtime window for huge pages (default 256 KiB).
+# Since: 8.2
+##
+{ 'command': 'x-idax-source-policy', 'data': { 'enabled': 'bool', 'ranges': ['IdaxMapRange'], '*dense-hint-bytes': 'uint64' } }

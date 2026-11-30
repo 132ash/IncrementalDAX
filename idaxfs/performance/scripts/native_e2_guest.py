@@ -20,6 +20,21 @@ class Extent(C.Structure):
 class Install(C.Structure):
     _fields_ = [('fd',C.c_int32),('count',C.c_uint32),('extents',C.c_uint64),('installed',C.c_uint64),('reserved',C.c_uint64)]
 
+def cold_residency(fd):
+    started=time.perf_counter_ns()
+    size=os.fstat(fd).st_size
+    with mmap.mmap(fd,size,access=mmap.ACCESS_COPY) as view:
+        buffer=(C.c_char*size).from_buffer(view)
+        try:
+            vector=(C.c_ubyte*((size+4095)//4096))()
+            if C.CDLL(None,use_errno=True).mincore(C.c_void_p(C.addressof(buffer)),C.c_size_t(size),vector):
+                raise OSError(C.get_errno(),'guest mincore')
+            resident=sum(bool(value&1) for value in vector)*4096
+            if resident:raise RuntimeError(dict(guest_file_not_cold=resident))
+            return dict(file_bytes=size,resident_bytes=resident,touched_pages=0,
+                        elapsed_ns=time.perf_counter_ns()-started)
+        finally:del buffer
+
 def dump_ranges(path, flags):
     rows, cursor = [], 0
     with path.open('rb') as stream, open('/dev/idax-control','rb') as control:
@@ -62,12 +77,18 @@ def memmap():
         fcntl.ioctl(control,0x80304928,data,True)
     return dict(zip(('capacity','registered_pages','page_sizeof','metadata_bytes','registrations','registration_ns'),struct.unpack('=6Q',data)))
 
-def retired_memmap():
-    deadline=time.monotonic()+10
+def retired_memmap(timeout=10, diagnostic=False):
+    started=time.monotonic_ns()
+    history=[]
+    deadline=time.monotonic()+timeout
     while True:
         retired=memmap()
-        if retired['registered_pages']==0:return retired
-        if time.monotonic()>deadline:raise RuntimeError(dict(unreleased_memmap=retired))
+        if diagnostic and (not history or history[-1]['registered_pages']!=retired['registered_pages']):
+            history.append(dict(ns=time.monotonic_ns()-started,registered_pages=retired['registered_pages']))
+        if retired['registered_pages']==0:
+            if diagnostic: retired.update(retire_wait_ns=time.monotonic_ns()-started,retire_history=history)
+            return retired
+        if time.monotonic()>deadline:raise RuntimeError(dict(unreleased_memmap=retired,history=history))
         time.sleep(.02)
 
 def locked_bytes():
@@ -82,15 +103,32 @@ def lock_page(address,unlock=False):
         raise OSError(error,os.strerror(error))
 
 def layout(path):
+    size=path.stat().st_size
+    extents=[]
+    cursor=0
+    skipped_unwritten=0
     with path.open('rb') as stream:
-        data=bytearray(32+256*56)
-        struct.pack_into('=QQIIII',data,0,0,path.stat().st_size,1,0,256,0)
-        fcntl.ioctl(stream,0xc020660b,data,True)
-    count=struct.unpack_from('=I',data,20)[0]
-    entries=[struct.unpack_from('=QQQQQIIII',data,32+i*56) for i in range(count)]
-    assert entries and entries[-1][5]&1
-    assert all(e[5]&~1==0 for e in entries), entries
-    return dict(bytes=path.stat().st_size,extents=[dict(logical=e[0],physical=e[1],length=e[2]) for e in entries])
+        while cursor<size:
+            data=bytearray(32+256*56)
+            struct.pack_into('=QQIIII',data,0,cursor,size-cursor,1,0,256,0)
+            fcntl.ioctl(stream,0xc020660b,data,True)
+            count=struct.unpack_from('=I',data,20)[0]
+            entries=[struct.unpack_from('=QQQQQIIII',data,32+i*56) for i in range(count)]
+            if not entries:
+                break  # a sparse file can have no allocated written extents
+            if any(e[5] & ~(1|0x800) for e in entries):
+                return dict(bytes=size,extents=[],ordinary_flags=sorted({e[5] for e in entries}))
+            for e in entries:
+                if e[5]&0x800:
+                    skipped_unwritten+=e[2]
+                else:
+                    extents.append(dict(logical=e[0],physical=e[1],length=e[2]))
+            following=entries[-1][0]+entries[-1][2]
+            assert following>cursor,(path,cursor,following)
+            cursor=following
+            if entries[-1][5]&1:
+                break
+    return dict(bytes=size,extents=extents,unwritten_bytes=skipped_unwritten)
 
 def install(path, extents, handoff=False):
     values=(Extent*len(extents))(*(Extent(**e) for e in extents))

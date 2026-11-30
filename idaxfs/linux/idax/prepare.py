@@ -100,13 +100,16 @@ def main():
         '0036-device-and-percpu-snapshots.patch',
         '0037-zone-device-flags-snapshot.patch',
         '0038-native-file-cache.patch',
-        '0039-native-mapping.patch')]+[ROOT / 'linux/host-kvm/0002-idax-source-prefetch.patch'], MIGRATIONS)
+        '0039-native-mapping.patch',
+        '0041-native-sparse-stream.patch',
+        '0042-native-catalog.patch', '0043-native-catalog-mmap-dirty.patch', '0044-native-catalog-evict.patch', '0045-native-catalog-super-layout.patch', '0046-native-catalog-reclaim.patch', '0047-native-aligned-fault-around.patch', '0048-native-active-ranges.patch', '0049-build-without-content-id.patch', '0051-kasan-stable-shadow-bounds.patch', '0052-checkpoint-page-reporting.patch')]+[ROOT / 'linux/host-kvm/0002-idax-source-prefetch.patch',
+                  ROOT / 'linux/host-kvm/0003-idax-sparse-demand.patch', ROOT / 'linux/host-kvm/0004-idax-bounded-demand.patch'], MIGRATIONS)
     kernel_series(qemu, [ROOT / 'linux/patches' / name for name in (
         '0002-qemu-idax-build.patch', '0021-qemu-kvm-seal.patch',
-        '0040-qemu-native-source.patch')])
+        '0040-qemu-native-source.patch', '0050-qemu-source-window.patch')])
     target = kernel / "drivers/block/idax"
     target.mkdir(exist_ok=True)
-    for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "mmap.c", "page_map.c", "page_map.h", "native_cache.c", "protocol.h", "uapi.h", "Makefile"):
+    for name in ("idax.c", "upper.c", "upper.h", "handoff.c", "handoff.h", "view.h", "checkpoint.c", "stage.c", "ready.c", "pool.c", "mmap.c", "page_map.c", "page_map.h", "native_cache.c", "native_catalog.inc", "native_trace.h", "protocol.h", "uapi.h", "Makefile"):
         copy_changed(ROOT / "linux/idax" / name, target / name)
     copy_changed(ROOT / "linux/idax/native_cache.h", kernel / "include/linux/idax_native_cache.h")
     copy_changed(ROOT / "linux/qemu/idax.c", qemu / "hw/misc/idax.c")

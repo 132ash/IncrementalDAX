@@ -1,6 +1,7 @@
 """Persistent aliases and byte comparisons for the native mapping experiments."""
 import ctypes as C
 import fcntl
+import errno
 import mmap
 import os
 from pathlib import Path
@@ -21,8 +22,18 @@ def counters():
     with open('/dev/idax-control','rb') as control:
         data = bytearray(64)
         fcntl.ioctl(control, 0x8040492f, data, True)
-    return dict(zip(('ranges','range_bytes','source_bytes','batches','prepared_pages',
+    result = dict(zip(('ranges','range_bytes','source_bytes','batches','prepared_pages',
         'prefetch_bytes','prefetch_hit_bytes','queue_bytes'),struct.unpack('=8Q',data)))
+    try:
+        with open('/dev/idax-control','rb') as control:
+            data = bytearray(64)
+            fcntl.ioctl(control, 0x80404930, data, True)
+        result.update(zip(('direct_pages','demand_requests','waits','wait_ns','merged_requests',
+            'inflight_bytes','peak_inflight_bytes','completion_irq'),struct.unpack('=8Q',data)))
+    except OSError as error:
+        if error.errno != errno.ENOTTY:
+            raise
+    return result
 
 
 def close_all():
@@ -33,10 +44,55 @@ def close_all():
     FILES.clear()
 
 
+def lifecycle(path, stage):
+    """Two independent streams, aliases, write/truncate, and post-reclaim read."""
+    from concurrent.futures import ThreadPoolExecutor
+    if stage == 'open':
+        fd = os.open(path, os.O_RDWR)
+        views = [mmap.mmap(fd, 0, flags=mmap.MAP_SHARED, prot=mmap.PROT_READ | mmap.PROT_WRITE)
+                 for _ in range(2)]
+        FILES[str(path)] = dict(fd=fd, views=views, changes=[])
+        def read_stream(which):
+            if which:
+                with path.open('rb') as stream:
+                    while block := stream.read(65536):
+                        assert block == b'Q' * len(block)
+            else:
+                LIB.idax_mapping_scan(C.addressof(C.c_char.from_buffer(views[0])), len(views[0]) // 4096, None)
+                assert views[0][:] == b'Q' * len(views[0])
+            return True
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert all(pool.map(read_stream, range(2)))
+        assert os.pwrite(fd, b'R' * 4096, 4096) == 4096
+        os.fsync(fd)
+        for view in views:
+            assert view[4096:8192] == b'R' * 4096
+            view.close()
+        size = path.stat().st_size // 2
+        os.ftruncate(fd, size)
+        assert os.pread(fd, 4096, size) == b''
+        views = [mmap.mmap(fd, size, flags=mmap.MAP_SHARED, prot=mmap.PROT_READ | mmap.PROT_WRITE)
+                 for _ in range(2)]
+        FILES[str(path)]['views'] = views
+        FILES[str(path)]['changes'] = [(4096, 4096, ord('R'))]
+        os.fsync(fd)
+        return dict(two_readers=True, modified_bytes=4096, truncate_bytes=size)
+    row = FILES[str(path)]
+    expected = bytearray(b'Q' * path.stat().st_size)
+    expected[4096:8192] = b'R' * 4096
+    for view in row['views']:
+        assert view[:] == expected
+    with path.open('rb') as stream:
+        assert stream.read() == expected
+    return dict(post_reclaim_aliases=2, reopen_verified_bytes=len(expected))
+
+
 def command(root, request, native):
     path = root / request.get('file','shared')
     op = request['operation'][8:]
     key = str(path)
+    if op == 'lifecycle':
+        return lifecycle(path, request['stage'])
     if op == 'ready':
         LIB.idax_mapping_scan(None, 0, None)
         return dict(probe_ready=True)
@@ -47,11 +103,19 @@ def command(root, request, native):
                 return dict(gpa=first,length=last-first+1)
         return {}
     if op == 'open':
+        previous=FILES.pop(key,None)
+        if previous:
+            for view in previous['views']:view.close()
+            os.close(previous['fd'])
         fd = os.open(path, os.O_RDWR)
         views = [mmap.mmap(fd, 0, flags=mmap.MAP_SHARED, prot=mmap.PROT_READ | mmap.PROT_WRITE)
             for _ in range(request.get('aliases',2))]
-        FILES[key] = dict(fd=fd,views=views,changes=[])
-        return dict(bytes=path.stat().st_size,aliases=len(views))
+        FILES[key] = dict(fd=fd,views=views,changes=previous['changes'] if previous else [])
+        cold=None
+        if request.get('verify_cold'):
+            from native_e2_guest import cold_residency
+            cold=cold_residency(fd)
+        return dict(bytes=path.stat().st_size,aliases=len(views),cold=cold)
     if op == 'counters':
         return dict(file=ranges(path),device=counters()) if native else {}
     if op == 'close':

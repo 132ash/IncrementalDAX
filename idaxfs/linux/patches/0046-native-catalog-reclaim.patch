@@ -1,0 +1,28 @@
+--- a/include/linux/fs.h
++++ b/include/linux/fs.h
+@@ -481,6 +481,7 @@
+ 	unsigned long		nrpages;
+ 	unsigned long		nr_shared; /* immutable IDAX cache entries */
+ 	u64			idax_catalog_epoch;
++	u64			idax_catalog_seq;
+ 	pgoff_t			writeback_index;
+ 	const struct address_space_operations *a_ops;
+ 	unsigned long		flags;
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -133,6 +133,7 @@
+ 	XA_STATE(xas, &mapping->i_pages, folio->index);
+ 	long nr = 1;
+ 
++	idax_catalog_invalidate(mapping);
+ 	mapping_set_update(&xas, mapping);
+ 
+ 	xas_set_order(&xas, folio->index, folio_order(folio));
+@@ -286,6 +287,7 @@
+ 	int i = 0;
+ 	struct folio *folio;
+ 
++	idax_catalog_invalidate(mapping);
+ 	mapping_set_update(&xas, mapping);
+ 	xas_for_each(&xas, folio, ULONG_MAX) {
+ 		if (i >= folio_batch_count(fbatch))

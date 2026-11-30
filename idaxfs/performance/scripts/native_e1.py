@@ -45,14 +45,18 @@ def pss(pid):
 
 
 class Native:
-    def __init__(self, directory, packed, queues=1, reopen=False, snapshot=None, image_bytes=1<<30, binary=None):
+    def __init__(self, directory, packed, queues=1, reopen=False, snapshot=None, image_bytes=1<<30, binary=None, cpu_affinity=None, direct_io=False):
         self.directory = directory
         binary = binary or ROOT / 'target/release/idax-overlaybd'
         if not reopen:
             lowers = [p['file'] for p in json.loads(Path(snapshot).read_text())['lowers']] if snapshot else [packed/'base.data']
             run(binary, 'native-init', directory, image_bytes, *lowers)
+        if direct_io:
+            config = directory/'global.json'
+            value = json.loads(config.read_text()); value['ioEngine'] = 2
+            config.write_text(json.dumps(value))
         self.log = (directory / 'service.log').open('a')
-        self.process = subprocess.Popen(['sudo', '-n', 'taskset', '-c', '10,12', str(binary), 'native-serve', str(directory), str(queues)],
+        self.process = subprocess.Popen(['sudo', '-n', 'taskset', '-c', ','.join(map(str,cpu_affinity or [10,12])), str(binary), 'native-serve', str(directory), str(queues)],
             stdout=self.log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 30
@@ -102,15 +106,22 @@ class Guest:
     def __init__(self, work, device, *, profile='basic', script='native_guest.py', shared_device=False, reporting=False,
                  deferred=False, root_snapshot=None, external_sources=False, reporting_order=9,
                  io_threads=0, mount_options='noatime', expedited_rcu=False, disable_thp=False,
-                 qemu_path=None, kernel_path=None, mapping_enabled=True, file_thp=False):
+                 qemu_path=None, kernel_path=None, mapping_enabled=True, file_thp=False, aperture_bytes=None, vcpu_cpus=None, control_cpus=None,
+                 prefault_fd=None):
         self.mapping_enabled = mapping_enabled
+        self.prefault_fd = qemu_path is None if prefault_fd is None else prefault_fd
         work.mkdir()
         init = (ROOT / 'benchmarks/guest/guest_init.sh').read_text().replace(
             'benchmarks/guest/guest.py', f'performance/scripts/{script}')
         import shlex
         init = init.replace('#!/bin/bash', '#!/bin/bash\nexport IDAX_NATIVE_MOUNT=' + shlex.quote(mount_options), 1)
+        guest_scripts = os.environ.get('IDAX_GUEST_SCRIPTS')
+        if guest_scripts:
+            source_scripts = '/host/' + str(Path(guest_scripts).relative_to(ROOT))
+            init = init.replace('/host/performance/scripts/' + script, source_scripts + '/' + script)
+            init = init.replace('#!/bin/bash', '#!/bin/bash\nexport IDAX_GUEST_SCRIPTS=' + shlex.quote(source_scripts), 1)
         if external_sources:
-            source = '/host/performance/scripts/' + script
+            source = (source_scripts if guest_scripts else '/host/performance/scripts') + '/' + script
             local = '/run/native_checkpoint_guest.py'
             body = f'python3 {local}; if [[ $? == 0 ]]; then echo CMP_GUEST_PASS; else echo CMP_GUEST_FAIL; fi; sync; /bin/busybox poweroff -f'
             init = init.replace('python3 ' + source,
@@ -120,7 +131,7 @@ class Guest:
         self.channel = None
         try:
             affinity=os.sched_getaffinity(0)
-            os.sched_setaffinity(0, {14,16})
+            os.sched_setaffinity(0, control_cpus or {14,16})
             old_thp = None
             try:
                 if disable_thp:
@@ -131,10 +142,11 @@ class Guest:
                         raise OSError(ctypes.get_errno(),'disable QEMU THP')
                 self.vm.__init__(work, profile, vm_module.initrd(work, 'CMP', str((work/'init.sh').relative_to(ROOT))),
                 suite='CMP', drives=[device], drive_cache='none', idax_device=shared_device, root_snapshot=root_snapshot,
-                qemu_path=qemu_path, kernel_path=kernel_path,
+                qemu_path=qemu_path, kernel_path=kernel_path,aperture_bytes=aperture_bytes or vm_module.CAPACITY,
                 kernel_append='i8042.nokbd i8042.noaux idax.lazy_memmap=1' +
                     (f' page_reporting.page_reporting_order={reporting_order}' if reporting else '') +
                     (' rcupdate.rcu_expedited=1' if expedited_rcu else ''), extra_args=[
+                    *(['-msg','timestamp=on'] if os.environ.get('IDAX_QMP_TRACE')=='1' else []),
                     *(['-incoming', 'defer'] if deferred else []),
                     *(['-global', 'incremental-dax.external-sources=on'] if external_sources else []),
                     *(['-global', 'incremental-dax.file-thp=on'] if file_thp else []),
@@ -153,7 +165,11 @@ class Guest:
                 finally:
                     os.sched_setaffinity(0, affinity)
             for item in self.vm.qmp.execute('query-cpus-fast'):
-                os.sched_setaffinity(item['thread-id'], {2 + 2 * item['cpu-index']})
+                os.sched_setaffinity(item['thread-id'], {vcpu_cpus[item['cpu-index']] if vcpu_cpus else 2 + 2 * item['cpu-index']})
+            if os.environ.get('IDAX_QMP_TRACE')=='1':
+                for event in ('handle_qmp_command','monitor_qmp_in_band_enqueue','monitor_qmp_in_band_dequeue',
+                              'monitor_qmp_cmd_in_band','monitor_qmp_respond'):
+                    self.vm.qmp.execute('trace-event-set-state',dict(name=event,enable=True))
             if disable_thp:
                 status = Path(f'/proc/{self.vm.process.pid}/status').read_text()
                 assert any(line.split(':',1)[1].strip() == '0' for line in status.splitlines()
@@ -168,6 +184,11 @@ class Guest:
 
     def call(self, operation, **kwargs):
         self.channel.send('COMMAND', dict(operation=operation, **kwargs))
+        return self.channel.receive('RESULT')
+
+    def call_binary(self, operation, payload):
+        self.channel.send('COMMAND',dict(operation=operation,binary_bytes=len(payload)))
+        self.channel.send('CATALOG',payload)
         return self.channel.receive('RESULT')
 
     def close(self):

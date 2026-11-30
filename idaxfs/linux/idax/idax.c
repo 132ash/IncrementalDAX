@@ -14,8 +14,10 @@
 #include <linux/uio.h>
 #include "upper.h"
 #include "protocol.h"
+#include "page_map.h"
 #include "uapi.h"
 
+#include <linux/interrupt.h>
 #include "view.h"
 #include "handoff.h"
 
@@ -886,12 +888,18 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
         return -EPERM;
+    if (cmd == IDAX_NATIVE_CATALOG || cmd == IDAX_NATIVE_CHANGES || cmd == IDAX_NATIVE_CATALOG_STATE)
+        return idax_native_catalog_ioctl(d, cmd, arg);
+    if (cmd == IDAX_NATIVE_DEVICE_RANGES)
+        return idax_device_ranges_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_INSTALL)
         return idax_native_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_RANGES)
         return idax_native_ranges_ioctl(arg);
     if (cmd == IDAX_NATIVE_DUMP)
         return idax_native_dump_ioctl(d, arg);
+    if (cmd == IDAX_NATIVE_READ_STATS)
+        return idax_native_read_stats_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_MAPPING_STATS)
         return idax_native_mapping_stats_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_PROFILE)
@@ -1094,6 +1102,24 @@ static const struct file_operations control_fops = {
     .owner = THIS_MODULE, .unlocked_ioctl = control_ioctl, .llseek = noop_llseek,
 };
 
+static irqreturn_t idax_native_interrupt(int irq, void *opaque)
+{
+    struct idax_device *d = opaque;
+    if (!d->native_msi) {
+        u64 completed = readq(d->control + IDAX_REG_COMPLETE);
+        if (!completed) return IRQ_NONE;
+        writeq(completed, d->control + IDAX_REG_COMPLETE);
+    }
+    wake_up_all(&d->native_map_wait);
+    schedule_work(&d->native_complete_work);
+    return IRQ_HANDLED;
+}
+
+static void idax_free_irq_vectors(void *opaque)
+{
+    pci_free_irq_vectors(opaque);
+}
+
 static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
 {
     struct idax_device *d;
@@ -1117,6 +1143,7 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
     atomic64_set(&d->pool_holds, 0);
     mutex_init(&d->lock);
     mutex_init(&d->native_map_lock);
+    idax_native_requests_init(d);
     mutex_init(&d->page_map_lock);
     xa_init(&d->page_maps);
     d->lazy_memmap = lazy_memmap;
@@ -1124,6 +1151,23 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
     if (!d->control || readq(d->control + IDAX_REG_VERSION) != IDAX_VERSION) {
         ret = -ENODEV;
         goto release_regions;
+    }
+    /* MSI needs no device-register read/ack on the completion path. */
+    {
+        u8 pin;
+        pci_read_config_byte(pci, PCI_INTERRUPT_PIN, &pin);
+        if (!pin) { ret = -ENODEV; goto release_regions; }
+        {
+            ret = pci_alloc_irq_vectors(pci, 1, 1, PCI_IRQ_MSI | PCI_IRQ_INTX);
+            if (ret < 0) goto release_regions;
+            ret = devm_add_action_or_reset(&pci->dev, idax_free_irq_vectors, pci);
+            if (ret) goto release_regions;
+            d->native_msi = pci->msi_enabled;
+            ret = devm_request_irq(&pci->dev, pci_irq_vector(pci, 0), idax_native_interrupt,
+                d->native_msi ? 0 : IRQF_SHARED, "idax-native", d);
+            if (ret) goto release_regions;
+            d->native_irq = true;
+        }
     }
     d->physical = pci_resource_start(pci, 2);
     d->capacity = pci_resource_len(pci, 2);

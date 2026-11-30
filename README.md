@@ -1,10 +1,11 @@
 # Incremental DAX
 
-本项目实现一个独立文件系统，将初始镜像与 checkpoint 产生的只读层统一用于 DAX 共享。ext4 管理文件语义，Incremental DAX 管理分层索引、按页写时复制、私有写回和原文件封层。
+本项目面向 RL rollout 的 Agent sandbox，将初始镜像与 checkpoint 产生的只读文件页统一共享。当前 native 实现复用 ext4 文件语义、Linux 私有页/写回与 OverlayBD 持久层，Incremental DAX 管理来源清单、共享映射、封层和完整 VM 恢复。
 
 - [文件系统入口](incremental-dax/README.md)
 - [总体实现](incremental-dax/docs/ARCHITECTURE.md) · [主要改动](incremental-dax/docs/CHANGES.md)
-- [测试方案](incremental-dax/docs/TESTING.md) · [与 OverlayBD 的性能、内存和 checkpoint 对比](incremental-dax/docs/RESULTS.md)
+- [测试方案](incremental-dax/docs/TESTING.md) · [性能与内存基线](incremental-dax/performance/RESULTS.md)
+- [最新 checkpoint 优化结果](incremental-dax/improvement/20261129-checkpoint-latency/RESULTS.md) · [实验数据与历史归档](incremental-dax/performance/data/README.md)
 
 ```text
 incremental-dax/        当前文件系统实现、测试、基准与分级文档

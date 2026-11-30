@@ -5,3 +5,12 @@
 /runtime/
 /results/
 __pycache__/
+
+# Large reproducible experiment inputs belong in build/, not retained results.
+/performance/data/**/*.ext4
+/performance/data/**/*.qcow2
+/performance/data/**/*.data
+/performance/data/**/*.tar.*
+/performance/data/**/*.prepared
+/performance/data/**/*.pstats
+/performance/data/**/*.py

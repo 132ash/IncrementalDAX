@@ -14,7 +14,7 @@ import threading
 import time
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'Cargo.toml').is_file())
-sys.path.insert(0, str(ROOT / "linux/qemu"))
+sys.path.insert(0, os.environ.get("IDAX_CONTROL_ROOT", str(ROOT / "linux/qemu")))
 from bindings import BindingManager, CAPACITY
 from qmp import QMP, QMPError
 from host_checks import check as host_checks

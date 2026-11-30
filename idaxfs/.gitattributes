@@ -1,13 +1,9 @@
 # Unified-diff context prefixes intentionally precede kernel tabs/blank lines.
 linux/patches/*.patch -whitespace
 linux/patches/migrations/*.patch -whitespace
-improvement/20261110-agent-write-and-pool/**/*.patch -whitespace
-improvement/20261110-agent-write-and-pool/results/** -whitespace
 linux/host-kvm/*.patch -whitespace
-# Preserve the generated SVG paths and unified-diff evidence byte for byte.
-performance/17-inplace-dax-seal/docs/comparison.svg -whitespace
-performance/17-inplace-dax-seal/evidence/*.patch -whitespace
-performance/17-inplace-dax-seal/evidence/**/*.patch -whitespace
-# Historical generated tables retain CSV record endings and SVG formatting.
-performance/data/*.csv whitespace=cr-at-eol
+benchmarks/fixtures/agentenv/*.patch -whitespace
+# Generated tables and validation logs retain their original formatting.
+performance/data/**/*.csv whitespace=cr-at-eol
+performance/data/**/*.log -whitespace
 performance/data/*.svg -whitespace

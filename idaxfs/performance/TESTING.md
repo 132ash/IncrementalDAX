@@ -1,61 +1,143 @@
-# 关键实验
+# 性能实验复现
 
-在 `incremental-dax/` 执行。构建与guest准备见[构建文档](../docs/BUILD.md)。现有脚本使用当前已实现的Session和checkpoint接口；新路线逐阶段替换会话适配层，负载与计时边界保持一致。阶段目标见[新计划](../improvement/20261112-overlaybd-native/README.md)。
+最新 C1 的逐工具轮、fanout、读写回归和重算命令见[checkpoint 阶段复现](../improvement/20261129-checkpoint-latency/TESTING.md)。本页保留 S/M 基线和共享输入的复现方法。
 
-聚焦实验共用IO探针，运行前编译一次：
+命令在 `incremental-dax/` 执行。先按[构建说明](../docs/BUILD.md)准备 basic/KASAN 内核、测量宿主、QEMU 和两侧后端。每次实验使用新输出目录，运行器保存原始记录并清理私有 VM/磁盘。
 
-```bash
-mkdir -p build
-cc -O2 -pthread performance/scripts/io_probe.c -o build/memory-io-probe
-```
+## 1. 当前 S1 与 OverlayBD
 
-## 1. 普通工作区与1/4 VM内存
-
-Prettier完整源码上的浏览、搜索、编辑、原子保存、两次checkpoint与恢复读取。正式计时和内存观察分别运行。
+当前 S1 必须显式选择预生成清单、二进制发布和按层绑定。以下参数与最终启动优化相同：
 
 ```bash
-python3 performance/scripts/run.py --apps prettier --vms 1 4 --rounds 3 --memory-rounds 3 --base-cache evict --dry-run
-python3 performance/scripts/run.py --apps prettier --vms 1 4 --rounds 3 --memory-rounds 3 --base-cache evict --output performance/data/workspace-next
-python3 performance/scripts/report.py performance/data/workspace-next
-python3 performance/scripts/breakdown.py performance/data/workspace-next
+common=(--reporting-order 9 --reclaim inference --descriptors trained
+        --source-policy adaptive --min-native-bytes 524288
+        --dense-hint-bytes 65536 --hint-cache on
+        --startup-profile timing --catalog-format prepared-binary
+        --omit-empty --source-bindings envelope)
+
+python3 performance/scripts/demand_fanout_lab.py \
+  --output results/performance/current-app \
+  --fixture-disk build/memory-layout-files/fixture.ext4 \
+  --stage app app-branch --systems s1 overlaybd --rounds 3 "${common[@]}"
+
+python3 performance/scripts/demand_fanout_lab.py \
+  --output results/performance/current-reads \
+  --stage startup-read access sparse branch \
+  --systems s1 overlaybd --rounds 3 "${common[@]}"
 ```
 
-准备源码位于 `build/prettier-6604/testbed`，也可通过 `--sources` 提供包含任务目录的路径。默认运行器导出固定任务版本，生成共用ext4输入及逐字节参考，并在结束后释放实验VM和临时盘。`--apps sphinx xarray` 用于复现其他历史工作区。
+`app-branch` 每个运行样本包含四台 VM。`startup-read` 为三个独立文件的组合冷读；`access/sparse/branch` 保留先前各组定义。启动 timing 包装在应用工具前撤销。函数诊断改用 `--startup-profile cpu` 单独运行。
 
-观察：首条status与后续热命令分别比较；1/4 VM的共享正文、进程/描述成本和物理总量分别报告。基础层准备缓存在每组启动前驱逐，避免将镜像打包残留算作共享收益。
+这些命令用于下一批当前对照；已经保存的 S1 四实例/组合读直接对照是 S0。当前 `startup_acceptance.py` 的回退预算按 S1/S0 定义，重现原验收需使用第 3 节的版本组合。
 
-## 2. 4 KiB IO、fsync与大块写
+## 2. 应用镜像、训练与离线清单
+
+已完成实验的输入为 `build/memory-layout-files/fixture.ext4`。它由原始 Xarray fixture、独立训练观察和文件布局工具构成；外层 fixture 是 12 GiB 打包盘，里面的任务 ext4 逻辑大小为 6 GiB。
+
+重建时，`memory_layout.py --source` 指定原始 `base.ext4`，`--training` 指定含 `common_cache.instances[0].files` 的训练 JSON，`--output` 指定新目录。`--mode files` 为最终文件级布局，`ranges` 为历史范围布局对照。脚本需要 loop mount 权限，复制文件并直接核对内容和属性。
 
 ```bash
-python3 performance/scripts/focused.py --kind io --buffers 4 overlaybd --rounds 3 --checkpoint-io --output performance/data/io-next
+python3 performance/scripts/memory_layout.py --help
+python3 performance/scripts/memory_fixture.py --help
 ```
 
-保留七项既有探针：单线程4 KiB热读、四线程4 KiB热读、4 KiB写每16次fsync，以及64 KiB、256 KiB、1 MiB、4 MiB写。它们同时覆盖guest每次调用成本、同步频率、并发队列和大请求拆分。每项记录实际IO次数、fsync累计耗时、后端CPU及传输计数。
+`memory_fixture.py <布局目录> --training <训练JSON>` 打包输入，可通过 `--catalog` 和 `--manifest` 加入预生成文件，通过 `--output` 指定新 fixture 路径。原始任务镜像保存在 build/，固定轨迹及最终布局使用的训练范围在[输入目录](../benchmarks/fixtures/sparse-agent/)；训练参数使用 `--training benchmarks/fixtures/sparse-agent/xarray-training.json`。
 
-`--checkpoint-io` 在256 MiB写集后保存checkpoint，记录保存前后内存，并在生产者退出后读回完整正文。当前恢复访问计时针对256 KiB的`/history`，执行两遍pread和fsync后等待DURABLE；新计划E3将其替换为目标写集的完整mmap首遍，并统一durable后恢复的计时顺序。这一入口测量当前私有热页；首次共享转私有、无mmap与已映射PTE的配对实验由新计划中的转换阶段扩展。
-
-## 3. mmap别名与转换一致性
+对应既有布局的清单可这样编译和检查：
 
 ```bash
-python3 performance/scripts/focused.py --kind aliases --rounds 1 --output performance/data/aliases-next
+python3 performance/scripts/startup_catalog.py compile \
+  --manifest build/checkpoint-offline-a/base-manifest.json \
+  --raw build/memory-layout-files/base.ext4 \
+  --packed build/memory-layout-files/packed \
+  --output build/startup-app/base.prepared
+
+python3 performance/scripts/startup_catalog.py inspect \
+  --raw build/memory-layout-files/base.ext4 \
+  --packed build/memory-layout-files/packed \
+  --output build/startup-app/base.prepared
 ```
 
-覆盖共享零页别名、pwrite与mmap交叉修改、部分页写和两个checkpoint。核对各映射以及封层后的历史内容，复用已有内容参考。新路线在这一负载上增加转换计时与checkpoint后全工作集首遍读取。
+manifest 必须对应同一份镜像布局。更换内容、布局、训练记录或共享策略时重新生成，避免使用其他镜像的 inode/FIEMAP。运行器可在循环前编译一次清单，或复用 fixture 中的 `base.prepared`；每个计时样本仍清除正文和清单缓存。[格式说明](../docs/SOURCE-CATALOG.md)
 
-## 4. 16代生命周期
+## 3. 重现 S0/S1 启动验收
+
+需要原冻结 `build/startup-preparation-s0`，S1 使用当前实现。沿用第 1 节 common 参数：
 
 ```bash
-python3 performance/scripts/focused.py --kind chain --generations 16 --patterns repeat append --windows 0 --rounds 1 --output performance/data/chain-next
+python3 performance/scripts/demand_fanout_lab.py \
+  --output results/performance/startup-recheck/app \
+  --fixture-disk build/memory-layout-files/fixture.ext4 \
+  --stage app --systems s0 s1 overlaybd --rounds 3 "${common[@]}"
+
+python3 performance/scripts/demand_fanout_lab.py \
+  --output results/performance/startup-recheck/branch \
+  --fixture-disk build/memory-layout-files/fixture.ext4 \
+  --stage app-branch --systems s0 s1 --rounds 3 "${common[@]}"
+
+python3 performance/scripts/demand_fanout_lab.py \
+  --output results/performance/startup-recheck/read \
+  --stage startup-read --systems s1 s0 --rounds 1 "${common[@]}"
+
+python3 performance/scripts/startup_acceptance.py \
+  results/performance/startup-recheck/app \
+  results/performance/startup-recheck/branch \
+  results/performance/startup-recheck/read \
+  --output results/performance/startup-recheck/summary.json
 ```
 
-分别重复覆盖同一页和每代修改新页；观察第1、2、16代及最后状态，生产者退出后从持久层启动新消费者，并逐代读回。该入口是当前IDAX生命周期实验，原生OverlayBD对照与新的共享绑定由新计划的生命周期阶段接入。
+原始最终样本为 app 三轮、branch 首轮加两轮、read-confirm 一轮；较早的 `final/read` 计时诊断已删除。重算原验收时只选择这四个有效批次。
 
-## 保存内容
+## 4. 内存优化版和机制消融
 
-每批保留配置、逐轮测量、内容验证结果及必要分项。工作区汇总生成 `analysis.json` 与 `samples.csv`；重点实验保存 `summary.json`。`report.py` 只依赖 `plan.json` 和 `summary.json`，历史工作区批次可直接重新汇总。
+`--systems n0 native overlaybd` 对应内存优化阶段的三方定义；n0 读取 `build/memory-footprint-n0`。`native` 使用当前代码的旧清单入口。重现原始 M 数值还需匹配当时冻结源码和构建；当前入口用于比较同一代码下不同准备方式。
 
-三轮性能结果按同轮配对计算，再按阶段阈值验收。出现退化时，只增加能区分原因的实验：首次/重复写区分转换成本，空PTE对照定位映射更新，冷/热首遍区分映射建立，fsync分项区分数据与索引提交，1/4 VM增量区分共享收益与每实例固定成本。
+```bash
+python3 performance/scripts/memory_suite.py \
+  --output results/performance/memory-recheck \
+  --min-native-bytes 524288 --dense-hint-bytes 65536
+```
 
-## Native 原位封层与部署
+该套件包含五组性能、独立观察、消融、KASAN 和 32 代运行。只检查某项改动时，直接调用 `demand_fanout_lab.py` 的对应 stage。
 
-使用 `scripts/native_stages.py --stage e3|e4|e5|e6`、`scripts/native_vm.py` 和 `scripts/native_report.py`。完整命令、三对补至五对规则、KASAN pin 检查、恢复中断位置和 profile 解释见 [P3/P4 入口](../improvement/20261112-overlaybd-native/TESTING.md#p3p4-native-checkpoint-与部署入口)。结果写入显式指定的新目录；脚本删除 VM、ublk 和临时磁盘，保留 config、逐样本 JSON、CSV 与 cleanup。
+| 对照参数 | 观察内容 |
+| --- | --- |
+| `--reclaim off` / `stage` / `budget` / `inference` | 回收释放量、CPU、峰值和下一工具等待 |
+| `--descriptors full` / `trained` / `demand` | 设备描述与首访登记 |
+| `--source-policy full` / `adaptive` | 来源大页、超取和冷读 |
+| `--min-native-bytes 0` | 小文件也参与共享的成本 |
+| `--hint-cache off` | 策略通知与首访等待 |
+| `--dense-hint-bytes 262144` | 更细来源驻留与读时延 |
+| `--stagger-ms 250` | 不同 VM 工具进度错开 |
+
+更改 S1 策略时重编对应产物。`--compact off` 是旧清单入口的表示对照；S1 基础清单始终只读映射。普通回收与详细 `--detail-cache` 观察分别运行。
+
+## 5. 重算已有结果
+
+整合报告从 71 个原始样本重新计算，不启动 VM、不改写原始样本：
+
+```bash
+python3 performance/scripts/consolidated_report.py
+```
+
+输出为 `performance/data/comparison-20261129.json` 和 `.csv`，每项包含版本、有效配对数、绝对中位数、范围、配对比值及原始路径。M 的归档 summary 用作样本选择，每条 metrics 都重新读取原始 JSON 并核对；S 的四个批次直接重新汇总。
+
+单独重算 S 的验收到新文件：
+
+```bash
+mkdir -p results/performance
+python3 performance/scripts/startup_acceptance.py \
+  performance/data/20261129-startup-preparation/final/app \
+  performance/data/20261129-startup-preparation/final/branch \
+  performance/data/20261129-startup-preparation/final/branch-additional \
+  performance/data/20261129-startup-preparation/final/read-confirm \
+  --output results/performance/startup-acceptance.json
+```
+
+`memory_results.py <新批次> --cache <独立观察> --additional <追加批次>` 用于新的 M 风格三方样本，它会写该批次的 summary。旧实验报告脚本已删除；当前运行与统计入口见[脚本索引](scripts/README.md)。
+
+## 6. 正确性与保存内容
+
+功能命令见[docs/TESTING.md](../docs/TESTING.md)。新实验在 results/ 保存原始动作、冷态核对、来源 PFN、FD 标志、内核日志、设备描述及清理记录；新结果同时记录离线成本、启动和首工具、完整 ready、工具耗时、PFN、峰值及后台回收 CPU。
+
+Git 中保留用于重算的测量、验证和小型元数据；完整日志、清单、重复源码及历史归档已删除，具体边界见[数据索引](data/README.md)。新的 VM 性能矩阵按[实验计划](PLAN.md)执行。

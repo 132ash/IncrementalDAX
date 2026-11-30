@@ -1,30 +1,21 @@
-# 实验工具
+# 实验脚本
 
-执行命令见[TESTING.md](../TESTING.md)。默认只运行Prettier的1/4 VM关键对照，两个系统各3轮计时和3轮内存。
+仅保留最终 checkpoint、最近轮正交对比、输入构造及其运行依赖。完整输出写入 `results/`；可提交测量的范围见[数据索引](../data/README.md)。
 
-| 脚本 | 职责 |
+| 入口 | 用途 |
 | --- | --- |
-| run.py、session.py、guest.py | 配对工作区运行、VM与checkpoint适配、guest命令 |
-| workloads.py、prepare.py | 固定负载、共用输入和逐字节参考 |
-| native_e1.py、native_guest.py | 原生 P1 配对 IO、双队列同步重开及运行目录清理 |
-| focused.py、focused_guest.py、io_probe.c | IO/fsync、mmap别名、16代生命周期 |
-| memory.py | 阶段边界的PSS、backing驻留及物理页去重 |
-| report.py、breakdown.py | 逐轮统计和启动/checkpoint/内存分解 |
-| sample.py | 每组独立控制进程入口 |
-| runtime.py | 测量记录写入与实验运行目录释放 |
-| tests/ | 配对统计、计划和内存计算校验 |
+| `checkpoint_final_lab.py`、`demand_fanout_lab.py` | C0/C1/O 最终矩阵，以及 app、读、分支和生命周期的隔离 L1 实验 |
+| `checkpoint_results.py`、`checkpoint_regressions.py` | checkpoint 逐轨迹/逐工具轮统计及独立读写回归 |
+| `consolidated_report.py`、`startup_acceptance.py`、`memory_results.py` | 最近轮启动、内存、冷/热读、稀疏读和分支的配对统计 |
+| `memory_suite.py` | 内存矩阵、消融、观察与长期运行 |
+| `checkpoint_fixture_disk.py`、`memory_layout.py`、`memory_fixture.py`、`startup_catalog.py` | 合成输入、文件布局、应用打包盘和离线清单 |
+| `sparse_agent_images.py`、`sparse_agent_prepare.py` | 从固定任务定义准备应用镜像 |
+| `checkpoint_freeze.py`、`checkpoint_audit.py` | 冻结实现；审计新实验完整输出中的实际源码副本 |
 
-`fixtures/` 的固定输入位于脚本目录之外。运行器复用 `benchmarks/support`、`tests/guest/shared` 和 `linux/qemu` 的现有接口。存储输入中的 `normalized/manifest.json` 是当前镜像视图描述，由fixture工具生成并由Session读取。
+`demand_fanout.py`、`demand_branch.py`、`checkpoint_trajectory.py`、`checkpoint_faults.py`、`checkpoint_write.py` 等负责 L1 内执行；guest、清单、准备控制、内存观察和生命周期模块由这些入口调用。
 
-## Native P3/P4
+`native_e1.py`、`native_e2.py`、`native_stages.py`、`sparse_agent.py`、`prepare.py` 等仍提供当前运行器使用的 VM、后端、输入或计时函数，因此保留。C probe 与 guest 模块也是运行依赖。旧池路线及较早 native 的独立运行、报告和诊断入口已删除。
 
-| 文件 | 用途 |
-| --- | --- |
-| `native_stages.py` | E3 首次读改与两代 checkpoint、E4 四 VM、E5 16 代、E6 Prettier；交替配对及补样本 |
-| `native_checkpoint_guest.py` | 持续 guest 控制、freeze/thaw、普通读改、mapped 别名、固定页与工具序列 |
-| `native_vm.py` | RAM/device 保存、双恢复、同来源 PFN 与父子写隔离、缺失来源拒绝 |
-| `native_report.py` | CSV、配对中位比、门槛与分段 JSON |
-| `../../linux/qemu/native.py` | native 来源 FD、按 inode 合并区间、批量绑定、驻留缓存交接与回收 |
-| `../../linux/qemu/native_memory.py` | 完整 VM 保存/恢复及外部来源校验 |
+`tests/` 保留当前清单、绑定、恢复、FD、写回、PFN 计量和清理检查；被删除旧入口专用的测试一并移除。底层 VM 和通道实现位于 `benchmarks/support/` 与 `tests/guest/shared/`。
 
-配置与执行见[原生测试手册](../../improvement/20261112-overlaybd-native/TESTING.md#p3p4-native-checkpoint-与部署入口)。
+复现：[checkpoint](../../improvement/20261129-checkpoint-latency/TESTING.md) · [启动/内存/读路径](../TESTING.md)。

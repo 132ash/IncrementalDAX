@@ -16,9 +16,11 @@ class ControlTests(unittest.TestCase):
         payload = bytes(range(256)) * 4096
         channel.send('handoff', payload)
         channel.send('next', {'generation': 3})
+        self.assertEqual(channel.metrics['send_bytes'],len(stream.getvalue()))
         stream.seek(0)
         self.assertEqual(channel.receive('next'), {'generation': 3})
         self.assertEqual(channel.receive('handoff'), payload)
+        self.assertEqual(channel.metrics['receive_bytes'],channel.metrics['send_bytes'])
         for data in (b'{"name":"bad","binary_bytes":-1}\n',
                      b'{"name":"bad","binary_bytes":67108865}\n',
                      b'{"name":"bad","binary_bytes":8}\nshort'):
@@ -52,6 +54,11 @@ class ControlTests(unittest.TestCase):
         finally:
             host.close()
             guest.close()
+
+    def test_per_operation_binary_limit_precedes_body_allocation(self):
+        channel=Channel(io.BytesIO(b'{"name":"catalog","binary_bytes":4096}\n'))
+        with self.assertRaisesRegex(RuntimeError,'invalid checkpoint binary size'):
+            channel.receive('catalog',max_binary_bytes=1024)
 
     def test_eof_and_duplicate_messages_fail(self):
         for data in [b'', b'{"name":"x","value":1}\n' * 2]:

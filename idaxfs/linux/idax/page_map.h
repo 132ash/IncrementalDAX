@@ -5,6 +5,7 @@
 #include <linux/types.h>
 
 struct idax_device;
+long idax_device_ranges_ioctl(struct idax_device *d, void __user *arg);
 
 /* Control-path registration, outside inode/mapping/upper locks. A successful
  * get owns one reference in each intersecting 2 MiB subsection. Contiguous

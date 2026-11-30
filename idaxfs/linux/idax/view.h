@@ -7,6 +7,7 @@
 #include <linux/miscdevice.h>
 #include <linux/pci.h>
 #include <linux/workqueue.h>
+#include <linux/wait.h>
 #include "upper.h"
 #include "uapi.h"
 
@@ -16,6 +17,7 @@ struct idax_map_chunk {
     struct idax_extent pages[64];
 };
 struct idax_device;
+struct native_source;
 /* One device reference per live binding, counted locally in logical pages.
  * Cached immutable metadata avoids MMIO for every page in a sealed layer. */
 struct idax_binding_usage {
@@ -65,9 +67,14 @@ struct idax_device {
     struct mutex native_map_lock;
     __le64 *native_requests;
     dma_addr_t native_requests_dma;
-    struct address_space *native_stream_mapping; /* comparison only, under lock */
-    pgoff_t native_stream_next;
-    unsigned int native_stream_window;
+    wait_queue_head_t native_map_wait;
+    struct work_struct native_complete_work;
+    struct native_source *native_request_sources[2];
+    unsigned int native_request_users[2];
+    u64 native_request_sequence;
+    bool native_irq, native_msi;
+    atomic64_t native_direct_pages, native_demand_requests, native_waits, native_wait_ns;
+    atomic64_t native_merged, native_inflight, native_peak;
     atomic64_t native_batches, native_prepared, native_prefetch_hits, native_prefetch_bytes;
     atomic64_t mapped_pages, page_map_ns, page_map_misses;
     bool lazy_memmap;
@@ -90,11 +97,14 @@ const struct idax_extent *idax_lookup(struct idax_view *, u64);
 void idax_release_chunks(struct idax_view *);
 void idax_release_ready(struct idax_view *);
 long idax_ready_ioctl(struct idax_device *, void __user *);
+long idax_native_catalog_ioctl(struct idax_device *, unsigned int, void __user *);
 long idax_native_ioctl(struct idax_device *, void __user *);
 long idax_native_profile_ioctl(void __user *);
 long idax_native_handoff_profile_ioctl(void __user *);
 long idax_native_ranges_ioctl(void __user *);
 long idax_native_dump_ioctl(struct idax_device *, void __user *);
+void idax_native_requests_init(struct idax_device *);
+long idax_native_read_stats_ioctl(struct idax_device *, void __user *);
 long idax_native_mapping_stats_ioctl(struct idax_device *, void __user *);
 int idax_stage(struct idax_view *, struct idax_checkpoint *);
 int idax_activate(struct idax_view *, struct idax_checkpoint *);

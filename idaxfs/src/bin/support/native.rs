@@ -427,6 +427,52 @@ pub fn main(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_checkpoint_publication_boundary_recovery() -> Result<()> {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(async {
+            for cut in ["after-seal-append", "after-upper-create", "after-restack",
+                "after-snapshot-write", "after-image-write", "after-files-sync",
+                "after-upper-directory-sync", "after-snapshot-rename", "after-image-rename",
+                "after-config-directory-sync"] {
+                let tmp = tempfile::tempdir()?;
+                initialize(tmp.path(), 32768, &[])?;
+                let image = open(tmp.path()).await?;
+                image.write_at(0, &[0x31; 8192]).await?;
+                image.sync().await?;
+                let previous = image.native_snapshot(&tmp.path().join("image.json")).await?;
+                let previous_bytes = fs::read(&previous.sealed_data)?;
+                image.write_at(4096, &[0x52; 4096]).await?;
+                image.sync().await?;
+                let failed = image.native_snapshot_with_boundary(&tmp.path().join("image.json"),
+                    |point| { if point == cut { bail!("injected {point}"); } Ok(()) }).await;
+                assert!(failed.is_err(), "boundary was not reached: {cut}");
+                drop(image);
+                // Pending names have no recovery authority. Lose them as on an
+                // interrupted publication, then reopen the durable image root.
+                for entry in fs::read_dir(tmp.path())? {
+                    let path = entry?.path();
+                    if path.extension().is_some_and(|extension| extension == "pending") {
+                        fs::remove_file(path)?;
+                    }
+                }
+                let recovered = open(tmp.path()).await?;
+                assert_eq!(&recovered.read_at(0, 4096).await?[..], &[0x31; 4096], "{cut}");
+                assert_eq!(&recovered.read_at(4096, 4096).await?[..], &[0x52; 4096], "{cut}");
+                assert_eq!(fs::read(&previous.sealed_data)?, previous_bytes, "{cut}");
+                let service = ImageService::from_config_path(tmp.path().join("global.json")).await?;
+                let old = service.create_image_file(&previous.snapshot_config).await?;
+                assert_eq!(&old.read_at(0, 8192).await?[..], &[0x31; 8192], "{cut}");
+                recovered.write_at(8192, &[0x63; 4096]).await?;
+                recovered.sync().await?;
+                let latest = recovered.native_snapshot(&tmp.path().join("image.json")).await?;
+                let reopened = service.create_image_file(&latest.snapshot_config).await?;
+                assert_eq!(&reopened.read_at(8192, 4096).await?[..], &[0x63; 4096], "{cut}");
+            }
+            Ok(())
+        })
+    }
     #[test]
     fn native_checkpoint_recovery_and_in_place_isolation() -> Result<()> {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};

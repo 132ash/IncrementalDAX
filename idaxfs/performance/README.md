@@ -1,20 +1,17 @@
 # 性能实验
 
-目标是用少量实验说明共享收益、普通 IO 成本和 checkpoint 成本。历史结果按实现阶段分别保存；原生写层与恢复见 [11 月 12 日阶段](../improvement/20261112-overlaybd-native/README.md)，当前热缓存与范围映射见 [11 月 20 日结果](../improvement/20261120-native-mapping/RESULTS.md)。
+最新实现与 OverlayBD 的比较见 [checkpoint 优化结果](../improvement/20261129-checkpoint-latency/RESULTS.md)：P0–P5 已完成，收益目标达到，无退化验收未全部通过。此前内存与启动优化的比较保留在[基线总结](RESULTS.md)，按版本和批次单独阅读。
 
 | 入口 | 内容 |
 | --- | --- |
-| [RESULTS.md](RESULTS.md) | 历史关键结论、读写/同步瓶颈、Agent 工作区结果 |
-| [CONFIGURATIONS.md](CONFIGURATIONS.md) | 对照配置、计时边界、物理内存计算 |
-| [TESTING.md](TESTING.md) | 四组关键实验及执行命令 |
-| [data/](data/README.md) | 逐轮测量、CSV、统计和关键分解 |
-| [scripts/](scripts/README.md) | 工作区实验、IO/mmap/生命周期实验、汇总工具 |
-| [fixtures/](fixtures/) | 三个历史 Agent 任务的固定修改输入 |
+| [最新 checkpoint 结果](../improvement/20261129-checkpoint-latency/RESULTS.md) | 连续工具轮、最终 fanout、恢复、读写回归和验收未达项 |
+| [RESULTS.md](RESULTS.md) | checkpoint 优化前的内存、启动、读路径基线 |
+| [CONFIGURATIONS.md](CONFIGURATIONS.md) | 机器、虚拟化层次、输入、冷态和统计方法 |
+| [TESTING.md](TESTING.md) | 当前 S1 运行、旧版本回归、数据重算 |
+| [PLAN.md](PLAN.md) | 最新对照补测、增量共享贡献和真实场景验证 |
+| [data/README.md](data/README.md) | 精简测量、保留范围和重算验证 |
+| [scripts/README.md](scripts/README.md) | 测试、观察和统计脚本 |
 
-优化阶段的设计和结果统一见 [improvement/history](../improvement/history/README.md)。系统架构、构建和功能验证见 [docs](../docs/README.md)。
+S/M 基线汇总由原始样本重新计算，保存为 [comparison-20261129.json](data/comparison-20261129.json) 和 [CSV](data/comparison-20261129.csv)。最新 C1 见[最终轨迹统计](data/20261129-checkpoint-latency/final-confirmation-summary/summary.json)。每项保留同轮两侧数值、样本路径、中位数、范围及配对比值。
 
-原生路线 P1 的独立入口为 `scripts/native_e1.py`；配置、五组配对结果、同步重开与性能分解见 [native P1 结果](../improvement/20261112-overlaybd-native/RESULTS.md)。
-
-P3/P4 入口为 `scripts/native_stages.py`、`scripts/native_vm.py` 和 `scripts/native_report.py`，覆盖原位 checkpoint、四 VM 内存、16 代生命周期、Prettier 和完整 VM 保存/恢复。运行命令见[原生实验手册](../improvement/20261112-overlaybd-native/TESTING.md#p3p4-native-checkpoint-与部署入口)。
-
-热缓存与批量映射入口为 `scripts/native_mapping.py`；`scripts/native_mapping_lab.py` 在独立的 KVM 宿主 VM 中固定文件 THP 与 KVM 配置，运行 E1–E4、三组交替配对和大页策略开关对照。配置、逐次时间、机制 trace 与内存分解见 [20261120 映射阶段](../improvement/20261120-native-mapping/RESULTS.md)。
+系统设计、构建和功能检查见 [docs](../docs/README.md)。新实验先输出到 `results/`；最终样本集中在 `data/`，中间试跑与旧阶段归档已删除，保留范围见[数据索引](data/README.md)。

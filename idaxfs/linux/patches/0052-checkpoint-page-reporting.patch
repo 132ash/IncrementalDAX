@@ -1,0 +1,45 @@
+--- a/mm/page_reporting.c
++++ b/mm/page_reporting.c
+@@ -347,6 +347,42 @@
+ }
+ 
+ static DEFINE_MUTEX(page_reporting_mutex);
++
++/* Advance the normal reporting work at a frozen checkpoint boundary. */
++static unsigned int checkpoint_flush_passes;
++static int page_reporting_checkpoint_flush(const char *val,
++                                          const struct kernel_param *kp)
++{
++        struct page_reporting_dev_info *prdev;
++        unsigned int request, pass = 0;
++        int err = kstrtouint(val, 0, &request);
++
++        if (err || request != 1)
++                return err ?: -EINVAL;
++        mutex_lock(&page_reporting_mutex);
++        prdev = rcu_dereference_protected(pr_dev_info,
++                         lockdep_is_held(&page_reporting_mutex));
++        if (!prdev) {
++                err = -ENODEV;
++                goto out;
++        }
++        __page_reporting_request(prdev);
++        do {
++                flush_delayed_work(&prdev->work);
++                pass++;
++        } while (atomic_read(&prdev->state) != PAGE_REPORTING_IDLE && pass < 16);
++        WRITE_ONCE(checkpoint_flush_passes, pass);
++ out:
++        mutex_unlock(&page_reporting_mutex);
++        return err;
++}
++
++static const struct kernel_param_ops checkpoint_flush_ops = {
++        .set = page_reporting_checkpoint_flush,
++};
++module_param_cb(checkpoint_flush, &checkpoint_flush_ops, NULL, 0200);
++module_param_named(checkpoint_flush_passes, checkpoint_flush_passes, uint, 0444);
++MODULE_PARM_DESC(checkpoint_flush, "Complete up to 16 pending reporting passes without changing order");
+ DEFINE_STATIC_KEY_FALSE(page_reporting_enabled);
+ 
+ int page_reporting_register(struct page_reporting_dev_info *prdev)

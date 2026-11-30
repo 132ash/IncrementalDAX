@@ -1,2 +1,4 @@
 **/raw/
 **/diagnostics/
+__pycache__/
+*.py[cod]

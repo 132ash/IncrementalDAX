@@ -4,7 +4,7 @@
 #define IDAX_PROTOCOL_H
 #define IDAX_VENDOR 0x1b36
 #define IDAX_DEVICE 0x0015
-#define IDAX_VERSION 1
+#define IDAX_VERSION 2
 #define IDAX_CAPACITY (4ULL << 30)
 #define IDAX_MAX_BINDINGS 1024
 #define IDAX_CTRL_SIZE (128 << 10)
@@ -15,8 +15,9 @@
 #define IDAX_REG_HOLD 32
 #define IDAX_REG_RESULT 40
 #define IDAX_REG_PREPARE 48
+#define IDAX_REG_COMPLETE 56 /* completion slot mask; write-one-to-clear IRQ */
 /* DMA request: binding, generation, offset, length, completed, errno,
- * prediction flag, done. Two owned 64-byte slots; one demand and one forecast.
+ * sequence<<1 | prediction, completed sequence. Two owned 64-byte slots; one demand and one forecast.
  * QEMU bounds all asynchronous source work to 16 MiB per device. */
 #define IDAX_MAP_WORDS 8
 #define IDAX_MAP_BYTES 64
@@ -36,3 +37,9 @@
 #define IDAX_ACQUIRE 1
 #define IDAX_RELEASE 2
 #endif
+
+/* Input word 5: promote confirmed stream VMA policy without waiting for I/O. */
+#define IDAX_MAP_HINT 1ULL
+
+/* Completed hint word 4: VMA policy was promoted; no body residency claim. */
+#define IDAX_MAP_POLICY_HUGE (1ULL << 63)

@@ -4,6 +4,7 @@
  * together. Sources own references independently of PTE/GUP page references.
  * Legacy views and writable pools retain device-lifetime registrations. */
 #include <linux/ktime.h>
+#include <linux/uaccess.h>
 #include <linux/sizes.h>
 #include <linux/sched/mm.h>
 #include <linux/moduleparam.h>
@@ -290,4 +291,34 @@ bool idax_pages_busy(struct idax_device *d, u64 offset, u64 length)
         busy = false;
     mutex_unlock(&d->page_map_lock);
     return busy;
+}
+
+/* Snapshot the actually registered descriptor groups, including groups whose
+ * final release is queued. No body mapping or registration occurs here. */
+long idax_device_ranges_ioctl(struct idax_device *d, void __user *arg)
+{
+    struct idax_native_dump a;
+    struct idax_extent *rows;
+    unsigned long index;
+    unsigned int count = 0;
+    struct idax_page_map *map;
+    int ret = 0;
+    if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
+    if (!a.count || a.count > 8192 || a.flags) return -EINVAL;
+    rows = kvmalloc_array(a.count, sizeof(*rows), GFP_KERNEL);
+    if (!rows) return -ENOMEM;
+    index = a.cursor;
+    mutex_lock(&d->page_map_lock);
+    while (count < a.count && (map = xa_find(&d->page_maps, &index, ULONG_MAX, XA_PRESENT))) {
+        rows[count++] = (struct idax_extent){ .logical = map->index * (u64)SZ_2M,
+            .offset = map->index * (u64)SZ_2M, .length = map->subsections * (u64)SZ_2M,
+            .binding = map->refs, .generation = map->permanent };
+        index = map->index + map->subsections;
+    }
+    mutex_unlock(&d->page_map_lock);
+    a.count = count; a.cursor = index;
+    if (copy_to_user(u64_to_user_ptr(a.extents), rows, count * sizeof(*rows)) ||
+        copy_to_user(arg, &a, sizeof(a))) ret = -EFAULT;
+    kvfree(rows);
+    return ret;
 }

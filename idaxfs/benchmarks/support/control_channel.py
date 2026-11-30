@@ -37,11 +37,12 @@ class Channel:
         self.metrics['send_bytes'] += len(encoded)
         self._write(encoded)
         if isinstance(value, bytes):
+            self.metrics['send_bytes'] += len(value)
             self._write(value)
         self.stream.flush()
         self._record('send', message)
 
-    def receive(self, name):
+    def receive(self, name, *, max_binary_bytes=64 << 20):
         start = time.perf_counter_ns()
         try:
             while name not in self.pending:
@@ -58,7 +59,7 @@ class Channel:
                 value = message.get('value')
                 if 'binary_bytes' in message:
                     size = message['binary_bytes']
-                    if type(size) is not int or not 0 <= size <= 64 << 20:
+                    if type(size) is not int or not 0 <= size <= min(64 << 20, max_binary_bytes):
                         raise RuntimeError('invalid checkpoint binary size')
                     chunks, remaining = [], size
                     while remaining:
@@ -68,6 +69,7 @@ class Channel:
                         chunks.append(chunk)
                         remaining -= len(chunk)
                     value = b''.join(chunks)
+                    self.metrics['receive_bytes'] += size
                 if self.on_event and self.on_event(key, value):
                     self._record('receive', message)
                     continue

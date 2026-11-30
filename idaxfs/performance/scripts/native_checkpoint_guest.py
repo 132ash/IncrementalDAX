@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-sys.path[:0] = ['/host/performance/scripts', '/host/benchmarks/support']
+sys.path[:0] = [os.environ.get('IDAX_GUEST_SCRIPTS','/host/performance/scripts'), '/host/benchmarks/support']
 from control_channel import guest_channel
 from native_e2_guest import install, layout, memmap, status, retired_memmap, ranges, dump_ranges
 
@@ -25,6 +25,28 @@ def timed(action):
     return result, time.perf_counter_ns() - start
 
 
+def report_free(req):
+    started=time.perf_counter_ns()
+    parameter=Path('/sys/module/page_reporting/parameters/checkpoint_flush')
+    if not parameter.exists():return dict(active=False,elapsed_ns=time.perf_counter_ns()-started)
+    order=Path('/sys/module/page_reporting/parameters/page_reporting_order').read_text().strip()
+    rejected=[]
+    if req.get('validate'):
+        for value in ('0','2','-1','4294967296'):
+            try:parameter.write_text(value)
+            except OSError as error:
+                assert error.errno in (22,34),error
+                rejected.append(value)
+            else:raise AssertionError('invalid reporting flush accepted')
+    try:parameter.write_text('1')
+    except OSError as error:
+        if error.errno==19:return dict(active=False,elapsed_ns=time.perf_counter_ns()-started)
+        raise
+    assert Path('/sys/module/page_reporting/parameters/page_reporting_order').read_text().strip()==order
+    return dict(active=True,order=int(order),rejected=rejected,passes=int(parameter.with_name('checkpoint_flush_passes').read_text()),
+                elapsed_ns=time.perf_counter_ns()-started)
+
+
 def handoff_profile():
     import struct
     with open('/dev/idax-control','rb') as control:
@@ -32,6 +54,22 @@ def handoff_profile():
         fcntl.ioctl(control,0x8040492c,data,True)
     return dict(zip(('scanned','kept_shared','pinned','register_ns','unmap_ns',
         'invalidate_ns','insert_ns','total_ns'),struct.unpack('=8Q',data)))
+
+
+def retire_trace_start():
+    tracing=Path('/sys/kernel/debug/tracing')
+    instance=tracing/'instances/idax-retire'
+    instance.mkdir()
+    available={line.split()[0] for line in (tracing/'available_filter_functions').read_text().splitlines()}
+    functions=[name for name in ('memunmap_pages','wait_for_completion','synchronize_rcu','synchronize_rcu_expedited') if name in available]
+    if 'memunmap_pages' not in functions:raise RuntimeError('memunmap_pages is unavailable for tracing')
+    (instance/'trace_clock').write_text('mono')
+    (instance/'buffer_size_kb').write_text('8192')
+    (instance/'set_ftrace_filter').write_text('\n'.join(functions))
+    (instance/'current_tracer').write_text('function_graph')
+    (instance/'options/funcgraph-tail').write_text('1')
+    (instance/'tracing_on').write_text('1')
+    return instance
 
 
 def scan_layout(path, resident, minimum=128 << 10, legacy=False):
@@ -72,18 +110,44 @@ def main():
     pin = None
     profiling = False
     mapping_commands = None
+    agent_commands = None
     while True:
         req = channel.receive('COMMAND')
         op = req['operation']
         path = ROOT / req.get('file', SOURCE)
-        if op.startswith('mapping-'):
+        if op=='catalog-load':
+            from catalog_wire import MAX_WIRE
+            if type(req.get('binary_bytes')) is not int or not 0 < req['binary_bytes'] <= MAX_WIRE:
+                raise ValueError('catalog payload bound')
+            req['payload']=channel.receive('CATALOG',max_binary_bytes=MAX_WIRE)
+            if len(req['payload'])!=req['binary_bytes']:raise ValueError('catalog payload length')
+        if op.startswith('trajectory-'):
+            import checkpoint_workload_guest
+            result = (checkpoint_workload_guest.verify(ROOT,req['step']) if op=='trajectory-verify'
+                else checkpoint_workload_guest.command(ROOT,req,native))
+        elif op=='catalog-report-free':
+            result=report_free(req)
+        elif op.startswith('catalog-'):
+            import demand_catalog_guest
+            if req.get('checkpoint_diagnostic'):
+                import checkpoint_guest_metrics
+                result = checkpoint_guest_metrics.measure(demand_catalog_guest,ROOT,req)
+            else:result = demand_catalog_guest.command(ROOT, req)
+        elif op.startswith('agent-'):
+            if agent_commands is None:
+                import sparse_agent_guest as agent_commands
+            result = agent_commands.command(ROOT, req, native)
+        elif op.startswith('mapping-'):
             if mapping_commands is None:
                 import native_mapping_guest as mapping_commands
             result = mapping_commands.command(ROOT, req, native)
-        elif op in ('freeze', 'thaw'):
+        elif op in ('freeze', 'thaw', 'thaw-if-frozen'):
             fd = os.open(ROOT, os.O_RDONLY)
             try:
-                _, ns = timed(lambda: fcntl.ioctl(fd, 0xc0045877 if op == 'freeze' else 0xc0045878, 0))
+                try:_, ns = timed(lambda: fcntl.ioctl(fd, 0xc0045877 if op == 'freeze' else 0xc0045878, 0))
+                except OSError as error:
+                    if op!='thaw-if-frozen' or error.errno!=22:raise
+                    ns=0
             finally:
                 os.close(fd)
             result = dict(elapsed_ns=ns)
@@ -161,6 +225,10 @@ def main():
                 minor_faults=after.ru_minflt-before.ru_minflt, major_faults=after.ru_majflt-before.ru_majflt)
         elif op == 'read':
             fd = os.open(path, os.O_RDONLY)
+            cold=None
+            if req.get('verify_cold'):
+                from native_e2_guest import cold_residency
+                cold=cold_residency(fd)
             before = resource.getrusage(resource.RUSAGE_SELF)
             try:
                 if req.get('mmap'):
@@ -176,7 +244,7 @@ def main():
             finally:
                 os.close(fd)
             after = resource.getrusage(resource.RUSAGE_SELF)
-            result = dict(elapsed_ns=ns, minor_faults=after.ru_minflt-before.ru_minflt,
+            result = dict(cold=cold,elapsed_ns=ns, minor_faults=after.ru_minflt-before.ru_minflt,
                 major_faults=after.ru_majflt-before.ru_majflt, cache=status(path) if native else None)
         elif op == 'write':
             fd = os.open(path, os.O_RDWR)
@@ -268,18 +336,28 @@ def main():
         elif op == 'unmount-host':
             os.chdir('/')
             os.sync()
-            subprocess.run(['umount', '/host'], check=True)
-            result = dict(unmounted=True)
+            mounted=any(line.split()[4]=='/host' for line in Path('/proc/self/mountinfo').read_text().splitlines())
+            if mounted:subprocess.run(['umount', '/host'], check=True)
+            result = dict(unmounted=True,already_unmounted=not mounted)
         elif op == 'stop':
+            retire_trace=retire_trace_start() if native and req.get('retire_trace',False) else None
             if mapping_commands:
                 mapping_commands.close_all()
             for view in held.values():
                 view.close()
             held.clear()
             subprocess.run(['umount', str(ROOT)], check=True)
-            result = dict(memmap=retired_memmap() if native else None)
-            if native and req.get('native_stats') and mapping_commands:
+            drain=req.get('drain_sources',True)
+            result = dict(memmap=(retired_memmap(req.get('retire_timeout',10),req.get('retire_diagnostic',False))
+                if drain else memmap()) if native else None,drain_sources=drain)
+            if native and req.get('native_stats'):
+                if mapping_commands is None:
+                    import native_mapping_guest as mapping_commands
                 result['mapping'] = mapping_commands.counters()
+            if retire_trace:
+                (retire_trace/'tracing_on').write_text('0')
+                result['retire_trace']=(retire_trace/'trace').read_text()
+                retire_trace.rmdir()
             channel.send('RESULT', result)
             print('CMP_GUEST_PASS', flush=True)
             return

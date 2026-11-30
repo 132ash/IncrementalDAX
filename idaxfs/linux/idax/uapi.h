@@ -216,7 +216,8 @@ struct idax_native_ranges {
     __u64 shared_pages, private_pages, ranges, singleton_ranges, range_bytes, xarray_bytes;
 };
 #define IDAX_NATIVE_RANGES _IOWR('I', 45, struct idax_native_ranges)
-/* flags: 1 ordinary resident folios, 2 accessed immutable ranges. cursor and
+/* flags: 1 ordinary resident folios, 2 prepared/accessed immutable ranges,
+ * 4 mmap demand faults, 8 copied read pages, 16 successful PTE publication. cursor and
  * extents use file page/byte coordinates respectively. count is capacity/out. */
 struct idax_native_dump {
     __s32 fd;
@@ -226,6 +227,16 @@ struct idax_native_dump {
 #define IDAX_NATIVE_DUMP _IOWR('I', 46, struct idax_native_dump)
 struct idax_native_mapping_stats { __u64 values[8]; };
 #define IDAX_NATIVE_MAPPING_STATS _IOR('I', 47, struct idax_native_mapping_stats)
+struct idax_native_read_stats { __u64 values[8]; };
+#define IDAX_NATIVE_READ_STATS _IOR('I', 48, struct idax_native_read_stats)
 #define IDAX_MAX_VIEWS 16
 #define IDAX_MAX_EXTENTS (1U << 20)
+/* Mount catalog records use inode identity and source coordinates, no paths. */
+struct idax_catalog_record { __u64 ino, generation, size, extents, count; };
+struct idax_catalog_change { __u64 ino, generation, first, last; };
+struct idax_catalog_request { __s32 fd; __u32 count; __u64 rows, cursor, flags; };
+#define IDAX_NATIVE_CATALOG _IOWR('I', 49, struct idax_catalog_request)
+#define IDAX_NATIVE_CHANGES _IOWR('I', 50, struct idax_catalog_request)
+#define IDAX_NATIVE_CATALOG_STATE _IOWR('I', 51, struct idax_catalog_request)
+#define IDAX_NATIVE_DEVICE_RANGES _IOWR('I', 52, struct idax_native_dump)
 #endif

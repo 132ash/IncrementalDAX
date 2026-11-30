@@ -1,0 +1,11 @@
+--- a/fs/ext4/inode.c
++++ b/fs/ext4/inode.c
+@@ -215,6 +215,8 @@
+ 		sb_start_intwrite(inode->i_sb);
+ 		freeze_protected = true;
+ 	}
++
++	idax_catalog_forget(inode);
+ 
+ 	if (!IS_NOQUOTA(inode))
+ 		extra_credits += EXT4_MAXQUOTAS_DEL_BLOCKS(inode->i_sb);

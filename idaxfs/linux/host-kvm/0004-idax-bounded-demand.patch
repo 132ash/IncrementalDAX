@@ -1,0 +1,73 @@
+--- a/arch/x86/include/asm/kvm_host.h
++++ b/arch/x86/include/asm/kvm_host.h
+@@ -1384,7 +1384,8 @@
+ };
+ 
+ struct kvm_idax_prefetch {
+-	gfn_t first, end, next;
++	gfn_t first, end, next, demand_first, demand_end;
++	bool bounded;
+ 	u64 generation;
+ 	unsigned int window;
+ 	spinlock_t lock;
+--- a/arch/x86/kvm/x86.c
++++ b/arch/x86/kvm/x86.c
+@@ -7253,10 +7253,30 @@
+ 	unsigned long found;
+ 	int ret = 0, srcu;
+ 	if (copy_from_user(&a, argp, sizeof(a))) return -EFAULT;
+-	if (a.index >= 1024 || !a.generation || a.flags > 1) return -EINVAL;
++	if (a.index >= 1024 || !a.generation || a.flags > 3) return -EINVAL;
+ 	mutex_lock(&kvm->slots_lock);
+ 	old = kvm->arch.idax_prefetch_ids[a.index];
+-	if (a.flags) {
++	if (a.flags >= 2) {
++		if (!old || old->generation != a.generation) { ret = -ESTALE; goto out; }
++		if (a.flags == 2) {
++			if (a.gpa || a.size > 1) { ret = -EINVAL; goto out; }
++			spin_lock(&old->lock);
++			old->bounded = a.size;
++			old->demand_first = old->demand_end = 0;
++			spin_unlock(&old->lock);
++		} else {
++			if (!a.size || !PAGE_ALIGNED(a.gpa | a.size) || a.gpa + a.size <= a.gpa ||
++			    (a.gpa >> PAGE_SHIFT) < old->first || ((a.gpa + a.size) >> PAGE_SHIFT) > old->end) {
++				ret = -EINVAL; goto out;
++			}
++			spin_lock(&old->lock);
++			old->demand_first = a.gpa >> PAGE_SHIFT;
++			old->demand_end = (a.gpa + a.size) >> PAGE_SHIFT;
++			spin_unlock(&old->lock);
++		}
++		goto out;
++	}
++	if (a.flags == 1) {
+ 		if (!old || old->generation != a.generation) { ret = -ESTALE; goto out; }
+ 		xa_store_range(&kvm->arch.idax_prefetch_ranges, old->first, old->end - 1, NULL, GFP_KERNEL);
+ 		kvm->arch.idax_prefetch_ids[a.index] = NULL;
+--- a/arch/x86/kvm/mmu/mmu.c
++++ b/arch/x86/kvm/mmu/mmu.c
+@@ -6405,11 +6405,18 @@
+ 	r = xa_load(&kvm->arch.idax_prefetch_ranges, gfn);
+ 	if (!r) return;
+ 	spin_lock(&r->lock);
+-	if (r->window && r->next == gfn)
+-		r->window = r->window < 16 ? 16 : r->window < 64 ? 64 : 512;
+-	else r->window = 1;
+-	pages = min_t(u64, r->window, r->end - gfn);
+-	r->next = gfn + pages;
++	if (r->bounded) {
++		/* Exact read coverage or a guest-confirmed sequential window.
++		 * Unknown sparse faults have no adjacent body or EPT work. */
++		pages = gfn >= r->demand_first && gfn < r->demand_end ?
++			min_t(u64, 512, r->demand_end - gfn) : 1;
++	} else {
++		if (r->window && r->next == gfn)
++			r->window = r->window < 16 ? 16 : r->window < 64 ? 64 : 512;
++		else r->window = 1;
++		pages = min_t(u64, r->window, r->end - gfn);
++		r->next = gfn + pages;
++	}
+ 	spin_unlock(&r->lock);
+ 	if (pages <= 1) return;
+ 	bytes = (pages - 1) << PAGE_SHIFT;

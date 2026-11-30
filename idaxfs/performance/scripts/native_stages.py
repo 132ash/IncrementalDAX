@@ -14,13 +14,13 @@ import time
 from native_e1 import ROOT, Guest, Native, OverlayBD, run, save
 from native_e2 import check_kernel, close_runtime
 from metrics import daemon_pid
-sys.path.insert(0, str(ROOT / 'linux/qemu'))
+sys.path.insert(0, os.environ.get('IDAX_CONTROL_ROOT', str(ROOT / 'linux/qemu')))
 from native import NativeBindings
 
 SOURCE = 'repo/src/language-js/needs-parens.js'
 
 
-def prepare(work, application=False):
+def prepare(work, application=False, combined=False, lifecycle=False, write_bench=False):
     if application:
         from prepare import prepare as app_prepare
         app_prepare('prettier', ROOT/'build/prettier-6604/testbed', work/'inputs',
@@ -30,10 +30,11 @@ def prepare(work, application=False):
     tree = work/'tree'
     (tree/Path(SOURCE).parent).mkdir(parents=True)
     shutil.copyfile(ROOT/'performance/fixtures/prettier/original-source', tree/SOURCE)
-    for name, size in [('shared', 256 << 20), ('chain', 32 << 20), ('small', 4 << 20)]:
+    from checkpoint_write import CASES
+    for name, size in [('shared', 256 << 20), ('chain', 32 << 20), ('small', 4 << 20)]+([('sparse',256<<20)] if combined else [])+([('ordinary',16<<10),('trained-small',16<<10),('replacement',1<<20)] if lifecycle else [])+([(r['file'],r['size']) for r in CASES] if write_bench else []):
         with (tree/name).open('wb') as stream:
-            for _ in range(size >> 20):
-                stream.write(b'Q' * (1 << 20))
+            for offset in range(0,size,1<<20):
+                stream.write(b'Q'*min(1<<20,size-offset))
     raw = work/'base.ext4'
     with raw.open('wb') as stream:
         stream.truncate(1 << 30)
@@ -78,6 +79,8 @@ class Session:
         self.work, self.system, self.packed = work, system, packed
         self.diagnostic = getattr(args,'diagnostic',False)
         self.trace_freeze = self.diagnostic and args.stage == 'e3'
+        self.catalog_retirement_fast=getattr(args,'catalog_retirement','query')=='auto'
+        self.verify_retirement=args.stage in ('smoke','startup-lifecycle','checkpoint-faults','rollout')
         self.backend = self.guest = None
         self.snapshots = []
         work.mkdir()
@@ -87,17 +90,22 @@ class Session:
                 baseline_source = work/'source'
                 baseline_source.mkdir()
                 shutil.copyfile(snapshot, baseline_source/'image.json')
-            self.backend = Native(work/'active', packed, snapshot=snapshot, image_bytes=raw.stat().st_size, binary=getattr(args,'native_binary',None)) if system == 'native' else OverlayBD(
-                work, raw, packed=baseline_source, binary=args.baseline, cpu_affinity=[10,12])
+            self.backend = Native(work/'active', packed, snapshot=snapshot, image_bytes=raw.stat().st_size, binary=getattr(args,'native_binary',None),
+                cpu_affinity=getattr(args,'backend_cpus',None),direct_io=getattr(args,'direct_io',False)) if system == 'native' else OverlayBD(
+                work, raw, packed=baseline_source, binary=args.baseline, io_engine=2 if getattr(args,'direct_io',False) else 0, cpu_affinity=getattr(args,'backend_cpus',[10,12]))
             if system != 'native':
                 run('sudo','-n','chown',os.getuid(),work/'active')
             self.guest = Guest(work/'vm', self.backend.device, profile=args.profile,
                 script='native_checkpoint_guest.py', shared_device=system=='native', reporting=True,
-                external_sources=args.stage=='vm', reporting_order=getattr(args,'reporting_order',9),
+                external_sources=args.stage in ('vm','branch','app-branch','rollout','startup-lifecycle','checkpoint-faults','trajectory-a','trajectory-b','trajectory-large'), reporting_order=getattr(args,'reporting_order',9),
                 io_threads=getattr(args,'io_threads',0),mount_options=getattr(args,'mount_options','noatime'),
                 expedited_rcu=getattr(args,'expedited_rcu',False),disable_thp=getattr(args,'disable_thp',False),
                 qemu_path=getattr(args,'qemu_path',None),kernel_path=getattr(args,'kernel_path',None),
-                mapping_enabled=getattr(args,'mapping_enabled',True),file_thp=getattr(args,'file_thp',False))
+                prefault_fd=getattr(args,'prefault_fd',None),
+                mapping_enabled=getattr(args,'mapping_enabled',True),file_thp=getattr(args,'file_thp',False),
+                aperture_bytes=getattr(args,'aperture_bytes',None),
+                vcpu_cpus=getattr(args,'vcpu_cpus',None),control_cpus=getattr(args,'control_cpus',None))
+            self.guest.memory_writeback=getattr(args,'ram_writeback','off')=='on'
             self.bindings = NativeBindings(self.backend, self.guest) if system=='native' else None
         except BaseException:
             self.close()
@@ -119,14 +127,19 @@ class Session:
                 self.call('thaw')
         return dict(elapsed_ns=time.perf_counter_ns()-start, **result)
 
-    def checkpoint(self, names, generation):
+    def checkpoint(self, names, generation, fanout=False, hold_frozen=False):
         before = self.backend.call('metrics') if self.diagnostic and self.system=='native' else None
         if self.trace_freeze:
             self.call('trace-freeze',enabled=True)
         start = time.perf_counter_ns()
         frozen = self.call('freeze')
         after_freeze = time.perf_counter_ns()
+        success=backend_started=backend_complete=retirement_proven=False
+        thaw=dict(elapsed_ns=0)
+        boundary=getattr(self,'checkpoint_boundary',lambda name:None)
         try:
+            boundary('after-freeze')
+            backend_started=True
             if self.system == 'native':
                 config = json.loads((self.backend.directory/'image.json').read_text())
                 metadata_before = Path(config['upper']['data']).stat()
@@ -151,9 +164,26 @@ class Session:
                     index=str(self.work/'active/upper.index'))
                 durable(self.work/'active/image.json',live)
             durable_at = time.perf_counter_ns()
-            handoff = self.bindings.install(names, handoff=True) if self.bindings else {}
+            backend_complete=True
+            boundary('after-seal')
+            if getattr(self,'catalog',None):
+                handoff = dict(catalog=self.catalog.checkpoint_update())
+                if fanout: handoff['fanout'] = self.catalog.handoff()
+            else:
+                handoff = self.bindings.install(names, handoff=True) if self.bindings else {}
+            boundary('after-catalog')
+            if getattr(self,'catalog_retirement_fast',False) and getattr(self,'catalog',None):
+                prove=getattr(self.catalog,'all_bindings_referenced',None)
+                retirement_proven=bool(prove and prove())
+            success=True
+        except BaseException:
+            if backend_started and not backend_complete:
+                self.checkpoint_broken=True
+                self.guest.vm.qmp.execute('stop')
+            raise
         finally:
-            thaw = self.call('thaw')
+            if not getattr(self,'checkpoint_broken',False) and not (success and hold_frozen):
+                thaw = self.call('thaw')
         finish = time.perf_counter_ns()
         trace = self.call('trace-freeze',enabled=False)['trace'] if self.trace_freeze else None
         metrics = {k:v-before[k] for k,v in self.backend.call('metrics').items()} if before else None
@@ -161,7 +191,7 @@ class Session:
             freeze_ns=after_freeze-start, freeze_guest_ns=frozen['elapsed_ns'],
             backend_ns=durable_at-after_freeze, handoff=handoff,
             thaw_guest_ns=thaw['elapsed_ns'], snapshot=str(snapshot), native=result, backend_metrics=metrics,
-            freeze_trace=trace)
+            freeze_trace=trace,held_frozen=success and hold_frozen,retirement_proven=retirement_proven)
 
     def stop(self):
         result = self.call('stop',native_stats=getattr(self.guest,'mapping_enabled',False))
@@ -192,13 +222,14 @@ def observe(sessions, output, name, file):
         processes.append(dict(pid=s.backend.pid if s.system=='native' else
             daemon_pid(s.backend.process.pid, 'uvm-ublk-daemon'), role='backend'))
         backing.add(str(s.packed/'base.data'))
+        if getattr(s,'catalog_input_path',None):backing.add(str(s.catalog_input_path))
         for p in s.work.rglob('*'):
             if p.is_file() and p.suffix in ('.data', '.index'):
                 backing.add(str(p))
     request = output/f'{name}-request.json'
     save(request, dict(processes=processes, backing=sorted(backing), controller_pid=os.getpid(),
-        backing_roots=[str(s.work) for s in sessions]))
-    result = json.loads(run('sudo', '-n', 'python3', ROOT/'performance/scripts/memory.py', request,
+        backing_roots=[str(s.work) for s in sessions],compare_source_offsets='all_pairs' if len(sessions)>1 else None))
+    result = json.loads(run('sh', '-c', 'echo $$ > /sys/fs/cgroup/cgroup.procs; exec python3 "$@"', 'observer', ROOT/'performance/scripts/memory.py', request,
         capture_output=True, text=True).stdout)
     request.unlink()
     result.update(guest=guest, bindings=bindings)

@@ -22,7 +22,7 @@ class NativeMemoryTests(unittest.TestCase):
         return dict(bindings=[],ram='/tmp/snapshot.state',hot_ranges=[
             dict(index=1,generation=3,offset=4096,length=8192)])
     def guest(self,qmp):
-        return type('Guest',(),{'vm':type('VM',(),{'qmp':qmp})()})()
+        return type('Guest',(),{'memory_transport':'exec','vm':type('VM',(),{'qmp':qmp})()})()
     def test_ranges_merge_only_with_identical_generation_and_no_gap(self):
         rows=[dict(index=1,generation=3,offset=4096,length=8192),
             dict(index=1,generation=3,offset=8192,length=8192),
@@ -37,6 +37,14 @@ class NativeMemoryTests(unittest.TestCase):
         result=restore_memory(self.guest(qmp),self.record())
         self.assertEqual(qmp.calls,['stop','migrate-incoming','query-status','x-idax-prefault','cont'])
         self.assertEqual(result['paused_state'],'paused')
+    @patch('native_memory.wait_migration',return_value={})
+    def test_restore_invalidates_cached_host_policy_after_incoming(self, wait):
+        qmp=QMP();guest=self.guest(qmp);guest.call=lambda command:qmp.calls.append(command) or {'epoch':1}
+        record=self.record();record['source_policy']=dict(enabled=True,ranges=[])
+        value=restore_memory(guest,record)
+        self.assertEqual(qmp.calls[-2:],['cont','catalog-policy-reset'])
+        self.assertEqual(value['policy_reset'],{'epoch':1})
+
     @patch('native_memory.wait_migration',return_value={})
     def test_failure_keeps_vm_paused(self, wait):
         qmp=QMP(fail=True)

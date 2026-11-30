@@ -5,9 +5,11 @@
 #include "qapi/qapi-commands-idax.h"
 #include "hw/pci/pci.h"
 #include "hw/pci/pci_device.h"
+#include "hw/pci/msi.h"
 #include "hw/qdev-properties.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
+#include "qemu/bswap.h"
 #include "qemu/error-report.h"
 #include "sysemu/kvm.h"
 #include "monitor/monitor.h"
@@ -34,6 +36,7 @@ typedef struct Binding {
     void *staging;
     uint64_t generation, layer, offset, length, file_offset, refs;
     uint64_t device, inode;
+    uint64_t collapse_previous_end, collapse_until;
     int fd, lease;
 } Binding;
 
@@ -53,8 +56,10 @@ typedef struct IDaxState {
     uint64_t migration_capacity;
     NativeBindingState saved[IDAX_MAX_BINDINGS];
     uint64_t mapping_inflight, mapping_peak, mapping_requests, mapping_bytes;
-    uint64_t mapping_predictions;
-    bool file_thp;
+    uint64_t mapping_predictions, mapping_hint_requests, mapping_hint_bytes;
+    uint64_t complete_mask;
+    bool file_thp, source_adaptive;
+    uint64_t source_dense_hint;
     uint64_t huge_bytes, huge_ns, huge_errors, huge_errno;
     uint64_t readahead_bytes, readahead_ns;
     int source_prefetch;
@@ -77,19 +82,93 @@ static int register_source(IDaxState *s, uint64_t index)
     Binding *b = &s->bindings[index];
     int ret;
     if (!b->mapping_managed) {
-        /* Native windows own readahead; a random source fault stays bounded. */
-        madvise(s->address + b->offset, b->length, MADV_RANDOM);
-        /* Only the measured sequential/collapse windows opt into file THP.
-         * This also keeps the 4K policy stable when cache already has folios. */
-        madvise(s->address + b->offset, b->length, MADV_NOHUGEPAGE);
+        /* Host file readahead batches cold body I/O independently of EPT. */
+        madvise(s->address + b->offset, b->length, s->source_adaptive ? MADV_RANDOM : MADV_NORMAL);
+        /* file-thp enables demand allocation of read-only file THP.
+         * No body is fetched until an actual fault or explicit preparation. */
+        madvise(s->address + b->offset, b->length, s->file_thp && !s->source_adaptive ? MADV_HUGEPAGE : MADV_NOHUGEPAGE);
         b->mapping_managed = true;
     }
+    /* Incoming migration binds identities before PCI BAR state is loaded.
+     * The mapping policy applies immediately; KVM range registration follows
+     * the restored BAR after RAM/device loading. */
+    if (s->parent.io_regions[2].addr == PCI_BAR_UNMAPPED) return 0;
     if (b->prefetch_registered || s->source_prefetch < 0) return 0;
     ret = kvm_idax_source(index, b->generation, s->parent.io_regions[2].addr + b->offset,
         b->length, false);
     if (ret == -ENOTTY) { s->source_prefetch = -1; return 0; }
-    if (!ret) { s->source_prefetch = 1; b->prefetch_registered = true; }
+    if (!ret) {
+        s->source_prefetch = 1; b->prefetch_registered = true;
+        if (s->source_adaptive) ret = kvm_idax_source_policy(index, b->generation, true);
+    }
     return ret;
+}
+
+void qmp_x_idax_register_sources(Error **errp)
+{
+    IDaxState *s = device(errp);
+    if (!s) return;
+    if (s->parent.io_regions[2].addr == PCI_BAR_UNMAPPED) {
+        error_setg(errp, "restore PCI BAR state before source registration");
+        return;
+    }
+    for (unsigned int n = 0; n < IDAX_MAX_BINDINGS; n++) {
+        Binding *b = &s->bindings[n];
+        int ret;
+        if (!b->ready || b->pool || b->writable) continue;
+        ret = register_source(s, n);
+        if (ret) {
+            error_setg_errno(errp, -ret, "register restored source %u", n);
+            return;
+        }
+    }
+}
+
+/* Apply density policy without fetching source contents. Ranges are full,
+ * trained windows in the same binding generation used by the catalog. */
+void qmp_x_idax_source_policy(bool enabled, IdaxMapRangeList *ranges,
+    bool has_dense_hint_bytes, uint64_t dense_hint_bytes, Error **errp)
+{
+    IDaxState *s = device(errp);
+    IdaxMapRangeList *row;
+    uint64_t dense_hint = has_dense_hint_bytes ? dense_hint_bytes : (256 << 10);
+    if (!s) return;
+    if (dense_hint < (64 << 10) || dense_hint > (2 << 20) ||
+        (dense_hint & (dense_hint - 1))) {
+        error_setg(errp, "density hint must be a power of two from 64 KiB to 2 MiB");
+        return;
+    }
+    for (row = ranges; row; row = row->next) {
+        IdaxMapRange *r = row->value;
+        Binding *b;
+        if (r->index >= IDAX_MAX_BINDINGS) goto invalid;
+        b = &s->bindings[r->index];
+        if (!b->ready || b->pool || b->writable || b->generation != r->generation ||
+            !r->length || ((r->offset | r->length) & ((2 << 20) - 1)) ||
+            r->offset < b->offset || r->offset - b->offset >= b->length ||
+            r->length > b->length - (r->offset - b->offset)) goto invalid;
+    }
+    s->source_adaptive = enabled;
+    s->source_dense_hint = dense_hint;
+    for (unsigned int n = 0; n < IDAX_MAX_BINDINGS; n++) {
+        Binding *b = &s->bindings[n];
+        if (b->ready && !b->pool && !b->writable) {
+            if (b->prefetch_registered) {
+                int ret = kvm_idax_source_policy(n, b->generation, enabled);
+                if (ret) { error_setg_errno(errp, -ret, "set bounded source preparation"); return; }
+            }
+            madvise(s->address + b->offset, b->length, enabled ? MADV_RANDOM : MADV_NORMAL);
+            madvise(s->address + b->offset, b->length,
+                s->file_thp && !enabled ? MADV_HUGEPAGE : MADV_NOHUGEPAGE);
+        }
+    }
+    if (s->file_thp) for (row = ranges; row; row = row->next) {
+        madvise(s->address + row->value->offset, row->value->length, MADV_NORMAL);
+        madvise(s->address + row->value->offset, row->value->length, MADV_HUGEPAGE);
+    }
+    return;
+invalid:
+    error_setg(errp, "invalid immutable density-policy range");
 }
 
 typedef struct Prefault {
@@ -135,11 +214,25 @@ static void prepare_file_huge(IDaxState *s, uint64_t index, uint64_t offset, uin
         QEMU_ALIGN_UP((uintptr_t)s->address + b->offset, 2 << 20));
     end = MIN(QEMU_ALIGN_UP((uintptr_t)s->address + offset + length, 2 << 20),
         QEMU_ALIGN_DOWN((uintptr_t)s->address + b->offset + b->length, 2 << 20));
+    if (s->source_adaptive) {
+        start = MAX(start, QEMU_ALIGN_UP((uintptr_t)s->address + offset, 2 << 20));
+        end = MIN(end, QEMU_ALIGN_DOWN((uintptr_t)s->address + offset + length, 2 << 20));
+    }
+    /* Adjacent unaligned windows overlap one whole file-THP interval.
+     * Reuse only that immediately preceding successful collapse. This is a
+     * locality hint; page-cache/EPT validity remains with KVM and the MM. */
+    if (offset == b->collapse_previous_end)
+        start = MAX(start, b->collapse_until);
+    b->collapse_previous_end = offset + length;
+    b->collapse_until = start;
     started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
     for (; start < end; start += 2 << 20) {
         madvise((void *)start, 2 << 20, MADV_HUGEPAGE);
         if (madvise((void *)start, 2 << 20, 25 /* MADV_COLLAPSE */)) { s->huge_errors++; s->huge_errno = errno; }
-        else s->huge_bytes += 2 << 20;
+        else {
+            s->huge_bytes += 2 << 20;
+            b->collapse_until = start + (2 << 20);
+        }
     }
     s->huge_ns += qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
 }
@@ -175,6 +268,16 @@ typedef struct RuntimeMap {
     uint64_t dma, words[IDAX_MAP_WORDS];
 } RuntimeMap;
 
+static void runtime_complete(IDaxState *s, unsigned int slot)
+{
+    if (msi_enabled(&s->parent)) {
+        msi_notify(&s->parent, 0);
+    } else {
+        s->complete_mask |= 1ULL << slot;
+        pci_set_irq(&s->parent, 1);
+    }
+}
+
 static void runtime_map_cpu(CPUState *cpu, run_on_cpu_data data)
 {
     RuntimeMap *request = data.host_ptr;
@@ -184,8 +287,10 @@ static void runtime_map_cpu(CPUState *cpu, run_on_cpu_data data)
                               .size = request->words[3] } };
     p.error = -register_source(s, request->words[0]);
     if (!p.error) {
+        qemu_mutex_unlock_iothread();
         prepare_file_huge(s, request->words[0], request->words[2], request->words[3]);
         prefault_cpu(cpu, RUN_ON_CPU_HOST_PTR(&p));
+        qemu_mutex_lock_iothread();
     }
     request->words[4] = request->words[3] - p.range.size;
     request->words[5] = p.error;
@@ -194,8 +299,9 @@ static void runtime_map_cpu(CPUState *cpu, run_on_cpu_data data)
     b->refs--;
     /* Publish completion after the entire requested EPT interval. */
     pci_dma_write(&s->parent, request->dma + 4 * 8, &request->words[4], 2 * 8);
-    request->words[7] = 1;
+    request->words[7] = request->words[6];
     pci_dma_write(&s->parent, request->dma + 7 * 8, &request->words[7], 8);
+    runtime_complete(s, request->words[6] & 1);
     g_free(request);
 }
 
@@ -215,25 +321,58 @@ static void runtime_map(IDaxState *s, uint64_t dma)
         g_free(r);
         return;
     }
-    if (r->words[0] >= IDAX_MAX_BINDINGS) goto invalid;
+    if (r->words[0] >= IDAX_MAX_BINDINGS || r->words[5] > IDAX_MAP_HINT) goto invalid;
     b = &s->bindings[r->words[0]];
     if (!b->ready || b->pool || b->writable || b->generation != r->words[1] ||
-        !r->words[3] || r->words[3] > (2 << 20) ||
+        !r->words[3] || r->words[3] > (r->words[5] == IDAX_MAP_HINT ? (8 << 20) : (2 << 20)) ||
         ((r->words[2] | r->words[3]) & 4095) || r->words[2] < b->offset ||
         r->words[2] - b->offset >= b->length ||
         r->words[3] > b->length - (r->words[2] - b->offset) ||
         s->mapping_inflight + r->words[3] > IDAX_MAP_BUDGET) goto invalid;
     b->refs++;
     s->mapping_requests++;
-    s->mapping_predictions += !!r->words[6];
+    if (r->words[5] == IDAX_MAP_HINT) {
+        bool policy_huge = false;
+        /* Policy changes are cheap and must precede the demand fault: issuing
+         * them on another vCPU lets normal readahead fill small folios first. */
+        if (s->file_thp) {
+            uint64_t start = MAX(QEMU_ALIGN_DOWN(r->words[2], 2 << 20), b->offset);
+            uint64_t end = MIN(QEMU_ALIGN_UP(r->words[2] + r->words[3], 2 << 20), b->offset + b->length);
+            if (!s->source_adaptive || r->words[3] >= s->source_dense_hint) {
+                if (madvise(s->address + start, end - start, MADV_HUGEPAGE)) {
+                    b->refs--; goto invalid;
+                }
+                if (s->source_adaptive) madvise(s->address + start, end - start, MADV_NORMAL);
+                policy_huge = true;
+            }
+            if (s->source_adaptive && r->words[3] < s->source_dense_hint) {
+                uint64_t started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+                madvise(s->address + r->words[2], r->words[3], MADV_WILLNEED);
+                s->readahead_bytes += r->words[3];
+                s->readahead_ns += qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
+            }
+        }
+        s->mapping_hint_requests++;
+        s->mapping_hint_bytes += r->words[3];
+        if (s->source_adaptive && kvm_idax_source_hint(r->words[0], b->generation,
+                s->parent.io_regions[2].addr + r->words[2], r->words[3])) {
+            b->refs--; goto invalid;
+        }
+        r->words[4] = policy_huge ? IDAX_MAP_POLICY_HUGE : 0;
+        r->words[5] = 0; r->words[7] = r->words[6];
+        pci_dma_write(&s->parent, dma + 4 * 8, &r->words[4], 4 * 8);
+        b->refs--; runtime_complete(s, r->words[6] & 1); g_free(r); return;
+    }
+    s->mapping_predictions += r->words[6] & 1;
     s->mapping_inflight += r->words[3];
     s->mapping_peak = MAX(s->mapping_peak, s->mapping_inflight);
     async_run_on_cpu(mapping_cpu(), runtime_map_cpu, RUN_ON_CPU_HOST_PTR(r));
     return;
 invalid:
     r->words[5] = EINVAL;
-    r->words[7] = 1;
+    r->words[7] = r->words[6];
     pci_dma_write(&s->parent, dma + 4 * 8, &r->words[4], 4 * 8);
+    runtime_complete(s, r->words[6] & 1);
     g_free(r);
 }
 
@@ -247,7 +386,8 @@ IdaxMappingStats *qmp_x_idax_query_mapping(Error **errp)
     run_on_cpu(mapping_cpu(), mapping_barrier, RUN_ON_CPU_HOST_PTR(NULL));
     r = g_new0(IdaxMappingStats, 1);
     *r = (IdaxMappingStats) { .requests = s->mapping_requests, .bytes = s->mapping_bytes,
-        .predictions = s->mapping_predictions, .inflight = s->mapping_inflight,
+        .predictions = s->mapping_predictions, .hint_requests = s->mapping_hint_requests,
+        .hint_bytes = s->mapping_hint_bytes, .inflight = s->mapping_inflight,
         .peak = s->mapping_peak, .huge_bytes = s->huge_bytes, .huge_ns = s->huge_ns,
         .huge_errors = s->huge_errors, .huge_errno = s->huge_errno, .file_thp = s->file_thp,
         .source_prefetch = s->source_prefetch > 0, .readahead_bytes = s->readahead_bytes,
@@ -309,6 +449,64 @@ IdaxMapResult *qmp_x_idax_prefault(IdaxMapRangeList *ranges, Error **errp)
 invalid:
     error_setg(errp, "invalid immutable prefault range or generation");
     return NULL;
+}
+
+IdaxMapResult *qmp_x_idax_prefault_data(const char *fdname, Error **errp)
+{
+    const size_t maximum = 16 + 32768 * 32;
+    const int required_seals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK;
+    uint64_t started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    int fd = monitor_get_fd(monitor_cur(), fdname, errp);
+    struct stat st;
+    uint8_t *data = NULL;
+    IdaxMapRange *values = NULL;
+    IdaxMapRangeList *rows = NULL;
+    IdaxMapResult *result = NULL;
+    uint32_t count;
+    size_t done = 0;
+    int seals;
+    if (fd < 0) return NULL;
+    seals = fcntl(fd, F_GET_SEALS);
+    if (seals < 0 || (seals & required_seals) != required_seals ||
+        fstat(fd, &st) || !S_ISREG(st.st_mode) ||
+        st.st_size < 48 || st.st_size > maximum) {
+        error_setg(errp, "prefault data requires a sealed file of 48..1048592 bytes");
+        goto out;
+    }
+    data = g_malloc(st.st_size);
+    while (done < st.st_size) {
+        ssize_t got = pread(fd, data + done, st.st_size - done, done);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) {
+            error_setg(errp, "incomplete prefault data");
+            goto out;
+        }
+        done += got;
+    }
+    count = ldl_le_p(data + 12);
+    if (memcmp(data, "IDAXPFT1", 8) || ldl_le_p(data + 8) != 1 ||
+        !count || count > 32768 || st.st_size != 16 + (size_t)count * 32) {
+        error_setg(errp, "invalid prefault data header or count");
+        goto out;
+    }
+    values = g_new0(IdaxMapRange, count);
+    rows = g_new0(IdaxMapRangeList, count);
+    for (uint32_t n = 0; n < count; n++) {
+        const uint8_t *p = data + 16 + (size_t)n * 32;
+        values[n] = (IdaxMapRange) { .index = ldq_le_p(p),
+            .generation = ldq_le_p(p + 8), .offset = ldq_le_p(p + 16),
+            .length = ldq_le_p(p + 24) };
+        rows[n].value = &values[n];
+        rows[n].next = n + 1 < count ? &rows[n + 1] : NULL;
+    }
+    result = qmp_x_idax_prefault(rows, errp);
+    if (result) result->elapsed_ns = qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
+out:
+    g_free(rows);
+    g_free(values);
+    g_free(data);
+    close(fd);
+    return result;
 }
 
 /* Each epoch has one KVM slot. Protection changes leave its host address and
@@ -555,6 +753,17 @@ static int bind_owned(IDaxState *s, uint64_t index, uint64_t generation,
     *b = (Binding) { .ready = !prepared, .prepared = prepared, .staging = staging, .generation = generation, .layer = layer,
         .offset = offset, .length = length, .file_offset = file_offset,
         .device = st.st_dev, .inode = st.st_ino, .fd = fd, .lease = lease };
+    if (!prepared && register_source(s, index)) {
+        error_setg(errp, "register immutable source range");
+        if (mmap(s->address + offset, length, PROT_READ,
+             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) {
+            error_report("idax: cannot restore backing after registration failure");
+            exit(EXIT_FAILURE);
+        }
+        memset(b, 0, sizeof(*b));
+        b->generation = generation;
+        goto out;
+    }
     return 1;
 out:
     close(fd);
@@ -863,6 +1072,7 @@ static uint64_t control_read(void *opaque, hwaddr addr, unsigned size)
     case IDAX_REG_VERSION: return IDAX_VERSION;
     case IDAX_REG_CAPACITY: return s->capacity;
     case IDAX_REG_RESULT: return s->result;
+    case IDAX_REG_COMPLETE: return s->complete_mask;
     }
     if (addr < IDAX_TABLE) {
         return 0;
@@ -890,7 +1100,10 @@ static void control_write(void *opaque, hwaddr addr, uint64_t value, unsigned si
 {
     IDaxState *s = opaque;
     Binding *b;
-    if (addr == IDAX_REG_PREPARE) {
+    if (addr == IDAX_REG_COMPLETE) {
+        s->complete_mask &= ~value;
+        pci_set_irq(&s->parent, !!s->complete_mask);
+    } else if (addr == IDAX_REG_PREPARE) {
         runtime_map(s, value);
     } else if (addr == IDAX_REG_SELECT) {
         s->selected = value;
@@ -959,6 +1172,7 @@ static int native_post_load(void *opaque, int version)
         s->bindings[i].refs = s->saved[i].refs;
         s->bindings[i].generation = s->saved[i].generation;
     }
+    pci_set_irq(&s->parent, !!s->complete_mask);
     return 0;
 }
 
@@ -978,13 +1192,14 @@ static const VMStateDescription native_binding_state = {
 };
 
 static const VMStateDescription native_vmstate = {
-    .name = "idax/native", .version_id = 1, .minimum_version_id = 1,
+    .name = "idax/native", .version_id = 2, .minimum_version_id = 2,
     .pre_save = native_pre_save, .post_load = native_post_load,
     .fields = (VMStateField[]) {
         VMSTATE_PCI_DEVICE(parent, IDaxState),
         VMSTATE_UINT64(migration_capacity, IDaxState),
         VMSTATE_UINT64(selected, IDaxState), VMSTATE_UINT64(generation, IDaxState),
         VMSTATE_UINT64(result, IDaxState),
+        VMSTATE_UINT64_V(complete_mask, IDaxState, 2),
         VMSTATE_STRUCT_ARRAY(saved, IDaxState, IDAX_MAX_BINDINGS, 1,
             native_binding_state, NativeBindingState), VMSTATE_END_OF_LIST()
     }
@@ -1004,6 +1219,7 @@ static void realize(PCIDevice *pci, Error **errp)
         error_setg(errp, "incremental-dax requires KVM_CAP_READONLY_MEM");
         return;
     }
+    if (msi_init(pci, 0, 1, true, false, errp)) return;
     reservation = mmap(NULL, s->capacity + alignment, PROT_READ,
                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (reservation == MAP_FAILED) {
@@ -1023,6 +1239,7 @@ static void realize(PCIDevice *pci, Error **errp)
     memory_region_add_subregion(&s->data, 0, &s->backing);
     memory_region_init_io(&s->control, OBJECT(s), &control_ops, s,
                          "idax-control", IDAX_CTRL_SIZE);
+    pci_config_set_interrupt_pin(pci->config, 1);
     pci_register_bar(pci, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->control);
     pci_register_bar(pci, 2, PCI_BASE_ADDRESS_SPACE_MEMORY |
                      PCI_BASE_ADDRESS_MEM_TYPE_64 | PCI_BASE_ADDRESS_MEM_PREFETCH,

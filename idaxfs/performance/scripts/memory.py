@@ -62,6 +62,8 @@ def process_pages(pid, backing_ids):
                 size = min(1 << 20, end // PAGE * 8 - offset)
                 data = os.pread(stream.fileno(), size, offset)
                 if len(data) != size:
+                    if not Path(f'/proc/{pid}').exists():
+                        raise ProcessLookupError(pid)
                     raise RuntimeError(f'short pagemap read: {pid}')
                 for (value,) in struct.iter_unpack('Q', data):
                     if value & PRESENT:
@@ -91,6 +93,8 @@ def backing_positions(pid, backing_ids):
                 size = min(PAGE * 8192, end-address)
                 data = os.pread(stream.fileno(), size // PAGE * 8, address // PAGE * 8)
                 if len(data) != size // PAGE * 8:
+                    if not Path(f'/proc/{pid}').exists():
+                        raise ProcessLookupError(pid)
                     raise RuntimeError(f'short source pagemap read: {pid}')
                 for index, (value,) in enumerate(struct.iter_unpack('Q', data)):
                     if value & PRESENT:
@@ -165,14 +169,23 @@ def observe(request):
             except FileNotFoundError:
                 continue
     # Capture PSS before the observer temporarily maps resident backing pages.
-    for item in processes.values():
-        item.update(smaps(item['pid']))
-    for item in extra_processes.values():
-        item.update(smaps(item['pid']))
+    vanished = []
+    for collection in (processes, extra_processes):
+        for pid, item in list(collection.items()):
+            try:
+                item.update(smaps(pid))
+            except (FileNotFoundError, ProcessLookupError):
+                vanished.append(pid)
+                del collection[pid]
     controller = smaps(request['controller_pid']) if 'controller_pid' in request else None
     union, file_union, qemu_counts = set(), set(), Counter()
-    for item in processes.values():
-        pages, mapped, special = process_pages(item['pid'], paths)
+    for pid, item in list(processes.items()):
+        try:
+            pages, mapped, special = process_pages(pid, paths)
+        except (FileNotFoundError, ProcessLookupError):
+            vanished.append(pid)
+            del processes[pid]
+            continue
         if item['Pss'] and not pages:
             raise RuntimeError(f'physical page numbers are unavailable for process {item["pid"]}')
         union.update(pages)
@@ -181,12 +194,17 @@ def observe(request):
         if item['role'] == 'qemu':
             qemu_counts.update(mapped)
     backing = set()
+    categories = {name: set() for name in ("source_body", "source_index", "snapshots", "other_backing")}
     files = []
     for path in paths.values():
         pages = resident_file(path)
         backing.update(pages)
+        category = ('snapshots' if path.suffix in ('.state', '.qcow2') else
+                    'source_body' if path.suffix == '.data' else
+                    'source_index' if path.suffix == '.index' else 'other_backing')
+        categories[category].update(pages)
         st = path.stat()
-        files.append(dict(path=str(path), logical_bytes=st.st_size,
+        files.append(dict(path=str(path), category=category, device=st.st_dev, inode=st.st_ino, logical_bytes=st.st_size,
             allocated_bytes=st.st_blocks * 512, resident_bytes=len(pages) * PAGE))
     rows = list(processes.values())
     expanded = union | backing
@@ -195,12 +213,25 @@ def observe(request):
         path = Path(value)
         pages = resident_file(path)
         expanded.update(pages)
+        categories["other_backing"].update(pages)
         extra_files.append(dict(path=str(path), logical_bytes=path.stat().st_size,
                                resident_bytes=len(pages) * PAGE))
-    for item in extra_processes.values():
-        pages, mapped, special = process_pages(item['pid'], paths)
+    for pid, item in list(extra_processes.items()):
+        try:
+            pages, mapped, special = process_pages(pid, paths)
+        except (FileNotFoundError, ProcessLookupError):
+            vanished.append(pid)
+            del extra_processes[pid]
+            continue
         expanded.update(pages)
         item.update(unique_resident_bytes=len(pages) * PAGE, special_pagemap_entries=special)
+    assigned = set()
+    partition = {}
+    for name, pages in [*categories.items(), ('other_workers', union), ('controller_auxiliary', expanded)]:
+        partition[name] = len(pages - assigned) * PAGE
+        assigned.update(pages)
+    assert assigned == expanded
+    assert sum(partition.values()) == len(expanded) * PAGE
     host_kernel = {}
     for line in Path('/proc/meminfo').read_text().splitlines():
         name, value = line.split(':', 1)
@@ -208,14 +239,30 @@ def observe(request):
             host_kernel[name] = int(value.split()[0]) * 1024
     offset_comparison = None
     if request.get('compare_source_offsets'):
-        positions = [backing_positions(p['pid'], paths) for p in rows if p['role']=='qemu']
-        if len(positions) != 2:
+        qemus = [p for p in rows if p['role'] == 'qemu']
+        positions = []
+        live_qemus = []
+        for item in qemus:
+            try:
+                positions.append(backing_positions(item['pid'], paths))
+                live_qemus.append(item)
+            except (FileNotFoundError, ProcessLookupError):
+                vanished.append(item['pid'])
+        qemus = live_qemus
+        all_pairs = request['compare_source_offsets'] == 'all_pairs'
+        if not all_pairs and len(positions) != 2:
             raise ValueError('source-offset comparison requires exactly two QEMUs')
-        common = positions[0].keys() & positions[1].keys()
-        equal = sum(positions[0][key] == positions[1][key] for key in common)
-        offset_comparison = dict(common_bytes=len(common)*PAGE, equal_pfn_bytes=equal*PAGE,
-                                 different_pfn_bytes=(len(common)-equal)*PAGE)
-    return dict(processes=rows, files=files, extra_files=extra_files,
+        comparisons = []
+        for left in range(len(positions)):
+            for right in range(left + 1, len(positions)):
+                common = positions[left].keys() & positions[right].keys()
+                equal = sum(positions[left][key] == positions[right][key] for key in common)
+                comparisons.append(dict(pids=[qemus[left]['pid'], qemus[right]['pid']],
+                    common_bytes=len(common)*PAGE, equal_pfn_bytes=equal*PAGE,
+                    different_pfn_bytes=(len(common)-equal)*PAGE))
+        offset_comparison = comparisons if all_pairs else {
+            key: value for key, value in comparisons[0].items() if key != 'pids'}
+    return dict(partition_bytes=partition, partition_sum_bytes=sum(partition.values()), processes=rows, files=files, extra_files=extra_files,vanished_during_observation=vanished,
         source_offset_comparison=offset_comparison,
         auxiliary_processes=list(extra_processes.values()),
         expanded_physical_union_bytes=len(expanded) * PAGE,

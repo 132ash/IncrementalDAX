@@ -122,10 +122,13 @@ class NativeBindings:
         requests = []
         if layouts:
             self.manager._refresh()
-        for name, layout in layouts.items():
-            extents = []
-            groups = {}
-            try:
+        # Bind the union of this transaction's immutable source runs once.
+        # Full task roots contain many files in the same sealed inode; binding
+        # each file separately otherwise duplicates envelopes and descriptors.
+        groups = {}
+        file_extents = {}
+        try:
+            for name, layout in layouts.items():
                 for extent in layout['extents']:
                     length = min(extent['length'], layout['bytes']-extent['logical'])//4096*4096
                     for chunk in range(0,length,256<<20):
@@ -140,24 +143,24 @@ class NativeBindings:
                                 key = (source['device'],source['inode'])
                                 if key not in groups:
                                     groups[key] = dict(source=source,fd=os.dup(fds[row['source']]),runs=[])
-                                groups[key]['runs'].append(dict(row,
+                                groups[key]['runs'].append(dict(row, file=name,
                                     logical=extent['logical']+row['logical']-extent['physical']))
                         finally:
                             for fd in fds:
                                 os.close(fd)
-                start = time.perf_counter_ns()
-                for group in groups.values():
-                    self.bind_ranges(group['source'],group['fd'],group['runs'])
-                    for row in group['runs']:
-                        index,generation,offset = self.coordinate(group['source'],row['file_offset'],row['length'])
-                        extents.append(dict(logical=row['logical'],offset=offset,length=row['length'],
-                            binding=index,generation=generation))
-                bind_ns += time.perf_counter_ns()-start
-            finally:
-                for group in groups.values():
-                    os.close(group['fd'])
-            if extents:
-                requests.append(dict(file=name, extents=sorted(extents,key=lambda e:e['logical'])))
+            start = time.perf_counter_ns()
+            for group in groups.values():
+                self.bind_ranges(group['source'],group['fd'],group['runs'])
+                for row in group['runs']:
+                    index,generation,offset = self.coordinate(group['source'],row['file_offset'],row['length'])
+                    file_extents.setdefault(row['file'],[]).append(dict(logical=row['logical'],offset=offset,
+                        length=row['length'],binding=index,generation=generation))
+            bind_ns += time.perf_counter_ns()-start
+        finally:
+            for group in groups.values():
+                os.close(group['fd'])
+        requests = [dict(file=name,extents=sorted(extents,key=lambda e:e['logical']))
+                    for name,extents in file_extents.items()]
         start = time.perf_counter_ns()
         ranges = [dict(index=e['binding'], **{k:e[k] for k in ('generation','offset','length')})
             for request in requests for e in request['extents']]
@@ -169,7 +172,9 @@ class NativeBindings:
             installed = self.guest.call('install-many', files=requests, handoff=handoff) if requests else {}
             work = dict(files=installed,prepared={},prefault_ns=0,install_ns=time.perf_counter_ns()-start,
                 work_ns=time.perf_counter_ns()-start,overlap_ns=0)
-        return dict(layout_ns=layout_ns, resolve_ns=resolve_ns, bind_ns=bind_ns, **work)
+        return dict(layout_ns=layout_ns, resolve_ns=resolve_ns, bind_ns=bind_ns,
+            candidate_files=len(layouts),immutable_files=len(requests),
+            immutable_bytes=sum(e['length'] for r in requests for e in r['extents']), **work)
 
     def reclaim(self):
         self.manager._refresh()

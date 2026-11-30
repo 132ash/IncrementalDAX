@@ -57,7 +57,7 @@ if [[ ! -e "$output/.configured" ]]; then
 fi
 # Native checkpoint returns file-cache pages to the buddy allocator. Reporting
 # releases their host RAM in both the filesystem and OverlayBD experiments.
-for option in VIRTIO_BALLOON PAGE_REPORTING; do
+for option in VIRTIO_BALLOON PAGE_REPORTING PROC_CHILDREN; do
     "$DAX_KERNEL/scripts/config" --file "$output/.config" --enable "$option"
 done
 make -s -C "$DAX_KERNEL" O="$output" olddefconfig

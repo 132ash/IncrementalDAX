@@ -1,0 +1,101 @@
+--- a/storage/overlaybd/src/image/image_file.rs
++++ b/storage/overlaybd/src/image/image_file.rs
+@@ -121,6 +121,7 @@
+ 
+ #[derive(Debug)]
+ pub struct ImageFile {
++    direct_io: bool,
+     state: RwLock<LiveImageState>,
+     size_bytes: AtomicU64,
+     num_lbas: AtomicU64,
+@@ -151,6 +152,7 @@
+         }
+ 
+         Ok(Self {
++            direct_io: image_service.io_engine() == IO_ENGINE_LIBAIO,
+             state: RwLock::new(initialized.state),
+             size_bytes: AtomicU64::new(size),
+             num_lbas: AtomicU64::new(num_lbas),
+@@ -346,7 +348,7 @@
+             .context("prepare fresh upper after restack")?;
+ 
+             let new_upper_data: Arc<dyn VirtualFile> = Arc::new(
+-                LocalFile::open_rw(&upper_data_path, false).with_context(|| {
++                LocalFile::builder().create(false).direct_io(self.direct_io).open(&upper_data_path).with_context(|| {
+                     format!("open fresh upper data {}", upper_data_path.display())
+                 })?,
+             );
+@@ -446,7 +448,7 @@
+             prefetcher.as_ref(),
+         )
+         .await?;
+-        let upper_file = Self::open_upper(&config.upper).await?;
++        let upper_file = Self::open_upper(&config.upper, image_service.io_engine() == IO_ENGINE_LIBAIO).await?;
+         let replay_prefetch = prefetcher
+             .as_ref()
+             .map(|prefetcher| prefetcher.mode() == PrefetchMode::Replay)
+@@ -621,7 +623,7 @@
+         Ok(opened)
+     }
+ 
+-    async fn open_upper(upper: &UpperConfig) -> Result<Option<LSMTFile>> {
++    async fn open_upper(upper: &UpperConfig, direct_io: bool) -> Result<Option<LSMTFile>> {
+         if upper.data.is_empty() {
+             return Ok(None);
+         }
+@@ -631,7 +633,7 @@
+             ));
+         }
+ 
+-        let data_file: Arc<dyn VirtualFile> = Arc::new(LocalFile::open_rw(&upper.data, false)?);
++        let data_file: Arc<dyn VirtualFile> = Arc::new(LocalFile::builder().create(false).direct_io(direct_io).open(&upper.data)?);
+         let idx_file = match upper.writable_mode() {
+             UpperMode::Sparse => None,
+             UpperMode::LogStructured | UpperMode::HybridLogStructured => {
+--- a/storage/overlaybd/src/image/native_snapshot.rs
++++ b/storage/overlaybd/src/image/native_snapshot.rs
+@@ -109,12 +109,12 @@
+         current.sync().await?;
+         let seal_ns = start.elapsed().as_nanos() as u64;
+         let start = Instant::now();
+-        let sealed_data = Arc::new(LocalFile::open_ro(&state.config.upper.data)?);
++        let sealed_data = Arc::new(LocalFile::builder().write(false).create(false).direct_io(self.direct_io).open(&state.config.upper.data)?);
+         let lower = current.sealed_live_view(sealed_data).await?;
+         let index_ns = start.elapsed().as_nanos() as u64;
+         let start = Instant::now();
+         let (next, snapshot) = next_config(&state.config, path, self.size_bytes())?;
+-        let upper = Self::open_upper(&next.upper).await?.context("new upper")?;
++        let upper = Self::open_upper(&next.upper, self.direct_io).await?.context("new upper")?;
+         upper.set_max_io_size(current.get_max_io_size())?;
+         upper.set_index_group_commit(current.get_index_group_commit_size())?;
+         let restacked = stack_files(&upper, &lower, false).await?;
+--- a/storage/ublk/src/impls/overlaybd_target.rs
++++ b/storage/ublk/src/impls/overlaybd_target.rs
+@@ -164,6 +164,9 @@
+         io_desc: ublk_sys::ublksrv_io_desc,
+     ) -> std::result::Result<(UblkDescOperation, u64, usize), i32> {
+         let op = UblkDescOperation::try_from(io_desc.op_flags & 0xff).map_err(|_| -libc::EINVAL)?;
++        if matches!(op, UblkDescOperation::Flush) {
++            return Ok((op, 0, 0));
++        }
+         let offset = io_desc.start_sector << state.logical_bs_shift;
+         let len_u64 = (io_desc.nr_sectors as u64) << state.logical_bs_shift;
+         let end = offset.checked_add(len_u64).ok_or(-libc::EINVAL)?;
+@@ -262,7 +265,7 @@
+             },
+         len: size_of::<ublk_sys::ublk_params>() as u32,
+         basic: ublk_sys::ublk_param_basic {
+-            attrs: 0,
++            attrs: ublk_sys::UBLK_ATTR_VOLATILE_CACHE,
+             logical_bs_shift,
+             physical_bs_shift,
+             io_min_shift: logical_bs_shift,
+@@ -422,7 +425,7 @@
+         assert_eq!(params.basic.io_opt_shift, 12);
+         assert_eq!(params.basic.max_sectors, 1024);
+         assert_eq!(params.basic.dev_sectors, 1024);
+-        assert_eq!(params.basic.attrs, 0);
++        assert_eq!(params.basic.attrs, ublk_sys::UBLK_ATTR_VOLATILE_CACHE);
+     }
+ 
+     #[test]
