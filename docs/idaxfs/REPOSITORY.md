@@ -1,36 +1,42 @@
-# Git 发布内容
+# 仓库结构与发布规范（Repository Policy）
 
-Git 保存源码、内核与 QEMU 补丁、测试输入、复现脚本、设计文档、
-结果报告及小型汇总数据。整个仓库的单个文件对象上限为 1 MiB，
-检查范围包含待发布分支的全部历史。
+为了保持 Git 仓库轻量、可审查且不包含构建产物或敏感凭证，**IncrementalDAX** 对分支结构、入库文件大小和历史记录执行严格规范。
 
-项目以 `main` 为远端入口，分为 `idaxfs/`（文件系统）、`moti/`（动机实验）、
-`baselines/`（基线子模块）和 `docs/`（两部分文档）。源码历史统一使用这套路径。
+## 1. 仓库顶层布局
 
-`idaxfs/performance/data/` 发布清单为：`README.md`、`summary.csv`、
-`coverage.csv`、`contract.json`、`comparison.png`、`comparison.svg`
-及 `mechanisms/README.md`。逐工具、逐样本、逐切点数据和诊断记录保留在
-本地，运行[复算脚本](../../idaxfs/performance/TESTING.md)可以重新生成。
+`main` 分支按职责划分为四个核心目录：
+- `idaxfs/`：IDAX 核心 Rust 存储服务、Linux/QEMU 补丁、单元测试与性能实验框架；
+- `moti/`：研究动机实验脚本、固定工作负载定义与结果摘要；
+- `baselines/`：基线系统子模块（`AgentENV`、`TrEnv-X`），子模块必须指向远端已存在的提交；对 `AgentENV` 的配套修改以依赖补丁形式保存在 `idaxfs/dependencies/` 中，不直接污染子模块仓库；
+- `docs/`：完整技术架构、评估报告与实验文档。
 
-`idaxfs/` 下的 `build/`、`target/`、`runtime/`、`results/`、上游 vendor 源码、
-历史 improvement 阶段、实验归档、磁盘镜像和编译产物不进入 Git。
-数据发布规则采用白名单，新增详细表格默认留在本地。
+## 2. 单文件大小上限与检查命令
 
-`moti/results/` 发布 Markdown 报告及 Exp1 AgentENV 报告使用的两张 SVG 图。
-逐点 TSV、运行指针、锁文件和 raw 记录保留在本地。`.aws/`、`.agents/`、
-`.codex/`、`deepseekAPI`、`.env`、密钥文件和演示文稿等本地配置与导出文件
-同样从发布历史中排除。
-
-AgentENV 配套改动以[依赖补丁](../../idaxfs/dependencies/README.md)保存，子模块
-指向远端已有提交。全新 checkout 先初始化子模块并应用补丁，再构建 IDAX。
-
-在仓库根目录检查待推送分支的全部历史：
+- **硬性上限**：整个仓库任意单个 Git 文件对象大小不得超过 **`1 MiB`**。
+- **检查范围**：不仅检查当前工作树，还必须覆盖待发布分支的**全部 Git 历史**。
+- **校验命令**（提交或发布前必跑）：
 
 ```bash
 python3 idaxfs/scripts/check_git_contents.py --all-history
 ```
 
-检查器遍历提交树并读取 Git 对象类型与大小，不读取原始实验数据。
-已经提交过的数据需要从发布分支历史中移除；新增删除提交或修改
-`.gitignore` 不会移除旧提交引用的对象。历史清理在独立发布副本中进行，
-原工作区、原分支和本地数据继续保留。
+## 3. 实验数据白名单与禁止入库清单
+
+### 允许入库的数据白名单（`idaxfs/performance/data/`）
+仅允许提交以下汇总型、轻量级结果与图表文件：
+- `README.md`
+- `summary.csv`
+- `coverage.csv`
+- `contract.json`
+- `comparison.png` / `comparison.svg`
+- `mechanisms/README.md`
+
+### 严禁入库的内容
+- **构建与运行产物**：`build/`、`target/`、`runtime/`、`results/`、第三方 vendor 源码、实验归档包、VM 磁盘镜像以及逐点原始 TSV 日志；
+- **配置与敏感凭证**：`.aws/`、`.env` 以及任何包含密钥或私密路径的本地配置文件。
+
+## 4. 历史清理规范
+
+如果大文件或禁止入库的数据不慎进入提交历史：
+1. **不能**仅靠新增一个 `git rm` 提交或将其写入 `.gitignore` 来规避——文件对象仍会残留在历史记录中并触发 `check_git_contents.py --all-history` 失败；
+2. 必须在一个**独立的发布副本**中执行 Git 历史重写清理，确认检查通过后再推送发布分支。
