@@ -4,14 +4,20 @@ from functools import wraps
 import cProfile
 import gc
 import time
+from pathlib import Path
 
 
 class StartupProfile:
-    def __init__(self, mode, output, label):
+    def __init__(self, mode, output, label, cpu_path=None):
         self.mode, self.output, self.label = mode, output, label
         self.events, self.stack, self.originals = [], [], []
         self.cpu_profile = cProfile.Profile() if mode == 'cpu' else None
         self.epoch = time.perf_counter_ns()
+        self.cpu_path = Path(cpu_path)/'cpu.stat' if cpu_path else None
+
+    def group_cpu(self):
+        return {k:int(v) for k,v in (line.split() for line in self.cpu_path.read_text().splitlines())
+                if k in ('usage_usec','user_usec','system_usec')} if self.cpu_path else {}
 
     @contextmanager
     def span(self, name, details=None):
@@ -20,12 +26,15 @@ class StartupProfile:
         index = len(self.events)
         self.events.append(row)
         self.stack.append(index)
+        before = self.group_cpu()
         started, cpu = time.perf_counter_ns(), time.thread_time_ns()
         try:
             yield row
         finally:
             row.update(wall_ns=time.perf_counter_ns()-started,
                        controller_cpu_ns=time.thread_time_ns()-cpu)
+            if before:
+                row['cgroup_cpu_us'] = {k:v-before[k] for k,v in self.group_cpu().items()}
             if details:
                 row.update(details)
             self.stack.pop()
@@ -108,7 +117,12 @@ class StartupProfile:
     def result(self, guest):
         # Inclusive spans are nested through parent IDs, so they must not be
         # summed across levels. Guest work is reported by the existing command.
+        boot = guest.call('trajectory-lightweight',bench='lightweight',action='boot-log')
+        boot_path = self.output/(self.label+'-boot.log')
+        boot_path.write_text(boot.pop('dmesg'))
         return dict(mode=self.mode, events=self.events,
+                    guest_creation=guest.creation_profile, boot=boot,
+                    boot_log=boot_path.name,
                     control_channel=dict(guest.channel.metrics),
                     channel_wait_ns=guest.channel.wait_ns,
                     timing='inclusive wall and controller-thread CPU nanoseconds')

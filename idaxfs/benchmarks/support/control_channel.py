@@ -28,6 +28,10 @@ class Channel:
             data = data[written:]
 
     def send(self, name, value):
+        if name=='READY':
+            import sys
+            if hasattr(sys,'_idax_support_root'):
+                value=dict(value,selected_support=sys._idax_support_root)
         message = dict(name=name, value=value)
         if isinstance(value, bytes):
             message = dict(name=name, binary_bytes=len(value))
@@ -112,5 +116,27 @@ def guest_channel():
     for entry in Path('/sys/class/virtio-ports').glob('*'):
         if (entry / 'name').read_text().strip() == 'idax-bench':
             stream = open('/dev/' + entry.name, 'r+b', buffering=0)
-            return Channel(io.BufferedRWPair(stream, stream, 65536))
+            channel = Channel(io.BufferedRWPair(stream, stream, 65536))
+            channel.on_event = guest_command_resources
+            return channel
     raise RuntimeError('missing idax-bench virtio serial port')
+
+
+def guest_command_resources(name, request):
+    """Release the common selected-code mount before a saved VM detaches 9p."""
+    if name != 'COMMAND' or request.get('operation') != 'unmount-host':
+        return False
+    mounted = any(line.split()[4] == '/host-selected'
+                  for line in Path('/proc/self/mountinfo').read_text().splitlines())
+    if mounted:
+        import os
+        import subprocess
+        import sys
+        support = Path(getattr(sys, '_idax_support_root', Path(__file__).parent))
+        if Path('/dev/idax-control').exists() and (support / 'catalog_query.py').is_file():
+            import catalog_query
+            if catalog_query.NATIVE is None:
+                catalog_query.initialize_native()
+        os.chdir('/')
+        subprocess.run(['umount', '/host-selected'], check=True)
+    return False

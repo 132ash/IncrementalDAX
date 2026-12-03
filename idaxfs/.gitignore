@@ -6,11 +6,34 @@
 /results/
 __pycache__/
 
-# Large reproducible experiment inputs belong in build/, not retained results.
-/performance/data/**/*.ext4
-/performance/data/**/*.qcow2
-/performance/data/**/*.data
-/performance/data/**/*.tar.*
-/performance/data/**/*.prepared
-/performance/data/**/*.pstats
-/performance/data/**/*.py
+# Historical experiment stages and generated evidence stay local.
+/improvement/
+/performance/[0-9][0-9]-*/
+/performance/evidence/
+*.py[cod]
+*.log
+*.pstats
+*.ext4
+*.qcow2
+*.raw
+*.img
+*.data
+*.prepared
+*.tar
+*.tar.*
+*.tgz
+*.zip
+*.o
+*.ko
+
+# Publish compact summaries and figures; regenerate detailed tables locally.
+/performance/data/*
+!/performance/data/README.md
+!/performance/data/summary.csv
+!/performance/data/coverage.csv
+!/performance/data/contract.json
+!/performance/data/comparison.png
+!/performance/data/comparison.svg
+!/performance/data/mechanisms/
+/performance/data/mechanisms/*
+!/performance/data/mechanisms/README.md

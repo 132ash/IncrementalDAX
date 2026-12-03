@@ -67,6 +67,10 @@ def close_runtime(work,output,label,guests,backends):
         cleanup_step(errors,f'guest {index}',guest.close)
     for index,backend in enumerate(backends):
         cleanup_step(errors,f'backend {index}',backend.close)
+    for index,guest in enumerate(guests):
+        if getattr(guest,'lightweight_features',{}).get('prefault_profile') is True:
+            cleanup_step(errors,f'prefault profile {index}',
+                lambda guest=guest,index=index:shutil.copy2(guest.vm.log,output/f'{label}-vm-{index}-prefault.log'))
     if failed or errors:preserve_logs(work,output,label,errors)
     before=len(errors)
     cleanup_step(errors,'remove runtime',lambda:run('sudo','-n','rm','-rf','--',work))

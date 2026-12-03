@@ -60,5 +60,17 @@ class WireTests(unittest.TestCase):
         wire=Wire();self.assertEqual(prefault(self.guest(wire),[]),{})
         self.assertEqual(wire.commands,[])
 
+    def test_partial_success_is_not_ready_and_releases_local_fd(self):
+        wire=Wire()
+        execute=wire.execute
+        def incomplete(command, args=None, fd=None):
+            value=execute(command,args,fd)
+            if command=='x-idax-prefault-data':value['bytes']-=4096
+            return value
+        wire.execute=incomplete
+        with self.assertRaisesRegex(RuntimeError,'incomplete'):
+            prefault(self.guest(wire),[dict(index=0,generation=1,offset=0,length=8192)])
+        with self.assertRaises(OSError):os.fstat(wire.fds[0])
+
 
 if __name__=='__main__':unittest.main()

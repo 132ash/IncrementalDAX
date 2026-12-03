@@ -1,0 +1,36 @@
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -1133,8 +1133,8 @@
+ KBUILD_CFLAGS   += $(KCFLAGS)
+ KBUILD_RUSTFLAGS += $(KRUSTFLAGS)
+ 
+-KBUILD_LDFLAGS_MODULE += --build-id=sha1
+-LDFLAGS_vmlinux += --build-id=sha1
++KBUILD_LDFLAGS_MODULE += --build-id=none
++LDFLAGS_vmlinux += --build-id=none
+ 
+ KBUILD_LDFLAGS	+= -z noexecstack
+ ifeq ($(CONFIG_LD_IS_BFD),y)
+diff --git a/drivers/block/Kconfig b/drivers/block/Kconfig
+--- a/drivers/block/Kconfig
++++ b/drivers/block/Kconfig
+@@ -373,3 +373,9 @@
+ 	  If unsure, say N.
+ 
+ endif # BLK_DEV
++
++config IDAX
++	bool "Experimental immutable layered DAX PCI device"
++	depends on PCI && FS_DAX && ZONE_DEVICE && X86_64
++	help
++	  A9 fixed-address read-only independent-layer export. Experimental.
+diff --git a/drivers/block/Makefile b/drivers/block/Makefile
+--- a/drivers/block/Makefile
++++ b/drivers/block/Makefile
+@@ -41,3 +41,5 @@
+ obj-$(CONFIG_BLK_DEV_ZONED_LOOP) += zloop.o
+ 
+ swim_mod-y	:= swim.o swim_asm.o
++
++obj-$(CONFIG_IDAX) += idax/

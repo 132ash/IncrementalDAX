@@ -6,6 +6,9 @@ import time
 
 
 def command(root, request, native):
+    if request.get('bench')=='lightweight':
+        import lightweight_guest
+        return lightweight_guest.command(root,request,native)
     import native_mapping_guest as mapping
     if request.get('bench')=='writes':return write_bench(root,request,native)
     if request.get('bench')=='lifecycle':return lifecycle(root,request)

@@ -1,6 +1,7 @@
 """Guest manifest and incremental-layout commands. Inode handles avoid tree walks."""
 import ctypes as C
 import fcntl
+import json
 import os
 from pathlib import Path
 import struct
@@ -8,12 +9,29 @@ import time
 from array import array
 from native_e2_guest import Extent, Install, layout, install, dump_ranges
 
+
+def query_module():
+    import catalog_query
+    return catalog_query
+
 class Request(C.Structure):
     _fields_=[('fd',C.c_int),('count',C.c_uint),('rows',C.c_uint64),('cursor',C.c_uint64),('flags',C.c_uint64)]
 class Record(C.Structure):
     _fields_=[(k,C.c_uint64) for k in ('ino','generation','size','extents','count')]
 class Change(C.Structure):
     _fields_=[(k,C.c_uint64) for k in ('ino','generation','first','last')]
+class Ranges(C.Structure):
+    _fields_=[('fd',C.c_int),('count',C.c_uint)]+[(k,C.c_uint64) for k in
+        ('rows','ino','page','mode','epoch','visited')]
+class Range(C.Structure):
+    _fields_=[(k,C.c_uint64) for k in ('ino','generation','size')]+[('extent',Extent)]
+class BlockRequest(C.Structure):
+    _fields_=[('fd',C.c_int),('operation',C.c_uint)]+[(k,C.c_uint64) for k in
+        ('generation','image_bytes','entry','level','minimum','rows','count','mutable_count','flags')]
+class BlockSource(C.Structure):
+    _fields_=[(k,C.c_uint64) for k in ('kind','slot','offset','length','binding','generation')]
+class BlockMutable(C.Structure):
+    _fields_=[('logical',C.c_uint64),('length',C.c_uint64)]
 class Handle(C.Structure):
     _fields_=[('bytes',C.c_uint),('type',C.c_int),('ino',C.c_uint),('generation',C.c_uint)]
 
@@ -48,20 +66,24 @@ class Batch:
         if fd<0:raise OSError(C.get_errno(),os.strerror(C.get_errno()))
         return fd
 
-    def changes(self,accessed=False):
-        rows=[];cursor=0
+    def changes(self,accessed=False,packed=False,full_scan=False):
+        rows=bytearray() if packed else [];cursor=0
         data=(Change*4096)()
         while True:
-            req=Request(self.rootfd,len(data),C.addressof(data),cursor,int(accessed))
+            req=Request(self.rootfd,len(data),C.addressof(data),cursor,int(accessed)|(2 if full_scan else 0))
             fcntl.ioctl(self.control,0xc0204932,req,True)
-            rows.extend({k:getattr(r,k) for k,_ in Change._fields_} for r in data[:req.count])
+            if packed:
+                rows.extend(C.string_at(C.addressof(data),req.count*C.sizeof(Change)))
+                if len(rows)>query_module().MAX_DATA:raise OverflowError('active query response bound')
+            else:rows.extend({k:getattr(r,k) for k,_ in Change._fields_} for r in data[:req.count])
             if req.count<len(data):break
             if req.cursor<=cursor:raise RuntimeError('catalog cursor did not advance')
             cursor=req.cursor
         return rows
 
-    def ranges(self,fd,flags):
-        rows=[];cursor=0;capacity=64
+    def ranges(self,fd,flags,packed=False,limit=None):
+        rows=bytearray() if packed else [];cursor=0;capacity=64
+        if limit==0:return rows
         while True:
             if not hasattr(self,'range_buffer') or len(self.range_buffer)<capacity:
                 self.range_buffer=(Extent*capacity)()
@@ -70,7 +92,16 @@ class Batch:
             fcntl.ioctl(self.control,0xc020492e,request,True)
             self.range_calls=getattr(self,'range_calls',0)+1
             self.range_requested_bytes=getattr(self,'range_requested_bytes',0)+capacity*C.sizeof(Extent)
-            rows.extend({k:getattr(e,k) for k,_ in Extent._fields_} for e in values[:request.count])
+            if packed:
+                count=request.count;finished=False
+                if limit is not None:
+                    while count and values[count-1].logical>=limit:count-=1;finished=True
+                    if count and values[count-1].logical+values[count-1].length>=limit:
+                        values[count-1].length=limit-values[count-1].logical;finished=True
+                rows.extend(C.string_at(C.addressof(values),count*C.sizeof(Extent)))
+                if len(rows)>query_module().MAX_DATA:raise OverflowError('range query response bound')
+                if finished:break
+            else:rows.extend({k:getattr(e,k) for k,_ in Extent._fields_} for e in values[:request.count])
             if request.count<capacity:break
             if request.installed<=cursor:raise ValueError('range cursor did not advance')
             cursor=request.installed
@@ -202,8 +233,96 @@ def changes(root, accessed=False):
 
 def command(root, req):
     op=req['operation'].removeprefix('catalog-');started=time.perf_counter_ns()
+    if op=='k3':
+        from lightweight_k3_guest import command as k3
+        return k3(root,req)
+    if op=='block-dirty':
+        with Batch(root) as batch:
+            data=(Change*1)()
+            request=Request(batch.rootfd,1,C.addressof(data),0,0)
+            fcntl.ioctl(batch.control,0xc0204932,request,True)
+        return dict(dirty=bool(request.count),elapsed_ns=time.perf_counter_ns()-started)
+    if op=='block-root':
+        action=req['action']
+        operations={'begin':0,'sources':1,'mutable':2,'commit':3,'stats':4,'abort':5}
+        with Batch(root) as batch:
+            request=BlockRequest(fd=batch.rootfd,operation=operations[action])
+            if action=='begin':
+                for key in ('generation','image_bytes','entry','level'):setattr(request,key,req['root'][key])
+                request.minimum=req['minimum'];request.mutable_count=req['mutable_count']
+            elif action in ('sources','mutable'):
+                kind=BlockSource if action=='sources' else BlockMutable
+                limit=512 if action=='sources' else 2048
+                if len(req['rows'])>limit:raise ValueError('block transfer bound')
+                data=(kind*len(req['rows']))(*(kind(**r) for r in req['rows']))
+                request.rows=C.addressof(data);request.count=len(data)
+            elif action=='commit':request.count=req['resources']
+            elif action=='stats':
+                data=(C.c_uint64*8)();request.rows=C.addressof(data);request.count=len(data)
+            fcntl.ioctl(batch.control,0xc0504939,request,True)
+        if action=='stats':return dict(zip(('lookups','visited_nodes','resolved_windows','root_switches',
+            'pruned_records','generation','private_root_bytes','resources'),data))
+        return dict(action=action,elapsed_ns=time.perf_counter_ns()-started)
+    if op=='ranges':
+        mode=req['mode']
+        if mode not in (1,2):raise ValueError('catalog range mode')
+        values=(Range*4096)()
+        with Batch(root) as batch:
+            request=Ranges(batch.rootfd,len(values),C.addressof(values),req.get('ino',0),
+                req.get('page',0),mode,req.get('epoch',0),0)
+            fcntl.ioctl(batch.control,0xc0384935,request,True)
+        data=C.string_at(C.addressof(values),request.count*C.sizeof(Range))
+        metadata=json.dumps(dict(ino=request.ino,page=request.page,
+            epoch=request.epoch,visited=request.visited,range_ioctls=1,handle_opens=0,
+            ranges=request.count,elapsed_ns=time.perf_counter_ns()-started),separators=(',',':')).encode()
+        return struct.pack('<8sII',b'IDAXQRY1',len(metadata),len(data))+metadata+data
+    if op=='range-handoff':
+        rows=req['files'];arrays=[];data=(Record*len(rows))()
+        if not 0<len(rows)<=256 or sum(len(r['extents']) for r in rows)>4096:
+            raise ValueError('range handoff batch bound')
+        for n,row in enumerate(rows):
+            ext=(Extent*len(row['extents']))(*(Extent(**e) for e in row['extents']))
+            arrays.append(ext)
+            data[n]=Record(row['ino'],row['generation'],row['size'],C.addressof(ext),len(ext))
+        with Batch(root) as batch:
+            request=Request(batch.rootfd,len(rows),C.addressof(data),0,req['epoch'])
+            fcntl.ioctl(batch.control,0xc0204936,request,True)
+        return dict(rows=[dict(installed=request.cursor)],range_ioctls=1,handle_opens=0,
+            elapsed_ns=time.perf_counter_ns()-started)
     if op=='publish' and 'eligibility' in req:
         command(root,dict(operation='catalog-eligibility',**req['eligibility']))
+    if op in ('accessed-packed','query'):
+        catalog_query=query_module()
+        if catalog_query.NATIVE is None:catalog_query.initialize_native()
+        data=bytearray();query_ns=0;queried=0
+        try:
+            with Batch(root) as batch:
+                if op=='accessed-packed':data=batch.changes(accessed=True,packed=True)
+                elif catalog_query.NATIVE is not None:
+                    data,metrics=catalog_query.native_query(batch.rootfd,batch.control,req['payload'])
+                    return catalog_query.reply(data,dict(metrics,elapsed_ns=time.perf_counter_ns()-started,
+                        payload_bytes=len(data),native=True))
+                else:
+                    flags,identities=catalog_query.decode_identities(req['payload'])
+                    for row in identities:
+                        try:fd=batch.open(row)
+                        except OSError as error:
+                            if error.errno==116:continue
+                            raise
+                        try:
+                            tick=time.perf_counter_ns();ranges=batch.ranges(fd,flags,packed=True,
+                                limit=row['size']//4096*4096 if flags==1 else None)
+                            query_ns+=time.perf_counter_ns()-tick;queried+=1
+                            if not ranges:continue
+                            if flags==1:data.extend(catalog_query.FILE.pack(row['ino'],row['generation'],row['size'],len(ranges)//catalog_query.EXTENT.size))
+                            data.extend(ranges)
+                            if len(data)>catalog_query.MAX_DATA:raise OverflowError('query response bound')
+                        finally:os.close(fd)
+            return catalog_query.reply(data,dict(elapsed_ns=time.perf_counter_ns()-started,
+                query_ns=query_ns,queried_files=queried,payload_bytes=len(data),
+                range_ioctls=getattr(batch,'range_calls',0),range_requested_bytes=getattr(batch,'range_requested_bytes',0)))
+        except OverflowError:
+            return dict(fallback=True,elapsed_ns=time.perf_counter_ns()-started)
     if op=='eligibility':
         global ELIGIBILITY
         minimum=req['minimum'];trained=req['trained']
@@ -213,24 +332,52 @@ def command(root, req):
             raise ValueError('catalog eligibility ordering')
         ELIGIBILITY=(minimum,array('Q',trained))
         return dict(trained=len(trained),bytes=len(trained)*8)
+    if op=='lightweight-stats':
+        values=(C.c_uint64*16)()
+        tail=(C.c_uint64*8)()
+        with open('/dev/idax-control','rb') as control:
+            fcntl.ioctl(control,0x80804937,values,True)
+            fcntl.ioctl(control,0x80404938,tail,True)
+        result=dict(zip(('window_maps','window_unmaps','window_bytes','window_reserved','window_fallbacks',
+            'short_calls','short_bytes','short_hits','short_maps','short_unmaps','short_windows','short_virtual_bytes',
+            'compact_enabled','short_enabled','short_prepare_calls','short_prepare_bytes'),values))
+        result['tail']=dict(zip(('attempts','filled','bytes','stale','existing','fallback','small_files_only','enabled'),tail))
+        parameter=Path('/sys/module/native_cache/parameters/tail_read_only')
+        result['tail']['read_only']=parameter.exists() and parameter.read_text().strip()=='Y'
+        parameter=Path('/sys/module/native_cache/parameters/tail_exec_fallback')
+        result['tail']['exec_fallback']=parameter.exists() and parameter.read_text().strip()=='Y'
+        parameter=Path('/sys/module/native_cache/parameters/exec_bounded_hints')
+        result['exec_bounded_hints']=parameter.exists() and parameter.read_text().strip()=='Y'
+        return result
     if op=='registration':
         from native_e2_guest import Install,memmap
-        rows=[];cursor=0
+        rows=[];cursor=0;ioctl_ns=materialize_ns=calls=0
         with open('/dev/idax-control','rb') as control:
+            extents=(Extent*8192)()
             while True:
-                extents=(Extent*8192)();request=Install(0,len(extents),C.addressof(extents),cursor,0)
+                request=Install(0,len(extents),C.addressof(extents),cursor,0)
+                tick=time.perf_counter_ns()
                 fcntl.ioctl(control,0xc0204934,request,True)
+                ioctl_ns+=time.perf_counter_ns()-tick;calls+=1;tick=time.perf_counter_ns()
                 rows.extend(dict(offset=e.offset,length=e.length,owner_references=e.binding,permanent=bool(e.generation)) for e in extents[:request.count])
+                materialize_ns+=time.perf_counter_ns()-tick
                 cursor=request.installed
                 if request.count<len(extents):break
-        return dict(ranges=rows,memmap=memmap())
+        state=memmap()
+        return dict(ranges=rows,memmap=state,query=dict(ioctl_ns=ioctl_ns,
+            materialize_ns=materialize_ns,ioctls=calls,ranges=len(rows),elapsed_ns=time.perf_counter_ns()-started))
     if op=='state':
         fd=os.open(root,os.O_RDONLY)
         try:
-            values=(C.c_uint64*8)()
+            values=(C.c_uint64*12)()
             with open('/dev/idax-control','rb') as control:
-                request=Request(fd,8,C.addressof(values),0,0);fcntl.ioctl(control,0xc0204933,request,True)
-            return dict(zip(('catalog_bytes','catalog_xarray_bytes','catalog_bindings','activations','activated_pages','dirty_events','source_object_bytes','entry_object_bytes'),values))
+                request=Request(fd,len(values),C.addressof(values),0,0);fcntl.ioctl(control,0xc0204933,request,True)
+            result=dict(zip(('catalog_bytes','catalog_xarray_bytes','catalog_bindings','activations','activated_pages','dirty_events','source_object_bytes','entry_object_bytes',
+                'resident_members','live_members','range_transitions','range_batches'),values))
+            try:result['block_index']=command(root,dict(operation='catalog-block-root',action='stats'))
+            except OSError as error:
+                if error.errno not in (22,25):raise
+            return result
         finally:os.close(fd)
     if op in ('policy-cache','policy-reset'):
         parameters=Path('/sys/module/native_cache/parameters')
@@ -239,177 +386,13 @@ def command(root, req):
         if op=='policy-cache':(parameters/'cache_source_policy').write_text('Y' if req['enabled'] else 'N')
         value=(int(epoch.read_text())+1)&((1<<64)-1);epoch.write_text(str(value))
         return dict(supported=True,epoch=value)
-    if op=='access-trace':
-        tracing=Path('/sys/kernel/debug/tracing');instance=tracing/'instances/idax-access'
-        if req['enabled']:
-            instance.mkdir()
-            (instance/'buffer_size_kb').write_text('8192')
-            (instance/'events/idax_native/idax_native_access/enable').write_text('1')
-            (instance/'tracing_on').write_text('1')
-            return dict(enabled=True)
-        (instance/'tracing_on').write_text('0')
-        stats={p.parent.name:p.read_text() for p in (instance/'per_cpu').glob('cpu*/stats')}
-        value=(instance/'trace').read_text()
-        (instance/'events/idax_native/idax_native_access/enable').write_text('0')
-        instance.rmdir()
-        return dict(trace=value,cpu_stats=stats)
-    if op=='trace':
-        tracing=Path('/sys/kernel/debug/tracing');instance=tracing/'instances/idax-demand'
-        if req['enabled']:
-            instance.mkdir()
-            available={line.split()[0] for line in (tracing/'available_filter_functions').read_text().splitlines()}
-            roots=('idax_catalog_activate','idax_cache_read','idax_cache_fault','idax_cache_cow',
-                'ext4_file_read_iter','do_munmap','exit_mmap','mprotect_fixup','do_anonymous_page','wp_page_copy',
-                'handle_mm_fault','do_user_addr_fault','__alloc_pages','__folio_alloc','filemap_fault','page_reporting_process')
-            functions=sorted(n for n in available if any(n==base or n.startswith(base+'.') for base in roots))
-            (instance/'buffer_size_kb').write_text('8192')
-            (instance/'set_ftrace_filter').write_text('\n'.join(functions))
-            (instance/'current_tracer').write_text('function_graph')
-            (instance/'options/funcgraph-tail').write_text('1')
-            (instance/'tracing_on').write_text('1')
-            return dict(functions=functions)
-        (instance/'tracing_on').write_text('0')
-        value=(instance/'trace').read_text();instance.rmdir()
-        return dict(trace=value)
-    if op=='parallel-first':
-        import mmap
-        import threading
-        from concurrent.futures import ThreadPoolExecutor
-        from native_e2_guest import memmap
-        path=root/req['file'];barrier=threading.Barrier(4)
-        before=memmap() if req.get('native') else None
-        libc=C.CDLL(None)
-        libc.memcmp.argtypes=[C.c_void_p,C.c_void_p,C.c_size_t]
-        libc.memcmp.restype=C.c_int
-        expected=C.create_string_buffer(b'Q'*4096)
-        def reader(n):
-            with path.open('rb') as stream,mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_COPY) as view:
-                buffer=(C.c_char*len(view)).from_buffer(view)
-                try:
-                    barrier.wait(timeout=30)
-                    # CDLL releases the GIL during the first memory accesses.
-                    assert libc.memcmp(C.addressof(buffer)+n*4096,expected,4096)==0,n
-                    return 4096
-                finally:del buffer
-        started=time.perf_counter_ns()
-        with ThreadPoolExecutor(max_workers=4) as pool:verified=list(pool.map(reader,range(4)))
-        return dict(workers=4,verified_bytes=sum(verified),byte_equal=True,
-            elapsed_ns=time.perf_counter_ns()-started,before=before,after=memmap() if req.get('native') else None)
-    if op=='reclaim':
-        from native_e2_guest import status
-        path=root/'small'
-        before=path.read_bytes()
-        import mmap
-        with path.open('rb') as stream:
-            with mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_COPY) as view:
-                for page in [15,0,8,31,16,24,3,2,1]:
-                    assert view[page*4096:(page+1)*4096]==before[page*4096:(page+1)*4096]
-                view[0:4096]=b'P'*4096
-                assert view[:4096]==b'P'*4096 and path.read_bytes()==before
-                assert view[4096:]==before[4096:]
-        Path('/proc/sys/vm/drop_caches').write_text('3')
-        assert path.read_bytes()==before
-        state=status(path) if req['native'] else None
-        if state:assert state['shared_pages']==len(before)//4096 and state['private_pages']==0,state
-        return dict(bytes=len(before),cache=state,byte_equal=True,private_alias=True,backward_faults=True)
     if op=='branch-marker':
         (root/'branch-marker').write_bytes(b'Q'*(32<<10))
         return dict(bytes=32<<10)
-    if op=='transition':
-        from native_e2_guest import status
-        ordinary=root/'ordinary';trained=root/'trained-small';replacement=root/'replacement'
-        phase=req['phase']
-        if phase=='grow':
-            with ordinary.open('r+b') as stream:
-                stream.seek(16<<10);stream.write(b'Q'*((1<<20)-(16<<10)));stream.flush();os.fsync(stream.fileno())
-            replacement.unlink();replacement.write_bytes(b'Z'*(32<<10))
-        elif phase=='shrink':
-            with ordinary.open('r+b') as stream:stream.truncate(16<<10);os.fsync(stream.fileno())
-        else:
-            Path('/proc/sys/vm/drop_caches').write_text('3')
-            size=req.get('ordinary_bytes',16<<10)
-            assert ordinary.read_bytes()==b'Q'*size
-            assert trained.read_bytes()==b'Q'*(16<<10)
-            expected=b'Q'*(1<<20) if phase=='base' else b'Z'*(32<<10)
-            assert replacement.read_bytes()==expected
-        return dict(ordinary=dict(identity(ordinary),cache=status(ordinary)),
-            trained=dict(identity(trained),cache=status(trained)),replacement=identity(replacement),byte_equal=True)
-    if op=='exercise':
-        import mmap
-        path=root/'small'
-        phase=req['phase']
-        with path.open('r+b') as f:
-            if phase==1:
-                os.pwrite(f.fileno(),b'Z'*4096,4096)
-                os.fsync(f.fileno())
-            else:
-                view=mmap.mmap(f.fileno(),0)
-                view[8192:12288]=b'Y'*4096
-                view.flush();view.close();os.fsync(f.fileno())
-        Path('/proc/sys/vm/drop_caches').write_text('3')
-        with path.open('rb') as f:
-            assert os.pread(f.fileno(),4096,4096)==b'Z'*4096
-            if phase==2:assert os.pread(f.fileno(),4096,8192)==b'Y'*4096
-        new=root/'new-small'
-        if phase==1:
-            new.write_bytes(b'W'*25000)
-            (root/'deleted-file').write_bytes(b'D'*8192)
-        else:
-            with new.open('r+b') as f:f.truncate(12288)
-            assert new.read_bytes()==b'W'*12288
-            (root/'deleted-file').unlink()
-        return dict(writeback_reclaim=True,mmap_write=phase==2,small_file_bytes=new.stat().st_size)
-    if op=='layouts':
-        names=req.get('files')
-        if names is None:
-            names=[]
-            for directory,_,files in os.walk(root):
-                for name in files:
-                    p=Path(directory)/name
-                    if not p.is_symlink() and p.is_file() and p.stat().st_size>=4096:names.append(str(p.relative_to(root)))
-        rows=[];seen=set();heat={}
-        for name,ranges in req.get('heat',{}).items():
-            try:heat.setdefault((root/name).stat().st_ino,[]).extend(ranges)
-            except FileNotFoundError:continue
-        for name in names:
-            p=root/name
-            ino=p.stat().st_ino
-            if ino in seen:continue
-            seen.add(ino)
-            value=layout(p);rows.append(dict(identity(p),file=name,extents=value['extents'],heat=heat.get(ino,[])))
-        return dict(files=rows,elapsed_ns=time.perf_counter_ns()-started)
-    if op=='cache-resident':
-        # mincore queries residency without touching file body. Full immutable
-        # pages alone qualify; changed files and tails remain ordinary memory.
-        import mmap
-        result=[];private=0
-        libc=C.CDLL(None,use_errno=True)
-        for row in req['files']:
-            path=root/row['file']
-            try:
-                st=path.stat()
-                if not st.st_size:continue
-                with path.open('rb') as stream, mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_COPY) as view:
-                    buf=(C.c_char*st.st_size).from_buffer(view)
-                    try:
-                        vec=(C.c_ubyte*((st.st_size+4095)//4096))()
-                        if libc.mincore(C.c_void_p(C.addressof(buf)),C.c_size_t(st.st_size),vec):
-                            raise OSError(C.get_errno(),'mincore')
-                        valid=(st.st_ino==row['ino'] and st.st_size==row['size'] and
-                            st.st_mtime_ns==row['mtime_ns'] and st.st_ctime_ns==row['ctime_ns'])
-                        ranges=[]
-                        for index,value in enumerate(vec):
-                            if not value&1:continue
-                            if not valid or (index+1)*4096>st.st_size:private+=4096;continue
-                            if ranges and ranges[-1]['logical']+ranges[-1]['length']==index*4096:ranges[-1]['length']+=4096
-                            else:ranges.append(dict(logical=index*4096,length=4096))
-                        if ranges:result.append(dict(ino=row['ino'],generation=row['generation'],file=row['file'],ranges=ranges))
-                    finally:del buf
-            except FileNotFoundError:continue
-        return dict(files=result,excluded_changed_or_tail_bytes=private,elapsed_ns=time.perf_counter_ns()-started,body_read_bytes=0)
     if op=='load':
         from catalog_wire import decode_batch
         storage,buffer,data,extents=decode_batch(req['payload'])
+        if len(data)>=256:query_module()
         built=time.perf_counter_ns()
         fd=os.open(root,os.O_RDONLY)
         try:
@@ -438,7 +421,7 @@ def command(root, req):
                     fcntl.ioctl(control,0xc0204931,r,True)
                     if profiling:ioctl_ns+=time.perf_counter_ns()-begin;ioctls+=1
         finally:os.close(fd)
-        result=dict(files=len(req['files']),elapsed_ns=time.perf_counter_ns()-started)
+        result=dict(files=len(req['files']),elapsed_ns=time.perf_counter_ns()-started,range_catalog=True)
         if profiling:result.update(build_ns=build_ns,ioctl_ns=ioctl_ns,ioctls=ioctls)
         return result
     if op=='changes':
@@ -468,6 +451,13 @@ def command(root, req):
             if sum(len(row['extents']) for row in req['files'])>4096:raise ValueError('handoff batch bound')
             for row in req['files']:intersect_extents(row['extents'],[],row['size'])
         result=[]
+        def handoff_counters():
+            with open('/dev/idax-control','rb') as control:
+                data=bytearray(64);fcntl.ioctl(control,0x8040492c,data,True)
+            return dict(zip(('scanned','kept_shared','pinned','register_ns','unmap_ns',
+                'invalidate_ns','insert_ns','total_ns'),struct.unpack('=8Q',data)))
+        diagnostic=op=='handoff' and req.get('checkpoint_diagnostic')
+        before=handoff_counters() if diagnostic else None
         with Batch(root) as batch:
             for row in req['files']:
                 try:fd=batch.open(row)
@@ -478,6 +468,9 @@ def command(root, req):
                     if op=='handoff' and row['extents']:result.append(batch.install(fd,row['extents']))
                     if op=='hot':result.extend(batch.ranges(fd,req.get('flags',2)))
                 finally:os.close(fd)
-        return dict(rows=result,elapsed_ns=time.perf_counter_ns()-started,
+        value=dict(rows=result,elapsed_ns=time.perf_counter_ns()-started,
             range_ioctls=getattr(batch,'range_calls',0),range_requested_bytes=getattr(batch,'range_requested_bytes',0))
-    raise ValueError(op)
+        if diagnostic:value['kernel_profile']={k:v-before[k] for k,v in handoff_counters().items()}
+        return value
+    from demand_catalog_checks_guest import command as check_command
+    return check_command(root,req)

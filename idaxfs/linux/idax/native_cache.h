@@ -13,8 +13,10 @@ static inline void idax_catalog_invalidate(struct address_space *m)
     }
 }
 int idax_catalog_activate(struct address_space *, pgoff_t, pgoff_t);
+ssize_t idax_catalog_read(struct kiocb *, struct iov_iter *);
 int idax_catalog_fault(struct address_space *, pgoff_t, pgoff_t);
 int idax_catalog_dirty(struct inode *, loff_t, loff_t);
+void idax_catalog_residency(struct address_space *);
 void idax_catalog_destroy(struct super_block *);
 void idax_catalog_forget(struct inode *);
 long idax_native_ranges_ioctl(void __user *);
@@ -37,8 +39,10 @@ int idax_cache_materialize(struct address_space *, pgoff_t, pgoff_t);
 #else
 static inline void idax_catalog_invalidate(struct address_space *m) {}
 static inline int idax_catalog_activate(struct address_space *m, pgoff_t first, pgoff_t last) { return 0; }
+static inline ssize_t idax_catalog_read(struct kiocb *iocb, struct iov_iter *to) { return -EOPNOTSUPP; }
 static inline int idax_catalog_fault(struct address_space *m, pgoff_t first, pgoff_t last) { return 0; }
 static inline int idax_catalog_dirty(struct inode *i, loff_t s, loff_t e) { return 0; }
+static inline void idax_catalog_residency(struct address_space *m) {}
 static inline void idax_catalog_destroy(struct super_block *s) {}
 static inline void idax_catalog_forget(struct inode *i) {}
 static inline int idax_cache_cow(struct address_space *m, pgoff_t i, gfp_t g) { return 0; }

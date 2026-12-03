@@ -1,95 +1,85 @@
 # Checkpoint、分支与完整 VM 恢复
 
-## 1. 两类保存
+文件系统 checkpoint 持久保存磁盘版本；完整 VM 快照同时保存 RAM、CPU/设备、启动根盘和来源元数据。父沙箱可继续执行，child 从保存切点恢复并使用独立 upper。
 
-文件系统 checkpoint 保存持久文件版本。完整 VM 快照还保存 RAM、CPU/设备状态和启动根盘，用于继续执行或派生 child。fanout 指从同一切点派生多个实例。
+## 保存顺序
 
-| 操作 | 恢复执行前的工作 | 父 VM 文件缓存 |
-| --- | --- | --- |
-| 普通 checkpoint | freeze/写回、原位封层、持久配置、变化清单、thaw | 保留普通 folio；回收后可按新清单共享 |
-| fanout 保存 | 普通 checkpoint，加来源准备、驻留交接、RAM/device 和根盘保存 | 合格普通 folio 转为共享，已有共享范围保留 |
-| child 恢复 | 来源绑定、RAM/device 加载、恢复登记、热范围 EPT 准备、cont/thaw | 继承切点文件状态，各 child 使用独立 upper |
-
-普通 checkpoint 的来源解析与发布在冻结区间完成。运行期元数据准备提供独立实验开关，默认关闭；筛选与干扰结果见[checkpoint 时延优化](../improvement/20261129-checkpoint-latency/STEP.md)。
-
-## 2. 原位封层与持久边界
-
-```text
-冻结 ext4，完成数据写回和 journal
-  → 后端排空 I/O
-  → 在当前 upper 尾部追加 native index/trailer
-  → 原 data inode 转为只读，创建独立名称的新 upper
-  → 同步封存 data/index、新 upper data/index 和两份 pending 配置
-  → 同步目录，rename snapshot-N.json 与 image.json，再同步目录
-  → 解析变化 inode，发布来源清单增量
-  → 普通 checkpoint 解冻；fanout 继续缓存交接
+```mermaid
+flowchart TD
+    A[卸载 host 导出] --> B[冻结 ext4 / 写回 / journal]
+    B --> C[后端排空 I/O、原位封层、持久发布新根]
+    C --> D[更新 guest 来源根与变化状态]
+    D --> E{保存类型}
+    E -->|普通 checkpoint| F[保留普通热页、thaw]
+    E -->|完整分支快照| G[驻留页共享交接与热映射准备]
+    G --> H[空闲页报告、保存 RAM / CPU / 设备]
+    H --> I[持久保存根盘、来源及控制元数据]
+    I --> J[父沙箱 cont / thaw]
+    I --> K[child 绑定来源、加载状态、准备 EPT、thaw]
 ```
 
-sealed data 保留原文件名、inode 和 payload 偏移，封层复用原正文及内存中的 native index。持久发布包含文件同步、原子 rename 和目录同步。`snapshot-N.json` 描述封存层集合，`image.json` 另外指向下一代 upper。
+普通 checkpoint 保留父 VM 的普通 folio，后续回收再读时可使用新封存来源。完整分支保存交接合格驻留页，使这些正文退出 guest RAM 快照，随后由父子共享。
 
-关闭旧 upper 的可写句柄后，封存来源满足只读文件 THP 的条件。新 upper 使用随机 UUID 命名。正常 fsync 同步原生 data/index；层结构改变时发布配置。
+## 封层与持久发布
 
-控制入口为 native 服务的 `{"operation":"checkpoint"}`。调用方冻结 ext4，后端独占屏障完成封层与持久配置，控制器完成清单更新后解冻。fanout 将同一冻结区间保留至 RAM/device 保存。分别记录 freeze、seal、index、publish、handoff 和完整暂停；`files_sync_ns` 是 publish 内部的文件同步耗时。
+冻结 ext4 后，native 后端通过独占 I/O 屏障排空此前请求，在当前 data 尾部写入 native index/trailer，并将原 data 转为只读来源。正文保持原 inode 和 payload 偏移，新 upper 使用独立文件。
 
-## 3. 中断后恢复
+共享块索引只复制变化路径。封存 data/index、新 upper、索引节点与根描述完成文件同步后，配置通过 pending 文件和 rename 发布，再同步目录。`snapshot-N.json` 描述保存切点，`image.json` 同时指向继续运行的新 upper。普通 FLUSH/FUA 同步 data/index，层结构变化触发配置发布。
 
-镜像所有权锁保证只有一个服务修改当前配置。重开时检查配置中的 upper：
+镜像所有权锁串行化配置修改。重开时，完整 trailer 对应已封存版本；未完成 trailer 按有效 writable index 裁去未提交尾部；已发布配置直接打开新层集合。后端提交边界测试覆盖 10 个中断位置，并验证父 VM 继续执行及保留切点恢复。
 
-1. **封层 trailer 完整。** 将原路径纳入 lower，建立下一代 upper，完成配置发布。
-2. **trailer 尚未完成。** 恢复需要的写权限，按 writable index 的最高有效 payload 位置裁去未提交尾部，继续打开原 upper。
-3. **新配置已发布。** 打开新层集合及新 upper。
+## 驻留页交接
 
-持久文件状态由 native index 与配置决定。共享清单描述映射方式，可根据封存版本重建。清单与控制器增量的保存格式见[来源清单](SOURCE-CATALOG.md)。
+控制器通过内核当前集合取得合格普通驻留页及来源范围。来源预读/EPT 准备可与 guest 交接并行，全部完成后再保存 VM 状态。
 
-后端封层结果未知时，控制器保持 VM 暂停。其余 fanout 失败路径取消在途迁移，恢复父 VM 并释放临时 FD；已确认切点通过独立恢复验证。测试覆盖十个后端提交边界和九个 VM 控制边界。
+guest 按最多 64 页批次写保护旧 PTE并同步 TLB，检查 dirty/writeback、DMA pin、mlock 和额外引用。可转换的 clean order-0 folio 退出普通缓存，文件缓存条目与已有文件 PTE 改指只读来源；固定页继续使用普通 folio。已有共享范围及 `MAP_PRIVATE` 匿名副本保留。
 
-## 4. fanout 时的缓存交接
+保存前同步推进空闲页报告，使用 order=9、最多 16 轮，使释放出的 guest RAM 可从宿主回收。该工作计入完整保存。RAM 迁移流通过 FD 传入 QEMU；后台按完整区间推进写回，结束时等待并最终 fsync，随后同步元数据及根盘副本。
 
-fanout 依次卸载 host 导出、冻结文件系统、封层、发布清单、交接驻留页和记录热范围。整个流程使用同一磁盘切点。活跃身份在该冻结区间内复用，结束后释放。
+## restore ready
 
-控制器从已访问文件中选出仍驻留、可共享的普通 folio，解析其当前封存来源。来源预读/EPT 预建与 guest 缓存交接并行，汇合后再保存可恢复状态。
+恢复从创建子沙箱后端开始计时，包含以下工作：
 
-guest 在布局和映射锁保护下，按 64 页批次写保护旧 PTE，完成 TLB 同步，再检查 dirty/writeback、DMA pin、mlock 和额外引用。可转换的 clean order-0 folio 退出普通缓存，索引与已有文件 PTE 改指只读来源；固定页保留普通 folio。已共享条目保持原引用。
+1. 从切点创建独立 upper，准备根盘及 QEMU。
+2. 打开并核对只读来源，恢复原 binding、generation 和设备地址。
+3. 加载 RAM、CPU/设备状态和 guest 页表，保持暂停。
+4. 注册来源，恢复设备窗口与提示，按热范围准备 EPT。
+5. `cont`、恢复控制连接并 `thaw`，返回 ready。
 
-安装前创建的普通 VMA 转换为可容纳设备页的 `VM_MIXEDMAP`。锁页映射继续使用普通页，`MAP_PRIVATE` 已形成的匿名副本保留。准备、缓存替换和 PTE 更新时间分开记录，完整暂停采用墙钟。
+恢复提示保存来源、代次和覆盖范围；当前提示预映射上限为 2 MiB。热范围可按来源合并，并用封存 memfd 传入有界二进制批次；接收端核对长度、对齐、代次与权限。
 
-交接使合格文件页退出 guest RAM 快照。保存前通过 `page_reporting.checkpoint_flush` 同步推进空闲页报告，保持 order=9、最多 16 轮，耗时计入保存。稳态内存观察在计时结束后等待 3 秒。
+普通 RAM 经迁移流恢复到各 child 的独立内存。IDAX 外部共享文件正文继续由封存文件提供。完整 VM 恢复核对本机来源 `(device, inode)` 与只读属性，因此当前快照恢复要求来源身份保持有效；跨宿主迁移需要来源身份重绑定。
 
-## 5. 完整 VM 保存与恢复
+## 三种计时边界
 
-快照保存 RAM/device、root qcow2、文件系统配置、来源绑定坐标及热范围。QEMU 开启 `incremental-dax.external-sources=on`；VMState 记录 PCI/设备寄存器、来源身份、binding/generation、guest 地址坐标和引用计数。正文由封存文件提供。
+| 指标 | 起止与内容 |
+| --- | --- |
+| 保存前处理，`checkpoint_ns` | freeze/写回、后端持久封层、来源更新；IDAX 另含驻留文件页交接与映射准备 |
+| 完整快照保存，`save_ns` | 从卸载 host 导出开始，到 RAM/device、根盘与元数据持久保存完成；包括保存前处理，结束点在父沙箱 cont/thaw 前 |
+| restore ready | 从开始创建子沙箱后端，到加载状态、来源关联和 thaw 完成 |
 
-RAM 迁移通过 `getfd` 直接传入文件 FD。保存期间每 5 ms 最多提交一个完整的 64 MiB 区间做异步写回，迁移结束后回收写回线程并执行最终 fsync。RAM 元数据、控制器清单与根盘副本完成各自同步后，保存返回完成。
+`pause_ns` 另外保留到父 VM 恢复执行的暂停时间。累计保存时间按实际切点求和；一个切点可以恢复多个 child。并发恢复的单 child 时间、整组墙钟和所有恢复组区间并集分别报告。
 
-```text
-打开并核对只读来源 → 批量绑定原坐标
-  → 加载 RAM/device 和 guest 页表，保持暂停
-  → post_load 核对来源，恢复引用与实际登记范围
-  → 登记 KVM 来源，准备热范围 EPT → cont / thaw
-```
+**七条 Xarray／BPO** 的两次保存累计值如下；两侧各测两次并取中位数。
 
-完整 VM 恢复目前核对本机来源 `(device, inode)` 和只读属性，缺失或替换来源会使恢复失败。预生成清单可根据层 UUID 关联复制后的来源；完整 VM 跨宿主恢复仍需实现和验证。
+| 分项 | IDAX ms | OverlayBD ms |
+| --- | ---: | ---: |
+| 冻结与写回 | 14.2 | 12.4 |
+| 后端封层与持久发布 | 9.6 | 14.1 |
+| 驻留文件页交接与映射准备 | 110.1 | 0.0 |
+| 来源更新、回收及其他控制 | 14.2 | 0.1 |
+| 保存前处理合计 | 148.1 | 26.5 |
+| 完整快照保存 | 832.8 | 835.8 |
+| 单 child 平均 restore | 388.3 | 530.5 |
 
-热范围按 binding/generation 合并，恢复预建可合并最多 64 KiB 的间隔，额外覆盖字节另记。child 继承 guest PTE 和设备描述，新 VM 的宿主 EPT 重新建立。自适应策略更新 epoch，重新确认宿主策略。
+几十 ms 的 OverlayBD 数值和一百多 ms 的 IDAX 数值都对应保存前处理，IDAX 在该区间完成额外共享准备。完整保存约为 0.83 s，已包含 RAM/device 和持久同步。[逐切点数据](../performance/data/README.md)、[逐 child 数据](../performance/data/README.md)保留分项。
 
-`x-idax-prefault-data` 使用封存 memfd 传递有界二进制范围，每批最多 32768 条。接收端核对封存状态、长度、数量、对齐、binding 代次及范围权限后，执行同一预建逻辑。QMP 连接串行匹配请求编号；正常及失败路径均关闭传入 FD。
+此前按工具轮执行 3 或 7 次普通 checkpoint 的实验还将 thaw 计入结束点；其累计值随切点数量和边界变化。最新比较统一使用真实策略分叉点，具体调度见[任务与策略](../performance/WORKLOADS.md)。
 
-各 child 使用独立 upper。测试比较同来源偏移的宿主 PFN，核对父子独立写入、别名读回、fsync 重开及旧切点恢复。
+## 回收与失败处理
 
-## 6. 资源回收与历史版本
+控制器保护当前磁盘根、guest 读取根和保留切点，并通过共享 FD 锁保护来源。映射引用退出后，设备释放描述与窗口；磁盘 GC 每轮检查有界数量的候选文件。保留切点释放后，其独占资源才可回收。
 
-设备描述按 2 MiB 小节登记，连续注册组最多 64 MiB。当前预登记训练范围，其余实际访问时登记。来源条目、PTE/GUP 和在途请求释放后，描述进入有序退休队列；控制器在 checkpoint 后解绑零引用来源。
+后端封层结果未知时，控制器保持 VM 暂停并等待恢复判定。VM 保存失败时取消在途迁移、释放临时 FD；已知可恢复状态继续执行解冻与清理。来源、分支隔离、持久发布和中断检查见[验证](TESTING.md)。
 
-成功冻结发布后，若全部 binding 的编号/代次仍存在于非空清单 section，清单持有的设备引用可证明本轮没有零引用 binding，控制器省去一次退休查询。缺少任一对应关系时执行设备查询和正常退休。功能验证逐次核对设备引用。
-
-来源缓存回收合并活跃 VM 的保留范围，对未被映射使用的完整 2 MiB 窗口定向释放，核对实际驻留变化。最终配置在整段工具后的准备窗口回收；运行中周期扫描的 CPU 成本较高。
-
-32 代实验每代覆盖写 4 MiB，并执行普通文件增长/截短、删除重建和训练小文件写入；第 8/16/24/32 代各恢复三个 child，最后重放第 24/32 代。最终活跃 binding 为 2、零引用为 0、设备描述 4.6875 MiB，退出后为 0。保留 33 个持久层、60 个 backend FD、4 个 QEMU 来源 FD；清单增量为 5 条、440 字节。
-
-## 7. 准备时间
-
-完整 ready 从 checkpoint 开始，到父 VM 与所有 child 均 thaw、可执行后缀为止。保存、并行恢复和来源预建可能重叠，因此直接测墙钟，各阶段另外列出。
-
-逐工具轮的普通 checkpoint 累计、最终保存、完整 ready、工具回归和资源结果见[本轮结果](../improvement/20261129-checkpoint-latency/RESULTS.md)。
-
-源码：[native_snapshot.rs](../../baselines/AgentENV/storage/overlaybd/src/image/native_snapshot.rs)、[native_catalog.py](../linux/qemu/native_catalog.py)、[native_memory.py](../linux/qemu/native_memory.py)、[demand_branch.py](../performance/scripts/demand_branch.py)。
+源码：[native_snapshot.rs](../dependencies/agentenv.patch)、[native_memory.py](../linux/qemu/native_memory.py)、[native_catalog.py](../linux/qemu/native_catalog.py)、[rl_rollout.py](../performance/scripts/rl_rollout.py)。

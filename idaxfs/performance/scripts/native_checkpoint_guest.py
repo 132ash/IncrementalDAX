@@ -14,6 +14,7 @@ import time
 sys.path[:0] = [os.environ.get('IDAX_GUEST_SCRIPTS','/host/performance/scripts'), '/host/benchmarks/support']
 from control_channel import guest_channel
 from native_e2_guest import install, layout, memmap, status, retired_memmap, ranges, dump_ranges
+import checkpoint_guest_metrics
 
 ROOT = Path('/mnt/native-checkpoint')
 SOURCE = 'repo/src/language-js/needs-parens.js'
@@ -115,7 +116,7 @@ def main():
         req = channel.receive('COMMAND')
         op = req['operation']
         path = ROOT / req.get('file', SOURCE)
-        if op=='catalog-load':
+        if op in ('catalog-load','catalog-query'):
             from catalog_wire import MAX_WIRE
             if type(req.get('binary_bytes')) is not int or not 0 < req['binary_bytes'] <= MAX_WIRE:
                 raise ValueError('catalog payload bound')
@@ -130,7 +131,6 @@ def main():
         elif op.startswith('catalog-'):
             import demand_catalog_guest
             if req.get('checkpoint_diagnostic'):
-                import checkpoint_guest_metrics
                 result = checkpoint_guest_metrics.measure(demand_catalog_guest,ROOT,req)
             else:result = demand_catalog_guest.command(ROOT, req)
         elif op.startswith('agent-'):
@@ -334,6 +334,9 @@ def main():
                 reporting_order=Path('/sys/module/page_reporting/parameters/page_reporting_order').read_text().strip(),
                 tasks=len(tasks),workers=workers)
         elif op == 'unmount-host':
+            if native:
+                import catalog_query
+                if catalog_query.NATIVE is None:catalog_query.initialize_native()
             os.chdir('/')
             os.sync()
             mounted=any(line.split()[4]=='/host' for line in Path('/proc/self/mountinfo').read_text().splitlines())

@@ -1,0 +1,2199 @@
+diff --git a/drivers/dax/super.c b/drivers/dax/super.c
+--- a/drivers/dax/super.c
++++ b/drivers/dax/super.c
+@@ -229,6 +229,110 @@
+ }
+ EXPORT_SYMBOL_GPL(dax_recovery_write);
+ 
++bool dax_has_private(struct dax_device *dax_dev)
++{
++	return dax_dev && dax_dev->ops && dax_dev->ops->has_private &&
++		dax_dev->ops->has_private(dax_dev);
++}
++EXPORT_SYMBOL_GPL(dax_has_private);
++
++bool dax_private_inplace(struct dax_device *dev)
++{
++	return dev && dev->ops->private_inplace && dev->ops->private_inplace(dev);
++}
++EXPORT_SYMBOL_GPL(dax_private_inplace);
++
++void dax_private_cache_map(struct dax_device *dev, struct address_space *mapping,
++		loff_t pos, u64 cookie, u64 logical, size_t length)
++{
++	if (dev->ops->private_cache_map)
++		dev->ops->private_cache_map(dev, mapping, pos, cookie, logical, length);
++}
++EXPORT_SYMBOL_GPL(dax_private_cache_map);
++
++
++ssize_t dax_private_write(struct dax_device *dev, u64 pos, size_t len,
++		const void *buffer, struct address_space *mapping, loff_t file_pos,
++		u64 cookie, struct page **page, bool *invalidate)
++{
++	return dev->ops->private_write(dev, pos, len, buffer, mapping, file_pos,
++				       cookie, page, invalidate);
++}
++EXPORT_SYMBOL_GPL(dax_private_write);
++
++bool dax_mmap_profile(struct dax_device *dev)
++{
++	return dev && dev->ops->mmap_profile && dev->ops->mmap_profile(dev);
++}
++EXPORT_SYMBOL_GPL(dax_mmap_profile);
++int dax_mmap_update(struct dax_device *dev, struct address_space *mapping,
++		pgoff_t index, unsigned int count, struct page **pages)
++{
++	if (dev->ops->mmap_update)
++		return dev->ops->mmap_update(dev, mapping, index, count, pages);
++	return mapping_replace_file_pages(mapping, index, count, pages);
++}
++EXPORT_SYMBOL_GPL(dax_mmap_update);
++void dax_mmap_event(struct dax_device *dev, const struct dax_mmap_event *event)
++{
++	if (dev && dev->ops->mmap_event)
++		dev->ops->mmap_event(dev, event);
++}
++EXPORT_SYMBOL_GPL(dax_mmap_event);
++
++ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
++		struct iov_iter *iter, struct address_space *mapping,
++		loff_t file_pos, u64 cookie)
++{
++	if (!dax_dev->ops->private_rw)
++		return -ENODATA;
++	return dax_dev->ops->private_rw(dax_dev, pos, len, iter, mapping, file_pos, cookie);
++}
++EXPORT_SYMBOL_GPL(dax_private_rw);
++
++ssize_t dax_private_cached_staged_rw(struct dax_device *dev, struct address_space *mapping,
++		loff_t pos, size_t len, struct iov_iter *iter, u64 cookie,
++		struct dax_write_buffer *buffer)
++{
++	ssize_t ret;
++	int id;
++
++	if (!dev || !dev->ops->private_cached_rw || !len)
++		return 0;
++	id = dax_read_lock();
++	ret = dev->ops->private_cached_rw(dev, mapping, pos, len, iter, cookie, buffer);
++	dax_read_unlock(id);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(dax_private_cached_staged_rw);
++
++ssize_t dax_private_cached_rw(struct dax_device *dev, struct address_space *mapping,
++		loff_t pos, size_t len, struct iov_iter *iter, u64 cookie)
++{
++	return dax_private_cached_staged_rw(dev, mapping, pos, len, iter, cookie, NULL);
++}
++EXPORT_SYMBOL_GPL(dax_private_cached_rw);
++
++int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len)
++{
++	if (!dax_dev->ops->private_zero)
++		return -ENODATA;
++	return dax_dev->ops->private_zero(dax_dev, pos, len);
++}
++EXPORT_SYMBOL_GPL(dax_private_zero);
++
++int dax_private_page(struct dax_device *dev, u64 pos, bool write, struct page **page)
++{
++	return dev->ops->private_page(dev, pos, write, page);
++}
++EXPORT_SYMBOL_GPL(dax_private_page);
++
++int dax_private_flush(struct dax_device *dev)
++{
++	return dax_has_private(dev) ? dev->ops->private_flush(dev) : 0;
++}
++EXPORT_SYMBOL_GPL(dax_private_flush);
++
+ int dax_holder_notify_failure(struct dax_device *dax_dev, u64 off,
+ 			      u64 len, int mf_flags)
+ {
+@@ -523,6 +627,12 @@
+ }
+ EXPORT_SYMBOL_GPL(dax_inode);
+ 
++bool dax_device_is_shared(struct dax_device *dax_dev)
++{
++	return dax_dev && dax_dev->ops && dax_dev->ops->shared;
++}
++EXPORT_SYMBOL_GPL(dax_device_is_shared);
++
+ void *dax_get_private(struct dax_device *dax_dev)
+ {
+ 	if (!test_bit(DAXDEV_ALIVE, &dax_dev->flags))
+@@ -609,3 +719,41 @@
+ MODULE_LICENSE("GPL v2");
+ subsys_initcall(dax_core_init);
+ module_exit(dax_core_exit);
++
++int dax_private_track(struct dax_device *dev, struct address_space *mapping,
++                      pgoff_t index, struct page *page, u64 logical)
++{
++    return dev && dev->ops->private_track ? dev->ops->private_track(dev, mapping, index, page, logical) : 0;
++}
++EXPORT_SYMBOL_GPL(dax_private_track);
++
++void dax_private_release(struct dax_device *dev)
++{
++    if (dev && dev->ops->private_release)
++        dev->ops->private_release(dev);
++}
++EXPORT_SYMBOL_GPL(dax_private_release);
++
++/* Called inside an established iomap, outside filesystem journal allocation. */
++void dax_private_fault(struct dax_device *dev, bool enter)
++{
++    if (dev && dev->ops->private_fault)
++        dev->ops->private_fault(dev, enter);
++}
++EXPORT_SYMBOL_GPL(dax_private_fault);
++
++void dax_private_unmap(struct dax_device *dev, struct address_space *mapping,
++                       pgoff_t first, pgoff_t count)
++{
++    if (dev && dev->ops->private_unmap)
++        dev->ops->private_unmap(dev, mapping, first, count);
++}
++EXPORT_SYMBOL_GPL(dax_private_unmap);
++
++/* Data-range writeback followed by one caller-selected durability fence. */
++int dax_private_sync(struct dax_device *dev, u64 pos, u64 len, bool sync)
++{
++	return dev->ops->private_sync ? dev->ops->private_sync(dev, pos, len, sync) :
++		dax_private_flush(dev);
++}
++EXPORT_SYMBOL_GPL(dax_private_sync);
+diff --git a/fs/dax.c b/fs/dax.c
+--- a/fs/dax.c
++++ b/fs/dax.c
+@@ -25,6 +25,8 @@
+ #include <linux/iomap.h>
+ #include <linux/rmap.h>
+ #include <linux/pgalloc.h>
++#include <linux/moduleparam.h>
++#include <linux/userfaultfd_k.h>
+ 
+ #define CREATE_TRACE_POINTS
+ #include <trace/events/fs_dax.h>
+@@ -53,17 +55,24 @@
+  * DAX pagecache entries use XArray value entries so they can't be mistaken
+  * for pages.  We use one bit for locking, one bit for the entry size (PMD)
+  * and two more to tell us if the entry is a zero page or an empty entry that
+- * is just used for locking.  In total four special bits.
++ * is just used for locking. A fifth bit identifies an IDAX private entry.
+  *
+  * If the PMD bit isn't set the entry has size PAGE_SIZE, and if the ZERO_PAGE
+  * and EMPTY bits aren't set the entry is a normal DAX entry with a filesystem
+  * block allocation.
+  */
+-#define DAX_SHIFT	(4)
++#define DAX_SHIFT	(5)
+ #define DAX_LOCKED	(1UL << 0)
+ #define DAX_PMD		(1UL << 1)
+ #define DAX_ZERO_PAGE	(1UL << 2)
+ #define DAX_EMPTY	(1UL << 3)
++/* IDAX entries borrow the registered upper owner, without folio association. */
++#define DAX_IDAX_PRIVATE (1UL << 4)
++
++static bool dax_is_idax_entry(void *entry)
++{
++	return xa_to_value(entry) & DAX_IDAX_PRIVATE;
++}
+ 
+ static unsigned long dax_to_pfn(void *entry)
+ {
+@@ -392,6 +401,8 @@
+ 		return ref;
+ 
+ 	folio->mapping = NULL;
++	/* index aliases share: do not leave a nonzero index as a phantom ref. */
++	folio->share = 0;
+ 	order = folio_order(folio);
+ 	if (!order)
+ 		return 0;
+@@ -438,6 +449,12 @@
+ 	}
+ }
+ 
++/*
++ * Different inode xarray locks do not serialize a shared physical folio.
++ * Association and final disassociation must update its ownership together.
++ */
++static DEFINE_SPINLOCK(dax_association_lock);
++
+ static void dax_associate_entry(void *entry, struct address_space *mapping,
+ 				struct vm_area_struct *vma,
+ 				unsigned long address, bool shared)
+@@ -445,9 +462,11 @@
+ 	unsigned long size = dax_entry_size(entry), index;
+ 	struct folio *folio = dax_to_folio(entry);
+ 
+-	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
++	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry) ||
++	    dax_is_idax_entry(entry))
+ 		return;
+ 
++	spin_lock(&dax_association_lock);
+ 	index = linear_page_index(vma, address & ~(size - 1));
+ 	if (shared && (folio->mapping || dax_folio_is_shared(folio))) {
+ 		if (folio->mapping)
+@@ -463,6 +482,7 @@
+ 		folio->mapping = mapping;
+ 		folio->index = index;
+ 	}
++	spin_unlock(&dax_association_lock);
+ }
+ 
+ static void dax_disassociate_entry(void *entry, struct address_space *mapping,
+@@ -470,10 +490,13 @@
+ {
+ 	struct folio *folio = dax_to_folio(entry);
+ 
+-	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
++	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry) ||
++	    dax_is_idax_entry(entry))
+ 		return;
+ 
++	spin_lock(&dax_association_lock);
+ 	dax_folio_put(folio);
++	spin_unlock(&dax_association_lock);
+ }
+ 
+ static struct page *dax_busy_page(void *entry)
+@@ -483,6 +506,10 @@
+ 	if (dax_is_zero_entry(entry) || dax_is_empty_entry(entry))
+ 		return NULL;
+ 
++	/* IDAX retains displaced private pages through its registry and native
++	 * references, including GUP/pipe users. Layout may detach their index. */
++	if (dax_is_idax_entry(entry))
++		return NULL;
+ 	if (folio_ref_count(folio) - folio_mapcount(folio))
+ 		return &folio->page;
+ 	else
+@@ -837,6 +864,101 @@
+ 	return ret;
+ }
+ 
++/* Reserve only the file index path. The empty entry carries no page and can
++ * coexist with layout invalidation. Preparation never waits for a fault that
++ * may itself need the upper lock held by the preparing caller. */
++int dax_idax_prepare(struct address_space *mapping, pgoff_t index)
++{
++	XA_STATE(xas, &mapping->i_pages, index);
++	void *entry;
++
++	do {
++		xas_lock_irq(&xas);
++		entry = xas_load(&xas);
++		if (!entry) {
++			xas_store(&xas, dax_make_entry(0, DAX_EMPTY | DAX_IDAX_PRIVATE));
++			if (!xas_error(&xas))
++				mapping->nrpages++;
++		}
++		xas_unlock_irq(&xas);
++	} while (xas_nomem(&xas, GFP_NOIO));
++	return xas_error(&xas);
++}
++EXPORT_SYMBOL_GPL(dax_idax_prepare);
++
++/* Registry retention is established before this call. The upper owns the
++ * native page reference and the registry removes this borrowed index before
++ * releasing that ownership. File invalidate_lock excludes layout and faults;
++ * the XArray lock and entry wait queue serialize writeback and external pins.
++ * Replacing an existing value preserves the XArray path and nrpages. */
++int dax_idax_transition(struct address_space *mapping, pgoff_t index,
++		struct page *page, struct page *expected, bool *changed)
++{
++	XA_STATE(xas, &mapping->i_pages, index);
++	void *entry;
++	int ret = 0;
++
++	if (changed)
++		*changed = true;
++	lockdep_assert_held_write(&mapping->invalidate_lock);
++	xas_lock_irq(&xas);
++	entry = get_next_unlocked_entry(&xas, 0);
++	if (!entry) {
++		ret = -ENOENT;
++		goto out;
++	}
++	if (!xa_is_value(entry)) {
++		ret = -EIO;
++		goto out;
++	}
++	if (dax_is_pmd_entry(entry)) {
++		ret = -E2BIG;
++		goto out;
++	}
++	if (dax_is_idax_entry(entry) && !dax_is_empty_entry(entry) &&
++	    dax_to_pfn(entry) == page_to_pfn(page)) {
++		if (changed)
++			*changed = false;
++		goto out;
++	}
++	if (expected && !dax_is_empty_entry(entry) && !dax_is_zero_entry(entry) &&
++	    dax_to_pfn(entry) != page_to_pfn(expected)) {
++		ret = -ESTALE;
++		goto out;
++	}
++	dax_disassociate_entry(entry, mapping, false);
++	xas_store(&xas, dax_make_entry(page_to_pfn(page), DAX_IDAX_PRIVATE));
++	/* Upper writeback owns dirty data, fsync and checkpoint completion. */
++	xas_clear_mark(&xas, PAGECACHE_TAG_DIRTY);
++	xas_clear_mark(&xas, PAGECACHE_TAG_TOWRITE);
++out:
++	put_unlocked_entry(&xas, entry, WAKE_ALL);
++	xas_unlock_irq(&xas);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(dax_idax_transition);
++
++/* Called under the registry lock before releasing upper ownership. Match the
++ * PFN as an old generation may retire after a new generation reused the slot.
++ * NULL removes only unused prepared positions. */
++void dax_idax_remove(struct address_space *mapping, pgoff_t index, struct page *page)
++{
++	XA_STATE(xas, &mapping->i_pages, index);
++	void *entry;
++
++	xas_lock_irq(&xas);
++	entry = get_next_unlocked_entry(&xas, 0);
++	if (entry && xa_is_value(entry) && dax_is_idax_entry(entry) &&
++	    (page ? !dax_is_empty_entry(entry) && dax_to_pfn(entry) == page_to_pfn(page) :
++		    dax_is_empty_entry(entry))) {
++		xas_store(&xas, NULL);
++		mapping->nrpages--;
++	}
++	put_unlocked_entry(&xas, entry, WAKE_ALL);
++	xas_unlock_irq(&xas);
++}
++EXPORT_SYMBOL_GPL(dax_idax_remove);
++
+ static int __dax_clear_dirty_range(struct address_space *mapping,
+ 		pgoff_t start, pgoff_t end)
+ {
+@@ -1048,11 +1170,19 @@
+ 	bool write = iter->flags & IOMAP_WRITE;
+ 	bool dirty = write && !dax_fault_is_synchronous(iter, vmf->vma);
+ 	bool shared = iter->iomap.flags & IOMAP_F_SHARED;
++	/* Immutable idax aliases of the same entry need no PTE replacement.
++	 * A new VMA fault must not evict every previous VMA of this inode. */
++	bool replace_shared = shared && (write || entry != new_entry ||
++			!dax_device_is_shared(iter->iomap.dax_dev));
+ 
+ 	if (dirty)
+ 		__mark_inode_dirty(mapping->host, I_DIRTY_PAGES);
+ 
+-	if (shared || (dax_is_zero_entry(entry) && !(flags & DAX_ZERO_PAGE))) {
++	/* A pooled idax page can already have PTEs before its first DAX
++	 * index entry. Its immutable publication keeps those same PFNs. */
++	if ((replace_shared && !(dax_is_empty_entry(entry) &&
++			dax_device_is_shared(iter->iomap.dax_dev))) ||
++	    (dax_is_zero_entry(entry) && !(flags & DAX_ZERO_PAGE))) {
+ 		unsigned long index = xas->xa_index;
+ 		/* we are replacing a zero page with block mapping */
+ 		if (dax_is_pmd_entry(entry))
+@@ -1064,7 +1194,7 @@
+ 
+ 	xas_reset(xas);
+ 	xas_lock_irq(xas);
+-	if (shared || dax_is_zero_entry(entry) || dax_is_empty_entry(entry)) {
++	if (replace_shared || dax_is_zero_entry(entry) || dax_is_empty_entry(entry)) {
+ 		void *old;
+ 
+ 		dax_disassociate_entry(entry, mapping, false);
+@@ -1135,6 +1265,13 @@
+ 		/* Another fsync thread may have already done this entry */
+ 		if (!xas_get_mark(xas, PAGECACHE_TAG_TOWRITE))
+ 			goto put_unlocked;
++	}
++
++	/* IDAX upper owns the persistence operation for private data. */
++	if (dax_is_idax_entry(entry)) {
++		xas_clear_mark(xas, PAGECACHE_TAG_DIRTY);
++		xas_clear_mark(xas, PAGECACHE_TAG_TOWRITE);
++		goto put_unlocked;
+ 	}
+ 
+ 	/* Lock the entry to serialize with page faults */
+@@ -1498,6 +1635,8 @@
+ 	return ret;
+ }
+ 
++static int dax_private_invalidate(struct address_space *, loff_t, u64);
++
+ static int dax_zero_iter(struct iomap_iter *iter, bool *did_zero)
+ {
+ 	const struct iomap *iomap = &iter->iomap;
+@@ -1508,6 +1647,19 @@
+ 	/* already zeroed?  we're done. */
+ 	if (srcmap->type == IOMAP_HOLE || srcmap->type == IOMAP_UNWRITTEN)
+ 		return iomap_iter_advance(iter, length);
++
++	if (dax_has_private(iomap->dax_dev)) {
++		ret = dax_private_invalidate(iter->inode->i_mapping, iter->pos, length);
++		if (ret)
++			return ret;
++		ret = dax_private_zero(iomap->dax_dev,
++				iomap->addr + iter->pos - iomap->offset, length);
++		if (ret)
++			return ret;
++		if (did_zero)
++			*did_zero = true;
++		return iomap_iter_advance(iter, length);
++	}
+ 
+ 	/*
+ 	 * invalidate the pages whose sharing state is to be changed
+@@ -1575,6 +1727,102 @@
+ 	return dax_zero_range(inode, pos, blocksize - off, did_zero, ops);
+ }
+ EXPORT_SYMBOL_GPL(dax_truncate_page);
++
++/* Caller serializes faults with invalidate_lock. Anonymous MAP_PRIVATE COW
++ * pages survive; only file-supported PTEs and DAX entries are removed. */
++static int dax_private_invalidate(struct address_space *mapping, loff_t pos,
++		u64 length)
++{
++	/* Hybrid callers hold exclusive invalidate_lock, so a newly created
++	 * VMA cannot install file PTEs before the update completes. Avoid the
++	 * empty mapping-tree lock for ordinary writes without mmap aliases. */
++	if (mapping_mapped(mapping))
++		unmap_mapping_range(mapping, round_down(pos, PAGE_SIZE),
++				ALIGN(offset_in_page(pos) + length, PAGE_SIZE), 0);
++	return invalidate_inode_pages2_range(mapping, pos >> PAGE_SHIFT,
++			(pos + length - 1) >> PAGE_SHIFT);
++}
++
++/* Stage user input before invalidate_lock: the source may itself mmap this
++ * inode. Kernel-only I/O below cannot fault recursively into this lock. */
++static ssize_t dax_private_write_iter(struct iomap_iter *iomi,
++		struct iov_iter *from, u64 device_pos, size_t length)
++{
++	struct address_space *mapping = iomi->inode->i_mapping;
++	struct iov_iter staged;
++	struct kvec vec;
++	ssize_t ret;
++	size_t copied;
++	bool profile = dax_mmap_profile(iomi->iomap.dax_dev);
++	u64 copied_at = profile ? ktime_get_ns() : 0;
++	bool borrowed = iov_iter_is_kvec(from) &&
++		length <= iov_iter_single_seg_count(from);
++
++	if (borrowed) {
++		vec.iov_base = from->kvec->iov_base + from->iov_offset;
++		copied = length;
++		iov_iter_advance(from, copied);
++	} else {
++		vec.iov_base = kmalloc(length, GFP_NOFS);
++		if (!vec.iov_base)
++			return -ENOMEM;
++		copied = copy_from_iter(vec.iov_base, length, from);
++		if (!copied) {
++			kfree(vec.iov_base);
++			return -EFAULT;
++		}
++	}
++	if (profile && !borrowed) {
++		struct dax_mmap_event event = { .copy_ns = ktime_get_ns() - copied_at };
++		dax_mmap_event(iomi->iomap.dax_dev, &event);
++	}
++	vec.iov_len = copied;
++	iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, copied);
++	filemap_invalidate_lock(mapping);
++	if (!dax_private_inplace(iomi->iomap.dax_dev)) {
++		ret = dax_private_invalidate(mapping, iomi->pos, copied);
++		if (!ret)
++			ret = dax_private_rw(iomi->iomap.dax_dev, device_pos, copied,
++				&staged, mapping, iomi->pos, iomi->iomap.validity_cookie);
++		goto unlock;
++	}
++	dax_private_fault(iomi->iomap.dax_dev, true);
++	{
++		struct dax_device *dev = iomi->iomap.dax_dev;
++		struct page *pages[DAX_PRIVATE_WRITE_PAGES] = {};
++		unsigned int count = 0, i;
++		bool replace = false;
++		bool invalidate = false;
++
++		ret = dax_private_write(dev, device_pos, copied, vec.iov_base,
++			mapping, iomi->pos, iomi->iomap.validity_cookie,
++			pages, &invalidate);
++		if (ret > 0) {
++			count = DIV_ROUND_UP(offset_in_page(iomi->pos) + ret, PAGE_SIZE);
++			for (i = 0; i < count; i++)
++				replace |= pages[i] != NULL;
++			if (replace && dax_mmap_update(dev, mapping,
++					iomi->pos >> PAGE_SHIFT, count, pages))
++				invalidate = true;
++			if (invalidate)
++				dax_private_invalidate(mapping, iomi->pos, ret);
++			for (i = 0; i < count; i++) {
++				if (pages[i])
++					put_page(pages[i]);
++			}
++		}
++	}
++	dax_private_fault(iomi->iomap.dax_dev, false);
++unlock:
++	filemap_invalidate_unlock(mapping);
++	if (ret < 0)
++		iov_iter_revert(from, copied);
++	else if (ret < copied)
++		iov_iter_revert(from, copied - ret);
++	if (!borrowed)
++		kfree(vec.iov_base);
++	return ret;
++}
+ 
+ static int dax_iomap_iter(struct iomap_iter *iomi, struct iov_iter *iter)
+ {
+@@ -1614,7 +1862,7 @@
+ 	 * into page tables. We have to tear down these mappings so that data
+ 	 * written by write(2) is visible in mmap.
+ 	 */
+-	if (iomap->flags & IOMAP_F_NEW || cow) {
++	if (!dax_has_private(dax_dev) && (iomap->flags & IOMAP_F_NEW || cow)) {
+ 		/*
+ 		 * Filesystem allows CoW on non-shared extents. The src extents
+ 		 * may have been mmapped with dirty mark before. To be able to
+@@ -1644,6 +1892,33 @@
+ 			break;
+ 		}
+ 
++		/* Private RAM pages and shared device pages have separate owners. */
++		map_len = write ? min_t(loff_t,
++			(dax_private_inplace(dax_dev) ? DAX_PRIVATE_WRITE_PAGES : 1) *
++			PAGE_SIZE - offset, end - pos) :
++			end - pos;
++		xfer = 0;
++		if (write && dax_has_private(dax_dev))
++			ret = dax_private_write_iter(iomi, iter,
++					PFN_PHYS(pgoff) + offset, map_len);
++		else
++			ret = dax_private_rw(dax_dev, PFN_PHYS(pgoff) + offset,
++					map_len, iter, iomi->inode->i_mapping, pos,
++					iomap->validity_cookie);
++		if (ret != -ENODATA) {
++			if (ret < 0)
++				break;
++			xfer = ret;
++			ret = iomap_iter_advance(iomi, xfer);
++			/* Complete this syscall at the committed prefix. */
++			if (!ret && xfer < map_len)
++				ret = -EFAULT;
++			if (ret || xfer < map_len)
++				break;
++			length = iomap_length(iomi);
++			continue;
++		}
++
+ 		map_len = dax_direct_access(dax_dev, pgoff, PHYS_PFN(size),
+ 				DAX_ACCESS, &kaddr, NULL);
+ 		if (map_len == -EHWPOISON && iov_iter_rw(iter) == WRITE) {
+@@ -2055,6 +2330,118 @@
+ }
+ #endif /* CONFIG_FS_DAX_PMD */
+ 
++/* Fault-around shares filesystem lookup and locking, while every installed
++ * page keeps native DAX ownership and PTE/rmap accounting. */
++static unsigned int idax_fault_around_pages = 64;
++static int set_idax_fault_around_pages(const char *value,
++		const struct kernel_param *kp)
++{
++	unsigned int pages;
++	int error = kstrtouint(value, 0, &pages);
++
++	if (error)
++		return error;
++	if (!pages || pages > 64)
++		return -EINVAL;
++	*(unsigned int *)kp->arg = pages;
++	return 0;
++}
++static const struct kernel_param_ops idax_fault_around_ops = {
++	.set = set_idax_fault_around_pages,
++	.get = param_get_uint,
++};
++module_param_cb(idax_fault_around_pages, &idax_fault_around_ops,
++		&idax_fault_around_pages, 0444);
++MODULE_PARM_DESC(idax_fault_around_pages, "Hybrid shared read fault batch (1..64 pages)");
++
++static u64 dax_hybrid_fault_length(struct vm_fault *vmf, struct inode *inode)
++{
++	u64 length = (u64)idax_fault_around_pages << PAGE_SHIFT;
++	u64 available = i_size_read(inode) - ((loff_t)vmf->pgoff << PAGE_SHIFT);
++
++	length = min_t(u64, length, vmf->vma->vm_end - vmf->address);
++	length = min_t(u64, length, PMD_SIZE - (vmf->address & ~PMD_MASK));
++	return min_t(u64, length, PAGE_ALIGN(available));
++}
++
++/* Called under ext4 invalidate_lock and the device fault gate. Read-only
++ * speculative entries stay within the same iomap/VMA/PMD and EOF. A private
++ * device page makes direct_access fail, and an existing PTE (including an
++ * anonymous COW page) is retained by native insert_page's EBUSY handling. */
++static vm_fault_t dax_hybrid_shared_fault(struct vm_fault *vmf,
++		const struct iomap_iter *iter, u64 initial_lookup_ns)
++{
++	struct address_space *mapping = iter->inode->i_mapping;
++	u64 offset, length = iomap_length(iter);
++	vm_fault_t result = VM_FAULT_NOPAGE;
++	bool profile = dax_mmap_profile(iter->iomap.dax_dev);
++
++	if (pmd_trans_huge(*vmf->pmd))
++		return VM_FAULT_NOPAGE;
++	/* Cache the resolved file range while invalidate_lock fixes its layout. */
++	dax_private_cache_map(iter->iomap.dax_dev, mapping, iter->pos,
++		iter->iomap.validity_cookie,
++		PFN_PHYS(dax_iomap_pgoff(&iter->iomap, iter->pos)), length);
++	for (offset = 0; offset < length; offset += PAGE_SIZE) {
++		struct vm_fault around = {
++			.vma = vmf->vma,
++			.gfp_mask = vmf->gfp_mask,
++			.pgoff = vmf->pgoff + (offset >> PAGE_SHIFT),
++			.address = vmf->address + offset,
++			.real_address = vmf->address + offset,
++			.flags = vmf->flags,
++			.pmd = vmf->pmd,
++			.pud = vmf->pud,
++		};
++		XA_STATE(xas, &mapping->i_pages, around.pgoff);
++		struct folio *folio;
++		unsigned long pfn;
++		vm_fault_t fault;
++		void *entry;
++		int error;
++		struct dax_mmap_event event = {
++			.mapping = mapping, .index = around.pgoff,
++			.logical = PFN_PHYS(dax_iomap_pgoff(&iter->iomap, iter->pos + offset)),
++			.fault = !offset,
++		};
++		u64 tick = profile ? ktime_get_ns() : 0;
++
++		error = dax_iomap_direct_access(&iter->iomap, iter->pos + offset,
++				PAGE_SIZE, NULL, &pfn);
++		if (error) {
++			if (!offset)
++				return dax_fault_return(error);
++			continue;
++		}
++		if (profile)
++			event.lookup_ns = ktime_get_ns() - tick + (!offset ? initial_lookup_ns : 0);
++		entry = grab_mapping_entry(&xas, mapping, 0);
++		if (xa_is_internal(entry)) {
++			if (!offset)
++				return xa_to_internal(entry);
++			break;
++		}
++		entry = dax_insert_entry(&xas, &around, iter, entry, pfn, 0);
++		folio = dax_to_folio(entry);
++		folio_ref_inc(folio);
++		if (profile)
++			tick = ktime_get_ns();
++		fault = vmf_insert_page_mkwrite_counted(&around, pfn_to_page(pfn), false,
++				profile ? &event.installed : NULL);
++		if (profile) {
++			event.install_ns = ktime_get_ns() - tick;
++			dax_mmap_event(iter->iomap.dax_dev, &event);
++		}
++		folio_put(folio);
++		dax_unlock_entry(&xas, entry);
++		if (!offset)
++			result = fault;
++		if (fault & VM_FAULT_ERROR)
++			break;
++	}
++	return result;
++}
++
+ /**
+  * dax_iomap_fault - handle a page fault on a DAX file
+  * @vmf: The description of the fault
+@@ -2068,6 +2455,116 @@
+  * has done all the necessary locking for page fault to proceed
+  * successfully.
+  */
++vm_fault_t dax_hybrid_fault(struct vm_fault *vmf,
++		unsigned long *pfnp, int *iomap_errp, const struct iomap_ops *ops)
++{
++	struct address_space *mapping = vmf->vma->vm_file->f_mapping;
++	struct iomap_iter iter = {
++		.inode = mapping->host,
++		.pos = (loff_t)vmf->pgoff << PAGE_SHIFT,
++		.len = PAGE_SIZE,
++		.flags = IOMAP_DAX | IOMAP_FAULT,
++	};
++	bool write = (vmf->flags & FAULT_FLAG_WRITE) && !vmf->cow_page;
++	bool around = idax_fault_around_pages > 1 && !vmf->cow_page &&
++		!(vmf->flags & FAULT_FLAG_WRITE) &&
++		!uffd_disable_fault_around(vmf->vma) && !userfaultfd_missing(vmf->vma);
++	bool shared = false;
++	vm_fault_t result = VM_FAULT_SIGBUS;
++	int error;
++	if (iter.pos >= i_size_read(iter.inode))
++		return VM_FAULT_SIGBUS;
++	if (around)
++		iter.len = dax_hybrid_fault_length(vmf, iter.inode);
++	if (write) {
++		iter.flags |= IOMAP_WRITE;
++	}
++	while ((error = iomap_iter(&iter, ops)) > 0) {
++		struct page *page = NULL;
++		int ret = -ENODATA;
++		bool mapped = iter.iomap.type == IOMAP_MAPPED;
++		bool profile = mapped && dax_mmap_profile(iter.iomap.dax_dev);
++		u64 tick = profile ? ktime_get_ns() : 0;
++		struct dax_mmap_event event = {
++			.mapping = mapping, .index = vmf->pgoff, .fault = true,
++			.logical = mapped ? PFN_PHYS(dax_iomap_pgoff(&iter.iomap, iter.pos)) : 0,
++		};
++		if (mapped) {
++			if (write && !dax_private_inplace(iter.iomap.dax_dev)) {
++				ret = dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
++				if (ret) {
++					iter.status = ret;
++					continue;
++				}
++			}
++			dax_private_fault(iter.iomap.dax_dev, true);
++			ret = dax_private_page(iter.iomap.dax_dev,
++				PFN_PHYS(dax_iomap_pgoff(&iter.iomap, iter.pos)), write, &page);
++		}
++		if (profile)
++			event.lookup_ns = ktime_get_ns() - tick;
++		if (ret == -ENODATA && !write) {
++			if (mapped && !vmf->cow_page)
++				result = dax_hybrid_shared_fault(vmf, &iter, event.lookup_ns);
++			else
++				shared = true;
++		} else if (ret) {
++			iter.status = ret;
++			if (mapped)
++				dax_private_fault(iter.iomap.dax_dev, false);
++			continue;
++		} else {
++			ret = dax_private_track(iter.iomap.dax_dev, mapping, vmf->pgoff, page,
++				PFN_PHYS(dax_iomap_pgoff(&iter.iomap, iter.pos)));
++			if (ret) {
++				result = dax_fault_return(ret);
++			} else if (vmf->cow_page) {
++				copy_user_highpage(vmf->cow_page, page, vmf->address, vmf->vma);
++				__SetPageUptodate(vmf->cow_page);
++				result = finish_fault(vmf);
++				if (!result)
++					result = VM_FAULT_DONE_COW;
++			} else {
++				int converted;
++				/* Faults with a ready index allocate nothing here. A first
++				 * unprepared fault may establish the missing index path. */
++				converted = dax_idax_transition(mapping, vmf->pgoff, page, NULL, NULL);
++				if (converted == -ENOENT && !dax_idax_prepare(mapping, vmf->pgoff))
++					converted = dax_idax_transition(mapping, vmf->pgoff, page, NULL, NULL);
++				if (write && mapping_replace_file_page(mapping, vmf->pgoff, page))
++					dax_private_invalidate(mapping, iter.pos, PAGE_SIZE);
++				if (converted)
++					__dax_invalidate_entry(mapping, vmf->pgoff, false);
++				if (profile)
++					tick = ktime_get_ns();
++				result = vmf_insert_page_mkwrite_counted(vmf, page, write,
++					profile ? &event.installed : NULL);
++				if (profile) {
++					event.private_page = true;
++					event.install_ns = ktime_get_ns() - tick;
++					dax_mmap_event(iter.iomap.dax_dev, &event);
++				}
++			}
++			put_page(page);
++		}
++		if (mapped)
++			dax_private_fault(iter.iomap.dax_dev, false);
++		/* The extra range is speculative. Finish this read iomap without
++		 * advancing, so a short extent never starts another fault actor. */
++		if (!around)
++			iter.status = iomap_iter_advance(&iter, PAGE_SIZE);
++	}
++	if (iomap_errp)
++		*iomap_errp = error;
++	if (error)
++		return dax_fault_return(error);
++	if (shared)
++		return dax_iomap_pte_fault(vmf, pfnp, iomap_errp, ops);
++	return result;
++}
++
++EXPORT_SYMBOL_GPL(dax_hybrid_fault);
++
+ vm_fault_t dax_iomap_fault(struct vm_fault *vmf, unsigned int order,
+ 			unsigned long *pfnp, int *iomap_errp,
+ 			const struct iomap_ops *ops)
+@@ -2239,3 +2736,79 @@
+ 					       pos_out, len, remap_flags, ops);
+ }
+ EXPORT_SYMBOL_GPL(dax_remap_file_range_prep);
++
++/* Controller has stopped application tasks; kernel writeback remains alive.
++ * Snapshot inode references without holding s_inode_list_lock across sleeping
++ * invalidation. Refuse a growing list and let the controller retry. */
++int dax_private_quiesce(struct super_block *sb, u64 *scanned)
++{
++	struct inode *inode, **inodes;
++	size_t capacity = 0, count = 0, i;
++	int ret = 0;
++	spin_lock(&sb->s_inode_list_lock);
++	list_for_each_entry(inode, &sb->s_inodes, i_sb_list)
++		capacity++;
++	spin_unlock(&sb->s_inode_list_lock);
++	inodes = kvmalloc_array(capacity, sizeof(*inodes), GFP_KERNEL);
++	if (!inodes)
++		return -ENOMEM;
++	spin_lock(&sb->s_inode_list_lock);
++	list_for_each_entry(inode, &sb->s_inodes, i_sb_list) {
++		if (!S_ISREG(inode->i_mode))
++			continue;
++		if (count == capacity) {
++			ret = -EAGAIN;
++			break;
++		}
++		if (igrab(inode))
++			inodes[count++] = inode;
++	}
++	spin_unlock(&sb->s_inode_list_lock);
++	for (i = 0; i < count; i++) {
++		struct address_space *mapping = inodes[i]->i_mapping;
++		if (!ret) {
++			filemap_invalidate_lock(mapping);
++			unmap_mapping_range(mapping, 0, 0, 0);
++			ret = invalidate_inode_pages2(mapping);
++			filemap_invalidate_unlock(mapping);
++		}
++		iput(inodes[i]);
++	}
++	*scanned = count;
++	kvfree(inodes);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(dax_private_quiesce);
++
++/* Resolve the selected inode range using current filesystem mappings. File
++ * aliases naturally converge on the same logical pages. The shared inode
++ * lock excludes truncate, extent removal and block reuse during submission.
++ * ext4 commits the journal and then checks the final durability fence. */
++int dax_private_fsync(struct inode *inode, loff_t start, loff_t end,
++		const struct iomap_ops *ops)
++{
++	struct iomap_iter iter = { .inode = inode, .flags = IOMAP_DAX };
++	struct dax_device *dev = NULL;
++	loff_t size;
++	int ret = 0;
++	inode_lock_shared(inode);
++	size = i_size_read(inode);
++	if (start >= size || end < start)
++		goto out;
++	iter.pos = start;
++	iter.len = min(end, size - 1) - start + 1;
++	while ((ret = iomap_iter(&iter, ops)) > 0) {
++		u64 len = iomap_length(&iter);
++		int error = 0;
++		if (iter.iomap.type == IOMAP_MAPPED) {
++			dev = iter.iomap.dax_dev;
++			error = dax_private_sync(dev,
++				iter.iomap.addr + iter.pos - iter.iomap.offset, len, false);
++		}
++		iter.status = error ?: iomap_iter_advance(&iter, len);
++	}
++out:
++	inode_unlock_shared(inode);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(dax_private_fsync);
+diff --git a/fs/ext4/ext4.h b/fs/ext4/ext4.h
+--- a/fs/ext4/ext4.h
++++ b/fs/ext4/ext4.h
+@@ -1128,6 +1128,9 @@
+ 	 * by other means, so we have i_data_sem.
+ 	 */
+ 	struct rw_semaphore i_data_sem;
++#ifdef CONFIG_FS_DAX
++	struct mutex i_idax_write_check_lock;
++#endif
+ 	struct inode vfs_inode;
+ 	struct jbd2_inode *jinode;
+ 
+diff --git a/fs/ext4/extents.c b/fs/ext4/extents.c
+--- a/fs/ext4/extents.c
++++ b/fs/ext4/extents.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include <linux/fs.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/time.h>
+ #include <linux/jbd2.h>
+ #include <linux/highuid.h>
+@@ -4814,6 +4815,9 @@
+ 	 * different IV or XTS tweak (which are based on the logical
+ 	 * block number).
+ 	 */
++	ret = idax_catalog_dirty(inode, 0, LLONG_MAX);
++	if (ret) return ret;
++
+ 	if (IS_ENCRYPTED(inode) &&
+ 	    (mode & (FALLOC_FL_COLLAPSE_RANGE | FALLOC_FL_INSERT_RANGE)))
+ 		return -EOPNOTSUPP;
+diff --git a/fs/ext4/file.c b/fs/ext4/file.c
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -21,6 +21,7 @@
+ 
+ #include <linux/time.h>
+ #include <linux/fs.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/iomap.h>
+ #include <linux/mount.h>
+ #include <linux/path.h>
+@@ -30,6 +31,7 @@
+ #include <linux/uio.h>
+ #include <linux/mman.h>
+ #include <linux/backing-dev.h>
++#include <linux/moduleparam.h>
+ #include "ext4.h"
+ #include "ext4_jbd2.h"
+ #include "xattr.h"
+@@ -99,10 +101,38 @@
+ }
+ 
+ #ifdef CONFIG_FS_DAX
++/* The inode lock excludes extent removal/remapping. mmap can allocate holes;
++ * the extent-status sequence rejects caches created before those changes.
++ * Only bytes inside i_size use this path; allocation and extension stay in iomap. */
++static ssize_t ext4_dax_cached_io(struct kiocb *iocb, struct iov_iter *iter)
++{
++	struct inode *inode = file_inode(iocb->ki_filp);
++	loff_t size = i_size_read(inode);
++	ssize_t done = 0, ret;
++
++	if (iocb->ki_pos < size && !(iocb->ki_flags & (IOCB_NOWAIT | IOCB_ATOMIC))) {
++		done = dax_private_cached_rw(EXT4_SB(inode->i_sb)->s_daxdev,
++			inode->i_mapping, iocb->ki_pos,
++			min_t(u64, iov_iter_count(iter), size - iocb->ki_pos), iter,
++			READ_ONCE(EXT4_I(inode)->i_es_seq));
++		if (done < 0)
++			return done;
++		iocb->ki_pos += done;
++	}
++	if (!iov_iter_count(iter))
++		return done;
++	ret = dax_iomap_rw(iocb, iter, &ext4_iomap_ops);
++	return done ? done + max_t(ssize_t, ret, 0) : ret;
++}
++
+ static ssize_t ext4_dax_read_iter(struct kiocb *iocb, struct iov_iter *to)
+ {
+ 	struct inode *inode = file_inode(iocb->ki_filp);
+ 	ssize_t ret;
++
++	if ((iocb->ki_flags & IOCB_NOWAIT) &&
++	    dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev))
++		return -EOPNOTSUPP;
+ 
+ 	if (iocb->ki_flags & IOCB_NOWAIT) {
+ 		if (!inode_trylock_shared(inode))
+@@ -119,7 +149,7 @@
+ 		/* Fallback to buffered IO in case we cannot support DAX */
+ 		return generic_file_read_iter(iocb, to);
+ 	}
+-	ret = dax_iomap_rw(iocb, to, &ext4_iomap_ops);
++	ret = ext4_dax_cached_io(iocb, to);
+ 	inode_unlock_shared(inode);
+ 
+ 	file_accessed(iocb->ki_filp);
+@@ -130,10 +160,17 @@
+ static ssize_t ext4_file_read_iter(struct kiocb *iocb, struct iov_iter *to)
+ {
+ 	struct inode *inode = file_inode(iocb->ki_filp);
+-
+-	if (unlikely(ext4_forced_shutdown(inode->i_sb)))
+-		return -EIO;
+-
++	ssize_t native_ret;
++	if (unlikely(ext4_forced_shutdown(inode->i_sb))) return -EIO;
++	if (READ_ONCE(inode->i_sb->s_idax_catalog)) {
++		native_ret = idax_catalog_read(iocb, to);
++		if (native_ret == -ENODATA) goto normal_read;
++		if (native_ret != -EOPNOTSUPP) return native_ret;
++		native_ret = idax_catalog_activate(inode->i_mapping, iocb->ki_pos >> PAGE_SHIFT,
++            DIV_ROUND_UP_ULL(min_t(u64, i_size_read(inode), iocb->ki_pos + iov_iter_count(to)), PAGE_SIZE));
++		if (native_ret) return native_ret;
++	}
++normal_read:
+ 	if (!iov_iter_count(to))
+ 		return 0; /* skip atime */
+ 
+@@ -276,6 +313,12 @@
+ 	if (count <= 0)
+ 		return count;
+ 
++	/* Native overwrites retain the same VFS privilege, timestamp and
++	 * i_version checks. Avoid the update path when all are unchanged. */
++	if (mapping_idax_native(file_inode(iocb->ki_filp)->i_mapping) &&
++	    !file_modified_needed(iocb->ki_filp))
++		return count;
++
+ 	ret = file_modified(iocb->ki_filp);
+ 	if (ret)
+ 		return ret;
+@@ -296,7 +339,16 @@
+ 	if (ret <= 0)
+ 		goto out;
+ 
+-	ret = generic_perform_write(iocb, from);
++	if (READ_ONCE(inode->i_mapping->nr_shared) || inode->i_sb->s_idax_catalog) {
++		filemap_invalidate_lock_shared(inode->i_mapping);
++		ret = idax_catalog_dirty(inode, iocb->ki_pos,
++				 iocb->ki_pos + iov_iter_count(from));
++		if (!ret)
++			ret = generic_perform_write(iocb, from);
++		filemap_invalidate_unlock_shared(inode->i_mapping);
++	} else {
++		ret = generic_perform_write(iocb, from);
++	}
+ 
+ out:
+ 	inode_unlock(inode);
+@@ -518,6 +570,9 @@
+ 	 * IO. A more reliable check is done in ext4_dio_write_checks() with
+ 	 * proper locking in place.
+ 	 */
++	ret = idax_catalog_dirty(inode, 0, LLONG_MAX);
++	if (ret) return ret;
++
+ 	if (offset + count > i_size_read(inode))
+ 		ilock_shared = false;
+ 
+@@ -635,6 +690,70 @@
+ }
+ 
+ #ifdef CONFIG_FS_DAX
++static bool idax_write_check_fast = true;
++module_param(idax_write_check_fast, bool, 0444);
++MODULE_PARM_DESC(idax_write_check_fast, "Skip unchanged idax overwrite metadata updates");
++
++/* idax's cached private-page writer can update one initialized page without
++ * allocating extents or changing inode size. Like DIO overwrites, it may hold
++ * i_rwsem shared once security changes and extension have been excluded.
++ * A zero return from the cache consumes nothing and retries the normal path.
++ * Positive short copies finish this syscall rather than dropping i_rwsem and
++ * interleaving an exclusive remainder with another writer to the same page. */
++static bool ext4_idax_cached_overwrite(struct kiocb *iocb, struct iov_iter *from,
++				     ssize_t *result, struct dax_write_buffer *buffer)
++{
++	struct inode *inode = file_inode(iocb->ki_filp);
++	size_t count = iov_iter_count(from);
++	loff_t pos = iocb->ki_pos, size, disksize;
++	ssize_t ret = 0;
++	bool handled = false;
++
++	if (!user_backed_iter(from) || !count || pos < 0 ||
++	    (iocb->ki_flags & IOCB_APPEND) ||
++	    count > PAGE_SIZE - offset_in_page(pos))
++		return false;
++
++	inode_lock_shared(inode);
++	size = i_size_read(inode);
++	disksize = READ_ONCE(EXT4_I(inode)->i_disksize);
++	if (!IS_NOSEC(inode) || pos >= size || count > size - pos ||
++	    pos >= disksize || count > disksize - pos)
++		goto out;
++
++	/* These checks only change this call's iocb/iterator. i_rwsem keeps
++	 * inode size, permissions and extent-format limits stable. */
++	ret = ext4_generic_write_checks(iocb, from);
++	if (ret <= 0) {
++		handled = true;
++		goto out;
++	}
++	if (!idax_write_check_fast || file_modified_needed(iocb->ki_filp)) {
++		/* Recheck through the complete VFS operation while serialized;
++		 * privilege changes, timestamps and i_version keep their rules. */
++		mutex_lock(&EXT4_I(inode)->i_idax_write_check_lock);
++		ret = file_modified(iocb->ki_filp);
++		mutex_unlock(&EXT4_I(inode)->i_idax_write_check_lock);
++		if (ret) {
++			handled = true;
++			goto out;
++		}
++	}
++	/* Cached private pages and resolved immutable source pages can consume
++	 * an overwrite. Source pages are privatized under invalidate_lock;
++	 * holes, unwritten extents and stale cookies use allocating iomap. */
++	ret = dax_private_cached_staged_rw(EXT4_SB(inode->i_sb)->s_daxdev,
++		inode->i_mapping, iocb->ki_pos, iov_iter_count(from), from,
++		READ_ONCE(EXT4_I(inode)->i_es_seq), buffer);
++	if (ret > 0)
++		iocb->ki_pos += ret;
++	handled = ret != 0;
++out:
++	inode_unlock_shared(inode);
++	*result = ret;
++	return handled;
++}
++
+ static ssize_t
+ ext4_dax_write_iter(struct kiocb *iocb, struct iov_iter *from)
+ {
+@@ -643,7 +762,15 @@
+ 	loff_t offset;
+ 	handle_t *handle;
+ 	bool extend = false;
++	struct dax_write_buffer buffer = {};
+ 	struct inode *inode = file_inode(iocb->ki_filp);
++
++	if (dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev)) {
++		if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_ATOMIC))
++			return -EOPNOTSUPP;
++		if (ext4_idax_cached_overwrite(iocb, from, &ret, &buffer))
++			goto sync;
++	}
+ 
+ 	if (iocb->ki_flags & IOCB_NOWAIT) {
+ 		if (!inode_trylock(inode))
+@@ -676,14 +803,28 @@
+ 		ext4_journal_stop(handle);
+ 	}
+ 
+-	ret = dax_iomap_rw(iocb, from, &ext4_iomap_ops);
++	if (buffer.data) {
++		struct kvec vec = { .iov_base = buffer.data,
++			.iov_len = min(buffer.length, iov_iter_count(from)) };
++		struct iov_iter staged;
++
++		iov_iter_kvec(&staged, ITER_SOURCE, &vec, 1, vec.iov_len);
++		ret = ext4_dax_cached_io(iocb, &staged);
++		if (ret > 0)
++			iov_iter_advance(from, ret);
++	} else {
++		ret = ext4_dax_cached_io(iocb, from);
++	}
+ 
+ 	if (extend) {
+-		ret = ext4_handle_inode_extension(inode, offset, ret, count);
++		if (ret > 0)
++			ret = ext4_handle_inode_extension(inode, offset, ret, count);
+ 		ext4_inode_extension_cleanup(inode, ret < (ssize_t)count);
+ 	}
+ out:
+ 	inode_unlock(inode);
++sync:
++	kfree(buffer.data);
+ 	if (ret > 0)
+ 		ret = generic_write_sync(iocb, ret);
+ 	return ret;
+@@ -748,23 +889,38 @@
+ 		(vmf->vma->vm_flags & VM_SHARED);
+ 	struct address_space *mapping = vmf->vma->vm_file->f_mapping;
+ 	unsigned long pfn;
+-
++	bool hybrid = dax_has_private(EXT4_SB(sb)->s_daxdev);
++
++	if (hybrid && order)
++		return VM_FAULT_FALLBACK;
+ 	if (write) {
+ 		sb_start_pagefault(sb);
+ 		file_update_time(vmf->vma->vm_file);
+-		filemap_invalidate_lock_shared(mapping);
++		if (hybrid)
++			filemap_invalidate_lock(mapping);
++		else
++			filemap_invalidate_lock_shared(mapping);
+ retry:
+ 		handle = ext4_journal_start_sb(sb, EXT4_HT_WRITE_PAGE,
+ 					       EXT4_DATA_TRANS_BLOCKS(sb));
+ 		if (IS_ERR(handle)) {
+-			filemap_invalidate_unlock_shared(mapping);
++			if (hybrid)
++				filemap_invalidate_unlock(mapping);
++			else
++				filemap_invalidate_unlock_shared(mapping);
+ 			sb_end_pagefault(sb);
+ 			return VM_FAULT_SIGBUS;
+ 		}
+ 	} else {
+-		filemap_invalidate_lock_shared(mapping);
+-	}
+-	result = dax_iomap_fault(vmf, order, &pfn, &error, &ext4_iomap_ops);
++		if (hybrid)
++			filemap_invalidate_lock(mapping);
++		else
++			filemap_invalidate_lock_shared(mapping);
++	}
++	if (hybrid)
++		result = dax_hybrid_fault(vmf, &pfn, &error, &ext4_iomap_ops);
++	else
++		result = dax_iomap_fault(vmf, order, &pfn, &error, &ext4_iomap_ops);
+ 	if (write) {
+ 		ext4_journal_stop(handle);
+ 
+@@ -774,10 +930,16 @@
+ 		/* Handling synchronous page fault? */
+ 		if (result & VM_FAULT_NEEDDSYNC)
+ 			result = dax_finish_sync_fault(vmf, order, pfn);
+-		filemap_invalidate_unlock_shared(mapping);
++		if (hybrid)
++			filemap_invalidate_unlock(mapping);
++		else
++			filemap_invalidate_unlock_shared(mapping);
+ 		sb_end_pagefault(sb);
+ 	} else {
+-		filemap_invalidate_unlock_shared(mapping);
++		if (hybrid)
++			filemap_invalidate_unlock(mapping);
++		else
++			filemap_invalidate_unlock_shared(mapping);
+ 	}
+ 
+ 	return result;
+@@ -787,6 +949,21 @@
+ {
+ 	return ext4_dax_huge_fault(vmf, 0);
+ }
++
++static void ext4_idax_vm_close(struct vm_area_struct *vma)
++{
++	struct address_space *mapping = vma->vm_file->f_mapping;
++	dax_private_unmap(EXT4_SB(mapping->host->i_sb)->s_daxdev, mapping,
++		vma->vm_pgoff, (vma->vm_end - vma->vm_start) >> PAGE_SHIFT);
++}
++
++static const struct vm_operations_struct ext4_idax_vm_ops = {
++	.fault		= ext4_dax_fault,
++	.huge_fault	= ext4_dax_huge_fault,
++	.page_mkwrite	= ext4_dax_fault,
++	.pfn_mkwrite	= ext4_dax_fault,
++	.close		= ext4_idax_vm_close,
++};
+ 
+ static const struct vm_operations_struct ext4_dax_vm_ops = {
+ 	.fault		= ext4_dax_fault,
+@@ -796,12 +973,22 @@
+ };
+ #else
+ #define ext4_dax_vm_ops	ext4_file_vm_ops
++#define ext4_idax_vm_ops	ext4_file_vm_ops
+ #endif
++
++static vm_fault_t ext4_native_page_mkwrite(struct vm_fault *vmf)
++{
++	if (mapping_idax_native(vmf->vma->vm_file->f_mapping) &&
++	    is_zone_device_page(vmf->page))
++		return idax_cache_mkwrite(vmf);
++	return ext4_page_mkwrite(vmf);
++}
+ 
+ static const struct vm_operations_struct ext4_file_vm_ops = {
+ 	.fault		= filemap_fault,
+ 	.map_pages	= filemap_map_pages,
+-	.page_mkwrite   = ext4_page_mkwrite,
++	.page_mkwrite   = ext4_native_page_mkwrite,
++	.pfn_mkwrite    = idax_cache_mkwrite,
+ };
+ 
+ static int ext4_file_mmap_prepare(struct vm_area_desc *desc)
+@@ -825,12 +1012,17 @@
+ 	if (!daxdev_mapping_supported(desc->vm_flags, file_inode(file), dax_dev))
+ 		return -EOPNOTSUPP;
+ 
++	ret = idax_catalog_activate(inode->i_mapping, 0, 0);
++	if (ret) return ret;
+ 	file_accessed(file);
+ 	if (IS_DAX(file_inode(file))) {
+-		desc->vm_ops = &ext4_dax_vm_ops;
++		desc->vm_ops = dax_has_private(dax_dev) ?
++			&ext4_idax_vm_ops : &ext4_dax_vm_ops;
+ 		desc->vm_flags |= VM_HUGEPAGE;
+ 	} else {
+ 		desc->vm_ops = &ext4_file_vm_ops;
++		if (mapping_idax_native(file->f_mapping))
++			desc->vm_flags |= VM_MIXEDMAP;
+ 	}
+ 	return 0;
+ }
+@@ -891,6 +1083,10 @@
+ {
+ 	int ret;
+ 
++	/* Do not silently turn an unsupported hybrid file into buffered I/O. */
++	if (dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev) && !IS_DAX(inode))
++		return -EOPNOTSUPP;
++
+ 	if (filp->f_mode & FMODE_WRITE)
+ 		ret = ext4_emergency_state(inode->i_sb);
+ 	else
+@@ -924,6 +1120,8 @@
+ 		filp->f_mode |= FMODE_CAN_ATOMIC_WRITE;
+ 
+ 	filp->f_mode |= FMODE_NOWAIT | FMODE_CAN_ODIRECT;
++	ret = idax_catalog_activate(inode->i_mapping, 0, 0);
++	if (ret) return ret;
+ 	return dquot_file_open(inode, filp);
+ }
+ 
+@@ -982,7 +1180,26 @@
+ 			  FOP_DONTCACHE,
+ };
+ 
++static int ext4_idax_map(struct inode *inode, u64 logical, u64 length,
++                         u64 *physical, u64 *mapped)
++{
++    struct ext4_map_blocks map = {
++        .m_lblk = logical >> inode->i_blkbits,
++        .m_len = min_t(u64, length >> inode->i_blkbits, INT_MAX),
++    };
++    int ret;
++    if (inode->i_blkbits != PAGE_SHIFT || !map.m_len ||
++        ext4_has_inline_data(inode) || IS_ENCRYPTED(inode)) return -EOPNOTSUPP;
++    ret = ext4_map_blocks(NULL, inode, &map, 0);
++    if (ret < 0) return ret;
++    *mapped = (u64)max_t(unsigned int, map.m_len, 1) << inode->i_blkbits;
++    *physical = (u64)map.m_pblk << inode->i_blkbits;
++    return ret && (map.m_flags & EXT4_MAP_MAPPED) &&
++        !(map.m_flags & EXT4_MAP_UNWRITTEN) ? 1 : 0;
++}
++
+ const struct inode_operations ext4_file_inode_operations = {
++    .idax_map = ext4_idax_map,
+ 	.setattr	= ext4_setattr,
+ 	.getattr	= ext4_file_getattr,
+ 	.listxattr	= ext4_listxattr,
+diff --git a/fs/ext4/fsync.c b/fs/ext4/fsync.c
+--- a/fs/ext4/fsync.c
++++ b/fs/ext4/fsync.c
+@@ -23,6 +23,7 @@
+  * we can depend on generic_block_fdatasync() to sync the data blocks.
+  */
+ 
++#include <linux/dax.h>
+ #include <linux/time.h>
+ #include <linux/fs.h>
+ #include <linux/sched.h>
+@@ -143,12 +144,21 @@
+ 	if (sb_rdonly(inode->i_sb))
+ 		goto out;
+ 
++	/* Mapped private RAM pages live outside the DAX entry array. */
++	if (IS_DAX(inode) && S_ISREG(inode->i_mode) &&
++	    dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev))
++		ret = dax_private_fsync(inode, start, end, &ext4_iomap_ops);
++	else
++		ret = dax_private_flush(EXT4_SB(inode->i_sb)->s_daxdev);
++	if (ret)
++		goto out;
++
+ 	if (!EXT4_SB(inode->i_sb)->s_journal) {
+ 		ret = ext4_fsync_nojournal(file, start, end, datasync,
+ 					   &needs_barrier);
+ 		if (needs_barrier)
+ 			goto issue_flush;
+-		goto out;
++		goto private_fence;
+ 	}
+ 
+ 	ret = file_write_and_wait_range(file, start, end);
+@@ -168,6 +178,14 @@
+ 		if (!ret)
+ 			ret = err;
+ 	}
++private_fence:
++	/* Reuse the data barrier issued by JBD2 or issue_flush above. If the
++	 * journal required none, the device fence still covers private data.
++	 * Doing this before the journal would force an unnecessary extra FLUSH.
++	 */
++	if (!ret && dax_has_private(EXT4_SB(inode->i_sb)->s_daxdev))
++		ret = dax_private_sync(EXT4_SB(inode->i_sb)->s_daxdev, 0, 0, true);
++
+ out:
+ 	err = file_check_and_advance_wb_err(file);
+ 	if (ret == 0)
+diff --git a/fs/ext4/inode.c b/fs/ext4/inode.c
+--- a/fs/ext4/inode.c
++++ b/fs/ext4/inode.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include <linux/fs.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/mount.h>
+ #include <linux/time.h>
+ #include <linux/highuid.h>
+@@ -214,6 +215,8 @@
+ 		sb_start_intwrite(inode->i_sb);
+ 		freeze_protected = true;
+ 	}
++
++	idax_catalog_forget(inode);
+ 
+ 	if (!IS_NOQUOTA(inode))
+ 		extra_credits += EXT4_MAXQUOTAS_DEL_BLOCKS(inode->i_sb);
+@@ -3500,9 +3503,14 @@
+ 	if (flags & IOMAP_ATOMIC)
+ 		iomap->flags |= IOMAP_F_ATOMIC_BIO;
+ 
+-	if (flags & IOMAP_DAX)
++	if (flags & IOMAP_DAX) {
+ 		iomap->dax_dev = EXT4_SB(inode->i_sb)->s_daxdev;
+-	else
++		/* A9 exports only immutable views. Writes remain rejected by the
++		 * block device; writable shared iomaps require A10 COW handling. */
++		if (dax_device_is_shared(iomap->dax_dev) &&
++		    (sb_rdonly(inode->i_sb) || !(flags & IOMAP_WRITE)))
++			iomap->flags |= IOMAP_F_SHARED;
++	} else
+ 		iomap->bdev = inode->i_sb->s_bdev;
+ 	iomap->offset = EXT4_LBLK_TO_B(inode, map->m_lblk);
+ 	iomap->length = EXT4_LBLK_TO_B(inode, map->m_len);
+@@ -3852,6 +3860,8 @@
+ 		}
+ 	}
+ 	ext4_set_iomap(inode, iomap, &map, offset, length, flags);
++	/* A private file-page cache is valid only while this extent layout lives. */
++	iomap->validity_cookie = map.m_seq;
+ 
+ 	return 0;
+ }
+@@ -3973,12 +3983,56 @@
+ 				       &ext4_iomap_report_ops);
+ }
+ 
++#ifdef CONFIG_IDAX
++static int native_ext4_write_begin(const struct kiocb *iocb,
++    struct address_space *mapping, loff_t pos, unsigned len,
++    struct folio **foliop, void **fsdata)
++{
++    return idax_cache_write_begin(iocb, mapping, pos, len, foliop, fsdata, ext4_write_begin);
++}
++
++static int native_ext4_da_write_begin(const struct kiocb *iocb,
++    struct address_space *mapping, loff_t pos, unsigned len,
++    struct folio **foliop, void **fsdata)
++{
++    return idax_cache_write_begin(iocb, mapping, pos, len, foliop, fsdata, ext4_da_write_begin);
++}
++
++static int native_ext4_write_end(const struct kiocb *iocb,
++    struct address_space *mapping, loff_t pos, unsigned len, unsigned copied,
++    struct folio *folio, void *fsdata)
++{
++    return idax_cache_write_end(iocb, mapping, pos, len, copied, folio, fsdata, ext4_write_end);
++}
++
++static int native_ext4_da_write_end(const struct kiocb *iocb,
++    struct address_space *mapping, loff_t pos, unsigned len, unsigned copied,
++    struct folio *folio, void *fsdata)
++{
++    return idax_cache_write_end(iocb, mapping, pos, len, copied, folio, fsdata, ext4_da_write_end);
++}
++
++static int native_ext4_journalled_write_end(const struct kiocb *iocb,
++    struct address_space *mapping, loff_t pos, unsigned len, unsigned copied,
++    struct folio *folio, void *fsdata)
++{
++    return idax_cache_write_end(iocb, mapping, pos, len, copied, folio, fsdata, ext4_journalled_write_end);
++}
++
++#else
++#define native_ext4_write_begin ext4_write_begin
++#define native_ext4_da_write_begin ext4_da_write_begin
++#define native_ext4_write_end ext4_write_end
++#define native_ext4_da_write_end ext4_da_write_end
++#define native_ext4_journalled_write_end ext4_journalled_write_end
++#endif
++
+ static const struct address_space_operations ext4_aops = {
+ 	.read_folio		= ext4_read_folio,
+ 	.readahead		= ext4_readahead,
+ 	.writepages		= ext4_writepages,
+-	.write_begin		= ext4_write_begin,
+-	.write_end		= ext4_write_end,
++	.write_begin		= native_ext4_write_begin,
++	.write_end		= native_ext4_write_end,
+ 	.dirty_folio		= ext4_dirty_folio,
+ 	.bmap			= ext4_bmap,
+ 	.invalidate_folio	= ext4_invalidate_folio,
+@@ -3993,8 +4047,8 @@
+ 	.read_folio		= ext4_read_folio,
+ 	.readahead		= ext4_readahead,
+ 	.writepages		= ext4_writepages,
+-	.write_begin		= ext4_write_begin,
+-	.write_end		= ext4_journalled_write_end,
++	.write_begin		= native_ext4_write_begin,
++	.write_end		= native_ext4_journalled_write_end,
+ 	.dirty_folio		= ext4_journalled_dirty_folio,
+ 	.bmap			= ext4_bmap,
+ 	.invalidate_folio	= ext4_journalled_invalidate_folio,
+@@ -4009,8 +4063,8 @@
+ 	.read_folio		= ext4_read_folio,
+ 	.readahead		= ext4_readahead,
+ 	.writepages		= ext4_writepages,
+-	.write_begin		= ext4_da_write_begin,
+-	.write_end		= ext4_da_write_end,
++	.write_begin		= native_ext4_da_write_begin,
++	.write_end		= native_ext4_da_write_end,
+ 	.dirty_folio		= ext4_dirty_folio,
+ 	.bmap			= ext4_bmap,
+ 	.invalidate_folio	= ext4_invalidate_folio,
+@@ -5827,6 +5881,10 @@
+ 				  ATTR_GID | ATTR_TIMES_SET))))
+ 		return -EPERM;
+ 
++	if (ia_valid & ATTR_SIZE) {
++		error = idax_catalog_dirty(inode, 0, LLONG_MAX);
++		if (error) return error;
++	}
+ 	error = setattr_prepare(idmap, dentry, attr);
+ 	if (error)
+ 		return error;
+@@ -6669,6 +6727,9 @@
+ 
+ 	filemap_invalidate_lock_shared(mapping);
+ 
++	err = idax_catalog_dirty(inode, (loff_t)vmf->pgoff << PAGE_SHIFT,
++		((loff_t)vmf->pgoff + 1) << PAGE_SHIFT);
++	if (err) goto out_ret;
+ 	err = ext4_convert_inline_data(inode);
+ 	if (err)
+ 		goto out_ret;
+diff --git a/fs/ext4/orphan.c b/fs/ext4/orphan.c
+--- a/fs/ext4/orphan.c
++++ b/fs/ext4/orphan.c
+@@ -9,6 +9,16 @@
+ #include "ext4_jbd2.h"
+ 
+ #define EXT4_MAX_ORPHAN_FILE_BLOCKS 512
++
++/* Serialize orphan links with raw inode snapshots, including i_prev updates. */
++static void ext4_orphan_set_next(struct inode *inode, __u32 next)
++{
++	struct ext4_inode_info *ei = EXT4_I(inode);
++
++	spin_lock(&ei->i_raw_lock);
++	NEXT_ORPHAN(inode) = next;
++	spin_unlock(&ei->i_raw_lock);
++}
+ 
+ static int ext4_orphan_file_add(handle_t *handle, struct inode *inode)
+ {
+@@ -151,7 +161,7 @@
+ 	if (!NEXT_ORPHAN(inode) || NEXT_ORPHAN(inode) >
+ 	    (le32_to_cpu(sbi->s_es->s_inodes_count))) {
+ 		/* Insert this inode at the head of the on-disk orphan list */
+-		NEXT_ORPHAN(inode) = le32_to_cpu(sbi->s_es->s_last_orphan);
++		ext4_orphan_set_next(inode, le32_to_cpu(sbi->s_es->s_last_orphan));
+ 		lock_buffer(sbi->s_sbh);
+ 		sbi->s_es->s_last_orphan = cpu_to_le32(inode->i_ino);
+ 		ext4_superblock_csum_set(sb);
+@@ -291,13 +301,13 @@
+ 			mutex_unlock(&sbi->s_orphan_lock);
+ 			goto out_brelse;
+ 		}
+-		NEXT_ORPHAN(i_prev) = ino_next;
++		ext4_orphan_set_next(i_prev, ino_next);
+ 		err = ext4_mark_iloc_dirty(handle, i_prev, &iloc2);
+ 		mutex_unlock(&sbi->s_orphan_lock);
+ 	}
+ 	if (err)
+ 		goto out_brelse;
+-	NEXT_ORPHAN(inode) = 0;
++	ext4_orphan_set_next(inode, 0);
+ 	err = ext4_mark_iloc_dirty(handle, inode, &iloc);
+ out_err:
+ 	ext4_std_error(inode->i_sb, err);
+diff --git a/fs/ext4/super.c b/fs/ext4/super.c
+--- a/fs/ext4/super.c
++++ b/fs/ext4/super.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/string.h>
+ #include <linux/fs.h>
+ #include <linux/time.h>
+@@ -77,6 +78,7 @@
+ static int ext4_statfs(struct dentry *dentry, struct kstatfs *buf);
+ static int ext4_unfreeze(struct super_block *sb);
+ static int ext4_freeze(struct super_block *sb);
++static int ext4_memory_freeze(struct super_block *sb, bool enter);
+ static inline int ext2_feature_set_ok(struct super_block *sb);
+ static inline int ext3_feature_set_ok(struct super_block *sb);
+ static void ext4_unregister_li_request(struct super_block *sb);
+@@ -1278,6 +1280,9 @@
+ 	struct ext4_super_block *es = sbi->s_es;
+ 	int aborted = 0;
+ 	int err;
++
++	idax_catalog_destroy(sb);
++	dax_private_release(sbi->s_daxdev);
+ 
+ 	/*
+ 	 * Unregister sysfs before destroying jbd2 journal.
+@@ -1479,6 +1484,9 @@
+ 	INIT_LIST_HEAD(&ei->i_orphan);
+ 	init_rwsem(&ei->xattr_sem);
+ 	init_rwsem(&ei->i_data_sem);
++#ifdef CONFIG_FS_DAX
++	mutex_init(&ei->i_idax_write_check_lock);
++#endif
+ 	inode_init_once(&ei->vfs_inode);
+ 	ext4_fc_init_inode(&ei->vfs_inode);
+ #ifdef CONFIG_FS_ENCRYPTION
+@@ -1634,6 +1642,7 @@
+ 	.put_super	= ext4_put_super,
+ 	.sync_fs	= ext4_sync_fs,
+ 	.freeze_fs	= ext4_freeze,
++	.memory_freeze	= ext4_memory_freeze,
+ 	.unfreeze_fs	= ext4_unfreeze,
+ 	.statfs		= ext4_statfs,
+ 	.show_options	= ext4_show_options,
+@@ -6273,7 +6282,7 @@
+ 	clear_buffer_dirty(sbh);
+ 	sbh->b_end_io = end_buffer_write_sync;
+ 	submit_bh(REQ_OP_WRITE | REQ_SYNC |
+-		  (test_opt(sb, BARRIER) ? REQ_FUA : 0), sbh);
++		  (test_opt(sb, BARRIER) && !READ_ONCE(sb->s_memory_freezer) ? REQ_FUA : 0), sbh);
+ 	wait_on_buffer(sbh);
+ 	if (buffer_write_io_error(sbh)) {
+ 		ext4_msg(sb, KERN_ERR, "I/O error while writing "
+@@ -6404,7 +6413,8 @@
+ 	 */
+ 	if (sbi->s_journal) {
+ 		target = jbd2_get_latest_transaction(sbi->s_journal);
+-		if (wait && sbi->s_journal->j_flags & JBD2_BARRIER &&
++		if (wait && current != READ_ONCE(sb->s_memory_freezer) &&
++		    sbi->s_journal->j_flags & JBD2_BARRIER &&
+ 		    !jbd2_trans_will_send_data_barrier(sbi->s_journal, target))
+ 			needs_barrier = true;
+ 
+@@ -6433,6 +6443,20 @@
+  * state independently. It relies on upper layer to stop all data & metadata
+  * modifications.
+  */
++static int ext4_memory_freeze(struct super_block *sb, bool enter)
++{
++	journal_t *journal = EXT4_SB(sb)->s_journal;
++	if (!journal || !dax_private_inplace(EXT4_SB(sb)->s_daxdev))
++		return -EOPNOTSUPP;
++	write_lock(&journal->j_state_lock);
++	if (enter)
++		journal->j_flags |= JBD2_MEMORY_CUT;
++	else
++		journal->j_flags &= ~JBD2_MEMORY_CUT;
++	write_unlock(&journal->j_state_lock);
++	return 0;
++}
++
+ static int ext4_freeze(struct super_block *sb)
+ {
+ 	int error = 0;
+diff --git a/fs/inode.c b/fs/inode.c
+--- a/fs/inode.c
++++ b/fs/inode.c
+@@ -277,6 +277,8 @@
+ 	mapping->a_ops = &empty_aops;
+ 	mapping->host = inode;
+ 	mapping->flags = 0;
++	mapping->idax_catalog_epoch = 0;
++	mapping->idax_catalog_seq = 0;
+ 	mapping->wb_err = 0;
+ 	atomic_set(&mapping->i_mmap_writable, 0);
+ #ifdef CONFIG_READ_ONLY_THP_FOR_FS
+@@ -2363,12 +2365,13 @@
+ }
+ EXPORT_SYMBOL(current_time);
+ 
+-static int file_update_time_flags(struct file *file, unsigned int flags)
++/* Shared by the update and the idax no-change test. READ_ONCE allows the
++ * latter to observe concurrent timestamp updates under shared i_rwsem. */
++static __always_inline int file_update_time_mask(struct file *file)
+ {
+ 	struct inode *inode = file_inode(file);
+ 	struct timespec64 now, ts;
+ 	int sync_mode = 0;
+-	int ret = 0;
+ 
+ 	/* First try to exhaust all avenues to not sync */
+ 	if (IS_NOCMTIME(inode))
+@@ -2378,14 +2381,33 @@
+ 
+ 	now = current_time(inode);
+ 
+-	ts = inode_get_mtime(inode);
++	ts.tv_sec = READ_ONCE(inode->i_mtime_sec);
++	ts.tv_nsec = READ_ONCE(inode->i_mtime_nsec);
+ 	if (!timespec64_equal(&ts, &now))
+ 		sync_mode |= S_MTIME;
+-	ts = inode_get_ctime(inode);
++	ts.tv_sec = READ_ONCE(inode->i_ctime_sec);
++	ts.tv_nsec = READ_ONCE(inode->i_ctime_nsec) & ~I_CTIME_QUERIED;
+ 	if (!timespec64_equal(&ts, &now))
+ 		sync_mode |= S_CTIME;
+ 	if (IS_I_VERSION(inode) && inode_iversion_need_inc(inode))
+ 		sync_mode |= S_VERSION;
++	return sync_mode;
++}
++
++/* The caller holds i_rwsem at least shared, excluding permission/flag and
++ * layout changes. A false result has the same observation point as the
++ * no-op path in file_modified(); a true result requires serialized recheck. */
++bool file_modified_needed(struct file *file)
++{
++	return !IS_NOSEC(file_inode(file)) || file_update_time_mask(file);
++}
++EXPORT_SYMBOL_GPL(file_modified_needed);
++
++static int file_update_time_flags(struct file *file, unsigned int flags)
++{
++	struct inode *inode = file_inode(file);
++	int sync_mode = file_update_time_mask(file);
++	int ret = 0;
+ 
+ 	if (!sync_mode)
+ 		return 0;
+diff --git a/fs/jbd2/checkpoint.c b/fs/jbd2/checkpoint.c
+--- a/fs/jbd2/checkpoint.c
++++ b/fs/jbd2/checkpoint.c
+@@ -335,7 +335,7 @@
+ 	 * need this to guarantee correctness.  Fortunately
+ 	 * jbd2_cleanup_journal_tail() doesn't get called all that often.
+ 	 */
+-	if (journal->j_flags & JBD2_BARRIER)
++	if (jbd2_persistent_barrier(journal))
+ 		blkdev_issue_flush(journal->j_fs_dev);
+ 
+ 	return __jbd2_update_log_tail(journal, first_tid, blocknr);
+diff --git a/fs/jbd2/commit.c b/fs/jbd2/commit.c
+--- a/fs/jbd2/commit.c
++++ b/fs/jbd2/commit.c
+@@ -149,7 +149,7 @@
+ 	set_buffer_uptodate(bh);
+ 	bh->b_end_io = journal_end_buffer_io_sync;
+ 
+-	if (journal->j_flags & JBD2_BARRIER &&
++	if (jbd2_persistent_barrier(journal) &&
+ 	    !jbd2_has_feature_async_commit(journal))
+ 		write_flags |= REQ_PREFLUSH | REQ_FUA;
+ 
+@@ -774,7 +774,7 @@
+ 	 */
+ 	if ((commit_transaction->t_need_data_flush || update_tail) &&
+ 	    (journal->j_fs_dev != journal->j_dev) &&
+-	    (journal->j_flags & JBD2_BARRIER))
++	    jbd2_persistent_barrier(journal))
+ 		blkdev_issue_flush(journal->j_fs_dev);
+ 
+ 	/* Done it all: now write the commit record asynchronously. */
+@@ -881,7 +881,7 @@
+ 		err = journal_wait_on_commit_record(journal, cbh);
+ 	stats.run.rs_blocks_logged++;
+ 	if (jbd2_has_feature_async_commit(journal) &&
+-	    journal->j_flags & JBD2_BARRIER) {
++	    jbd2_persistent_barrier(journal)) {
+ 		blkdev_issue_flush(journal->j_dev);
+ 	}
+ 
+diff --git a/fs/jbd2/journal.c b/fs/jbd2/journal.c
+--- a/fs/jbd2/journal.c
++++ b/fs/jbd2/journal.c
+@@ -605,7 +605,7 @@
+ 	int ret = 0;
+ 	transaction_t *commit_trans, *running_trans;
+ 
+-	if (!(journal->j_flags & JBD2_BARRIER))
++	if (!jbd2_persistent_barrier(journal))
+ 		return 0;
+ 	read_lock(&journal->j_state_lock);
+ 	/* Transaction already committed? */
+@@ -1799,7 +1799,7 @@
+ 	 * QOS policies, e.g. writeback throttle.
+ 	 */
+ 	write_flags |= JBD2_JOURNAL_REQ_FLAGS;
+-	if (!(journal->j_flags & JBD2_BARRIER))
++	if (!jbd2_persistent_barrier(journal))
+ 		write_flags &= ~(REQ_FUA | REQ_PREFLUSH);
+ 
+ 	trace_jbd2_write_superblock(journal, write_flags);
+diff --git a/fs/super.c b/fs/super.c
+--- a/fs/super.c
++++ b/fs/super.c
+@@ -2064,7 +2064,8 @@
+  * Return: If the freeze was successful zero is returned. If the freeze
+  *         failed a negative error code is returned.
+  */
+-int freeze_super(struct super_block *sb, enum freeze_holder who, const void *freeze_owner)
++static int do_freeze_super(struct super_block *sb, enum freeze_holder who,
++			   const void *freeze_owner, bool memory)
+ {
+ 	int ret;
+ 
+@@ -2076,7 +2077,7 @@
+ 
+ retry:
+ 	if (sb->s_writers.frozen == SB_FREEZE_COMPLETE) {
+-		if (may_freeze(sb, who, freeze_owner))
++		if (!memory && !READ_ONCE(sb->s_memory_freezer) && may_freeze(sb, who, freeze_owner))
+ 			ret = !!WARN_ON_ONCE(freeze_inc(sb, who) == 1);
+ 		else
+ 			ret = -EBUSY;
+@@ -2116,8 +2117,18 @@
+ 	sb_wait_write(sb, SB_FREEZE_PAGEFAULT);
+ 
+ 	/* All writers are done so after syncing there won't be dirty data */
+-	ret = sync_filesystem(sb);
++	ret = 0;
++	if (memory) {
++		WRITE_ONCE(sb->s_memory_freezer, current);
++		ret = sb->s_op->memory_freeze(sb, true);
++	}
++	if (!ret)
++		ret = sync_filesystem(sb);
+ 	if (ret) {
++		if (memory) {
++			sb->s_op->memory_freeze(sb, false);
++			WRITE_ONCE(sb->s_memory_freezer, NULL);
++		}
+ 		sb->s_writers.frozen = SB_UNFROZEN;
+ 		sb_freeze_unlock(sb, SB_FREEZE_PAGEFAULT);
+ 		wake_up_var(&sb->s_writers.frozen);
+@@ -2134,6 +2145,10 @@
+ 		if (ret) {
+ 			printk(KERN_ERR
+ 				"VFS:Filesystem freeze failed\n");
++			if (memory) {
++				sb->s_op->memory_freeze(sb, false);
++				WRITE_ONCE(sb->s_memory_freezer, NULL);
++			}
+ 			sb->s_writers.frozen = SB_UNFROZEN;
+ 			sb_freeze_unlock(sb, SB_FREEZE_FS);
+ 			wake_up_var(&sb->s_writers.frozen);
+@@ -2153,7 +2168,21 @@
+ 	super_unlock_excl(sb);
+ 	return 0;
+ }
++int freeze_super(struct super_block *sb, enum freeze_holder who, const void *owner)
++{
++	return do_freeze_super(sb, who, owner, false);
++}
+ EXPORT_SYMBOL(freeze_super);
++
++/* The filesystem callback brackets only the frozen memory cut. Ordinary
++ * block flushes and explicit fsync retain their persistent completion. */
++int freeze_super_memory(struct super_block *sb)
++{
++	if (!sb->s_op->memory_freeze || sb_rdonly(sb))
++		return -EOPNOTSUPP;
++	return do_freeze_super(sb, FREEZE_HOLDER_USERSPACE, NULL, true);
++}
++EXPORT_SYMBOL_GPL(freeze_super_memory);
+ 
+ /*
+  * Undoes the effect of a freeze_super_locked call.  If the filesystem is
+@@ -2198,6 +2227,10 @@
+ 		}
+ 	}
+ 
++	if (READ_ONCE(sb->s_memory_freezer)) {
++		sb->s_op->memory_freeze(sb, false);
++		WRITE_ONCE(sb->s_memory_freezer, NULL);
++	}
+ 	sb->s_writers.frozen = SB_UNFROZEN;
+ 	sb->s_writers.freeze_owner = NULL;
+ 	wake_up_var(&sb->s_writers.frozen);
+diff --git a/include/linux/dax.h b/include/linux/dax.h
+--- a/include/linux/dax.h
++++ b/include/linux/dax.h
+@@ -19,7 +19,27 @@
+ 	DAX_RECOVERY_WRITE,
+ };
+ 
++#define DAX_PRIVATE_WRITE_PAGES 64
++
++struct dax_write_buffer {
++	void *data;
++	size_t length;
++};
++
++struct dax_mmap_event {
++	struct address_space *mapping;
++	pgoff_t index;
++	u64 logical, lookup_ns, install_ns, copy_ns;
++	bool private_page, fault, installed;
++};
++
+ struct dax_operations {
++	bool (*mmap_profile)(struct dax_device *);
++	int (*mmap_update)(struct dax_device *, struct address_space *, pgoff_t,
++			unsigned int, struct page **);
++	void (*mmap_event)(struct dax_device *, const struct dax_mmap_event *);
++	/* Immutable physical pages may belong to independent inode mappings. */
++	bool shared;
+ 	/*
+ 	 * direct_access: translate a device-relative
+ 	 * logical-page-offset into an absolute physical pfn. Return the
+@@ -35,6 +55,27 @@
+ 	 */
+ 	size_t (*recovery_write)(struct dax_device *dax_dev, pgoff_t pgoff,
+ 			void *addr, size_t bytes, struct iov_iter *iter);
++	/* Experimental page COW: -ENODATA on read selects shared DAX.
++	 * Private folios never enter a DAX inode's exceptional-entry array. */
++	ssize_t (*private_rw)(struct dax_device *, u64, size_t, struct iov_iter *,
++			struct address_space *, loff_t, u64);
++	ssize_t (*private_write)(struct dax_device *, u64, size_t, const void *,
++			struct address_space *, loff_t, u64, struct page **, bool *);
++	/* File offset cache, valid only for the supplied filesystem layout cookie. */
++	ssize_t (*private_cached_rw)(struct dax_device *, struct address_space *,
++			loff_t, size_t, struct iov_iter *, u64, struct dax_write_buffer *);
++	int (*private_zero)(struct dax_device *, u64, size_t);
++	bool (*has_private)(struct dax_device *);
++	bool (*private_inplace)(struct dax_device *);
++	void (*private_cache_map)(struct dax_device *, struct address_space *,
++			loff_t, u64, u64, size_t);
++	int (*private_page)(struct dax_device *, u64, bool, struct page **);
++	int (*private_flush)(struct dax_device *);
++	int (*private_sync)(struct dax_device *, u64, u64, bool);
++	int (*private_track)(struct dax_device *, struct address_space *, pgoff_t, struct page *, u64);
++	void (*private_unmap)(struct dax_device *, struct address_space *, pgoff_t, pgoff_t);
++	void (*private_release)(struct dax_device *);
++	void (*private_fault)(struct dax_device *, bool);
+ };
+ 
+ struct dax_holder_operations {
+@@ -50,6 +91,7 @@
+ };
+ 
+ #if IS_ENABLED(CONFIG_DAX)
++bool dax_device_is_shared(struct dax_device *dax_dev);
+ struct dax_device *alloc_dax(void *private, const struct dax_operations *ops);
+ void *dax_holder(struct dax_device *dax_dev);
+ void put_dax(struct dax_device *dax_dev);
+@@ -60,6 +102,34 @@
+ void set_dax_nocache(struct dax_device *dax_dev);
+ void set_dax_nomc(struct dax_device *dax_dev);
+ void set_dax_synchronous(struct dax_device *dax_dev);
++bool dax_has_private(struct dax_device *dax_dev);
++bool dax_private_inplace(struct dax_device *dax_dev);
++void dax_private_cache_map(struct dax_device *, struct address_space *,
++		loff_t, u64, u64, size_t);
++ssize_t dax_private_write(struct dax_device *, u64, size_t, const void *,
++		struct address_space *, loff_t, u64, struct page **, bool *);
++ssize_t dax_private_rw(struct dax_device *dax_dev, u64 pos, size_t len,
++		struct iov_iter *iter, struct address_space *, loff_t, u64);
++ssize_t dax_private_cached_staged_rw(struct dax_device *, struct address_space *,
++		loff_t, size_t, struct iov_iter *, u64, struct dax_write_buffer *);
++ssize_t dax_private_cached_rw(struct dax_device *, struct address_space *,
++		loff_t, size_t, struct iov_iter *, u64);
++int dax_private_zero(struct dax_device *dax_dev, u64 pos, size_t len);
++int dax_private_page(struct dax_device *, u64, bool, struct page **);
++int dax_private_flush(struct dax_device *);
++int dax_private_sync(struct dax_device *, u64, u64, bool);
++int dax_private_fsync(struct inode *, loff_t, loff_t, const struct iomap_ops *);
++int dax_private_track(struct dax_device *, struct address_space *, pgoff_t, struct page *, u64);
++void dax_private_unmap(struct dax_device *, struct address_space *, pgoff_t, pgoff_t);
++void dax_private_release(struct dax_device *);
++void dax_private_fault(struct dax_device *, bool);
++bool dax_mmap_profile(struct dax_device *);
++int dax_mmap_update(struct dax_device *, struct address_space *, pgoff_t,
++		unsigned int, struct page **);
++void dax_mmap_event(struct dax_device *, const struct dax_mmap_event *);
++int dax_private_quiesce(struct super_block *, u64 *);
++vm_fault_t dax_hybrid_fault(struct vm_fault *, unsigned long *, int *,
++		const struct iomap_ops *);
+ size_t dax_recovery_write(struct dax_device *dax_dev, pgoff_t pgoff,
+ 		void *addr, size_t bytes, struct iov_iter *i);
+ /*
+@@ -76,6 +146,10 @@
+ 	return dax_synchronous(dax_dev);
+ }
+ #else
++static inline bool dax_device_is_shared(struct dax_device *dax_dev)
++{
++	return false;
++}
+ static inline void *dax_holder(struct dax_device *dax_dev)
+ {
+ 	return NULL;
+@@ -116,6 +190,26 @@
+ 					    struct dax_device *dax_dev)
+ {
+ 	return !(vm_flags & VM_SYNC);
++}
++static inline bool dax_has_private(struct dax_device *dax_dev)
++{
++	return false;
++}
++static inline bool dax_private_inplace(struct dax_device *dev) { return false; }
++static inline void dax_private_release(struct dax_device *dev) { }
++static inline int dax_private_flush(struct dax_device *dev)
++{
++	return 0;
++}
++static inline int dax_private_sync(struct dax_device *dev, u64 pos,
++		u64 len, bool sync)
++{
++	return 0;
++}
++static inline int dax_private_fsync(struct inode *inode, loff_t start,
++		loff_t end, const struct iomap_ops *ops)
++{
++	return 0;
+ }
+ static inline size_t dax_recovery_write(struct dax_device *dax_dev,
+ 		pgoff_t pgoff, void *addr, size_t bytes, struct iov_iter *i)
+@@ -151,6 +245,9 @@
+ #endif /* CONFIG_BLOCK && CONFIG_FS_DAX */
+ 
+ #if IS_ENABLED(CONFIG_FS_DAX)
++int dax_idax_prepare(struct address_space *, pgoff_t);
++int dax_idax_transition(struct address_space *, pgoff_t, struct page *, struct page *, bool *);
++void dax_idax_remove(struct address_space *, pgoff_t, struct page *);
+ int dax_writeback_mapping_range(struct address_space *mapping,
+ 		struct dax_device *dax_dev, struct writeback_control *wbc);
+ 
+diff --git a/include/linux/fs.h b/include/linux/fs.h
+--- a/include/linux/fs.h
++++ b/include/linux/fs.h
+@@ -479,6 +479,9 @@
+ #endif
+ 	struct rb_root_cached	i_mmap;
+ 	unsigned long		nrpages;
++	unsigned long		nr_shared; /* immutable IDAX cache entries */
++	u64			idax_catalog_epoch;
++	u64			idax_catalog_seq;
+ 	pgoff_t			writeback_index;
+ 	const struct address_space_operations *a_ops;
+ 	unsigned long		flags;
+@@ -1216,6 +1219,7 @@
+ 	unsigned short order;
+ 	unsigned short mmap_miss;
+ 	loff_t prev_pos;
++	u64 idax_stream; /* atomic next-page/window; independent of readahead */
+ };
+ 
+ /*
+@@ -1986,6 +1990,7 @@
+ 	{ return wrap_directory_iterator(file, ctx, x); }
+ 
+ struct inode_operations {
++	int (*idax_map)(struct inode *, u64, u64, u64 *, u64 *);
+ 	struct dentry * (*lookup) (struct inode *,struct dentry *, unsigned int);
+ 	const char * (*get_link) (struct dentry *, struct inode *, struct delayed_call *);
+ 	int (*permission) (struct mnt_idmap *, struct inode *, int);
+@@ -2257,6 +2262,7 @@
+ }
+ 
+ extern int file_modified(struct file *file);
++bool file_modified_needed(struct file *file);
+ int kiocb_modified(struct kiocb *iocb);
+ 
+ int sync_inode_metadata(struct inode *inode, int wait);
+diff --git a/include/linux/fs/super.h b/include/linux/fs/super.h
+--- a/include/linux/fs/super.h
++++ b/include/linux/fs/super.h
+@@ -232,6 +232,7 @@
+ 
+ int freeze_super(struct super_block *super, enum freeze_holder who,
+ 		 const void *freeze_owner);
++int freeze_super_memory(struct super_block *super);
+ int thaw_super(struct super_block *super, enum freeze_holder who,
+ 	       const void *freeze_owner);
+ 
+diff --git a/include/linux/fs/super_types.h b/include/linux/fs/super_types.h
+--- a/include/linux/fs/super_types.h
++++ b/include/linux/fs/super_types.h
+@@ -92,6 +92,7 @@
+ 	int (*freeze_super)(struct super_block *sb, enum freeze_holder who,
+ 			    const void *owner);
+ 	int (*freeze_fs)(struct super_block *sb);
++	int (*memory_freeze)(struct super_block *sb, bool enter);
+ 	int (*thaw_super)(struct super_block *sb, enum freeze_holder who,
+ 			  const void *owner);
+ 	int (*unfreeze_fs)(struct super_block *sb);
+@@ -128,6 +129,7 @@
+ 
+ struct super_block {
+ 	struct list_head			s_list;		/* Keep this first */
++	void *s_idax_catalog; /* mount-scoped immutable source manifest */
+ 	dev_t					s_dev;		/* search index; _not_ kdev_t */
+ 	unsigned char				s_blocksize_bits;
+ 	unsigned long				s_blocksize;
+@@ -170,6 +172,7 @@
+ 	struct quota_info			s_dquot;	/* Diskquota specific options */
+ 
+ 	struct sb_writers			s_writers;
++	struct task_struct		*s_memory_freezer;
+ 
+ 	/*
+ 	 * Keep s_fs_info, s_time_gran, s_fsnotify_mask, and
+diff --git a/include/linux/jbd2.h b/include/linux/jbd2.h
+--- a/include/linux/jbd2.h
++++ b/include/linux/jbd2.h
+@@ -1391,6 +1391,13 @@
+ 						 * logging area */
+ #define JBD2_FAST_COMMIT_ONGOING	0x100	/* Fast commit is ongoing */
+ #define JBD2_FULL_COMMIT_ONGOING	0x200	/* Full commit is ongoing */
++#define JBD2_MEMORY_CUT	0x400	/* Frozen resident block view */
++
++static inline bool jbd2_persistent_barrier(journal_t *journal)
++{
++	unsigned long flags = READ_ONCE(journal->j_flags);
++	return (flags & (JBD2_BARRIER | JBD2_MEMORY_CUT)) == JBD2_BARRIER;
++}
+ #define JBD2_JOURNAL_FLUSH_DISCARD	0x0001
+ #define JBD2_JOURNAL_FLUSH_ZEROOUT	0x0002
+ #define JBD2_JOURNAL_FLUSH_VALID	(JBD2_JOURNAL_FLUSH_DISCARD | \
+@@ -1678,7 +1685,7 @@
+ 
+ static inline int is_journal_aborted(journal_t *journal)
+ {
+-	return journal->j_flags & JBD2_ABORT;
++	return READ_ONCE(journal->j_flags) & JBD2_ABORT;
+ }
+ 
+ static inline int is_handle_aborted(handle_t *handle)
+diff --git a/include/linux/pagemap.h b/include/linux/pagemap.h
+--- a/include/linux/pagemap.h
++++ b/include/linux/pagemap.h
+@@ -173,6 +173,12 @@
+ 	 * cache. Make inodes shrinkable regardless of cache state.
+ 	 */
+ 	if (IS_ENABLED(CONFIG_HIGHMEM))
++		return true;
++
++	/* Native immutable entries have no LRU folios or workingset shadow
++	 * nodes. Let the inode shrinker invalidate them under memory pressure
++	 * once the mapping contains no ordinary page-cache folios. */
++	if (!READ_ONCE(mapping->nrpages) && READ_ONCE(mapping->nr_shared))
+ 		return true;
+ 
+ 	/* Cache completely empty? Shrink away. */
+@@ -212,10 +218,17 @@
+ 				   account usage to user cgroups */
+ 	AS_NO_DATA_INTEGRITY = 11, /* no data integrity guarantees */
+ 	/* Bits 16-25 are used for FOLIO_ORDER */
++	AS_IDAX_NATIVE = 12, /* values are immutable source references, never shadows */
++
+ 	AS_FOLIO_ORDER_BITS = 5,
+ 	AS_FOLIO_ORDER_MIN = 16,
+ 	AS_FOLIO_ORDER_MAX = AS_FOLIO_ORDER_MIN + AS_FOLIO_ORDER_BITS,
+ };
++
++static inline bool mapping_idax_native(const struct address_space *mapping)
++{
++	return IS_ENABLED(CONFIG_IDAX) && test_bit(AS_IDAX_NATIVE, &mapping->flags);
++}
+ 
+ #define AS_FOLIO_ORDER_BITS_MASK ((1u << AS_FOLIO_ORDER_BITS) - 1)
+ #define AS_FOLIO_ORDER_MIN_MASK (AS_FOLIO_ORDER_BITS_MASK << AS_FOLIO_ORDER_MIN)

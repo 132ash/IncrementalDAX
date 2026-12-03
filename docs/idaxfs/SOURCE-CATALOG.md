@@ -1,82 +1,47 @@
-# 来源清单与启动
+# 共享块索引与来源定位
 
-清单回答“某个文件偏移当前来自哪个封存层”。例如 A 提供文件的三页，B 覆盖第 1 页，C 覆盖第 2 页，C 的清单依次指向 A 第 0 页、B 第 1 页、C 第 2 页。文件内容留在原封存层，访问通过清单找到最新可见范围。
+当前来源定位分两步：ext4 将文件偏移映射为逻辑磁盘块，共享只读块索引再将逻辑块映射为封存来源。启动仅关联索引根和来源表；文件布局在 guest 实际 read/fault 时解析。
 
-## 1. 镜像准备与运行时加载
+## 持久索引与私有状态
 
-镜像封存后，先获取文件 inode、代次、大小、FIEMAP 和训练范围，再用封存来源索引完成一次来源解析。编译器输出 `base.prepared`，同时逐字段比较旧解析结果，并按文件逻辑范围直接比较原镜像与来源文件的正文。
+| 状态 | 组织方式 | 生命周期 |
+| --- | --- | --- |
+| 封存正文 | 保留原 data 文件 inode 与 payload 偏移 | 仍有版本或映射引用时保留 |
+| 共享索引节点 | 4 KiB 只读 radix 节点，每节点 512 个条目 | 多个版本和 VM 复用未变节点 |
+| 版本根 | 根条目、深度、代次、磁盘长度及来源表 | 每次持久 checkpoint 发布一个版本 |
+| guest 根描述 | 来源槽到 binding/generation 的关联、可写覆盖 | 当前 VM 私有 |
+| 文件解析缓存 | inode 代次、当前请求窗口、修改范围 | 随访问建立，按变化或回收失效 |
 
-启动打开只读产物，检查格式和策略，核对每个封存层的 UUID、大小及 header/trailer 原始字节，然后打开本机来源 FD、绑定虚拟范围、发布文件记录和训练登记范围。来源坐标在加载时关联到本次 VM 的 binding 和 aperture。
+当前格式为正文来源和节点文件各提供最多 256 个槽位，不再可达的槽位可以复用。索引条目表示下级节点、正文位置或无正文范围。查找时在一个节点窗口内合并相邻且来源连续的终结项，减少重复树遍历。文件请求与 ext4 extent、来源边界相交；私有修改覆盖始终优先。
 
-文件内容、训练输入、封存层顺序或共享策略变化时重新编译。`artifact_generation` 是随机生成的产物代次；来源身份使用封存层自身的 UUID 和元数据。文件复制和挂载路径变化保留该身份，运行时 device/inode 从打开的 FD 获取。
+[guest 查询实现](../linux/idax/native_block.inc)限制一次解析范围为 64 MiB。小于 512 KiB 的文件可一次解析完整文件，后续访问复用结果。文件代次、根代次及变化标记共同决定缓存有效性；未修改文件的解析缓存可跨根复用。
 
-## 2. 磁盘容器
+## 启动关联
 
-所有整数使用小端序。容器头为 `<8sIIQQ>`，共 32 字节。
+控制器通过 `block-root` 获取根描述、来源 FD 和可写覆盖，以有界批次发送到 guest。guest 先建立待提交根，关联来源后一次提交；失败则撤销待提交状态。根 ioctl 在持锁前复制用户缓冲区，来源关联统一采用设备锁到 catalog 锁的顺序。
 
-| 字段 | 含义 |
-| --- | --- |
-| magic | `IDAXPRE1` |
-| version / flags | `1 / 0` |
-| metadata_bytes | 后续 JSON 元数据字节数，最大 16 MiB |
-| base_bytes | 紧凑基础区字节数 |
+当前配置的 `block_index=true`。已有离线文件布局与 prepared 文件仍由实验输入工具使用，运行时共享初始化的文件记录数为 **0**。增加 1,000 或 10,000 个未访问文件时，该计数保持为 0。
 
-容器长度必须等于 `32 + metadata_bytes + base_bytes`，整个文件最大 1 GiB，文件模式为只读。元数据包含镜像逻辑大小、产物代次、策略、来源表、来源窗口、文件数、批次索引、训练 inode、训练小节、密度范围、共享小节引用数和初始空记录数量。
+## 增量发布
 
-来源表逐层保存文件大小、LSMT UUID、390 字节 header 和 trailer 的原始字节表示。来源窗口为 `[source_ordinal, file_offset, length]`。最终配置对每个封存层建立一个虚拟范围；范围覆盖该层所有合格文件页所在的区间。实际共享页和训练登记范围由文件 extent 与训练小节表确定。
+checkpoint 先持久封存当前 upper，再在共享块索引中复制发生变化的路径。未变节点和正文继续复用，父根供保留快照使用。新根发布成功后，guest 更新来源关联。
 
-基础区沿用 `IDAXCAT1` 紧凑布局：
+没有文件变化、已有读取根不存在初始可写覆盖时，guest 保留原读取根及映射引用；磁盘版本仍发布新根。控制器单独保留 guest 实际使用的读取根，直到下一次关联或 VM 退出。关联异常会标记根状态不确定，下次强制重新关联。
 
-- 头部 `<8sQQ>`：magic、版本 `1`、相对于基础区的索引偏移。
-- 文件记录 `<4Q>`：inode、文件代次、文件大小、extent 数。
-- extent `<5Q>`：文件逻辑偏移、来源文件偏移、长度、来源窗口序号、窗口代次 `1`。
-- 尾部索引 `<QQ>`：按 inode 严格递增排列的 inode 与记录偏移。
+32 代实验每轮覆盖 64 KiB、保留第 1 代及最新两个切点。第 8 / 32 代索引深度均为 3，各写入 9 个节点；当前可达节点为 15 / 16，节点文件为 2 / 3。正文来源数为 9 / 33，包含当前磁盘根仍引用的 ext4 日志块。版本成本见[机制数据](../performance/data/mechanisms/README.md)。
 
-加载器检查头部、索引连续性、完整记录边界、批次一致性、页对齐、文件范围、来源范围和代次。基础区通过只读 mmap 保存；索引和记录在原映射中查询。实例只保留运行时坐标、训练/范围状态及本代变化的紧凑增量。
+## 当前集合与批量范围
 
-## 3. 二进制发布
+内核分别维护本代变化、活跃 mapping 和普通驻留页集合。写入、截短、删除重建、共享转换和回收更新这些集合；最后一个普通页退出时清除相应驻留状态。checkpoint 查询沿 inode/page/epoch 游标返回当前范围，避免遍历全部历史访问文件。
 
-控制通道先发送 `catalog-load` 命令和负载长度，再发送 `CATALOG` 二进制帧。每帧最多 8,192 条文件记录、2 MiB 记录数据和 1,024 个来源窗口。
+范围导出将连续页合并；输出数组填满后仍能扩展最后一条连续范围，遇到下一条新范围时保留游标。单条范围在遍历时限制为 64 MiB。handoff 与热范围记录直接使用内核返回的范围，逐 inode 用户态打开次数为 0。
 
-帧头 `<8s4I>` 包含 `IDAXRPC1`、版本 `1`、记录数、窗口数和记录数据字节数。每个窗口使用 `<5Q>` 保存运行时 binding、binding 代次、aperture 起点、来源文件起点和长度。后续记录数据直接取自只读基础区。
+固定 100 个待交接文件，历史访问从 1,000 增至 10,000 时，IDAX 范围查询分别为 4.236 / 1.901 ms，checkpoint 为 57.506 / 53.430 ms；10,000 个历史文件、1,000 个待交接文件时分别为 5.210 / 172.103 ms。该机制组每场景一对测量，见[范围与访问数据](../performance/data/mechanisms/README.md)。
 
-guest 先验证整帧，再在有界缓冲内换算 extent 坐标，构造记录指针数组并调用现有 `0xc0204931` 发布 ioctl。内核 ABI 沿用现有实现。训练登记使用一次小规模 seed 发布，文件记录使用二进制批次；最终应用输入共两次发布往返。
+## 版本与资源回收
 
-## 4. 初始普通状态与增量
+[BlockGC](../linux/qemu/native_block_gc.py)同时保护活跃磁盘根、guest 读取根和保留切点。不可变根的可达集合可以缓存，活跃配置变化时重新读取。本会话新发布的文件才进入删除候选；回收前核对 inode 身份，并取得排他文件锁。
 
-初始无共享范围的文件使用默认普通路径。训练小文件继续保留共享记录。文件变大、截短、删除、重建或来源变化后，checkpoint 读取本代变化并发布明确的新记录；空 extent 增量覆盖旧范围。
+每轮默认检查最多 64 个候选文件，成功删除后同步目录。32 代实验的额外正文复制及 GC 积压均为 0。保留更多切点会增加可达来源；上限由仍存活的版本与内容决定。
 
-`PreparedRecords` 的查询顺序为本代增量、只读基础区。fork 共享基础映射和来源坐标，复制小规模增量表。`save_prepared_state` 保存基础路径、产物代次、策略、运行时坐标、增量及范围状态；`restore_prepared_state` 重新验证基础产物并恢复控制器状态。三代生命周期测试从磁盘分别恢复 B/C 控制器状态和完整 VM。
-
-## 5. 离线命令
-
-以下命令在 `incremental-dax` 中执行。`base-manifest.json` 来自冻结文件系统上的 `catalog-layouts`；主矩阵的该文件可直接复用。产物输出使用新路径。
-
-```bash
-python3 performance/scripts/startup_catalog.py compile \
-  --manifest performance/data/20261129-startup-preparation/final/app/app/base-manifest.json \
-  --raw build/memory-layout-files/base.ext4 \
-  --packed build/memory-layout-files/packed \
-  --output build/startup-app/base.prepared
-
-python3 performance/scripts/startup_catalog.py inspect \
-  --raw build/memory-layout-files/base.ext4 \
-  --packed build/memory-layout-files/packed \
-  --output build/startup-app/base.prepared
-```
-
-默认参数为 512 KiB 小文件阈值、训练范围登记、自适应来源策略、64 KiB 提示、策略缓存、按封存层合并虚拟绑定和初始空记录缺省。`--keep-empty` 与 `--source-bindings windows` 保留对应开发对照。
-
-`memory_fixture.py` 支持通过 `--catalog`、`--manifest` 将产物放入应用 fixture，通过 `--output` 指定新磁盘路径。`demand_fanout.py` 自动复用 fixture 中的 `base-manifest.json` 和 `base.prepared`。启动样本仍逐次清除清单与正文缓存，并保存驻留核对。
-
-主要实现：[prepared_catalog.py](../linux/qemu/prepared_catalog.py)、[native_catalog.py](../linux/qemu/native_catalog.py)、[catalog_wire.py](../benchmarks/support/catalog_wire.py)、[demand_catalog_guest.py](../performance/scripts/demand_catalog_guest.py)。
-
-## 6. 当前规模与取舍
-
-Xarray 输入有 50,360 个路径、34,280 个独立 inode。最终策略保留 2,142 条共享记录，32,138 条初始普通记录由默认普通路径表达。只读产物为 243,355 B，其中索引 34,272 B；每个 VM 保存运行时关联和小规模变化记录。
-
-启动时按封存层合并虚拟绑定，应用输入从 183 个绑定降为 1 个；训练小节的设备描述覆盖保持一致。发布由 134 次 JSON 往返减为一次训练范围登记、一次二进制记录发布。初始设备描述为 5.844 MiB，工具结束后为 7.250 MiB。
-
-完整共享初始化从 1126.311 ms 降至 112.838 ms。离线目录发现/FIEMAP 为 29.796 s，编译 300.121 ms，直接字节核验 19.761 s；这些成本在一份镜像准备时支付，可供多次启动复用。完整数据见[性能总结](../performance/RESULTS.md)。
-
-当前变化记录按 inode 的最小/最大修改位置保存，checkpoint 查询变化 inode 的布局并在冻结期间发布。进一步缩小到离散修改区间、解冻后完成来源解析，可以继续减少暂停。
+源码：[共享块索引](../dependencies/agentenv.patch)、[根关联](../linux/qemu/native_block.py)、[范围查询](../linux/idax/native_ranges.inc)。

@@ -1,9 +1,8 @@
 # Unified-diff context prefixes intentionally precede kernel tabs/blank lines.
 linux/patches/*.patch -whitespace
-linux/patches/migrations/*.patch -whitespace
 linux/host-kvm/*.patch -whitespace
 benchmarks/fixtures/agentenv/*.patch -whitespace
-# Generated tables and validation logs retain their original formatting.
+dependencies/*.patch -whitespace
+# Published summary tables retain their original formatting.
 performance/data/**/*.csv whitespace=cr-at-eol
-performance/data/**/*.log -whitespace
 performance/data/*.svg -whitespace

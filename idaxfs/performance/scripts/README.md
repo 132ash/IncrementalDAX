@@ -1,21 +1,26 @@
-# 实验脚本
-
-仅保留最终 checkpoint、最近轮正交对比、输入构造及其运行依赖。完整输出写入 `results/`；可提交测量的范围见[数据索引](../data/README.md)。
+# 性能脚本
 
 | 入口 | 用途 |
 | --- | --- |
-| `checkpoint_final_lab.py`、`demand_fanout_lab.py` | C0/C1/O 最终矩阵，以及 app、读、分支和生命周期的隔离 L1 实验 |
-| `checkpoint_results.py`、`checkpoint_regressions.py` | checkpoint 逐轨迹/逐工具轮统计及独立读写回归 |
-| `consolidated_report.py`、`startup_acceptance.py`、`memory_results.py` | 最近轮启动、内存、冷/热读、稀疏读和分支的配对统计 |
-| `memory_suite.py` | 内存矩阵、消融、观察与长期运行 |
-| `checkpoint_fixture_disk.py`、`memory_layout.py`、`memory_fixture.py`、`startup_catalog.py` | 合成输入、文件布局、应用打包盘和离线清单 |
-| `sparse_agent_images.py`、`sparse_agent_prepare.py` | 从固定任务定义准备应用镜像 |
-| `checkpoint_freeze.py`、`checkpoint_audit.py` | 冻结实现；审计新实验完整输出中的实际源码副本 |
+| `core_agent_prepare.py` | 创建测量副本，逐字节验证生产文件并编译核对 guest 页结构偏移 |
+| `core_agent_suite.py` | IDAX / OverlayBD，4 / 7 条 rollout，两种顺序配对及独立 I/O 回放 |
+| `rl_rollout.py` | 按所选路径执行 GRPO、BPO、并发 TVCache，记录完整保存与 restore |
+| `demand_fanout_lab.py` / `demand_fanout.py` | 隔离 L1、固定资源、传递路径数与采集选项 |
+| `core_agent_report.py` | 读取原始记录，生成指标 CSV、覆盖和字节比较审计 |
+| `agent_io_reconcile.py` | 核对完整压缩 trace 的调用总数，补入已删除临时文件的注记格式 |
+| `core_agent_plot.py` | 从完整正常样本生成指标比值 PNG / SVG |
+| `core_agent_document.py` | 从 CSV 生成可读结果和逐项范围 |
+| `agent_cache_observer.py` / `memory.py` | guest 文件页到 host PFN 的映射、去重和总内存观察 |
+| `benchmarks/support/agent_cache.py` | guest 普通文件页、目录页和块设备缓冲页分类 |
+| `benchmarks/support/agent_io.py` | 普通文件 syscall 及 guest 块设备统计 |
+| `lightweight_cpu.py` | 固定 2.8 GHz，记录并恢复 CPU 设置 |
 
-`demand_fanout.py`、`demand_branch.py`、`checkpoint_trajectory.py`、`checkpoint_faults.py`、`checkpoint_write.py` 等负责 L1 内执行；guest、清单、准备控制、内存观察和生命周期模块由这些入口调用。
+运行命令和指标定义见[实验指南](../TESTING.md)。在 `incremental-dax/` 下复算：
 
-`native_e1.py`、`native_e2.py`、`native_stages.py`、`sparse_agent.py`、`prepare.py` 等仍提供当前运行器使用的 VM、后端、输入或计时函数，因此保留。C probe 与 guest 模块也是运行依赖。旧池路线及较早 native 的独立运行、报告和诊断入口已删除。
+```bash
+/usr/bin/python3 performance/scripts/core_agent_report.py
+/usr/bin/python3 performance/scripts/core_agent_plot.py
+/usr/bin/python3 performance/scripts/core_agent_document.py
+```
 
-`tests/` 保留当前清单、绑定、恢复、FD、写回、PFN 计量和清理检查；被删除旧入口专用的测试一并移除。底层 VM 和通道实现位于 `benchmarks/support/` 与 `tests/guest/shared/`。
-
-复现：[checkpoint](../../improvement/20261129-checkpoint-latency/TESTING.md) · [启动/内存/读路径](../TESTING.md)。
+`experiment_support.py` 提供输入核对和固定实现复制；`lightweight_k1.py`、`lightweight_k2.py`、`lightweight_k3.py` 保留当前机制检查。其余保留模块由运行器、报告或单元测试引用。历史阶段驱动与旧结果生成脚本已移除。

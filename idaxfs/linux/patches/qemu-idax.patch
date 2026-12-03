@@ -1,0 +1,229 @@
+diff --git a/accel/kvm/kvm-all.c b/accel/kvm/kvm-all.c
+--- a/accel/kvm/kvm-all.c
++++ b/accel/kvm/kvm-all.c
+@@ -286,6 +286,123 @@
+     }
+     kvm_slots_unlock();
+ 
++    return ret;
++}
++
++struct kvm_idax_source_args { uint64_t index, generation, gpa, size, flags; };
++#define KVM_IDAX_SOURCE _IOW(KVMIO, 0xe1, struct kvm_idax_source_args)
++
++int kvm_idax_source(uint64_t index, uint64_t generation, uint64_t gpa,
++                    uint64_t size, bool remove)
++{
++    struct kvm_idax_source_args a = { index, generation, gpa, size, remove };
++    return kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
++}
++
++int kvm_idax_source_policy(uint64_t index, uint64_t generation, bool bounded)
++{
++    struct kvm_idax_source_args a = { index, generation, 0, bounded, 2 };
++    return kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
++}
++
++int kvm_idax_source_hint(uint64_t index, uint64_t generation, uint64_t gpa, uint64_t size)
++{
++    struct kvm_idax_source_args a = { index, generation, gpa, size, 3 };
++    return kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
++}
++
++int kvm_idax_hint_update(uint64_t index, uint64_t generation, uint64_t gpa,
++                         uint64_t size, unsigned int operation)
++{
++    struct kvm_idax_source_args a = { index, generation, gpa, size, operation };
++    return kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
++}
++
++int kvm_idax_hint_stats(uint64_t values[8])
++{
++    struct kvm_idax_source_args a = { .flags = 5 };
++    int ret = kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
++    if (!ret) {
++        values[0] = a.index; values[1] = a.generation;
++        values[2] = a.gpa; values[3] = a.size; values[4] = a.flags;
++        a.flags = 9;
++        ret = kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
++        if (!ret) {
++            values[5] = a.index; values[6] = a.generation; values[7] = a.gpa;
++        }
++    }
++    return ret;
++}
++
++int kvm_idax_hint_export(uint64_t (*rows)[4], unsigned int capacity)
++{
++    struct kvm_idax_source_args a = { .index = capacity,
++        .generation = (uintptr_t)rows, .flags = 10 };
++    int ret = kvm_vm_ioctl(kvm_state, KVM_IDAX_SOURCE, &a);
++    if (ret) return ret;
++    return a.index <= capacity ? a.index : -EOVERFLOW;
++}
++
++/* Private ABI shared with linux/host-kvm/0001-idax-seal-slot.patch. */
++#define KVM_CAP_IDAX_SEAL 0x49444158
++struct kvm_idax_seal {
++    uint32_t slot, flags;
++    uint64_t guest_phys_addr, userspace_addr, memory_size, epoch;
++};
++#define KVM_IDAX_SEAL _IOW(KVMIO, 0xe0, struct kvm_idax_seal)
++
++int kvm_idax_seal_memory(MemoryRegion *mr, uint64_t epoch)
++{
++    KVMState *s = kvm_state;
++    uintptr_t start = (uintptr_t)memory_region_get_ram_ptr(mr);
++    uint64_t size = memory_region_size(mr);
++    int a, i, ret = 0, found = 0;
++
++    if (!kvm_enabled() || kvm_check_extension(s, KVM_CAP_IDAX_SEAL) != 1) {
++        return -ENOTSUP;
++    }
++    kvm_slots_lock();
++    /* Include every registered address-space alias of the same RAM region. */
++    for (a = 0; a < s->nr_as && !ret; a++) {
++        KVMMemoryListener *kml = s->as[a].ml;
++        if (!kml) {
++            continue;
++        }
++        for (i = 0; i < s->nr_slots; i++) {
++            KVMSlot *slot = &kml->slots[i];
++            uintptr_t hva = (uintptr_t)slot->ram;
++            if (!slot->memory_size || hva < start || hva - start >= size) {
++                continue;
++            }
++            if (slot->memory_size > size - (hva - start)) {
++                ret = -EINVAL;
++                break;
++            }
++            struct kvm_idax_seal seal = {
++                .slot = slot->slot | (kml->as_id << 16),
++                .guest_phys_addr = slot->start_addr,
++                .userspace_addr = hva, .memory_size = slot->memory_size,
++                .epoch = epoch,
++            };
++            ret = kvm_vm_ioctl(s, KVM_IDAX_SEAL, &seal);
++            if (ret) {
++                break;
++            }
++            slot->flags |= KVM_MEM_READONLY;
++            slot->old_flags = slot->flags;
++            slot->idax_seal_pending = true;
++            found++;
++        }
++    }
++    kvm_slots_unlock();
++    if (!found && !ret) {
++        return -ENOENT;
++    }
++    /* Commit the software dispatch permission under BQL. Successfully sealed
++     * slots survive this exact readonly transaction. On a partial failure,
++     * remaining slots take QEMU's normal readonly registration path.
++     */
++    memory_region_set_readonly(mr, true);
+     return ret;
+ }
+ 
+@@ -1334,6 +1451,14 @@
+                 kvm_slot_sync_dirty_pages(mem);
+             }
+ 
++            if (mem->idax_seal_pending) {
++                assert(mem->ram == ram && (mem->flags & KVM_MEM_READONLY));
++                start_addr += slot_size;
++                ram += slot_size;
++                size -= slot_size;
++                continue;
++            }
++
+             /* unregister the slot */
+             g_free(mem->dirty_bmap);
+             mem->dirty_bmap = NULL;
+@@ -1355,6 +1480,16 @@
+     /* register the new slot */
+     do {
+         slot_size = MIN(kvm_max_slot_size, size);
++        mem = kvm_lookup_matching_slot(kml, start_addr, slot_size);
++        if (mem && mem->idax_seal_pending) {
++            assert(mem->ram == ram && (kvm_mem_flags(mr) & KVM_MEM_READONLY));
++            mem->idax_seal_pending = false;
++            start_addr += slot_size;
++            ram_start_offset += slot_size;
++            ram += slot_size;
++            size -= slot_size;
++            continue;
++        }
+         mem = kvm_alloc_slot(kml);
+         mem->as_id = kml->as_id;
+         mem->memory_size = slot_size;
+diff --git a/accel/stubs/kvm-stub.c b/accel/stubs/kvm-stub.c
+--- a/accel/stubs/kvm-stub.c
++++ b/accel/stubs/kvm-stub.c
+@@ -12,6 +12,11 @@
+ 
+ #include "qemu/osdep.h"
+ #include "sysemu/kvm.h"
++
++int kvm_idax_seal_memory(MemoryRegion *mr, uint64_t epoch)
++{
++    return -ENOTSUP;
++}
+ #include "hw/pci/msi.h"
+ 
+ KVMState *kvm_state;
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -154,3 +154,5 @@
+ 
+ # HPPA devices
+ system_ss.add(when: 'CONFIG_LASI', if_true: files('lasi.c'))
++
++system_ss.add(when: 'CONFIG_PCI', if_true: files('idax.c'))
+diff --git a/include/sysemu/kvm.h b/include/sysemu/kvm.h
+--- a/include/sysemu/kvm.h
++++ b/include/sysemu/kvm.h
+@@ -538,4 +538,11 @@
+ bool kvm_dirty_ring_enabled(void);
+ 
+ uint32_t kvm_dirty_ring_size(void);
++int kvm_idax_seal_memory(MemoryRegion *mr, uint64_t epoch);
++int kvm_idax_source(uint64_t, uint64_t, uint64_t, uint64_t, bool);
++int kvm_idax_source_policy(uint64_t, uint64_t, bool);
++int kvm_idax_source_hint(uint64_t, uint64_t, uint64_t, uint64_t);
++int kvm_idax_hint_update(uint64_t, uint64_t, uint64_t, uint64_t, unsigned int);
++int kvm_idax_hint_stats(uint64_t values[8]);
++int kvm_idax_hint_export(uint64_t (*rows)[4], unsigned int capacity);
+ #endif
+diff --git a/include/sysemu/kvm_int.h b/include/sysemu/kvm_int.h
+--- a/include/sysemu/kvm_int.h
++++ b/include/sysemu/kvm_int.h
+@@ -23,6 +23,7 @@
+     int slot;
+     int flags;
+     int old_flags;
++    bool idax_seal_pending;
+     /* Dirty bitmap cache for the slot */
+     unsigned long *dirty_bmap;
+     unsigned long dirty_bmap_size;
+diff --git a/qapi/meson.build b/qapi/meson.build
+--- a/qapi/meson.build
++++ b/qapi/meson.build
+@@ -41,6 +41,7 @@
+   'machine-target',
+   'migration',
+   'misc',
++  'idax',
+   'misc-target',
+   'net',
+   'pragma',
+diff --git a/qapi/qapi-schema.json b/qapi/qapi-schema.json
+--- a/qapi/qapi-schema.json
++++ b/qapi/qapi-schema.json
+@@ -80,3 +80,5 @@
+ { 'include': 'virtio.json' }
+ { 'include': 'cryptodev.json' }
+ { 'include': 'cxl.json' }
++
++{ 'include': 'idax.json' }

@@ -40,6 +40,7 @@ class CatalogTests(unittest.TestCase):
         return dict(runs=self.runs,sources=self.sources),[os.dup(self.file.fileno()) for _ in self.sources]
     def layout(self,ino=5,size=12288,generation=2):
         return dict(ino=ino,generation=generation,size=size,extents=[dict(logical=0,physical=0,length=size)])
+
     def test_a_b_c_merged_snapshot_preserves_all_three_sources(self):
         self.runs=[dict(kind='immutable',source=n,logical=n*4096,file_offset=(n+2)*4096,length=4096) for n in range(3)]
         self.catalog.publish([self.layout()],12288)

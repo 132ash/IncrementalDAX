@@ -1,0 +1,235 @@
+{
+  "date": "2026-12-02",
+  "schema_version": 3,
+  "status": "complete",
+  "candidate": {
+    "name": "IDAX",
+    "implementation": "build/agent-performance/idax",
+    "production_source": "build/lightweight-incremental-dax/p4-batched-v44/implementation",
+    "min_native_bytes": 0
+  },
+  "baseline": {
+    "name": "OverlayBD",
+    "backend": "build/agentenv-durable-target/release/uvm-ublk-daemon",
+    "status": "current_environment_pairs_and_retained_history",
+    "source": "results/performance/20261201-full-sharing-no-regression/formal-v2/t1"
+  },
+  "tasks": [
+    "prettier-6604",
+    "sphinx-7590",
+    "xarray-6992"
+  ],
+  "strategies": [
+    "grpo",
+    "bpo",
+    "tvcache-parallel"
+  ],
+  "rollout_counts": [
+    4,
+    7
+  ],
+  "rollout_count_definition": "complete terminal task trajectories including backbone when selected; prefix segments and snapshots do not count as trajectories",
+  "default_four_roles": [
+    "backbone",
+    "early_1",
+    "early_2",
+    "late_1"
+  ],
+  "planned_cases": 18,
+  "metric_families": {
+    "tool_time": {
+      "fields": [
+        "tool_wall_ms",
+        "tools_sum_ms",
+        "tools_busy_union_ms",
+        "task_wall_ms"
+      ],
+      "unit": "ms",
+      "scope": "each original command; executed commands counted once; overlapping command intervals also unioned"
+    },
+    "checkpoint": {
+      "fields": [
+        "checkpoint_ms",
+        "save_pause_ms",
+        "save_total_ms",
+        "restore_group_ms",
+        "checkpoint_count",
+        "freeze_ms",
+        "backend_commit_ms",
+        "handoff_ms",
+        "other_ms",
+        "checkpoint_freeze_sum_ms",
+        "checkpoint_backend_sum_ms",
+        "checkpoint_handoff_sum_ms",
+        "checkpoint_other_sum_ms"
+      ],
+      "unit": "ms / count",
+      "scope": "pre-save stage: freeze/writeback, durable backend seal/publication, plus IDAX catalog update and resident-file handoff/mapping preparation; excludes RAM/device save, root disk copy and final thaw; save_total_ms includes all durable snapshot saving"
+    },
+    "memory": {
+      "fields": [
+        "pfn_union_mib",
+        "execution_peak_mib",
+        "execution_gib_seconds"
+      ],
+      "unit": "MiB / GiB s",
+      "scope": "all live VMs, backends, controllers, source backing and retained snapshots"
+    },
+    "page_cache": {
+      "fields": [
+        "guest_file_cache_sum_mib",
+        "guest_file_cache_by_observer_order_mib",
+        "source_body_union_mib",
+        "host_file_cache_mib",
+        "host_shmem_mib",
+        "ram_snapshot_cache_mib",
+        "guest_regular_file_union_mib",
+        "file_data_cache_union_mib",
+        "absent_host_ptes"
+      ],
+      "unit": "MiB / pages",
+      "scope": "guest regular-file page PFNs classified using page.mapping.host inode mode, translated through QEMU GPA/HVA and host pagemap, unioned with host source-body PFNs; directory/block guest cache and RAM snapshots excluded; all are already within total memory"
+    },
+    "tool_cpu": {
+      "fields": [
+        "tool_user_ms",
+        "tool_system_ms",
+        "tool_cpu_ms",
+        "tools_cpu_sum_ms",
+        "sandbox_cpu_core_s"
+      ],
+      "unit": "ms / core s",
+      "scope": "guest command process tree CPU; whole sandbox host cgroup CPU separately"
+    },
+    "file_io": {
+      "fields": [
+        "logical_read_bytes",
+        "logical_write_bytes",
+        "read_calls",
+        "write_calls",
+        "read_syscall_sum_ms",
+        "write_syscall_sum_ms",
+        "fsync_calls",
+        "fdatasync_calls",
+        "fsync_sum_ms",
+        "fdatasync_sum_ms",
+        "backend_read_bytes",
+        "backend_write_bytes",
+        "backend_rchar",
+        "backend_wchar",
+        "backend_syscr",
+        "backend_syscw",
+        "guest_block_read_bytes",
+        "guest_block_write_bytes",
+        "guest_block_read_requests",
+        "guest_block_write_requests",
+        "trace_calls",
+        "recovered_deleted_calls",
+        "failed_calls",
+        "excluded_calls"
+      ],
+      "unit": "bytes / count / ms",
+      "scope": "independent strace replay of original commands; successful regular-file bytes/calls/syscall durations; child process tree; guest block counters and per-VM backend proc/io separately"
+    },
+    "restore": {
+      "fields": [
+        "ready_ms",
+        "restore_mean_ms",
+        "restore_max_ms",
+        "restore_sum_ms",
+        "restore_group_sum_ms",
+        "group_wall_ms",
+        "backend_setup_ms",
+        "guest_setup_ms",
+        "memory_restore_ms",
+        "ram_load_ms",
+        "prefault_ms",
+        "restore_groups_union_ms"
+      ],
+      "unit": "ms",
+      "scope": "child backend creation through RAM/device restore, source association and thaw; group wall includes shared preparation; GRPO not applicable"
+    },
+    "backend_io": {
+      "fields": [
+        "rbytes",
+        "wbytes",
+        "rios",
+        "wios"
+      ],
+      "unit": "bytes / count",
+      "scope": "whole sandbox cgroup, per-device counters summed once; includes startup/checkpoint/restore; excludes observer period"
+    }
+  },
+  "read_write_workload": "original agent commands only",
+  "output_tables": [
+    "samples.csv",
+    "summary.csv",
+    "tools.csv",
+    "checkpoints.csv",
+    "restores.csv",
+    "memory.csv",
+    "page-cache.csv",
+    "file-io.csv",
+    "io-summary.csv",
+    "backend-io.csv",
+    "coverage.csv",
+    "audit.json",
+    "cache-boundaries.csv"
+  ],
+  "verification": "file metadata and direct byte comparison",
+  "measurement_guide": "performance/TESTING.md",
+  "seven_roles": [
+    "backbone",
+    "early_1",
+    "early_2",
+    "early_3",
+    "late_1",
+    "late_2",
+    "late_3"
+  ],
+  "reused_overlaybd_samples": 9,
+  "reused_candidate_samples": 6,
+  "same_environment_pairs": 36,
+  "repetition_policy": "two opposite-order normal pairs per scene; one independent traced pair; all current comparisons use equal environment",
+  "resources": {
+    "l1_vcpus": 24,
+    "l1_ram_mib": 24576,
+    "vm_vcpus": 2,
+    "vm_ram_mib": 3072,
+    "control_cpus": [
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ]
+  },
+  "reuse_limits": [
+    "historical OverlayBD CPU frequency policy not recorded",
+    "historical L1 kernel differs from current paired measurements"
+  ],
+  "measurement_implementation_changes": [
+    "guest measurement hooks; kernel, QEMU and storage backend unchanged"
+  ],
+  "normal_root": "results/performance/20261202-agent-comparison/normal",
+  "io_root": "results/performance/20261202-agent-comparison/io",
+  "cache_remeasurement": {
+    "root": "results/performance/20261202-agent-comparison/normal-cache",
+    "cases": [
+      "4-prettier-6604-grpo",
+      "4-prettier-6604-bpo"
+    ],
+    "pairs": 2,
+    "reason": "replace all earlier file-LRU observations with ordinary-file inode classification"
+  },
+  "historical_idax_cases": 3,
+  "trace_verification": "all compressed raw traces scanned; deleted-file annotations recovered; syscall count equals successful regular-file, excluded and failed calls",
+  "completed_cases": 18,
+  "normal_samples": 72,
+  "traced_samples": 36,
+  "historical_samples": 15,
+  "io_pairs": 18
+}

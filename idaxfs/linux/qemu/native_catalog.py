@@ -5,20 +5,37 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import os
 import time
+from pathlib import Path
 from native import sources
 from compact_catalog import CompactRecords
 from native_memory import merge_ranges
+
+_feature_file=Path(__file__).with_name('lightweight-features.json')
+BLOCK_INDEX_ENABLED=(__import__('json').loads(_feature_file.read_text()).get('block_index',False)
+                     if _feature_file.exists() else False)
+RANGE_QUERY_ENABLED=(__import__('json').loads(_feature_file.read_text()).get('range_query',True)
+                     if _feature_file.exists() else True)
+TAIL_READ_ENABLED=(__import__('json').loads(_feature_file.read_text()).get('tail_read',False)
+                     if _feature_file.exists() else False)
+TAIL_FULL_PAGE_FILES=(__import__('json').loads(_feature_file.read_text()).get('tail_full_page_files',False)
+                     if _feature_file.exists() else False)
 
 class NativeCatalog:
     def __init__(self, bindings):
         self.bindings=bindings
         self.records=CompactRecords(getattr(bindings.backend, "directory", None))
         self.sections={}
+        self.range_query=False
+        self.tail_read=TAIL_READ_ENABLED
+        self.tail_full_page_files=TAIL_FULL_PAGE_FILES
         self.seed_mode="full";self.seed_sections=set();self.dense_ranges=[];self.min_native_bytes=0;self.trained_inodes=set()
 
     def fork(self,bindings):
         result=type(self)(bindings)
         result.records=self.records.clone();result.sections=self.sections.copy()
+        result.range_query=self.range_query
+        result.tail_read=self.tail_read
+        result.tail_full_page_files=self.tail_full_page_files
         result.seed_mode=self.seed_mode;result.seed_sections=self.seed_sections.copy();result.dense_ranges=self.dense_ranges.copy();result.min_native_bytes=self.min_native_bytes;result.trained_inodes=self.trained_inodes.copy()
         return result
 
@@ -50,6 +67,7 @@ class NativeCatalog:
         if not isinstance(self.records,PreparedRecords):return None
         base=self.records.base
         value=dict(version=1,base=str(base.path),artifact_generation=base.meta['artifact_generation'],
+            range_query=self.range_query,
             image_bytes=base.meta['image_bytes'],policy=base.meta['policy'],coordinates=self.records.coordinates,
             delta=[(ino,data.hex()) for ino,data in sorted(self.records.delta.items())],
             sections=[[*key,count] for key,count in sorted(self.sections.items())],
@@ -62,14 +80,24 @@ class NativeCatalog:
                     delta_records=len(self.records.delta))
 
     @classmethod
-    def restore_prepared_state(cls,bindings,path):
+    def restore_prepared_state(cls,bindings,path,*,base=None):
         import json
         from pathlib import Path
         from compact_catalog import decode,encode
         from prepared_catalog import PreparedCatalog,PreparedRecords,require
+        started=time.perf_counter_ns()
         value=json.loads(Path(path).read_text())
+        if value.get('version')==2 and value.get('kind')=='block':
+            from native_block import BlockCatalog
+            return BlockCatalog.restore_state(bindings,value)
         require(value['version']==1,'catalog snapshot version')
-        base=PreparedCatalog(value['base'],value['policy'],value['image_bytes'])
+        parsed=time.perf_counter_ns()
+        borrowed=base is not None
+        if borrowed:
+            base.verify_reuse(value['base'],value['policy'],value['image_bytes'],value['artifact_generation'])
+        else:
+            base=PreparedCatalog(value['base'],value['policy'],value['image_bytes'])
+        base_ready=time.perf_counter_ns()
         try:
             require(base.meta['artifact_generation']==value['artifact_generation'],'catalog snapshot base generation')
             require(len(value['coordinates'])==len(base.meta['windows']),'catalog snapshot coordinates')
@@ -78,6 +106,7 @@ class NativeCatalog:
                         type(shift) is int and shift%(2<<20)==0 and 0<=begin+shift<(1<<64)-length,
                         'catalog snapshot coordinate bounds')
             result=cls(bindings);result.records.close()
+            result.range_query=value.get('range_query',False)
             result.records=PreparedRecords(base,value['coordinates'])
             for ino,encoded in value['delta']:
                 data=bytes.fromhex(encoded);row=decode(data)
@@ -87,9 +116,14 @@ class NativeCatalog:
             result.seed_sections={tuple(row) for row in value['seed_sections']}
             result.dense_ranges=value['dense_ranges'];result.trained_inodes={tuple(row) for row in value['trained_inodes']}
             result.seed_mode=value['seed_mode'];result.min_native_bytes=value['min_native_bytes']
+            result.restore_metrics=dict(base_reused=borrowed,base_records=base.count,
+                delta_records=len(result.records.delta),parse_ns=parsed-started,
+                base_ns=base_ready-parsed,state_ns=time.perf_counter_ns()-base_ready,
+                total_ns=time.perf_counter_ns()-started)
             return result
         except BaseException:
-            base.close();raise
+            if not borrowed:base.close()
+            raise
 
     def load_prepared(self, base, paths, *, binary=False):
         from prepared_catalog import PreparedRecords, INDEX, SECTION
@@ -128,6 +162,7 @@ class NativeCatalog:
         if binary:
             from catalog_wire import payloads
             installed=self.bindings.guest.call('catalog-publish',files=[seed],eligibility=self.eligibility_request());batches+=1
+            self.range_query=RANGE_QUERY_ENABLED and installed.get('range_catalog',False)
             self.eligibility_configured=True
             for payload in payloads(base,coordinates):
                 installed=self.bindings.guest.call_binary('catalog-load',payload);batches+=1
@@ -167,8 +202,11 @@ class NativeCatalog:
             runs.sort(key=lambda r:r['logical']);starts=[r['logical'] for r in runs]
             def mapped(file):
                 if not self.should_share(file):return
+                if self.tail_read and self.tail_full_page_files and file['size']<4096:return
                 for e in file['extents']:
-                    end=min(e['physical']+e['length'],e['physical']+max(0,file['size']-e['logical'])//4096*4096)
+                    coverage=max(0,file['size']-e['logical'])
+                    coverage=(coverage+4095 if self.tail_read else coverage)//4096*4096
+                    end=min(e['physical']+e['length'],e['physical']+coverage)
                     i=max(0,bisect_right(starts,e['physical'])-1)
                     while i<len(runs) and runs[i]['logical']<end:
                         r=runs[i];begin=max(e['physical'],r['logical']);stop=min(end,r['logical']+r['length'])
@@ -266,6 +304,7 @@ class NativeCatalog:
             if len(batch)==256:
                 installed=self.bindings.guest.call('catalog-publish',files=batch);batch=[];batches+=1
         if batch:installed=self.bindings.guest.call('catalog-publish',files=batch);batches+=1
+        self.range_query=RANGE_QUERY_ENABLED and installed.get('range_catalog',self.range_query)
         self.seed_dirty=False
         return dict(metrics,publish=installed,batches=batches,files=count,storage=self.records.metrics())
 
@@ -281,18 +320,39 @@ class NativeCatalog:
             changed_files=len(changes['files']),collection={k:v for k,v in changes.items() if k!='files'})
 
     def active(self, identities=False):
+        started=time.perf_counter_ns()
         if identities and getattr(self,'_frozen_identities',None) is not None:
+            self.last_active_metrics=dict(cached=True,total_ns=time.perf_counter_ns()-started)
             return self._frozen_identities
-        active=self.bindings.guest.call('catalog-accessed')['files']
+        guest=self.bindings.guest
+        if hasattr(guest,'call_binary'):
+            import catalog_query
+            value=guest.call('catalog-accessed-packed')
+            if isinstance(value,bytes):
+                data,metrics=catalog_query.decode_reply(value)
+                if len(data)%catalog_query.CHANGE.size:raise ValueError('active identity alignment')
+                queried=dict(files=[dict(ino=ino,generation=generation)
+                    for ino,generation,first,last in catalog_query.CHANGE.iter_unpack(data)],
+                    _control=getattr(guest,'last_catalog_control',None),query=metrics)
+            else:queried=guest.call('catalog-accessed')
+        else:queried=guest.call('catalog-accessed')
+        active=queried['files'];queried_at=time.perf_counter_ns()
         lookup=getattr(self.records,'identity',self.records.get) if identities else self.records.get
         result=[]
-        for identity in active:
-            preparation=getattr(self,'preparation',None)
-            row=preparation.get(identity) if preparation and not preparation.closed and not identities else lookup(identity['ino'])
-            if row is not None and row['generation']==identity['generation']:
-                result.append({k:row[k] for k in ('ino','generation','size')} if identities else row)
+        if identities and hasattr(self.records,'identities'):
+            result=self.records.identities(active)
+        else:
+            for identity in active:
+                preparation=getattr(self,'preparation',None)
+                row=preparation.get(identity) if preparation and not preparation.closed and not identities else lookup(identity['ino'])
+                if row is not None and row['generation']==identity['generation']:
+                    result.append(row if not identities or hasattr(self.records,'identity') else
+                                  {k:row[k] for k in ('ino','generation','size')})
         if getattr(self,'_frozen_context',False):
-            self._frozen_identities=[{k:row[k] for k in ('ino','generation','size')} for row in result]
+            self._frozen_identities=result if identities else [{k:row[k] for k in ('ino','generation','size')} for row in result]
+        self.last_active_metrics=dict(cached=False,query_ns=queried_at-started,
+            lookup_ns=time.perf_counter_ns()-queried_at,queried_files=len(active),files=len(result),
+            control=queried.get('_control'))
         return result
 
     @staticmethod
@@ -309,11 +369,41 @@ class NativeCatalog:
         if batch:yield batch
 
     def handoff(self):
+        if self.range_query:return self.handoff_ranges()
         started=time.perf_counter_ns()
-        active=self.active();active_done=time.perf_counter_ns()
-        files=[];resident_batches=0
-        for batch in self.batches(row for row in active if row['extents']):
-            files.extend(self.bindings.guest.call('catalog-resident',files=batch)['files']);resident_batches+=1
+        guest=self.bindings.guest
+        packed=hasattr(guest,'call_binary')
+        active=self.active(identities=packed);active_done=time.perf_counter_ns()
+        files=[];resident_batches=0;resident_profile=[]
+        if packed:
+            import catalog_query
+            for start in range(0,len(active),catalog_query.MAX_FILES):
+                batch=active[start:start+catalog_query.MAX_FILES]
+                value=guest.call_binary('catalog-query',catalog_query.identities(batch,1))
+                resident_batches+=1
+                if isinstance(value,bytes):
+                    decode_started=time.perf_counter_ns()
+                    data,metrics=catalog_query.decode_reply(value)
+                    rows=catalog_query.files(data)
+                    for row in rows:
+                        source=self.records.get(row['ino'])
+                        if source is None or source['generation']!=row['generation'] or source['size']!=row['size']:
+                            raise ValueError('resident catalog identity changed')
+                        extents=catalog_query.intersect(source['extents'],row['extents'],source['size'])
+                        if extents:files.append(dict(source,extents=extents))
+                    metrics.update(decode_lookup_ns=time.perf_counter_ns()-decode_started,
+                        _control=getattr(guest,'last_catalog_control',None))
+                    resident_profile.append(metrics)
+                else:
+                    for old_batch in self.batches(self.records[row['ino']] for row in batch):
+                        old=guest.call('catalog-resident',files=old_batch)
+                        files.extend(old['files']);resident_batches+=1
+                        resident_profile.append({k:v for k,v in old.items() if k!='files'})
+        else:
+            for batch in self.batches(row for row in active if row['extents']):
+                value=guest.call('catalog-resident',files=batch)
+                files.extend(value['files']);resident_batches+=1
+                resident_profile.append({k:v for k,v in value.items() if k!='files'})
         resident_done=time.perf_counter_ns()
         ranges=merge_ranges([dict(index=e['binding'],generation=e['generation'],offset=e['offset'],length=e['length']) for r in files for e in r['extents']])
         ranges_done=time.perf_counter_ns()
@@ -328,14 +418,94 @@ class NativeCatalog:
             for batch in self.batches(files):
                 value=self.bindings.guest.call('catalog-handoff',files=batch)
                 installed['rows'].extend(value['rows']);installed['elapsed_ns']+=value['elapsed_ns'];installed['batches']+=1
+                if 'kernel_profile' in value:installed.setdefault('kernel_profiles',[]).append(value['kernel_profile'])
             prepared=pending.result()
         if getattr(self,'preparation',None):self.preparation.close()
         return dict(elapsed_ns=time.perf_counter_ns()-started,active_ns=active_done-started,
             resident_ns=resident_done-active_done,ranges_ns=ranges_done-resident_done,
-            active_files=len(active),resident_batches=resident_batches,files=len(files),installed=installed,prepared=prepared,bytes=sum(e['length'] for r in files for e in r['extents']))
+            active_files=len(active),active_profile=self.last_active_metrics,resident_profile=resident_profile,
+            small_resident_files=sum(row['size']<524288 for row in files),
+            small_resident_bytes=sum(e['length'] for row in files if row['size']<524288 for e in row['extents']),
+            resident_batches=resident_batches,files=len(files),installed=installed,prepared=prepared,bytes=sum(e['length'] for r in files for e in r['extents']))
 
     def hot(self):
-        rows=[]
-        for batch in self.batches(self.active(identities=True)):
-            rows.extend(self.bindings.guest.call('catalog-hot',files=batch)['rows'])
+        if self.range_query:
+            files,profiles,epoch=self.current_ranges(2)
+            self.last_hot_metrics=dict(total_ns=sum(p['elapsed_ns'] for p in profiles),
+                active=dict(cached=False,files=sum(p['visited'] for p in profiles)),batches=profiles,
+                epoch=epoch,handle_opens=0)
+            return [e for row in files for e in row['extents']]
+        started=time.perf_counter_ns();rows=[];profiles=[]
+        guest=self.bindings.guest;active=self.active(identities=True)
+        if hasattr(guest,'call_binary'):
+            import catalog_query
+            for start in range(0,len(active),catalog_query.MAX_FILES):
+                batch=active[start:start+catalog_query.MAX_FILES]
+                value=guest.call_binary('catalog-query',catalog_query.identities(batch,2))
+                if isinstance(value,bytes):
+                    decoded=time.perf_counter_ns();data,metrics=catalog_query.decode_reply(value)
+                    rows.extend(catalog_query.extents(data))
+                    metrics.update(decode_ns=time.perf_counter_ns()-decoded,
+                        _control=getattr(guest,'last_catalog_control',None));profiles.append(metrics)
+                else:
+                    for old_batch in self.batches(batch):
+                        old=guest.call('catalog-hot',files=old_batch)
+                        rows.extend(old['rows']);profiles.append({k:v for k,v in old.items() if k!='rows'})
+        else:
+            for batch in self.batches(active):
+                value=guest.call('catalog-hot',files=batch)
+                rows.extend(value['rows']);profiles.append({k:v for k,v in value.items() if k!='rows'})
+        self.last_hot_metrics=dict(total_ns=time.perf_counter_ns()-started,active=self.last_active_metrics,batches=profiles)
         return rows
+
+    def current_ranges(self,mode):
+        import catalog_query
+        ino=page=epoch=0;files=[];profiles=[]
+        while ino!=(1<<64)-1:
+            value=self.bindings.guest.call('catalog-ranges',mode=mode,ino=ino,page=page,epoch=epoch)
+            data,metrics=catalog_query.decode_reply(value)
+            rows=catalog_query.range_files(data)
+            next_ino,next_page=metrics['ino'],metrics['page']
+            if (next_ino,next_page)<=(ino,page):raise ValueError('catalog range cursor did not advance')
+            if epoch and metrics['epoch']!=epoch:raise ValueError('catalog range epoch changed')
+            if rows and files and rows[0]['ino']==files[-1]['ino']:
+                first=rows.pop(0)
+                if any(first[k]!=files[-1][k] for k in ('generation','size')):
+                    raise ValueError('catalog range identity changed between batches')
+                previous=files[-1]['extents'][-1]
+                if first['extents'][0]['logical']<previous['logical']+previous['length']:
+                    raise ValueError('catalog ranges overlap between batches')
+                files[-1]['extents'].extend(first['extents'])
+            files.extend(rows);profiles.append(metrics)
+            ino,page,epoch=next_ino,next_page,metrics['epoch']
+        return files,profiles,epoch
+
+    def handoff_ranges(self):
+        started=time.perf_counter_ns()
+        files,profiles,epoch=self.current_ranges(1)
+        collected=time.perf_counter_ns()
+        ranges=merge_ranges([dict(index=e['binding'],generation=e['generation'],offset=e['offset'],length=e['length'])
+            for row in files for e in row['extents']])
+        ranges_done=time.perf_counter_ns()
+        def prepare():
+            begin=time.perf_counter_ns()
+            from native_memory import prefault
+            value=prefault(self.bindings.guest,ranges)
+            return dict(result=value,elapsed_ns=time.perf_counter_ns()-begin)
+        installed=dict(rows=[],elapsed_ns=0,batches=0,handle_opens=0)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            pending=executor.submit(prepare)
+            for batch in self.batches(files):
+                value=self.bindings.guest.call('catalog-range-handoff',files=batch,epoch=epoch)
+                installed['rows'].extend(value['rows'])
+                installed['elapsed_ns']+=value['elapsed_ns'];installed['batches']+=1
+            prepared=pending.result()
+        if getattr(self,'preparation',None):self.preparation.close()
+        active=dict(cached=False,total_ns=collected-started,files=len(files))
+        return dict(elapsed_ns=time.perf_counter_ns()-started,active_ns=0,
+            resident_ns=collected-started,ranges_ns=ranges_done-collected,
+            active_files=sum(p['visited'] for p in profiles),active_profile=active,resident_profile=profiles,
+            small_resident_files=sum(row['size']<524288 for row in files),
+            small_resident_bytes=sum(e['length'] for row in files if row['size']<524288 for e in row['extents']),
+            resident_batches=len(profiles),files=len(files),installed=installed,prepared=prepared,
+            bytes=sum(e['length'] for row in files for e in row['extents']),handle_opens=0,epoch=epoch)

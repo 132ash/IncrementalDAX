@@ -26,6 +26,38 @@ impl From<Value> for Reply {
     }
 }
 
+pub async fn block_root(image: &ImageFile, request: &Value) -> Result<Reply> {
+    let (index, mutable) = image.native_index_state().await?;
+    if let Some(generation) = request["generation"].as_u64() {
+        ensure!(generation == index.root.generation, "block index changed during association");
+    }
+    let cursor = usize::try_from(request["cursor"].as_u64().unwrap_or(0))?;
+    let mutable_cursor = usize::try_from(request["mutable_cursor"].as_u64().unwrap_or(0))?;
+    let resources: Vec<_> = [("body", &index.root.sources), ("node", &index.root.nodes)]
+        .into_iter().flat_map(|(kind, files)| files.iter().enumerate()
+            .filter_map(move |(slot, file)| file.as_ref().map(|file| (kind, slot, file)))).collect();
+    ensure!(cursor <= resources.len(), "block resource cursor exceeds table");
+    ensure!(mutable_cursor <= mutable.len(), "mutable cursor exceeds coverage");
+    let end = (cursor + 200).min(resources.len());
+    let mutable_end = mutable_cursor.saturating_add(2048).min(mutable.len());
+    let mut files = Vec::new(); let mut sources = Vec::new();
+    for (kind, slot, source) in &resources[cursor..end] {
+        let file = File::open(&source.path)?; let stat = file.metadata()?;
+        ensure!(stat.is_file() && stat.mode() & 0o222 == 0 && stat.len() == source.bytes,
+            "block index resource changed");
+        sources.push(json!({"descriptor":files.len(),"kind":kind,"slot":slot,
+            "device":stat.dev(),"inode":stat.ino(),"bytes":stat.len(),"readonly_mode":true}));
+        files.push(file);
+    }
+    let (lookups, visited_nodes) = index.lookup_counts();
+    Ok(Reply { value: json!({"root":index.root,"path":index.path,"sources":sources,
+        "cursor":end,"complete":end == resources.len(),"lookup_calls":lookups,
+        "lookup_nodes":visited_nodes,"mutable_cursor":mutable_end,
+        "mutable_complete":mutable_end == mutable.len(),"mutable_count":mutable.len(),
+        "mutable":mutable[mutable_cursor..mutable_end].iter().map(|m|
+            json!({"logical":m.offset()*512,"length":m.length() as u64*512})).collect::<Vec<_>>()}), files })
+}
+
 pub async fn resolve(image: &ImageFile, request: &Value) -> Result<Reply> {
     let offset = request["offset"]
         .as_u64()

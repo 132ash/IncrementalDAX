@@ -10,7 +10,70 @@ import stat
 import subprocess
 import time
 
+# Load measurement helpers before checkpoint unmounts the host share.
+import agent_cache
+import agent_io
+
 STATE = {}
+
+
+def cache_census(root):
+    """Post-run inode-cache census, without reading file contents or faulting maps.
+
+    Directory traversal and inode opens can change metadata caches. This must
+    run after the primary measurements. nrpages counts ordinary cache; native
+    shared entries are reported separately and are not host resident bytes.
+    """
+    from native_e2_guest import status, ranges, dump_ranges
+    from demand_catalog_guest import identity
+    started = time.perf_counter_ns()
+    before = Path('/proc/meminfo').read_text()
+    rows, errors, seen = [], [], set()
+    counts = {}
+    for scope, base in [('task', root), ('rootfs', Path('/'))]:
+        device = base.stat().st_dev
+        scanned = 0
+        for directory, dirs, files in os.walk(base, followlinks=False):
+            keep = []
+            for name in dirs:
+                path = Path(directory)/name
+                try:
+                    st = path.lstat()
+                    if stat.S_ISDIR(st.st_mode) and st.st_dev == device:
+                        keep.append(name)
+                except FileNotFoundError:
+                    pass
+            dirs[:] = keep
+            for name in files:
+                path = Path(directory)/name
+                try:
+                    st = path.lstat()
+                    if not stat.S_ISREG(st.st_mode) or st.st_dev != device:
+                        continue
+                    key = (st.st_dev, st.st_ino)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    scanned += 1
+                    value = status(path)
+                    if not (value['private_pages'] or value['shared_pages']):
+                        continue
+                    row = dict(scope=scope, file=str(path.relative_to(base)),
+                               **identity(path), **value)
+                    row['ordinary_ranges'] = [dict(logical=r['logical'], length=r['length'])
+                                               for r in dump_ranges(path, 1)]
+                    row['range_stats'] = ranges(path)
+                    row['ordinary_ranges_bytes'] = sum(r['length'] for r in row['ordinary_ranges'])
+                    rows.append(row)
+                except FileNotFoundError:
+                    continue
+                except OSError as error:
+                    errors.append(dict(scope=scope, file=str(path), error=str(error)))
+        counts[scope] = scanned
+    return dict(files=rows, scanned=counts, errors=errors,
+                meminfo_before=before, meminfo_after=Path('/proc/meminfo').read_text(),
+                elapsed_ns=time.perf_counter_ns()-started, body_read_bytes=0,
+                scope='Linked regular files on task and guest root devices; hardlinks deduplicated; metadata observation perturbs caches')
 
 
 def candidates(root):
@@ -50,6 +113,13 @@ def repository_state(root):
 
 def command(root, request, native):
     op = request['operation'][6:]
+    if op == 'page-cache':
+        from agent_cache import census
+        return census()
+    if op == 'cache-census':
+        if not native:
+            raise ValueError('cache census requires the native status/dump ioctls')
+        return cache_census(root)
     if op == 'counters':
         from native_mapping_guest import counters
         from native_e2_guest import memmap, profile
@@ -107,7 +177,13 @@ def command(root, request, native):
         args = ['nsenter','--target',str(STATE['container_pid']),'--pid',
                 'chroot',str(root),'/bin/bash','-o','pipefail','-c',request['command']]
         trace = Path('/run/idax-agent.trace')
-        if request.get('diagnostic'):
+        io_trace = request.get('io_trace', False)
+        if io_trace:
+            from agent_io import block_counters
+            io_before = block_counters(root)
+            args = ['strace','-f','-qq','-ttt','-T','-yy','-s','0','-o',str(trace),
+                    '-e','trace=read,pread64,readv,preadv,preadv2,write,pwrite64,writev,pwritev,pwritev2,fsync,fdatasync',*args]
+        elif request.get('diagnostic'):
             args = ['strace','-f','-qq','-ttt','-T','-yy','-s','256','-o',str(trace),
                     '-e','trace=%file,%desc,%process,mmap,munmap,msync',*args]
         before = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -130,7 +206,12 @@ def command(root, request, native):
             input_blocks=after.ru_inblock-before.ru_inblock,output_blocks=after.ru_oublock-before.ru_oublock,
             voluntary_switches=after.ru_nvcsw-before.ru_nvcsw,involuntary_switches=after.ru_nivcsw-before.ru_nivcsw,
             max_rss_kib=after.ru_maxrss)
-        if request.get('diagnostic'):
+        if io_trace:
+            from agent_io import summarize, block_counters
+            io_after = block_counters(root)
+            result['io'] = summarize(trace.read_text(errors='replace'), root)
+            result['io']['guest_block'] = {k:v-io_before[k] for k,v in io_after.items()}
+        if request.get('diagnostic') or io_trace:
             result['trace'] = trace.read_text(errors='replace')
             trace.unlink()
         return result

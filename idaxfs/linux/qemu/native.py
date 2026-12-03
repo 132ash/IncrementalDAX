@@ -9,12 +9,16 @@ import time
 
 
 def sources(backend, offset, length):
+    return source_request(backend, operation='sources', offset=offset, length=length)
+
+
+def source_request(backend, **request):
     fds = []
     try:
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(60)
             sock.connect(str(backend.directory / 'control.sock'))
-            sock.sendall((json.dumps(dict(operation='sources', offset=offset, length=length)) + '\n').encode())
+            sock.sendall((json.dumps(request) + '\n').encode())
             data, ancillary, flags, _ = sock.recvmsg(1 << 20, socket.CMSG_SPACE(253 * 4), socket.MSG_CMSG_CLOEXEC)
             for level, kind, payload in ancillary:
                 if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:

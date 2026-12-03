@@ -24,16 +24,14 @@ def main():
     root=Path('/mnt/lab/project')
     root.mkdir()
     host=Path('/host')
-    package=next(Path('/host/runtime').glob('native-lab-*/package'))
-    for directory in ('performance/scripts','performance/fixtures','benchmarks/support','benchmarks/guest',
+    package=Path(os.environ['IDAX_LAB_PACKAGE'])
+    for directory in ('performance/scripts','performance/fixtures','benchmarks/fixtures/sparse-agent','benchmarks/support','benchmarks/guest',
                       'tests/guest/shared','linux/qemu',*json.loads((package/'implementations.json').read_text())):
         if not (host/directory).exists():continue
         shutil.copytree(host/directory,root/directory,ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copyfile(host/'Cargo.toml',root/'Cargo.toml')
     for directory in ('runtime','runtime/images','build','target/release'):
         (root/directory).mkdir(parents=True,exist_ok=True)
-    for directory in ('build/native-mapping-n0','build/sparse-read-before','build/memory-footprint-n0','build/startup-preparation-s0'):
-        (root/directory).symlink_to(host/directory,target_is_directory=True)
     for filename in ('runtime/images/guest-root.ext4',):
         (root/filename).symlink_to(host/filename)
     for filename in ('build/kernel-basic/arch/x86/boot/bzImage','build/kernel-kasan/arch/x86/boot/bzImage',

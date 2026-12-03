@@ -1,17 +1,15 @@
-# 性能实验
+# IDAX / OverlayBD：真实 agent 性能对比
 
-最新实现与 OverlayBD 的比较见 [checkpoint 优化结果](../improvement/20261129-checkpoint-latency/RESULTS.md)：P0–P5 已完成，收益目标达到，无退化验收未全部通过。此前内存与启动优化的比较保留在[基线总结](RESULTS.md)，按版本和批次单独阅读。
+在 Prettier #6604、Sphinx #7590、Xarray #6992 三个真实任务上，对比 GRPO、BPO、并发 TVCache，以及 **4 / 7 条 rollout**，共 18 个场景。
+
+比较工具耗时、checkpoint、**沙箱 restore 时延**、内存、page cache、工具 CPU 和文件 I/O。18 个场景已全部完成：72 个正常样本、36 个详细 I/O 样本。每个场景执行两对相反顺序的正常样本，文件 I/O 使用独立配对回放。测试对象统一称为 **IDAX / OverlayBD**。
 
 | 入口 | 内容 |
 | --- | --- |
-| [最新 checkpoint 结果](../improvement/20261129-checkpoint-latency/RESULTS.md) | 连续工具轮、最终 fanout、恢复、读写回归和验收未达项 |
-| [RESULTS.md](RESULTS.md) | checkpoint 优化前的内存、启动、读路径基线 |
-| [CONFIGURATIONS.md](CONFIGURATIONS.md) | 机器、虚拟化层次、输入、冷态和统计方法 |
-| [TESTING.md](TESTING.md) | 当前 S1 运行、旧版本回归、数据重算 |
-| [PLAN.md](PLAN.md) | 最新对照补测、增量共享贡献和真实场景验证 |
-| [data/README.md](data/README.md) | 精简测量、保留范围和重算验证 |
-| [scripts/README.md](scripts/README.md) | 测试、观察和统计脚本 |
+| [任务与策略](WORKLOADS.md) | 任务如何运行、七条轨迹的区别、GRPO / BPO / 并发 TVCache 的执行时序 |
+| [结果](RESULTS.md) | 各场景数值、重复范围、restore 和资源比较 |
+| [实验指南](TESTING.md) | 固定输入、运行配置、指标定义和复现步骤 |
+| [数据](data/README.md) | 已发布汇总、图表及本地明细说明 |
+| [脚本](scripts/README.md) | 运行、续跑和复算入口 |
 
-S/M 基线汇总由原始样本重新计算，保存为 [comparison-20261129.json](data/comparison-20261129.json) 和 [CSV](data/comparison-20261129.csv)。最新 C1 见[最终轨迹统计](data/20261129-checkpoint-latency/final-confirmation-summary/summary.json)。每项保留同轮两侧数值、样本路径、中位数、范围及配对比值。
-
-系统设计、构建和功能检查见 [docs](../docs/README.md)。新实验先输出到 `results/`；最终样本集中在 `data/`，中间试跑与旧阶段归档已删除，保留范围见[数据索引](data/README.md)。
+原始记录位于本地 `results/performance/20261202-agent-comparison/`，IDAX 测量实现位于 `build/agent-performance/idax/`。这两类产物不进入 Git；运行与复算方法见[实验指南](TESTING.md)。

@@ -1,0 +1,21 @@
+{
+  "range_query": true,
+  "compact_windows": true,
+  "short_read": true,
+  "block_index": true,
+  "prefault_profile": false,
+  "resident_reads": false,
+  "tail_read": true,
+  "tail_full_page_files": true,
+  "tail_small_files": false,
+  "tail_read_only": false,
+  "tail_exec_fallback": true,
+  "retained_hints": true,
+  "restore_hints": true,
+  "hint_prefault": true,
+  "omit_unused_sata": true,
+  "exec_bounded_hints": false,
+  "hint_prefault_limit": 2097152,
+  "hybrid_upper": false,
+  "incremental_sharing": true
+}

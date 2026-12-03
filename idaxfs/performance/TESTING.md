@@ -1,143 +1,89 @@
-# 性能实验复现
+# IDAX / OverlayBD 实验指南
 
-最新 C1 的逐工具轮、fanout、读写回归和重算命令见[checkpoint 阶段复现](../improvement/20261129-checkpoint-latency/TESTING.md)。本页保留 S/M 基线和共享输入的复现方法。
+三个任务的修复内容、各条轨迹的区别和策略执行过程见 [任务与策略](WORKLOADS.md)。
 
-命令在 `incremental-dax/` 执行。先按[构建说明](../docs/BUILD.md)准备 basic/KASAN 内核、测量宿主、QEMU 和两侧后端。每次实验使用新输出目录，运行器保存原始记录并清理私有 VM/磁盘。
+## 输入与配置
 
-## 1. 当前 S1 与 OverlayBD
+三个任务 × 三种策略 × 4 / 7 条 rollout，共 18 个场景。每个场景执行 **OverlayBD→IDAX、IDAX→OverlayBD** 两对正常测量；另做一对详细 I/O 回放。每次执行一个场景，场景内部按策略并发。
 
-当前 S1 必须显式选择预生成清单、二进制发布和按层绑定。以下参数与最终启动优化相同：
-
-```bash
-common=(--reporting-order 9 --reclaim inference --descriptors trained
-        --source-policy adaptive --min-native-bytes 524288
-        --dense-hint-bytes 65536 --hint-cache on
-        --startup-profile timing --catalog-format prepared-binary
-        --omit-empty --source-bindings envelope)
-
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/performance/current-app \
-  --fixture-disk build/memory-layout-files/fixture.ext4 \
-  --stage app app-branch --systems s1 overlaybd --rounds 3 "${common[@]}"
-
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/performance/current-reads \
-  --stage startup-read access sparse branch \
-  --systems s1 overlaybd --rounds 3 "${common[@]}"
-```
-
-`app-branch` 每个运行样本包含四台 VM。`startup-read` 为三个独立文件的组合冷读；`access/sparse/branch` 保留先前各组定义。启动 timing 包装在应用工具前撤销。函数诊断改用 `--startup-profile cpu` 单独运行。
-
-这些命令用于下一批当前对照；已经保存的 S1 四实例/组合读直接对照是 S0。当前 `startup_acceptance.py` 的回退预算按 S1/S0 定义，重现原验收需使用第 3 节的版本组合。
-
-## 2. 应用镜像、训练与离线清单
-
-已完成实验的输入为 `build/memory-layout-files/fixture.ext4`。它由原始 Xarray fixture、独立训练观察和文件布局工具构成；外层 fixture 是 12 GiB 打包盘，里面的任务 ext4 逻辑大小为 6 GiB。
-
-重建时，`memory_layout.py --source` 指定原始 `base.ext4`，`--training` 指定含 `common_cache.instances[0].files` 的训练 JSON，`--output` 指定新目录。`--mode files` 为最终文件级布局，`ranges` 为历史范围布局对照。脚本需要 loop mount 权限，复制文件并直接核对内容和属性。
-
-```bash
-python3 performance/scripts/memory_layout.py --help
-python3 performance/scripts/memory_fixture.py --help
-```
-
-`memory_fixture.py <布局目录> --training <训练JSON>` 打包输入，可通过 `--catalog` 和 `--manifest` 加入预生成文件，通过 `--output` 指定新 fixture 路径。原始任务镜像保存在 build/，固定轨迹及最终布局使用的训练范围在[输入目录](../benchmarks/fixtures/sparse-agent/)；训练参数使用 `--training benchmarks/fixtures/sparse-agent/xarray-training.json`。
-
-对应既有布局的清单可这样编译和检查：
-
-```bash
-python3 performance/scripts/startup_catalog.py compile \
-  --manifest build/checkpoint-offline-a/base-manifest.json \
-  --raw build/memory-layout-files/base.ext4 \
-  --packed build/memory-layout-files/packed \
-  --output build/startup-app/base.prepared
-
-python3 performance/scripts/startup_catalog.py inspect \
-  --raw build/memory-layout-files/base.ext4 \
-  --packed build/memory-layout-files/packed \
-  --output build/startup-app/base.prepared
-```
-
-manifest 必须对应同一份镜像布局。更换内容、布局、训练记录或共享策略时重新生成，避免使用其他镜像的 inode/FIEMAP。运行器可在循环前编译一次清单，或复用 fixture 中的 `base.prepared`；每个计时样本仍清除正文和清单缓存。[格式说明](../docs/SOURCE-CATALOG.md)
-
-## 3. 重现 S0/S1 启动验收
-
-需要原冻结 `build/startup-preparation-s0`，S1 使用当前实现。沿用第 1 节 common 参数：
-
-```bash
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/performance/startup-recheck/app \
-  --fixture-disk build/memory-layout-files/fixture.ext4 \
-  --stage app --systems s0 s1 overlaybd --rounds 3 "${common[@]}"
-
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/performance/startup-recheck/branch \
-  --fixture-disk build/memory-layout-files/fixture.ext4 \
-  --stage app-branch --systems s0 s1 --rounds 3 "${common[@]}"
-
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/performance/startup-recheck/read \
-  --stage startup-read --systems s1 s0 --rounds 1 "${common[@]}"
-
-python3 performance/scripts/startup_acceptance.py \
-  results/performance/startup-recheck/app \
-  results/performance/startup-recheck/branch \
-  results/performance/startup-recheck/read \
-  --output results/performance/startup-recheck/summary.json
-```
-
-原始最终样本为 app 三轮、branch 首轮加两轮、read-confirm 一轮；较早的 `final/read` 计时诊断已删除。重算原验收时只选择这四个有效批次。
-
-## 4. 内存优化版和机制消融
-
-`--systems n0 native overlaybd` 对应内存优化阶段的三方定义；n0 读取 `build/memory-footprint-n0`。`native` 使用当前代码的旧清单入口。重现原始 M 数值还需匹配当时冻结源码和构建；当前入口用于比较同一代码下不同准备方式。
-
-```bash
-python3 performance/scripts/memory_suite.py \
-  --output results/performance/memory-recheck \
-  --min-native-bytes 524288 --dense-hint-bytes 65536
-```
-
-该套件包含五组性能、独立观察、消融、KASAN 和 32 代运行。只检查某项改动时，直接调用 `demand_fanout_lab.py` 的对应 stage。
-
-| 对照参数 | 观察内容 |
+| 项目 | 配置 |
 | --- | --- |
-| `--reclaim off` / `stage` / `budget` / `inference` | 回收释放量、CPU、峰值和下一工具等待 |
-| `--descriptors full` / `trained` / `demand` | 设备描述与首访登记 |
-| `--source-policy full` / `adaptive` | 来源大页、超取和冷读 |
-| `--min-native-bytes 0` | 小文件也参与共享的成本 |
-| `--hint-cache off` | 策略通知与首访等待 |
-| `--dense-hint-bytes 262144` | 更细来源驻留与读时延 |
-| `--stagger-ms 250` | 不同 VM 工具进度错开 |
+| IDAX | 共享块索引与紧凑窗口实现，`min_native_bytes=0`；测量副本 `build/agent-performance/idax` |
+| IDAX 生产实现来源 | `build/agent-performance/reference`；内核、QEMU、后端与来源逐字节一致 |
+| OverlayBD | `build/agentenv-durable-target/release/uvm-ublk-daemon` |
+| 任务 | `prettier-6604`、`sphinx-7590`、`xarray-6992` |
+| 策略 | `grpo`、`bpo`、`tvcache-parallel` |
+| 四条路径 | `backbone`、`early_1`、`early_2`、`late_1` |
+| 七条路径 | `backbone`、`early_1–3`、`late_1–3` |
+| L1 | 24 vCPU / 24576 MiB；当前 IDAX host 内核 |
+| 每个沙箱 | 2 vCPU / 3072 MiB；KSM 关闭 |
+| CPU | Xeon 8562Y+；24 个物理核固定 2.8 GHz；运行结束恢复原设置 |
+| L1 CPU 分配 | 四条用 0–7，七条用 0–13；控制器和后端用 16–23 |
+| 持久化 | durable FLUSH/FUA、文件和目录同步、完整 RAM/device 保存 |
+| 留存范围 | 所有终态沙箱和真实分叉点快照保留至观察完成 |
 
-更改 S1 策略时重编对应产物。`--compact off` 是旧清单入口的表示对照；S1 基础清单始终只读映射。普通回收与详细 `--detail-cache` 观察分别运行。
+每条 rollout 是一条完整终态轨迹，包含选中的 backbone。GRPO 独立执行每条路径；BPO 复用两个实际分叉点；并发 TVCache 从所选路径构造公共前缀树。四条路径重新执行完整调度。共享前缀执行一次，耗时和 CPU 也累计一次。
 
-## 5. 重算已有结果
+原始命令来自 `../motivation/experiments/exp3-RL-fork/workloads/`，回放清单位于 `performance/fixtures/rl-rollout/`。验证逐条比较原命令及终态文件字节，同时核对输入元数据。全部检查使用元数据和直接字节比较。
 
-整合报告从 71 个原始样本重新计算，不启动 VM、不改写原始样本：
+## 指标口径
+
+| 指标 | 定义 |
+| --- | --- |
+| 工具累计时间 | 实际执行的全部工具命令 host 墙钟之和；并发命令分别累计 |
+| 工具区间并集 | 对工具执行时间区间去重，反映至少一个工具在运行的时间 |
+| 任务墙钟 | 从创建首个沙箱前到全部工具完成，包含启动、checkpoint、restore 和调度 |
+| 工具 CPU | guest 命令进程树的 user + system；正常样本采集 |
+| 沙箱总 CPU | VM、后端和控制器所属 host cgroup 的累计 core·s |
+| 保存前处理（checkpoint） | 真实分叉点的冻结/写回、后端持久封层；IDAX 还包含来源目录更新、驻留文件页共享交接与映射准备 |
+| 完整快照保存 | 从卸载 host 导出开始，到 RAM/device、根盘和元数据持久保存完成；包含保存前处理，结束点在父沙箱恢复执行之前 |
+| restore ready | 从开始创建子沙箱后端到 RAM/device 恢复、来源关联及 thaw 完成 |
+| restore 区间并集 | 所有恢复组的起止区间取并集，并发重叠只计一次 |
+| restore 整组墙钟 | 从发起一次分支恢复到该组全部子沙箱 ready，包含共享准备 |
+| 总内存 PFN 并集 | 全部 VM、后端、控制器、来源 backing 和保留快照的驻留物理页，同一页计一次 |
+| 执行峰值 / 内存积分 | 从任务开始到工具完成的 cgroup memory.peak / memory.current 时间积分 |
+| guest 文件缓存 | 各 VM 的 `Cached−Shmem`，保留分 VM 数值 |
+| 文件数据缓存物理并集 | guest 普通文件缓存页映射到 host PFN，与 host 来源正文缓存去重；目录页、块设备缓冲页和 RAM snapshot 分开统计 |
+| 文件逻辑 I/O | 普通文件 read/pread/readv、write/pwrite/writev 的成功返回字节、调用次数和 syscall 时长 |
+| 同步 | 普通文件 fsync/fdatasync 的调用数和 syscall 时长；未调用记为“不适用” |
+| 后端 I/O | 每个沙箱后端进程的 read_bytes/write_bytes、逻辑 rchar/wchar 和 syscall 次数；guest 块设备 I/O 单列 |
+
+GRPO 没有分叉 checkpoint 和 restore，这两项记为“不适用”。restore 累计值是所有子沙箱耗时之和；单组等待看整组墙钟，整场恢复活动时间看区间并集。结果同时保留逐子沙箱分项。
+
+总内存已经包含 guest RAM、来源和快照缓存，缓存分项用于解释占用。正常样本的 page cache 在全部工具完成、清理前观察；详细回放另记录每个根沙箱首次工具前和真实 checkpoint 后的 guest 页分类，切点记录标注对应父沙箱。guest 先读取页标志和 inode 类型，随后通过 QEMU 的 GPA→HVA 翻译和 host pagemap 获取 PFN。kernel 结构偏移由同一 guest 配置编译验证，记录在 `build/agent-performance/cache-layout/`。
+
+详细 I/O 回放使用 strace 跟踪原命令进程树，排除管道、socket、设备和 proc/sys 文件。临时文件（包括已删除但仍打开的文件）的成功字节 I/O 纳入统计。汇总时重新扫描全部原始 trace，核对每次调用都归入文件 I/O、排除项或失败项；`recovered_deleted_calls` 记录从 `(deleted)` 注记补入的调用。mmap 的缺页计数和块设备读写另列。每个后端只归属自己的沙箱；共享 L1 设备 I/O 以整场 cgroup 计数保存，不重复分摊给并行工具。
+
+正常耗时、CPU 和内存来自未跟踪样本。详细回放的原始 trace 压缩保存，工具耗时与正常回放的比值用于呈现采集开销。
+
+## 运行与复算
+
+输入磁盘为 `build/sparse-agent-lab-fixtures.ext4`，其 packed 正文保存在磁盘内；`build/sparse-agent-fixtures/*/base.ext4` 由只读导出提供。离线输入位于 `build/agent-performance/offline/`。构建与首次准备见[构建指南](../docs/BUILD.md)。
+
+在 `incremental-dax/` 下执行：
 
 ```bash
-python3 performance/scripts/consolidated_report.py
+/usr/bin/python3 performance/scripts/core_agent_prepare.py
+
+/usr/bin/python3 performance/scripts/core_agent_suite.py \
+  --output results/performance/20261202-agent-comparison/normal \
+  --implementation build/agent-performance/idax --counts 4 7 --pairs 2
+
+/usr/bin/python3 performance/scripts/core_agent_suite.py \
+  --output results/performance/20261202-agent-comparison/io \
+  --implementation build/agent-performance/idax --counts 4 7 --pairs 1 --io-trace
+
+/usr/bin/python3 performance/scripts/core_agent_report.py
+/usr/bin/python3 performance/scripts/core_agent_plot.py
+/usr/bin/python3 performance/scripts/core_agent_document.py
 ```
 
-输出为 `performance/data/comparison-20261129.json` 和 `.csv`，每项包含版本、有效配对数、绝对中位数、范围、配对比值及原始路径。M 的归档 summary 用作样本选择，每条 metrics 都重新读取原始 JSON 并核对；S 的四个批次直接重新汇总。
+`--tasks`、`--strategies` 可选择场景，`--resume` 跳过成功记录。失败记录保留，重跑使用新目录。完整参数、顺序、CPU 设置、开始结束时间和退出码保存在 suite 与 CPU JSON 中。
 
-单独重算 S 的验收到新文件：
+原 OverlayBD 七条基线保留 9 个场景，原 IDAX 保留 3 个场景各两次。新旧绝对值分别保留；正式比值使用当前相同环境的配对样本。新 OverlayBD 测量同时用于校准旧基线的频率和 L1 内核差异。
 
-```bash
-mkdir -p results/performance
-python3 performance/scripts/startup_acceptance.py \
-  performance/data/20261129-startup-preparation/final/app \
-  performance/data/20261129-startup-preparation/final/branch \
-  performance/data/20261129-startup-preparation/final/branch-additional \
-  performance/data/20261129-startup-preparation/final/read-confirm \
-  --output results/performance/startup-acceptance.json
-```
+## 验收
 
-`memory_results.py <新批次> --cache <独立观察> --additional <追加批次>` 用于新的 M 风格三方样本，它会写该批次的 summary。旧实验报告脚本已删除；当前运行与统计入口见[脚本索引](scripts/README.md)。
+每个样本核对路径、动作、叶子、创建 VM、checkpoint 和 restore 数量；检查冷来源、O_DIRECT、资源配额、清理和无 OOM。每对样本逐条比较命令和终态文件字节。管道退出码差异保留在 audit 中，结合实际输出与终态产物判断。
 
-## 6. 正确性与保存内容
-
-功能命令见[docs/TESTING.md](../docs/TESTING.md)。新实验在 results/ 保存原始动作、冷态核对、来源 PFN、FD 标志、内核日志、设备描述及清理记录；新结果同时记录离线成本、启动和首工具、完整 ready、工具耗时、PFN、峰值及后台回收 CPU。
-
-Git 中保留用于重算的测量、验证和小型元数据；完整日志、清单、重复源码及历史归档已删除，具体边界见[数据索引](data/README.md)。新的 VM 性能矩阵按[实验计划](PLAN.md)执行。
+数据以 sample_id 关联；样本表保存 raw_path。`coverage.csv` 列出 18 个场景的双方正常次数、详细 I/O 次数和各项状态。

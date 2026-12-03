@@ -1,6 +1,7 @@
 """Bounded source-relative catalog batches for the existing publication ioctl."""
 import ctypes as C
 import struct
+import sys
 
 HEADER = struct.Struct('<8s4I')
 WINDOW = struct.Struct('<5Q')
@@ -17,11 +18,19 @@ class Record(C.Structure):
     _fields_ = [(k, C.c_uint64) for k in ('ino','generation','size','extents','count')]
 
 
+def codec(*,load=True):
+    module=sys.modules.get('catalog_native')
+    if module is None:
+        if not load:return None
+        import catalog_native as module
+    return module.codec(load=load)
+
+
 def payloads(base, coordinates):
     windows = b''.join(WINDOW.pack(index,generation,begin+shift,begin,length)
         for (source,begin,length),(index,generation,shift) in zip(base.meta['windows'],coordinates))
     for offset, length, count in base.meta['batches']:
-        yield (HEADER.pack(b'IDAXRPC1',1,count,len(coordinates),length)+windows+
+        yield (HEADER.pack(b'IDAXRPC1',2 if base.meta['policy'].get('tail_read') else 1,count,len(coordinates),length)+windows+
                base.mapping[base.base+offset:base.base+offset+length])
 
 
@@ -30,7 +39,7 @@ def decode_batch(payload):
     if not isinstance(payload,bytes) or not HEADER.size <= len(payload) <= MAX_WIRE:
         raise ValueError('binary catalog size')
     magic, version, count, window_count, data_size = HEADER.unpack_from(payload)
-    if (magic != b'IDAXRPC1' or version != 1 or not 0 < count <= MAX_RECORDS or
+    if (magic != b'IDAXRPC1' or version not in (1,2) or not 0 < count <= MAX_RECORDS or
             window_count > MAX_WINDOWS or data_size > MAX_DATA or
             HEADER.size+window_count*WINDOW.size+data_size != len(payload)):
         raise ValueError('binary catalog header')
@@ -44,6 +53,11 @@ def decode_batch(payload):
     buffer = (C.c_ubyte*len(storage)).from_buffer(storage)
     address = C.addressof(buffer)
     records = (Record*count)()
+    library=codec(load=count>=256)
+    if library is not None:
+        extent_count=library.idax_catalog_decode(buffer,len(storage),records,count)
+        if extent_count<0:raise ValueError('binary catalog validation: '+str(extent_count))
+        return storage,buffer,records,extent_count
     at = HEADER.size+window_count*WINDOW.size
     previous = 0
     extent_count = 0
@@ -56,12 +70,13 @@ def decode_batch(payload):
             raise ValueError('binary catalog record bounds')
         records[n] = Record(ino,generation,size,address+at,extents)
         file_end = 0
+        coverage=(size+4095)//4096*4096 if version==2 else size
         for _ in range(extents):
             logical,offset,length,slot,epoch = EXTENT.unpack_from(storage,at)
             if slot >= window_count or epoch != 1: raise ValueError('binary catalog source generation')
             index,live_generation,aperture,begin,span = windows[slot]
             if (not length or (logical | offset | length) % 4096 or
-                    not file_end <= logical <= size or length > size-logical or
+                    not file_end <= logical <= size or length > coverage-logical or
                     not begin <= offset <= begin+span or length > begin+span-offset):
                 raise ValueError('binary catalog extent bounds')
             EXTENT.pack_into(storage,at,logical,aperture+offset-begin,length,index,live_generation)

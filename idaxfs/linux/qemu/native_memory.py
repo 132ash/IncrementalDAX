@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import struct
 import time
+from bisect import bisect_right
 
 PREFAULT_HEADER = struct.Struct('<8sII')
 PREFAULT_ROW = struct.Struct('<4Q')
@@ -29,11 +30,15 @@ def range_memfd(name):
     return fd
 
 
-def prefault(guest, ranges):
+def prefault(guest, ranges, *, source_only=False):
     """Send bounded, sealed range data; QEMU retains the binding validation."""
+    started = time.perf_counter_ns()
     if not ranges:
         return {}
     qmp = guest.vm.qmp
+    if source_only and (not getattr(guest, 'prefault_fd', False) or
+                        getattr(getattr(guest, 'prefault_group', None), 'fd', None) is None):
+        raise ValueError('source-only preparation requires a restore group')
     if not getattr(guest, 'prefault_fd', False):
         return qmp.execute('x-idax-prefault', {'ranges': ranges})
     for row in ranges:
@@ -42,17 +47,25 @@ def prefault(guest, ranges):
             raise ValueError('prefault fields must be unsigned 64-bit integers')
         if not row['length'] or (row['offset'] | row['length']) & 4095 or row['offset'] + row['length'] > 1 << 64:
             raise ValueError('invalid prefault range')
+    host = dict(validate_ns=time.perf_counter_ns()-started, encode_ns=0,
+                memfd_ns=0, transfer_ns=0, qmp_ns=0, cleanup_ns=0)
     result = dict(bytes=0, ranges=0, calls=0, **{'elapsed-ns': 0})
     for start in range(0, len(ranges), PREFAULT_LIMIT):
+        tick = time.perf_counter_ns()
         chunk = ranges[start:start + PREFAULT_LIMIT]
         data = bytearray(PREFAULT_HEADER.size + PREFAULT_ROW.size * len(chunk))
         PREFAULT_HEADER.pack_into(data, 0, b'IDAXPFT1', 1, len(chunk))
         for n, row in enumerate(chunk):
             PREFAULT_ROW.pack_into(data, PREFAULT_HEADER.size + n * PREFAULT_ROW.size,
                                   *(row[k] for k in ('index', 'generation', 'offset', 'length')))
+        host['encode_ns'] += time.perf_counter_ns()-tick
+        tick = time.perf_counter_ns()
         fd = range_memfd('idax-prefault')
         name = 'idax-prefault-' + str(next(_prefault_sequence))
         transferred = False
+        shared_transferred = False
+        group = getattr(guest, 'prefault_group', None)
+        shared_name = name+'-source'
         try:
             view = memoryview(data)
             while view:
@@ -61,19 +74,43 @@ def prefault(guest, ranges):
                     raise OSError('short prefault data write')
                 view = view[written:]
             fcntl.fcntl(fd, F_ADD_SEALS, SEAL_IMMUTABLE)
+            host['memfd_ns'] += time.perf_counter_ns()-tick
             transferred = True
+            tick = time.perf_counter_ns()
             qmp.execute('getfd', {'fdname': name}, fd)
-            value = qmp.execute('x-idax-prefault-data', {'fdname': name})
+            arguments = {'fdname': name}
+            if source_only:arguments['source-only'] = True
+            if group is not None and group.fd is not None:
+                qmp.execute('getfd', {'fdname': shared_name}, group.fd)
+                shared_transferred = True
+                arguments['source-fdname'] = shared_name
+            host['transfer_ns'] += time.perf_counter_ns()-tick
+            tick = time.perf_counter_ns()
+            value = qmp.execute('x-idax-prefault-data', arguments)
+            host['qmp_ns'] += time.perf_counter_ns()-tick
             transferred = False
-            for key in result:
-                result[key] += value[key]
+            shared_transferred = False
+            if value['bytes'] != sum(row['length'] for row in chunk) or value['ranges'] != len(chunk):
+                raise RuntimeError('incomplete immutable range preparation')
+            for key, count in value.items():
+                result[key] = result.get(key, 0) + count
         finally:
+            tick = time.perf_counter_ns()
             if transferred:
                 try:
                     qmp.execute('closefd', {'fdname': name})
                 except Exception:
                     pass  # The consuming command also closes its FD on failure.
+            if shared_transferred:
+                try:
+                    qmp.execute('closefd', {'fdname': shared_name})
+                except Exception:
+                    pass
             os.close(fd)
+            host['cleanup_ns'] += time.perf_counter_ns()-tick
+    host['total_ns'] = time.perf_counter_ns()-started
+    host['other_ns'] = host['total_ns']-sum(v for k,v in host.items() if k!='total_ns')
+    result['host'] = host
     return result
 
 
@@ -96,12 +133,22 @@ def merge_ranges(rows, gap=0):
 
 
 def validate_registration(hot,registration):
-    rows=merge_ranges([dict(index=0,generation=0,offset=r['offset'],length=r['length']) for r in registration['ranges']])
+    started=time.perf_counter_ns()
+    rows=[]
+    for begin,end in sorted((r['offset'],r['offset']+r['length']) for r in registration['ranges']):
+        if rows and begin<=rows[-1][1]:
+            if end>rows[-1][1]:rows[-1]=(rows[-1][0],end)
+        else:rows.append((begin,end))
+    starts=[r[0] for r in rows]
+    sorted_at=time.perf_counter_ns()
     for r in hot:
-        if not any(p['offset']<=r['offset'] and r['offset']+r['length']<=p['offset']+p['length'] for p in rows):
+        index=bisect_right(starts,r['offset'])-1
+        if index<0 or r['offset']+r['length']>rows[index][1]:
             raise ValueError('hot source range has no device descriptors')
     return dict(hot_ranges=len(hot),hot_bytes=sum(r['length'] for r in hot),
-        registered_bytes=sum(r['length'] for r in rows),covered=True)
+        registered_bytes=sum(end-begin for begin,end in rows),covered=True,
+        arrange_ns=sorted_at-started,compare_ns=time.perf_counter_ns()-sorted_at,
+        registration_ranges=len(registration['ranges']),merged_ranges=len(rows))
 
 
 def wait_migration(qmp, timeout=120):
@@ -162,17 +209,28 @@ def save_memory(guest, directory, backing, hot_ranges=None):
     """The guest has frozen data and unmounted the host tooling export."""
     start = time.perf_counter_ns()
     active=guest.call('catalog-registration') if getattr(guest,'active_descriptors',False) else None
+    registration_done=time.perf_counter_ns()
     reporting=guest.call('catalog-report-free')
+    reporting_done=time.perf_counter_ns()
     directory.mkdir()
     qmp = guest.vm.qmp
     bindings = qmp.execute('x-query-idax') if guest.vm.manager else []
+    binding_done=time.perf_counter_ns()
     hot = merge_ranges([dict(index=e['binding'], **{k:e[k] for k in ('generation','offset','length')})
         for e in guest.call('hot-ranges')]) if hot_ranges is None and bindings and getattr(guest,'mapping_enabled',True) else []
     if hot_ranges is not None:
         hot = merge_ranges([dict(index=e['binding'], **{k:e[k] for k in ('generation','offset','length')}) for e in hot_ranges])
-    if active:validate_registration(hot,active)
+    ranges_done=time.perf_counter_ns()
+    validation=validate_registration(hot,active) if active else None
     hot_ns = time.perf_counter_ns() - start
+    hot_profile=dict(registration_ns=registration_done-start,reporting_ns=reporting_done-registration_done,
+        bindings_ns=binding_done-reporting_done,ranges_ns=ranges_done-binding_done,
+        validation_ns=start+hot_ns-ranges_done,validation=validation)
     paths = {}
+    block_path=os.environ.get('IDAX_BLOCK_ROOT')
+    if block_path:
+        root=json.loads(Path(block_path).read_text())
+        backing=[*backing,*(r['path'] for kind in ('sources','nodes') for r in root[kind] if r)]
     for path in backing:
         path = Path(path)
         st = path.stat()
@@ -184,7 +242,7 @@ def save_memory(guest, directory, backing, hot_ranges=None):
     qmp.execute('migrate-set-parameters', {'max-bandwidth': 16 << 30})
     path = directory/'ram.state'
     state,transfer=migrate_file(guest,path)
-    result = dict(source_policy=getattr(guest,'source_policy',None),active_registration=active,reporting=reporting,bindings=bindings, hot_ranges=hot, hot_record_ns=hot_ns,
+    result = dict(source_policy=getattr(guest,'source_policy',None),active_registration=active,reporting=reporting,bindings=bindings, hot_ranges=hot, hot_record_ns=hot_ns,hot_record_profile=hot_profile,
         hot_record_bytes=len(json.dumps(hot,separators=(',',':')).encode()),
         ram=str(path), save_ns=time.perf_counter_ns()-start,
         migration=state,transfer=transfer,snapshot_bytes=path.stat().st_size)
@@ -235,15 +293,31 @@ def restore_memory(guest, record):
     if record['bindings'] and getattr(guest,'mapping_enabled',True):
         qmp.execute('x-idax-register-sources')
     registered = time.perf_counter_ns()
-    hot = merge_ranges(record.get('hot_ranges', []), gap=64<<10)
+    preparation = getattr(guest, 'prefault_preparation', None)
+    if preparation is not None:guest.prefault_group=preparation.result()
+    dependency_ready = time.perf_counter_ns()
+    group = getattr(guest, 'prefault_group', None)
+    hot = (group.ranges if group is not None and hasattr(group, 'ranges') else
+           merge_ranges(record.get('hot_ranges', []), gap=64<<10))
+    original_bytes = (group.original_bytes if group is not None and hasattr(group, 'original_bytes') else
+                      sum(r['length'] for r in merge_ranges(record.get('hot_ranges', []))))
+    merged = time.perf_counter_ns()
     prepared = prefault(guest, hot)
     ready = time.perf_counter_ns()
     qmp.execute('cont')
     reset_started=time.perf_counter_ns()
-    policy_reset=guest.call('catalog-policy-reset') if policy else None
+    hints=qmp.execute('x-idax-query-mapping') if getattr(guest,'lightweight_features',{}).get('restore_hints') else None
+    policy_reset=(dict(restored_hints=True,ranges=hints['hint-restore-ranges'])
+                  if hints and hints['hints-restored'] else
+                  guest.call('catalog-policy-reset') if policy else None)
     policy_reset_ns=time.perf_counter_ns()-reset_started
+    ended = time.perf_counter_ns()
     return dict(policy_reset=policy_reset,policy_reset_ns=policy_reset_ns,binding_ns=bound-start, load_ns=loaded-bound, source_registration_ns=registered-loaded,prefault_ns=ready-registered,
-        restore_ns=time.perf_counter_ns()-bound, total_ns=time.perf_counter_ns()-start,
+        prefault_work_started_ns=dependency_ready,prefault_dependency_ns=dependency_ready-registered,
+        merge_ns=merged-dependency_ready,cont_ns=reset_started-ready,
+        restore_ns=ended-bound, total_ns=ended-start,
         paused_state=status, prepared=prepared, migration=state,transfer=transfer,
+        prefault_ranges=hot, prefault_original_ranges=record.get('hot_ranges',[]),
+        prefault_sources=[{k:b[k] for k in ('index','generation','device','inode','path','offset','length','file-offset')} for b in record['bindings']],
         prefault_input_ranges=len(hot),prefault_input_bytes=sum(r['length'] for r in hot),
-        prefault_extra_bytes=sum(r['length'] for r in hot)-sum(r['length'] for r in merge_ranges(record.get('hot_ranges',[]))))
+        prefault_extra_bytes=sum(r['length'] for r in hot)-original_bytes)

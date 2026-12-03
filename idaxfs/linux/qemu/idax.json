@@ -15,10 +15,53 @@
 # @ranges: Ranges completed.
 # @calls: KVM ioctl calls.
 # @elapsed-ns: Total preparation time.
+# @decode-ns: Binary input decoding and release time.
+# @validate-ns: Binding validation and reference acquisition time.
+# @schedule-ns: Time from submission until the vCPU callback begins.
+# @worker-ns: Total vCPU callback time, including preparation, KVM and BQL.
+# @prepare-ns: Source preparation time, including advice and collapse.
+# @readahead-ns: WILLNEED time in this request.
+# @readahead-calls: WILLNEED calls in this request.
+# @readahead-bytes: WILLNEED requested bytes.
+# @readahead-errors: Failed WILLNEED calls.
+# @huge-advice-ns: HUGEPAGE advice time.
+# @huge-advice-calls: HUGEPAGE calls.
+# @huge-advice-errors: Failed HUGEPAGE calls.
+# @collapse-ns: COLLAPSE time.
+# @collapse-calls: COLLAPSE calls.
+# @collapse-bytes: Successfully collapsed bytes.
+# @collapse-errors: Failed COLLAPSE calls.
+# @source-wait-ns: Time waiting for this restore group source preparation lock.
+# @reused-readahead-calls: Successful source readahead reused from this group.
+# @reused-collapse-calls: Successful source collapse reused from this group.
+# @source-state-bytes: Size of bounded shared preparation state.
+# @kvm-ns: KVM pre-fault time.
+# @bql-ns: Time reacquiring BQL after preparation.
+# @finish-ns: Time returning from the vCPU callback.
 # Since: 8.2
 ##
 { 'struct': 'IdaxMapResult', 'data': { 'bytes': 'uint64', 'ranges': 'uint64',
-  'calls': 'uint64', 'elapsed-ns': 'uint64' } }
+  'calls': 'uint64', 'elapsed-ns': 'uint64',
+  'decode-ns': 'uint64',
+  'validate-ns': 'uint64',
+  'schedule-ns': 'uint64',
+  'worker-ns': 'uint64',
+  'prepare-ns': 'uint64',
+  'readahead-ns': 'uint64',
+  'readahead-calls': 'uint64',
+  'readahead-bytes': 'uint64',
+  'readahead-errors': 'uint64',
+  'huge-advice-ns': 'uint64',
+  'huge-advice-calls': 'uint64',
+  'huge-advice-errors': 'uint64',
+  'collapse-ns': 'uint64',
+  'collapse-calls': 'uint64',
+  'collapse-bytes': 'uint64',
+  'collapse-errors': 'uint64',
+  'source-wait-ns': 'uint64', 'reused-readahead-calls': 'uint64', 'reused-collapse-calls': 'uint64', 'source-state-bytes': 'uint64',
+  'kvm-ns': 'uint64',
+  'bql-ns': 'uint64',
+  'finish-ns': 'uint64' } }
 ##
 # @x-idax-prefault:
 # Prepare immutable source EPT on a vCPU, including host file faults.
@@ -34,10 +77,13 @@
 # @fdname: Consumed sealed memfd: IDAXPFT1, little-endian u32 version (1),
 #     u32 count (1..32768), then count rows of four little-endian u64 values
 #     (index, generation, offset, length). All bytes must be present.
+# @source-fdname: Optional consumed, size-sealed shared state for this restore group.
+# @source-only: Prepare the source in the owning VM; do not create EPT entries.
+#     In this mode bytes and ranges count visited source requests; calls is zero.
 # Returns: Completed bytes, ranges, calls and elapsed time.
 # Since: 8.2
 ##
-{ 'command': 'x-idax-prefault-data', 'data': { 'fdname': 'str' },
+{ 'command': 'x-idax-prefault-data', 'data': { 'fdname': 'str', '*source-fdname': 'str', '*source-only': 'bool' },
   'returns': 'IdaxMapResult' }
 ##
 # @IdaxMappingStats:
@@ -56,12 +102,58 @@
 # @source-prefetch: Host KVM source-neighbor preparation is active.
 # @readahead-bytes: Bounded file readahead request bytes.
 # @readahead-ns: Readahead submission time.
+# @window-maps: Compact source spans installed.
+# @window-unmaps: Compact source spans revoked.
+# @window-bytes: Current compact source coverage.
+# @window-count: Current compact span records.
+# @window-reuses: Installed spans reusing previously allocated aperture addresses.
+# @window-prefault-bytes: Compact span bytes prepared in KVM at installation.
+# @window-prefault-ns: Time spent preparing compact EPT spans.
+# @window-prefault-calls: KVM range preparation calls for compact spans.
+# @window-prefault-errors: Compact preparation requests falling back to demand faults.
+# @retained-hints: Bounded history of actually requested source ranges is enabled.
+# @hints-restored: The saved bounded source history was restored successfully.
+# @hint-snapshot-ranges: Intervals in the latest saved history.
+# @hint-snapshot-ns: Time spent exporting the latest saved history.
+# @hint-restore-ranges: Intervals imported for this VM restore.
+# @hint-restore-ns: Time spent importing the saved history.
+# @hint-prefault-ranges: Recent small intervals prepared during restore.
+# @hint-prefault-bytes: Bytes prepared within the configured restore budget.
+# @hint-prefault-ns: Time spent preparing recent small intervals.
+# @hint-prefault-calls: KVM preparation calls for recent small intervals.
+# @hint-range-peak: Peak retained interval count.
+# @hint-evictions: Intervals removed at the fixed capacity limit.
+# @hint-metadata-bytes: Current allocated interval bytes in the host kernel.
+# @hint-ranges: Current retained interval count.
+# @hint-readahead-calls: Actual bounded readahead submissions after refault.
+# @hint-readahead-bytes: Bytes requested by retained-range readahead.
+# @hint-readahead-errors: Failed retained-range readahead submissions.
+# @hint-refault-hits: Faults reusing earlier requested coverage.
+# @hint-errors: Failed hint updates.
 # Since: 8.2
 ##
 { 'struct': 'IdaxMappingStats', 'data': { 'requests': 'uint64', 'bytes': 'uint64',
   'predictions': 'uint64', 'hint-requests': 'uint64', 'hint-bytes': 'uint64', 'inflight': 'uint64', 'peak': 'uint64',
   'huge-bytes': 'uint64', 'huge-ns': 'uint64', 'huge-errors': 'uint64', 'huge-errno': 'uint64', 'file-thp': 'bool',
-  'source-prefetch': 'bool', 'readahead-bytes': 'uint64', 'readahead-ns': 'uint64' } }
+  'source-prefetch': 'bool', 'readahead-bytes': 'uint64', 'readahead-ns': 'uint64',
+  'window-maps': 'uint64', 'window-unmaps': 'uint64', 'window-bytes': 'uint64', 'window-count': 'uint64', 'window-reuses': 'uint64',
+  'window-prefault-bytes': 'uint64', 'window-prefault-ns': 'uint64',
+  'window-prefault-calls': 'uint64', 'window-prefault-errors': 'uint64',
+  'retained-hints': 'bool', 'hint-range-peak': 'uint64', 'hint-evictions': 'uint64',
+  'hints-restored': 'bool', 'hint-snapshot-ranges': 'uint64', 'hint-snapshot-ns': 'uint64',
+  'hint-restore-ranges': 'uint64', 'hint-restore-ns': 'uint64',
+  'hint-prefault-ranges': 'uint64', 'hint-prefault-bytes': 'uint64',
+  'hint-prefault-ns': 'uint64', 'hint-prefault-calls': 'uint64',
+  'hint-metadata-bytes': 'uint64', 'hint-ranges': 'uint64',
+  'hint-refault-hits': 'uint64', 'hint-errors': 'uint64',
+  'hint-readahead-calls': 'uint64', 'hint-readahead-bytes': 'uint64',
+  'hint-readahead-errors': 'uint64' } }
+##
+# @x-idax-reset-hints:
+# Clear source-access history before an explicit cold-cache experiment.
+# Since: 8.2
+##
+{ 'command': 'x-idax-reset-hints' }
 ##
 # @x-idax-query-mapping:
 # Drain submitted predictions and return runtime mapping counters.

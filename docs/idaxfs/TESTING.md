@@ -1,75 +1,65 @@
-# 功能验证与现有测试覆盖
+# 功能验证与复现
 
-性能数据和下一步性能补测分别见[结果](../performance/RESULTS.md)与[计划](../performance/PLAN.md)。本页说明共享、修改、持久化和恢复应满足的行为。
+功能检查验证内容、物理共享、持久化、恢复和资源生命周期。性能比较使用独立的正常样本及详细 I/O 回放，配置见[实验指南](../performance/TESTING.md)。
 
-## 1. 检查内容
+## 功能覆盖
 
-| 检查 | 场景 | 验证结果 |
-| --- | --- | --- |
-| 共享与私有化 | 多 VM 读同一来源，一个 VM 整页/部分页写 | 同来源 PFN 相同；未修改字节保留，其他 VM 内容不变 |
-| 文件别名 | read/pwrite、两个 MAP_SHARED、一个 MAP_PRIVATE | 文件与共享别名一致，已有匿名副本独立 |
-| 在线首访 | 并发访问未登记小节，随后回收重读 | 内容正确，同一小节只登记一次，回收后可重装共享范围 |
-| 布局变化 | 长大、截短、打洞、删除重建、硬链接 | inode 代次和可见范围更新，旧共享记录退出 |
-| 写回与同步 | fsync、fdatasync、O_DSYNC、FLUSH/FUA | 同步返回后 data/index 可恢复，错误传回调用者 |
-| 增量 checkpoint | A 基础、B/C 修改不同页，分别恢复 | 单文件可引用多个来源，旧切点保存对应内容 |
-| 完整 VM 恢复 | 父 VM 继续，多个 child 从同一状态恢复 | 来源坐标与设备状态匹配，PFN 共享，各自写入隔离 |
-| 固定页和引用 | GUP/pin、mlock、在途访问后释放 | 固定普通页保留，最后引用退出后描述释放 |
-| 发布中断 | 封层尾部未完成、封层完成未发布、配置已发布 | 按持久 index/trailer/config 恢复对应状态 |
-| 清单格式 | 错误版本/策略、越界、截断、来源替换 | 校验失败，未完成实例清理绑定和 FD |
+| 检查 | 主要断言 |
+| --- | --- |
+| 共享与写入隔离 | 相同来源偏移使用相同 host PFN；某个 VM 修改后，其他 VM 内容保持原版本 |
+| read 与 mmap 别名 | read/pwrite/MAP_SHARED 一致，已有 MAP_PRIVATE 匿名副本独立 |
+| 按需解析与尾部 | 未访问文件不发布记录，尾部有效字节正确、EOF 后为零，私有覆盖优先 |
+| 范围与生命周期 | 逐 inode 用户态打开为 0；截短、打洞、删除重建及回收后重读正确 |
+| 紧凑窗口 | 描述随实际范围增长；pin、在途引用与 PTE 退出后才复用槽位 |
+| 持久发布 | FLUSH/FUA 与 checkpoint 同步 data/index；10 个提交中断边界可恢复 |
+| 增量共享 | 新封存内容参与父子共享；保留第 1 / 31 / 32 代内容及独立分支正确 |
+| 完整 VM 恢复 | 来源代次和设备坐标一致，父子独立 upper，恢复后可执行工具 |
+| 版本 GC | 保护磁盘根、guest 读取根和保留切点；32 代额外正文复制、GC 积压均为 0 |
+| 退出清理 | 设备描述归零、FD 关闭、QEMU/backend/cgroup 退出、私有运行目录释放 |
 
-内容采用直接字节比较；物理共享比较相同来源代次和偏移的宿主 PFN。原始日志同时保存内核报告、来源状态、设备描述和退出清理结果。
+内容采用直接字节比较，物理共享按来源及偏移比较 PFN。内核报告、来源状态、设备描述和退出结果保存在各次运行中。
 
-## 2. 当前代码检查入口
-
-在 `incremental-dax/` 中执行：
+## 本地检查
 
 ```bash
 source env.sh
-cargo test --features ublk
-python3 -m unittest discover -s tests/unit -v
-python3 -m unittest discover -s performance/scripts/tests -v
+/usr/bin/python3 linux/idax/prepare.py
+/usr/bin/python3 -m unittest discover -s performance/scripts/tests -v
+/usr/bin/python3 -m unittest discover -s tests/unit -v
+/usr/bin/python3 performance/scripts/lightweight_hints_test.py
+cargo test --features ublk --bin idax-overlaybd
 ```
 
-与当前清单和恢复直接相关的 Python 模块是 `test_native_catalog.py`、`test_prepared_catalog.py`、`test_native_bindings.py`、`test_native_memory.py`、`test_memory_footprint.py` 和 `test_control_channel.py`。Rust native 封层与持久恢复检查位于 [native.rs](../src/bin/support/native.rs)。
+性能脚本单元测试覆盖范围、根关联与 GC、恢复提示、迁移 FD、同步写回、协议及指标分类。`tests/unit` 检查控制通道与基础事务状态；native 后端检查位于 [native.rs](../src/bin/support/native.rs)。
 
-## 3. VM 检查
+## 当前实现的 VM 检查
 
-当前参数和镜像准备见[性能复现](../performance/TESTING.md)。下面的 `s1` 使用预生成清单与二进制发布：
+以下命令使用当前工作区代码及构建产物，输出选择新目录。`--systems native` 对应 IDAX。
 
 ```bash
 common=(--reporting-order 9 --reclaim inference --descriptors trained
-        --source-policy adaptive --min-native-bytes 524288
+        --source-policy adaptive --min-native-bytes 0
         --dense-hint-bytes 65536 --hint-cache on
-        --catalog-format prepared-binary --omit-empty --source-bindings envelope)
+        --catalog-format prepared-binary --omit-empty --source-bindings envelope
+        --fanout-pipeline auto --ram-writeback on --catalog-retirement auto
+        --catalog-restore reuse)
 
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/validation/native-smoke --profile kasan \
-  --stage smoke branch --systems s1 --rounds 3 "${common[@]}"
+/usr/bin/python3 performance/scripts/demand_fanout_lab.py \
+  --output results/validation/idax-basic --stage smoke branch \
+  --systems native --rounds 1 "${common[@]}"
 
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/validation/catalog-lifecycle \
-  --stage startup-lifecycle --systems s1 --rounds 1 "${common[@]}"
-
-python3 performance/scripts/demand_fanout_lab.py \
-  --output results/validation/native-rollout \
-  --stage rollout --systems s1 --rounds 1 "${common[@]}"
+/usr/bin/python3 performance/scripts/demand_fanout_lab.py \
+  --output results/validation/idax-kasan --profile kasan \
+  --stage smoke startup-lifecycle branch checkpoint-faults \
+  --systems native --rounds 1 "${common[@]}"
 ```
 
-`startup-lifecycle` 合并检查 A/B/C 三代、B/C 保留切点恢复、同文件多来源、小文件变大/截短及父子写隔离。`rollout` 为 32 代覆盖写，在第 8/16/24/32 代恢复三个 child，并重放保留的旧切点。
+`lightweight-k1`、`lightweight-k2-c1/s1/c7/s7` 和 `lightweight-k3` 是范围、连续/分散映射及多代增量共享的机制检查入口；参数由同一 L1 运行器提供。它们的保存数据集中在[机制数据索引](../performance/data/mechanisms/README.md)。
 
-## 4. 已保存的检查结果
+## 已完成的验证
 
-| 批次 | 覆盖与结果 | 记录 |
-| --- | --- | --- |
-| 内存优化主矩阵 | 54 个样本；108 组非空 PFN 比较、576 次 Direct I/O FD 检查；90 个 native 实例退出描述归零 | [audit.json](../performance/data/20261129-memory-footprint/selected/audit.json) |
-| 内存优化生命周期 | 32 代、12 次当前切点恢复、第 24/32 代旧切点重放 | [rollout-final](../performance/data/20261129-memory-footprint/selected/rollout-final/) |
-| checkpoint 最终 | 当时 84 项控制器检查、21 项后端检查；basic/KASAN 九个故障边界及 32 代生命周期 | [functional-audit.json](../performance/data/20261129-checkpoint-latency/functional-audit.json) |
-| 启动优化验收 | 32 个 native 实例退出描述归零；36 组 PFN 一致，127 次 Direct I/O 检查通过 | [audit.json](../performance/data/20261129-startup-preparation/final/audit.json) |
+最新实现的机制验证包含 60 个正常样本与 4 个 KASAN/lockdep 阶段，覆盖 smoke、startup-lifecycle、branch 和 checkpoint-faults。后端 28 项检查通过。验证及矩阵记录见 [validation.json](../performance/data/mechanisms/README.md)、[matrix.json](../performance/data/mechanisms/README.md)。
 
-以上数字来自对应批次，审计记录保存当时的检查结果。最新验证为 checkpoint 阶段；Git 数据保留测量与审计输出，已删除重复源码和完整日志，边界见[数据索引](../performance/data/README.md)。
+最新 Agent 比较包含 72 个正常样本、36 个详细 I/O 样本；18 场景全部覆盖。原命令和终态文件逐字节相等，全部 trace 调用完成分类。恢复数据包含 396 条 child 记录，切点数据包含 192 条记录（含保留的历史样本和详细回放）。见 [audit.json](../performance/data/README.md)、[coverage.csv](../performance/data/coverage.csv)。
 
-## 5. 观察与性能分开
-
-KASAN、lockdep、cProfile、逐页事件和详细驻留/FIEMAP 扫描用于独立检查或诊断。正式工具计时关闭这些观察，轻量分段计时在工具开始前撤销包装。内存采样等待双方相同的页报告窗口，驻留核对时间另记。
-
-早期池测试 `tests/guest/seal`、`tests/guest/memory` 继续保留，用于旧路线回归。当前 native 验证以本页入口为准。清理结果应包含设备描述归零、产物 FD 关闭、QEMU/backend/cgroup 退出及私有运行目录释放。
+此次文档和目录整理的源码、依赖、补丁与运行检查统一保存在维护记录（本地 `../results/maintenance/20261203-consolidation/`）。KASAN、lockdep 和详细 tracing 用于功能检查或独立诊断；正式耗时、CPU 和内存取未跟踪的正常样本。

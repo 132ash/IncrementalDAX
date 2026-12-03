@@ -201,7 +201,7 @@ def observe(request):
         backing.update(pages)
         category = ('snapshots' if path.suffix in ('.state', '.qcow2') else
                     'source_body' if path.suffix == '.data' else
-                    'source_index' if path.suffix == '.index' else 'other_backing')
+                    'source_index' if path.suffix in ('.index','.nodes') else 'other_backing')
         categories[category].update(pages)
         st = path.stat()
         files.append(dict(path=str(path), category=category, device=st.st_dev, inode=st.st_ino, logical_bytes=st.st_size,
@@ -257,12 +257,25 @@ def observe(request):
             for right in range(left + 1, len(positions)):
                 common = positions[left].keys() & positions[right].keys()
                 equal = sum(positions[left][key] == positions[right][key] for key in common)
+                body_ids={identity for identity,path in paths.items() if Path(path).suffix=='.data'}
+                body=sum(key[:2] in body_ids for key in common)
                 comparisons.append(dict(pids=[qemus[left]['pid'], qemus[right]['pid']],
                     common_bytes=len(common)*PAGE, equal_pfn_bytes=equal*PAGE,
+                    **(dict(common_body_bytes=body*PAGE) if any(p.suffix=='.nodes' for p in paths.values()) else {}),
                     different_pfn_bytes=(len(common)-equal)*PAGE))
         offset_comparison = comparisons if all_pairs else {
             key: value for key, value in comparisons[0].items() if key != 'pids'}
-    return dict(partition_bytes=partition, partition_sum_bytes=sum(partition.values()), processes=rows, files=files, extra_files=extra_files,vanished_during_observation=vanished,
+    cache = None
+    if request.get('guest_cache'):
+        from agent_cache_observer import host_pages
+        guest_file_pages, cache_rows = host_pages(request['guest_cache'])
+        cache = dict(guest_file_cache_union_bytes=len(guest_file_pages)*PAGE,
+                     classification='regular_file' if all('regular_file_ranges' in row['guest'] for row in request['guest_cache']) else 'file_lru',
+                     file_data_cache_union_bytes=len(guest_file_pages | categories['source_body'])*PAGE,
+                     guest_source_overlap_bytes=len(guest_file_pages & categories['source_body'])*PAGE,
+                     instances=cache_rows,
+                     scope='guest regular-file cache and host source-body cache, deduplicated by host PFN; guest directory/block caches and snapshots excluded')
+    return dict(file_cache=cache, partition_bytes=partition, partition_sum_bytes=sum(partition.values()), processes=rows, files=files, extra_files=extra_files,vanished_during_observation=vanished,
         source_offset_comparison=offset_comparison,
         auxiliary_processes=list(extra_processes.values()),
         expanded_physical_union_bytes=len(expanded) * PAGE,

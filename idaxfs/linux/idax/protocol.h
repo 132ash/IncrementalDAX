@@ -16,6 +16,11 @@
 #define IDAX_REG_RESULT 40
 #define IDAX_REG_PREPARE 48
 #define IDAX_REG_COMPLETE 56 /* completion slot mask; write-one-to-clear IRQ */
+#define IDAX_REG_WINDOW 64 /* synchronous DMA: op, binding, generation, source, length, alias, token, errno */
+#define IDAX_WINDOW_BYTES (1ULL << 30)
+#define IDAX_WINDOW_MAP 1
+#define IDAX_WINDOW_UNMAP 2
+#define IDAX_WINDOW_PREPARE 3 /* bounded source advice before a short read */
 /* DMA request: binding, generation, offset, length, completed, errno,
  * sequence<<1 | prediction, completed sequence. Two owned 64-byte slots; one demand and one forecast.
  * QEMU bounds all asynchronous source work to 16 MiB per device. */
@@ -40,6 +45,12 @@
 
 /* Input word 5: promote confirmed stream VMA policy without waiting for I/O. */
 #define IDAX_MAP_HINT 1ULL
+/* Word 4 packs the immutable extent's begin/end page offsets, 32 bits each. */
+#define IDAX_MAP_HINT_BOUNDED 2ULL
+/* These hints complete during the MMIO write and need no completion IRQ. */
+#define IDAX_MAP_HINT_SYNC 3ULL
+#define IDAX_MAP_HINT_BOUNDED_SYNC 4ULL
 
 /* Completed hint word 4: VMA policy was promoted; no body residency claim. */
 #define IDAX_MAP_POLICY_HUGE (1ULL << 63)
+#define IDAX_MAP_POLICY_INTERIOR (1ULL << 62)

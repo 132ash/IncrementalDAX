@@ -27,7 +27,7 @@ class OverlayBD:
             packed = work / 'packed'
             subprocess.run([str(ROOT / 'target/release/comparison-overlaybd-fixture'),
                             'pack', str(raw), str(packed)], check=True)
-        binary = binary or ROOT / 'build/agentenv-target/release/uvm-ublk-daemon'
+        binary = binary or ROOT / 'build/agentenv-durable-target/release/uvm-ublk-daemon'
         command = ['sudo', '-n']
         if cpu_affinity:
             command += ['taskset', '-c', ','.join(map(str, cpu_affinity))]

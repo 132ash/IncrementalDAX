@@ -6,7 +6,10 @@ from prepare import cached_bytes
 
 def combined_reads(session,packed,system):
     def cold():
-        if system=='native':session.guest.vm.qmp.execute('x-idax-drop-mappings')
+        if system=='native':
+            session.guest.vm.qmp.execute('x-idax-drop-mappings')
+            if session.guest.lightweight_features.get('retained_hints'):
+                session.guest.vm.qmp.execute('x-idax-reset-hints')
         return cold_fixture(packed)
     result=dict(order=['shared:mmap','shared:remap','chain:read','sparse:1024-pages'],
                 independent_files=True)

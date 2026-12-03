@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
+import random
 
 ROOT=Path(__file__).resolve().parents[3]
 sys.path[:0]=[str(ROOT/'linux/qemu'),str(ROOT/'benchmarks/support')]
@@ -141,6 +142,25 @@ class PreparedTests(unittest.TestCase):
             self.assertEqual(records[5]['generation'],8);self.assertEqual(records[5]['extents'],[])
             self.assertIs(records.base,child.base)
         finally:base.close()
+
+    def test_batched_identities_preserve_delta_generations_and_empty_files(self):
+        self.compile();base=self.open()
+        try:
+            coords,_=base.bind(RuntimeBindings(),[self.source]);records=PreparedRecords(base,coords)
+            originals=[records.identity(ino) for ino in (5,6,7)]
+            rows=[dict(ino=r['ino'],generation=r['generation']) for r in originals]
+            rows.extend([dict(ino=5,generation=8),dict(ino=999,generation=1)])
+            child=records.clone()
+            records[5]=dict(ino=5,generation=8,size=0,extents=[])
+            records[999]=dict(ino=999,generation=1,size=4096,extents=[])
+            repeated=(rows*2000)[:8193]
+            for current in (child,records):
+                expected=[value for r in repeated if (value:=current.identity(r['ino'])) is not None
+                          and value['generation']==r['generation']]
+                self.assertEqual(current.identities(repeated),expected)
+                with patch('catalog_native.codec',return_value=None):
+                    self.assertEqual(current.identities(repeated),expected)
+        finally:base.close()
     def test_zero_cross_source_and_hardlink_identity(self):
         self.runs=[dict(kind='immutable',source=0,logical=0,file_offset=4096,length=512),
                    dict(kind='zero',logical=512,length=7680),
@@ -188,11 +208,116 @@ class PreparedTests(unittest.TestCase):
         try:
             coords,_=base.bind(RuntimeBindings(),[self.source]);payload=next(payloads(base,coords))
             bad=[payload[:-1],payload+bytes(1)]
-            for at,value in [(8,2),(12,MAX_RECORDS+1),(16,1025),(20,1)]:
+            for at,value in [(8,3),(12,MAX_RECORDS+1),(16,1025),(20,1)]:
                 row=bytearray(payload);struct.pack_into('<I',row,at,value);bad.append(bytes(row))
             row=bytearray(payload);struct.pack_into('<Q',row,WIRE_HEADER.size+16,(1<<64)-4096);bad.append(bytes(row))
             for value in bad:
                 with self.assertRaises(ValueError):decode_batch(value)
+        finally:base.close()
+
+    def test_tail_source_is_explicit_and_wire_keeps_actual_size(self):
+        configuration=dict(CONFIG,tail_read=True)
+        compile_catalog(self.path,self.backend,self.layouts,8<<20,[self.source],configuration)
+        base=PreparedCatalog(self.path,configuration,8<<20)
+        try:
+            coordinates,_=base.bind(RuntimeBindings(),[self.source])
+            records=PreparedRecords(base,coordinates)
+            self.assertEqual(records[7]['size'],8193)
+            self.assertEqual(sum(e['length'] for e in records[7]['extents']),12288)
+            payload=next(payloads(base,coordinates))
+            self.assertEqual(WIRE_HEADER.unpack_from(payload)[1],2)
+            for codec in (None,__import__('catalog_wire').codec()):
+                with patch('catalog_wire.codec',return_value=codec):
+                    storage,buffer,rows,count=decode_batch(payload)
+                    self.assertEqual(next(row.size for row in rows if row.ino==7),8193)
+                    old=bytearray(payload);struct.pack_into('<I',old,8,1)
+                    with self.assertRaises(ValueError):decode_batch(bytes(old))
+            # Coverage beyond the one physical tail page is always invalid.
+            self.mutate(lambda m,b:struct.pack_into('<Q',b,
+                BASE_HEADER.size+RECORD.size+EXTENT.size+RECORD.size+RECORD.size+16,16384))
+            with self.assertRaises(ValueError):PreparedCatalog(self.path,configuration,8<<20)
+        finally:base.close()
+
+    def test_full_page_tail_scope_omits_subpage_file_and_preserves_eof(self):
+        self.layouts.append(dict(ino=8,generation=1,size=511,
+            extents=[dict(logical=0,physical=12288,length=4096)]))
+        configuration=dict(CONFIG,min_native_bytes=0,tail_read=True,tail_full_page_files=True)
+        result=compile_catalog(self.path,self.backend,self.layouts,8<<20,[self.source],
+                               configuration,omit_empty=True)
+        base=PreparedCatalog(self.path,configuration,8<<20)
+        try:
+            coordinates,_=base.bind(RuntimeBindings(),[self.source])
+            records=PreparedRecords(base,coordinates)
+            self.assertIsNone(records.get(8))
+            self.assertEqual(records[6]['size'],4096)
+            self.assertEqual(records[7]['size'],8193)
+            self.assertEqual(sum(e['length'] for e in records[7]['extents']),12288)
+            with self.assertRaises(ValueError):
+                PreparedCatalog(self.path,dict(configuration,tail_full_page_files=False),8<<20)
+        finally:base.close()
+
+    def test_reused_base_keeps_historical_cut_and_child_deltas_independent(self):
+        from native_catalog import NativeCatalog
+        self.compile(omit_empty=True);base=self.open();bindings=RuntimeBindings();bindings.backend=None
+        coordinates,_=base.bind(bindings,[self.source])
+        parent=NativeCatalog(bindings);parent.records=PreparedRecords(base,coordinates)
+        early=dict(ino=5,generation=2,size=0,extents=[])
+        late=dict(ino=5,generation=8,size=4096,extents=[])
+        parent.records[5]=early
+        first=self.root/'early.json';parent.save_prepared_state(first)
+        parent.records[5]=late
+        second=self.root/'late.json';parent.save_prepared_state(second)
+        try:
+            with patch.object(PreparedCatalog,'validate',side_effect=AssertionError('base revalidated')):
+                old=NativeCatalog.restore_prepared_state(bindings,first,base=base)
+                new=NativeCatalog.restore_prepared_state(bindings,second,base=base)
+                child1=old.fork(bindings);child2=old.fork(bindings)
+            self.assertIs(old.records.base,base);self.assertIs(new.records.base,base)
+            self.assertEqual(old.records[5],early);self.assertEqual(new.records[5],late)
+            child1.records[5]=late
+            self.assertEqual(child2.records[5],early);self.assertEqual(old.records[5],early)
+            old.records.close()
+            self.assertEqual(child2.records[7],parent.records[7])
+            state=json.loads(first.read_text());state['delta'].append(state['delta'][0])
+            first.write_text(json.dumps(state))
+            with self.assertRaises(ValueError):NativeCatalog.restore_prepared_state(bindings,first,base=base)
+            self.assertEqual(child2.records[5],early)
+            self.assertIsNotNone(base.mapping)
+        finally:base.close()
+
+    def test_reuse_rejects_replaced_artifact_even_with_identical_bytes(self):
+        self.compile();base=self.open()
+        try:
+            original=self.root/'original.prepared';self.path.rename(original)
+            shutil.copy2(original,self.path)
+            with self.assertRaisesRegex(ValueError,'identity changed'):
+                base.verify_reuse(self.path,CONFIG,8<<20,base.meta['artifact_generation'])
+            self.assertIsNotNone(base.mapping)
+        finally:base.close()
+
+    def test_native_codec_matches_python_on_valid_and_damaged_batches(self):
+        import catalog_wire
+        from catalog_native import codec
+        library=codec()
+        if library is None:self.skipTest('native codec not built')
+        self.compile();base=self.open()
+        try:
+            coordinates,_=base.bind(RuntimeBindings(),[self.source])
+            original=next(payloads(base,coordinates));rng=random.Random(1201)
+            samples=[original]
+            for _ in range(500):
+                value=bytearray(original)
+                for _ in range(rng.randrange(1,5)):
+                    at=rng.randrange(len(value));value[at]=rng.randrange(256)
+                samples.append(bytes(value))
+            def outcome(payload,native):
+                with patch.object(catalog_wire,'codec',return_value=native):
+                    try:
+                        storage,buffer,rows,total=decode_batch(payload)
+                        return bytes(storage),[(r.ino,r.generation,r.size,r.count) for r in rows],total
+                    except ValueError:return 'invalid'
+            for payload in samples:
+                self.assertEqual(outcome(payload,library),outcome(payload,None))
         finally:base.close()
 
 if __name__=='__main__':unittest.main()

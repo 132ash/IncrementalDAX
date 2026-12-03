@@ -95,6 +95,7 @@ def fixture(work, image_mib=32, bench_pages=0):
 
 class VM:
     def __init__(self, work, profile, ramdisk, peer=False, suite="A9", drives=(), kernel_append="", qemu_path=None, kernel_path=None, drive_cache="writeback", extra_args=(), idax_device=True, aperture_bytes=CAPACITY, root_snapshot=None):
+        creation_started=time.perf_counter_ns()
         self.work = work
         self.suite = suite
         name = "peer" if peer else "main"
@@ -107,6 +108,7 @@ class VM:
         else:
             run("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b",
                 ROOT / "runtime/images/guest-root.ext4", root)
+        root_ready=time.perf_counter_ns()
         self.socket = work / f"{name}.qmp"
         command = [str(qemu_path or ROOT / "build/qemu/qemu-system-x86_64"),
             "-machine", "q35,accel=kvm", "-cpu", "host", "-m", "1024", "-smp", "4",
@@ -134,14 +136,19 @@ class VM:
                                         text=True, bufsize=1)
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
+        spawned=time.perf_counter_ns()
         start = time.monotonic()
         while not self.socket.exists():
             if self.process.poll() is not None or time.monotonic() - start > 15:
                 raise RuntimeError(f"QEMU failed: {self.log.read_text()}")
             time.sleep(0.05)
+        socket_ready=time.perf_counter_ns()
         self.qmp = QMP(self.socket)
         self.qmp.idax_capacity = aperture_bytes
         self.manager = BindingManager(self.qmp) if idax_device else None
+        self.creation_profile=dict(root_ns=root_ready-creation_started,spawn_ns=spawned-root_ready,
+            socket_ns=socket_ready-spawned,qmp_ns=time.perf_counter_ns()-socket_ready,
+            total_ns=time.perf_counter_ns()-creation_started)
 
     def _read(self):
         with self.log.open("w") as f:

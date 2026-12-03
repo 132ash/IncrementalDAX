@@ -239,4 +239,33 @@ struct idax_catalog_request { __s32 fd; __u32 count; __u64 rows, cursor, flags; 
 #define IDAX_NATIVE_CHANGES _IOWR('I', 50, struct idax_catalog_request)
 #define IDAX_NATIVE_CATALOG_STATE _IOWR('I', 51, struct idax_catalog_request)
 #define IDAX_NATIVE_DEVICE_RANGES _IOWR('I', 52, struct idax_native_dump)
+/* Frozen mount enumeration. (ino, page) is the next unprocessed coordinate;
+ * epoch binds all batches to one publication. mode 1: resident, 2: hot. */
+struct idax_catalog_ranges {
+    __s32 fd;
+    __u32 count;
+    __u64 rows, ino, page, mode, epoch, visited;
+};
+struct idax_catalog_range {
+    __u64 ino, generation, size;
+    struct idax_extent extent;
+};
+#define IDAX_NATIVE_CATALOG_RANGES _IOWR('I', 53, struct idax_catalog_ranges)
+#define IDAX_NATIVE_CATALOG_HANDOFF _IOWR('I', 54, struct idax_catalog_request)
+struct idax_lightweight_stats { __u64 values[16]; };
+#define IDAX_LIGHTWEIGHT_STATS _IOR('I', 55, struct idax_lightweight_stats)
+struct idax_tail_stats { __u64 values[8]; };
+#define IDAX_TAIL_STATS _IOR('I', 56, struct idax_tail_stats)
+/* Frozen root transaction: begin, resources, mutable coverage, commit, stats,
+ * abort. Only commit changes the visible root. All transfers are bounded. */
+struct idax_block_request {
+    __s32 fd; __u32 operation;
+    __u64 generation, image_bytes, entry, level, minimum;
+    __u64 rows, count, mutable_count, flags;
+};
+struct idax_block_resource {
+    __u64 kind, slot, offset, length, binding, generation;
+};
+struct idax_block_mutable { __u64 logical, length; };
+#define IDAX_NATIVE_BLOCK_ROOT _IOWR('I', 57, struct idax_block_request)
 #endif

@@ -45,18 +45,33 @@ def pss(pid):
 
 
 class Native:
-    def __init__(self, directory, packed, queues=1, reopen=False, snapshot=None, image_bytes=1<<30, binary=None, cpu_affinity=None, direct_io=False):
+    def __init__(self, directory, packed, queues=1, reopen=False, snapshot=None, image_bytes=1<<30, binary=None, cpu_affinity=None, direct_io=False, block_index=True):
+        started=time.perf_counter_ns()
         self.directory = directory
+        base_stat=(packed/'base.data').stat()
+        self.base_identity=base_stat.st_dev,base_stat.st_ino
         binary = binary or ROOT / 'target/release/idax-overlaybd'
+        scripts=os.environ.get('IDAX_GUEST_SCRIPTS')
+        features_path=(Path(scripts).parents[1] if scripts else ROOT)/'linux/qemu/lightweight-features.json'
+        features=json.loads(features_path.read_text()) if features_path.exists() else {}
         if not reopen:
-            lowers = [p['file'] for p in json.loads(Path(snapshot).read_text())['lowers']] if snapshot else [packed/'base.data']
-            run(binary, 'native-init', directory, image_bytes, *lowers)
+            saved = json.loads(Path(snapshot).read_text()) if snapshot else {}
+            root = saved.get('nativeIndex')
+            if not snapshot and block_index and features.get('block_index'):
+                root = Path(os.environ.get('IDAX_BLOCK_ROOT',packed.parent/'base.block.json'))
+                if not root.is_file():raise ValueError('offline block root is missing: '+str(root))
+            lowers = ['--block-root',root] if root else [p['file'] for p in saved['lowers']] if snapshot else [packed/'base.data']
+            run(binary, 'native-init-hybrid' if features.get('hybrid_upper') else 'native-init', directory, image_bytes, *lowers)
         if direct_io:
             config = directory/'global.json'
             value = json.loads(config.read_text()); value['ioEngine'] = 2
             config.write_text(json.dumps(value))
+        initialized=time.perf_counter_ns()
         self.log = (directory / 'service.log').open('a')
-        self.process = subprocess.Popen(['sudo', '-n', 'taskset', '-c', ','.join(map(str,cpu_affinity or [10,12])), str(binary), 'native-serve', str(directory), str(queues)],
+        self.resident_reads=features.get('resident_reads',False)
+        self.process = subprocess.Popen(['sudo', '-n', 'env',
+            'IDAX_RESIDENT_READS='+('1' if self.resident_reads else '0'),
+            'taskset', '-c', ','.join(map(str,cpu_affinity or [10,12])), str(binary), 'native-serve', str(directory), str(queues)],
             stdout=self.log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 30
@@ -67,12 +82,21 @@ class Native:
             record = json.loads((directory / 'ublk.json').read_text())
             self.device = Path(record['device'])
             self.pid = daemon_pid(self.process.pid, 'idax-overlaybd')
+            ready=time.perf_counter_ns()
             run('sudo', '-n', 'chown', os.getuid(), self.device, directory / 'control.sock')
+            self.block_gc = None
+            if json.loads((directory/'image.json').read_text()).get('nativeIndex'):
+                from native_block_gc import POOL
+                self.block_gc = POOL
+                POOL.register(directory/'image.json')
+            self.creation_profile=dict(initialize_ns=initialized-started,service_ns=ready-initialized,
+                ownership_ns=time.perf_counter_ns()-ready,total_ns=time.perf_counter_ns()-started)
         except Exception:
             self.close()
             raise
 
     def call(self, operation, **arguments):
+        previous = json.loads((self.directory/'image.json').read_text()).get('upper',{}) if operation=='checkpoint' else None
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(30)
             sock.connect(str(self.directory / 'control.sock'))
@@ -80,6 +104,8 @@ class Native:
             result = json.loads(sock.makefile('r').readline())
             if 'error' in result:
                 raise RuntimeError(result)
+            if operation=='checkpoint' and getattr(self,'block_gc',None):
+                self.block_gc.published(self.directory/'image.json',result['snapshot_config'],previous)
             return result
 
     def close(self):
@@ -100,6 +126,7 @@ class Native:
                     json.loads(record.read_text())['id'])
                 record.unlink()
             self.log.close()
+            if getattr(self,'block_gc',None):self.block_gc.close(self.directory/'image.json')
 
 
 class Guest:
@@ -108,6 +135,7 @@ class Guest:
                  io_threads=0, mount_options='noatime', expedited_rcu=False, disable_thp=False,
                  qemu_path=None, kernel_path=None, mapping_enabled=True, file_thp=False, aperture_bytes=None, vcpu_cpus=None, control_cpus=None,
                  prefault_fd=None):
+        creation_started=time.perf_counter_ns()
         self.mapping_enabled = mapping_enabled
         self.prefault_fd = qemu_path is None if prefault_fd is None else prefault_fd
         work.mkdir()
@@ -115,10 +143,23 @@ class Guest:
             'benchmarks/guest/guest.py', f'performance/scripts/{script}')
         import shlex
         init = init.replace('#!/bin/bash', '#!/bin/bash\nexport IDAX_NATIVE_MOUNT=' + shlex.quote(mount_options), 1)
+        init = init.replace('#!/bin/bash', '#!/bin/bash\nexport PYTHONPATH=/host/benchmarks/support/implementation_bootstrap', 1)
         guest_scripts = os.environ.get('IDAX_GUEST_SCRIPTS')
+        features_path=(Path(guest_scripts).parents[1]/'linux/qemu/lightweight-features.json'
+                       if guest_scripts else ROOT/'linux/qemu/lightweight-features.json')
+        self.lightweight_features=(json.loads(features_path.read_text())
+                                   if shared_device and features_path.exists() else {})
+        compact_windows=self.lightweight_features.get('compact_windows',False)
+        short_read=self.lightweight_features.get('short_read',False)
         if guest_scripts:
-            source_scripts = '/host/' + str(Path(guest_scripts).relative_to(ROOT))
+            selected_scripts = '/host/' + str(Path(guest_scripts).relative_to(ROOT))
+            selected_root = selected_scripts.rsplit('/performance/scripts', 1)[0]
+            source_scripts = '/host-selected/performance/scripts'
             init = init.replace('/host/performance/scripts/' + script, source_scripts + '/' + script)
+            setup = ('mkdir -p /host-selected\nmount --bind ' + shlex.quote(selected_root) +
+                     ' /host-selected\n')
+            init = init.replace('python3 ' + source_scripts + '/' + script,
+                                setup + 'python3 ' + source_scripts + '/' + script)
             init = init.replace('#!/bin/bash', '#!/bin/bash\nexport IDAX_GUEST_SCRIPTS=' + shlex.quote(source_scripts), 1)
         if external_sources:
             source = (source_scripts if guest_scripts else '/host/performance/scripts') + '/' + script
@@ -140,23 +181,44 @@ class Guest:
                     old_thp = libc.prctl(42,0,0,0,0)  # PR_GET_THP_DISABLE
                     if old_thp < 0 or libc.prctl(41,1,0,0,0):
                         raise OSError(ctypes.get_errno(),'disable QEMU THP')
-                self.vm.__init__(work, profile, vm_module.initrd(work, 'CMP', str((work/'init.sh').relative_to(ROOT))),
+                ramdisk_started=time.perf_counter_ns()
+                ramdisk=vm_module.initrd(work, 'CMP', str((work/'init.sh').relative_to(ROOT)))
+                vm_started=time.perf_counter_ns()
+                self.vm.__init__(work, profile, ramdisk,
                 suite='CMP', drives=[device], drive_cache='none', idax_device=shared_device, root_snapshot=root_snapshot,
                 qemu_path=qemu_path, kernel_path=kernel_path,aperture_bytes=aperture_bytes or vm_module.CAPACITY,
                 kernel_append='i8042.nokbd i8042.noaux idax.lazy_memmap=1' +
+                    (' native_cache.compact_windows=1' if compact_windows else '') +
+                    (' native_cache.short_read=1' if short_read else '') +
+                    (' native_cache.tail_read=1' if self.lightweight_features.get('tail_read') else '') +
+                    (' native_cache.tail_small_files=1' if self.lightweight_features.get('tail_small_files') else '') +
+                    (' native_cache.tail_read_only=1' if self.lightweight_features.get('tail_read_only') else '') +
+                    (' native_cache.tail_exec_fallback=1' if self.lightweight_features.get('tail_exec_fallback') else '') +
+                    (' native_cache.exec_bounded_hints=1' if self.lightweight_features.get('exec_bounded_hints') else '') +
                     (f' page_reporting.page_reporting_order={reporting_order}' if reporting else '') +
                     (' rcupdate.rcu_expedited=1' if expedited_rcu else ''), extra_args=[
                     *(['-msg','timestamp=on'] if os.environ.get('IDAX_QMP_TRACE')=='1' else []),
                     *(['-incoming', 'defer'] if deferred else []),
                     *(['-global', 'incremental-dax.external-sources=on'] if external_sources else []),
+                    *(['-global', 'incremental-dax.compact-windows=on'] if compact_windows else []),
+                    *(['-global', 'incremental-dax.prefault-profile=on'] if self.lightweight_features.get('prefault_profile') else []),
+                    *(['-global', 'incremental-dax.retained-hints=on'] if self.lightweight_features.get('retained_hints') else []),
+                    *(['-global', 'incremental-dax.restore-hints=on'] if self.lightweight_features.get('restore_hints') else []),
+                    *(['-global', 'incremental-dax.hint-prefault=on'] if self.lightweight_features.get('hint_prefault') else []),
+                    *(['-global', 'incremental-dax.hint-prefault-limit='+str(self.lightweight_features['hint_prefault_limit'])]
+                      if self.lightweight_features.get('hint_prefault') and 'hint_prefault_limit' in self.lightweight_features else []),
+                    *(['-machine', 'sata=off'] if self.lightweight_features.get('omit_unused_sata') else []),
                     *(['-global', 'incremental-dax.file-thp=on'] if file_thp else []),
                     *(['-object', f'main-loop,id=mainloop,thread-pool-max={io_threads}'] if io_threads else []),
                     *(['-object', 'iothread,id=reporter', '-device',
                        'virtio-balloon-pci,free-page-reporting=on,free-page-hint=on,iothread=reporter'] if reporting else []),
-                    '-machine', 'mem-merge=off', '-m', '3072', '-smp', '4',
+                    '-machine', 'mem-merge=off', '-m', '3072', '-smp', str(len(vcpu_cpus) if vcpu_cpus else 4),
                     '-device', 'virtio-serial-pci', '-chardev',
                     f'socket,id=bench,path={work / "control.sock"},server=on,wait=off',
                     '-device', 'virtserialport,chardev=bench,name=idax-bench'])
+                vm_finished=time.perf_counter_ns()
+                if compact_windows and self.vm.manager:
+                    self.vm.manager.capacity-=1<<30
             finally:
                 try:
                     if old_thp is not None and old_thp >= 0:
@@ -175,21 +237,42 @@ class Guest:
                 assert any(line.split(':',1)[1].strip() == '0' for line in status.splitlines()
                     if line.startswith('THP_enabled:')), 'QEMU THP remains enabled'
             self.channel = host_channel(work)
+            self.creation_profile=dict(total_ns=time.perf_counter_ns()-creation_started,
+                before_initrd_ns=ramdisk_started-creation_started,initrd_ns=vm_started-ramdisk_started,
+                vm_ns=vm_finished-vm_started,control_ns=time.perf_counter_ns()-vm_finished,
+                vm=getattr(self.vm,'creation_profile',{}))
             if not deferred:
                 self.vm.qmp.execute('cont')
                 self.ready = self.channel.receive('READY')
+                if guest_scripts:
+                    expected=source_scripts.rsplit('/performance/scripts',1)[0]+'/benchmarks/support'
+                    if self.ready.get('selected_support')!=expected:
+                        raise RuntimeError('guest support selection was not installed')
         except Exception:
             self.close()
             raise
 
     def call(self, operation, **kwargs):
+        if operation=='catalog-handoff' and getattr(self,'catalog_diagnostic',False):
+            kwargs['checkpoint_diagnostic']=True
+        started=time.perf_counter_ns()
+        before=self.channel.metrics.copy()
         self.channel.send('COMMAND', dict(operation=operation, **kwargs))
-        return self.channel.receive('RESULT')
+        value=self.channel.receive('RESULT')
+        if operation.startswith('catalog-'):
+            self.last_catalog_control=dict(total_ns=time.perf_counter_ns()-started,
+                **{k:v-before[k] for k,v in self.channel.metrics.items()})
+            if isinstance(value,dict):value['_control']=self.last_catalog_control
+        return value
 
     def call_binary(self, operation, payload):
+        started=time.perf_counter_ns();before=self.channel.metrics.copy()
         self.channel.send('COMMAND',dict(operation=operation,binary_bytes=len(payload)))
         self.channel.send('CATALOG',payload)
-        return self.channel.receive('RESULT')
+        value=self.channel.receive('RESULT')
+        self.last_catalog_control=dict(total_ns=time.perf_counter_ns()-started,
+            **{k:v-before[k] for k,v in self.channel.metrics.items()})
+        return value
 
     def close(self):
         if self.channel:

@@ -12,6 +12,9 @@
 #include <linux/dma-mapping.h>
 #include <linux/iopoll.h>
 #include <linux/sched/mm.h>
+#include <linux/genalloc.h>
+#include <linux/io.h>
+#include <linux/sizes.h>
 #include "view.h"
 #include "protocol.h"
 #include "page_map.h"
@@ -24,8 +27,12 @@ extern void workingset_update_node(struct xa_node *node);
 
 static bool demand_batch = true;
 module_param(demand_batch, bool, 0644);
+static bool exec_bounded_hints;
+module_param(exec_bounded_hints, bool, 0444);
 static bool profile;
 module_param(profile, bool, 0644);
+static bool compact_windows;
+module_param(compact_windows, bool, 0444);
 static bool cache_source_policy = true;
 module_param(cache_source_policy, bool, 0644);
 static unsigned long source_policy_epoch;
@@ -67,7 +74,14 @@ struct native_binding {
     unsigned int policy_bits;
     struct xarray *registry;
     refcount_t refs;
+    struct work_struct release;
+    struct native_read_cache *read_cache;
+    atomic_t *density;
+    unsigned long density_first, density_count;
 };
+
+#include "native_density.inc"
+#include "native_read.inc"
 
 static void native_binding_put(struct native_binding *b)
 {
@@ -75,6 +89,11 @@ static void native_binding_put(struct native_binding *b)
         lockdep_assert_held(&b->dev->lock);
         if (b->registry) xa_erase(b->registry, b->extent.binding);
         WARN_ON(idax_binding_ref(b->dev, &b->extent, false));
+        read_cache_destroy(b->read_cache);
+        if (b->density) {
+            atomic64_sub(ksize(b->density), &source_bytes);
+            kfree(b->density);
+        }
         if (b->policy_windows) {
             atomic64_sub(BITS_TO_LONGS(b->policy_bits) * sizeof(unsigned long), &source_bytes);
             bitmap_free(b->policy_windows);
@@ -83,15 +102,34 @@ static void native_binding_put(struct native_binding *b)
     }
 }
 
+static void native_binding_release(struct work_struct *work)
+{
+    struct native_binding *b = container_of(work, struct native_binding, release);
+    struct idax_device *d = b->dev;
+    mutex_lock(&d->lock);
+    native_binding_put(b);
+    mutex_unlock(&d->lock);
+}
+
+/* Catalog deletion can hold an inode or catalog lock. Move the final device
+ * release onto the existing retire queue before dropping that last reference. */
+static void native_binding_put_catalog(struct native_binding *b)
+{
+    if (!refcount_dec_not_one(&b->refs))
+        queue_work(b->dev->native_retire_queue, &b->release);
+}
+
 struct native_source {
     struct native_binding *binding;
     struct idax_device *dev;
     struct idax_extent extent;
     refcount_t refs;
     struct delayed_work release;
-    u64 predict_end;
-    bool hot, pages_held;
+    u64 predict_start, predict_end;
+    u64 mapped_offset, window_token;
+    bool hot, pages_held, wide_policy;
 };
+#include "native_window.inc"
 struct native_entry {
     refcount_t refs;
     struct mutex lock;
@@ -170,15 +208,19 @@ static void native_source_release(struct work_struct *work)
     struct native_source *s = container_of(to_delayed_work(work), struct native_source, release);
     /* PTEs have already been revoked. Short-term GUP may still own device
      * pages; keep the backing binding until those references also leave. */
-    if (s->pages_held && idax_pages_busy(s->dev, s->extent.offset, s->extent.length)) {
+    if (s->pages_held && idax_pages_busy(s->dev, s->mapped_offset, s->extent.length)) {
         queue_delayed_work(s->dev->native_retire_queue, &s->release, msecs_to_jiffies(20));
         return;
     }
+    if (s->window_token && window_release(s)) {
+        queue_delayed_work(s->dev->native_retire_queue, &s->release, msecs_to_jiffies(20));
+        return;
+    }
+    if (s->pages_held) idax_put_pages(s->dev, s->mapped_offset, s->extent.length);
     mutex_lock(&s->dev->lock);
     if (s->binding) native_binding_put(s->binding);
     else WARN_ON(idax_binding_ref(s->dev, &s->extent, false));
     mutex_unlock(&s->dev->lock);
-    if (s->pages_held) idax_put_pages(s->dev, s->extent.offset, s->extent.length);
     atomic64_sub(ksize(s), &source_bytes);
     kfree(s);
 }
@@ -258,39 +300,29 @@ long idax_native_ranges_ioctl(void __user *arg)
     fput(file);
     return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
 }
-long idax_native_dump_ioctl(struct idax_device *d, void __user *arg)
+static unsigned int native_dump_mapping(struct idax_device *d,
+        struct address_space *mapping, struct idax_extent *rows,
+        unsigned int capacity, u64 *cursor, u64 flags, u64 range_limit)
 {
-    struct idax_native_dump a;
-    struct idax_extent *rows;
-    struct file *file;
-    struct address_space *mapping;
-    unsigned long index;
+    unsigned long index = *cursor;
     unsigned int count = 0;
     void *value;
-    int ret = 0;
-    if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
-    if (!a.count || a.count > 8192 || !a.flags || (a.flags & ~31ULL)) return -EINVAL;
-    file = fget(a.fd);
-    if (!file) return -EBADF;
-    rows = kcalloc(a.count, sizeof(*rows), GFP_KERNEL);
-    if (!rows) { fput(file); return -ENOMEM; }
-    mapping = file->f_mapping;
-    index = a.cursor;
     xa_lock_irq(&mapping->i_pages);
-    while (count < a.count && (value = xa_find(&mapping->i_pages, &index, ULONG_MAX, XA_PRESENT))) {
+    while ((value = xa_find(&mapping->i_pages, &index, ULONG_MAX, XA_PRESENT))) {
         struct idax_extent row = { .logical = index << PAGE_SHIFT, .length = PAGE_SIZE,
                                    .binding = U64_MAX };
+        unsigned long resume = index;
         bool emit = false;
         if (xa_is_value(value)) {
             if (mapping_idax_native(mapping)) {
                 struct native_entry *e = value_entry(value);
                 unsigned long begin = index - e->index, end = 1UL << e->order;
-                if (a.flags & 28) {
-                    unsigned long *bits = a.flags & 16 ? entry_ptes(e) :
-                        a.flags & 8 ? entry_reads(e) : entry_faults(e);
+                if (flags & 28) {
+                    unsigned long *bits = flags & 16 ? entry_ptes(e) :
+                        flags & 8 ? entry_reads(e) : entry_faults(e);
                     begin = find_next_bit(bits, end, begin);
                     if (begin < end) end = find_next_zero_bit(bits, end, begin);
-                } else if ((a.flags & 2) && READ_ONCE(e->hot) && !e->source->hot) {
+                } else if ((flags & 2) && READ_ONCE(e->hot) && !e->source->hot) {
                     begin = find_next_bit(entry_accessed(e), end, begin);
                     if (begin < end) end = find_next_zero_bit(entry_accessed(e), end, begin);
                 }
@@ -300,29 +332,56 @@ long idax_native_dump_ioctl(struct idax_device *d, void __user *arg)
                 row.binding = e->source->extent.binding;
                 row.generation = e->source->extent.generation;
                 index = e->index + end - 1;
-                emit = row.length && ((a.flags & 28) || ((a.flags & 2) && READ_ONCE(e->hot)));
+                emit = row.length && ((flags & 28) || ((flags & 2) && READ_ONCE(e->hot)));
             }
         } else {
             struct folio *folio = value;
-            row.logical = folio->index << PAGE_SHIFT;
-            row.length = folio_size(folio);
+            row.logical = index << PAGE_SHIFT;
+            row.length = (folio->index + folio_nr_pages(folio) - index) << PAGE_SHIFT;
             index = folio->index + folio_nr_pages(folio) - 1;
-            emit = a.flags & 1;
+            emit = flags & 1;
         }
         if (emit) {
             struct idax_extent *prev = count ? &rows[count - 1] : NULL;
-            if (prev && prev->logical + prev->length == row.logical &&
+            bool merge = prev && prev->logical + prev->length == row.logical &&
                 prev->binding == row.binding && prev->generation == row.generation &&
-                (row.binding == U64_MAX || prev->offset + prev->length == row.offset))
+                (row.binding == U64_MAX || prev->offset + prev->length == row.offset);
+            /* A full output array can still extend its last contiguous run.
+             * Stop before consuming the first row that needs another slot. */
+            if (!merge && count == capacity) { index = resume; break; }
+            if (range_limit) {
+                u64 available = range_limit - (merge ? prev->length : 0);
+                if (row.length > available) {
+                    row.length = available;
+                    index = ((row.logical + row.length) >> PAGE_SHIFT) - 1;
+                }
+            }
+            if (merge)
                 prev->length += row.length;
             else rows[count++] = row;
         }
         if (index++ == ULONG_MAX) break;
+        if (range_limit && count && rows[count - 1].length == range_limit) break;
     }
-    a.cursor = index;
-    a.count = count;
+    *cursor = index;
     xa_unlock_irq(&mapping->i_pages);
-    if (copy_to_user(u64_to_user_ptr(a.extents), rows, count * sizeof(*rows)) ||
+    return count;
+}
+
+long idax_native_dump_ioctl(struct idax_device *d, void __user *arg)
+{
+    struct idax_native_dump a;
+    struct idax_extent *rows;
+    struct file *file;
+    int ret = 0;
+    if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
+    if (!a.count || a.count > 8192 || !a.flags || (a.flags & ~31ULL)) return -EINVAL;
+    file = fget(a.fd);
+    if (!file) return -EBADF;
+    rows = kcalloc(a.count, sizeof(*rows), GFP_KERNEL);
+    if (!rows) { fput(file); return -ENOMEM; }
+    a.count = native_dump_mapping(d, file->f_mapping, rows, a.count, &a.cursor, a.flags, 0);
+    if (copy_to_user(u64_to_user_ptr(a.extents), rows, a.count * sizeof(*rows)) ||
         copy_to_user(arg, &a, sizeof(a))) ret = -EFAULT;
     kfree(rows);
     fput(file);
@@ -498,7 +557,7 @@ complete:
 }
 
 static void request_submit(struct idax_device *d, struct native_source *s,
-        unsigned int slot, u64 offset, unsigned int pages, bool hint)
+        unsigned int slot, u64 offset, unsigned int pages, bool hint, bool request_bounds)
 {
     __le64 *r = d->native_requests + slot * IDAX_MAP_WORDS;
     u64 inflight;
@@ -511,7 +570,18 @@ static void request_submit(struct idax_device *d, struct native_source *s,
     r[1] = cpu_to_le64(s->extent.generation);
     r[2] = cpu_to_le64(offset);
     r[3] = cpu_to_le64((u64)pages << PAGE_SHIFT);
-    r[5] = cpu_to_le64(hint ? IDAX_MAP_HINT : 0);
+    r[5] = cpu_to_le64(hint ? IDAX_MAP_HINT_SYNC : 0);
+    if (hint && (!s->wide_policy || request_bounds)) {
+        u64 begin = request_bounds ? offset :
+            (s->predict_end ? s->predict_start : s->extent.offset);
+        u64 end = request_bounds ? offset + ((u64)pages << PAGE_SHIFT) : s->extent.offset +
+            ((s->predict_end ?: s->extent.logical + s->extent.length) - s->extent.logical);
+        /* Unpacked bounds use the requested interval, including apertures
+         * larger than the compact page-offset representation. */
+        r[5] = cpu_to_le64(IDAX_MAP_HINT_BOUNDED_SYNC);
+        if ((end >> PAGE_SHIFT) <= U32_MAX)
+            r[4] = cpu_to_le64((begin >> PAGE_SHIFT) | ((end >> PAGE_SHIFT) << 32));
+    }
     r[6] = cpu_to_le64((++d->native_request_sequence << 1) | slot);
     inflight = atomic64_add_return((u64)pages << PAGE_SHIFT, &d->native_inflight);
     if (inflight > atomic64_read(&d->native_peak)) atomic64_set(&d->native_peak, inflight);
@@ -520,6 +590,10 @@ static void request_submit(struct idax_device *d, struct native_source *s,
     atomic64_inc(&d->native_batches);
     if (slot && !hint) atomic64_add((u64)pages << PAGE_SHIFT, &d->native_prefetch_bytes);
     if (!slot) atomic64_inc(&d->native_demand_requests);
+    /* Synchronous policy requests publish their completion before the MMIO
+     * write returns. Release the request's source reference here; no IRQ or
+     * worker is needed to drain it when the caller closes the last mapping. */
+    if (hint) request_reap(d);
 }
 
 /* Each open file and each VMA owns one bounded stream word. cmpxchg permits
@@ -568,14 +642,16 @@ static bool source_policy_known(struct native_binding *b, u64 offset, u64 length
     return last <= b->policy_bits && find_next_zero_bit(b->policy_windows, last, first) == last;
 }
 
-static void source_policy_remember(struct native_binding *b, u64 offset, u64 length)
+static void source_policy_remember(struct native_binding *b, u64 offset, u64 length, bool interior)
 {
     u64 first, end;
     if (!cache_source_policy || !b) return;
     if (!length || offset < b->base || offset - b->base >= b->length ||
         length > b->length - (offset - b->base)) return;
-    first = max_t(u64, offset >> 21, DIV_ROUND_UP_ULL(b->base, 2 << 20));
-    end = min_t(u64, DIV_ROUND_UP_ULL(offset + length, 2 << 20), (b->base + b->length) >> 21);
+    first = max_t(u64, interior ? DIV_ROUND_UP_ULL(offset, 2 << 20) : offset >> 21,
+                  DIV_ROUND_UP_ULL(b->base, 2 << 20));
+    end = min_t(u64, interior ? (offset + length) >> 21 : DIV_ROUND_UP_ULL(offset + length, 2 << 20),
+                (b->base + b->length) >> 21);
     if (first >= end) return;
     if (!b->policy_windows) {
         b->policy_bits = DIV_ROUND_UP_ULL((b->base & ((2 << 20) - 1)) + b->length, 2 << 20);
@@ -589,7 +665,8 @@ static void source_policy_remember(struct native_binding *b, u64 offset, u64 len
 
 /* Submit known read coverage or a confirmed sequential window. The host
  * density policy selects large-page faults or bounded small-page preparation. */
-static void entry_predict(struct native_source *s, u64 offset, unsigned int pages)
+static void entry_predict(struct native_source *s, u64 offset, unsigned int pages,
+                          bool request_bounds)
 {
     struct idax_device *d = s->dev;
     __le64 *r;
@@ -607,9 +684,8 @@ static void entry_predict(struct native_source *s, u64 offset, unsigned int page
     if (le64_to_cpu(r[0]) == s->extent.binding && le64_to_cpu(r[1]) == s->extent.generation &&
         offset >= le64_to_cpu(r[2]) && offset + ((u64)pages << PAGE_SHIFT) <= le64_to_cpu(r[2]) + le64_to_cpu(r[3])) goto out;
     if (!d->native_request_users[1] && !d->native_request_sources[1]) {
-        request_submit(d, s, 1, offset, pages, true);
-        /* Density policy may prepare a small known read on another vCPU.
-         * Retain the slot while waiting; legacy policy hints complete inline. */
+        request_submit(d, s, 1, offset, pages, true, request_bounds);
+        /* Retain the slot if the device has not yet published completion. */
         if (!request_done(r)) {
             d->native_request_users[1]++;
             mutex_unlock(&d->native_map_lock);
@@ -622,7 +698,8 @@ static void entry_predict(struct native_source *s, u64 offset, unsigned int page
         if (request_done(r)) {
             dma_rmb();
             if (!le64_to_cpu(r[5]) && (le64_to_cpu(r[4]) & IDAX_MAP_POLICY_HUGE))
-                source_policy_remember(s->binding, offset, (u64)pages << PAGE_SHIFT);
+                source_policy_remember(s->binding, offset, (u64)pages << PAGE_SHIFT,
+                    le64_to_cpu(r[4]) & IDAX_MAP_POLICY_INTERIOR);
         }
     }
 out:
@@ -633,7 +710,7 @@ out:
  * bytes accessible. A lone demand accesses them through normal KVM faults;
  * confirmed streams only change host policy before their demand faults. */
 static int entry_prepare(struct address_space *mapping, struct native_entry *e,
-        pgoff_t index, unsigned int maximum, u64 *stream, bool reading)
+        pgoff_t index, unsigned int maximum, u64 *stream, bool reading, bool executable)
 {
     struct native_source *s = e->source;
     struct idax_device *d = s->dev;
@@ -645,6 +722,12 @@ static int entry_prepare(struct address_space *mapping, struct native_entry *e,
     int ret;
     requested = maximum;
     maximum = min_t(unsigned int, maximum, (1U << e->order) - relative);
+    if (s->window_token) {
+        pages = min(maximum, reading ? 512U : 16U);
+        bitmap_set(entry_accessed(e), relative, pages);
+        atomic64_add(pages, &d->native_direct_pages);
+        return pages;
+    }
     if (s->hot) return maximum;
     if (demand_batch) {
         unsigned int chosen;
@@ -668,7 +751,8 @@ static int entry_prepare(struct address_space *mapping, struct native_entry *e,
              * Repeated mappings reuse the installed window; only confirmed
              * sequential streams grow beyond the normal fault-around span. */
             else if (chosen < 64) predicted = min(predicted, pages);
-            entry_predict(s, offset, predicted);
+            entry_predict(s, offset, predicted,
+                exec_bounded_hints && !reading && executable && chosen < 64);
         }
         bitmap_set(entry_accessed(e), relative, pages);
         atomic64_add(pages, &d->native_direct_pages);
@@ -718,7 +802,7 @@ retry:
             return -ETIMEDOUT;
         goto retry;
     }
-    request_submit(d, s, 0, offset, pages, false);
+    request_submit(d, s, 0, offset, pages, false, false);
 wait:
     {
         unsigned int slot = (forecast - d->native_requests) / IDAX_MAP_WORDS;
@@ -747,7 +831,7 @@ wait:
         if (next && next->source == s) {
             unsigned int predict = min_t(unsigned int, min_t(pgoff_t, window, limit - next_index),
                 next->index + (1UL << next->order) - next_index);
-            request_submit(d, s, 1, (entry_pfn(next, next_index) << PAGE_SHIFT) - d->physical, predict, false);
+            request_submit(d, s, 1, (entry_pfn(next, next_index) << PAGE_SHIFT) - d->physical, predict, false, false);
         }
         if (next) entry_put(next);
     }
@@ -771,6 +855,7 @@ static struct native_entry *entry_take(struct address_space *mapping, pgoff_t in
         e = value_entry(value);
         __xa_erase(&mapping->i_pages, index);
         mapping->nr_shared--;
+        if (!mapping->nr_shared) idax_catalog_residency(mapping);
     }
     xa_unlock_irq(&mapping->i_pages);
     return e;
@@ -784,6 +869,7 @@ void idax_cache_erase(struct address_space *mapping, void *value)
         return;
     idax_catalog_invalidate(mapping);
     mapping->nr_shared -= 1UL << value_entry(value)->order;
+    if (!mapping->nr_shared) idax_catalog_residency(mapping);
     entry_put(value_entry(value));
 }
 
@@ -812,8 +898,7 @@ int idax_cache_write_begin(const struct kiocb *iocb, struct address_space *mappi
     u64 start = READ_ONCE(mapping->nr_shared) ? stamp() : 0, work;
     /* generic_perform_write retries a short copy with its previous fsdata.
      * ext4's non-delalloc begin does not reset that value. */
-    ret = idax_catalog_dirty(mapping->host, pos, pos + len);
-    if (ret) return ret;
+    /* ext4's write iterator records the checked request before this loop. */
     *fsdata = NULL;
     if (!READ_ONCE(mapping->nr_shared) || len != PAGE_SIZE ||
         offset_in_page(pos) || !(e = entry_take(mapping, index)))
@@ -936,6 +1021,21 @@ unlock:
     return ret;
 }
 
+static bool entry_read_present(struct native_entry *e, unsigned int first,
+                                unsigned int pages)
+{
+    while (pages) {
+        unsigned int bit = first % BITS_PER_LONG;
+        unsigned int count = min(pages, BITS_PER_LONG - bit);
+        unsigned long mask = GENMASK(bit + count - 1, bit);
+        if ((READ_ONCE(entry_reads(e)[BIT_WORD(first)]) & mask) != mask)
+            return false;
+        first += count;
+        pages -= count;
+    }
+    return true;
+}
+
 ssize_t idax_cache_read(struct kiocb *iocb, struct iov_iter *iter)
 {
     struct address_space *mapping = iocb->ki_filp->f_mapping;
@@ -943,10 +1043,32 @@ ssize_t idax_cache_read(struct kiocb *iocb, struct iov_iter *iter)
     struct native_entry *e = entry_get(mapping, index);
     loff_t size;
     size_t count, copied;
+    unsigned int relative, pages;
+    bool record_read;
     ssize_t ret = 0;
     if (!e)
         return 0;
     if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_NOIO)) { entry_put(e); return -EAGAIN; }
+    /* An entry reference pins immutable coordinates and bytes. Its observed
+     * read bits only accumulate and are separate from a detached writer's
+     * continuation fields. A complete prior read needs neither preparation
+     * nor bitmap mutation; recheck the current slot before copying. */
+    size = i_size_read(mapping->host);
+    if (demand_batch && READ_ONCE(e->hot) && iocb->ki_pos < size) {
+        count = min_t(u64, min_t(u64, iter->count, size - iocb->ki_pos),
+            ((e->index + (1UL << e->order)) << PAGE_SHIFT) - iocb->ki_pos);
+        if (e->source->window_token || !e->source->hot)
+            count = min_t(size_t, count, SZ_2M - offset_in_page(iocb->ki_pos));
+        relative = index - e->index;
+        pages = DIV_ROUND_UP(count + offset_in_page(iocb->ki_pos), PAGE_SIZE);
+        if (count && entry_read_present(e, relative, pages) &&
+            xa_load(&mapping->i_pages, index) == entry_value(e)) {
+            if (e->source->window_token || !e->source->hot)
+                atomic64_add(pages, &e->source->dev->native_direct_pages);
+            record_read = false;
+            goto copy;
+        }
+    }
     mutex_lock(&e->lock);
     size = i_size_read(mapping->host);
     if (xa_load(&mapping->i_pages, index) != entry_value(e) || iocb->ki_pos >= size)
@@ -954,19 +1076,28 @@ ssize_t idax_cache_read(struct kiocb *iocb, struct iov_iter *iter)
     count = min_t(u64, min_t(u64, iter->count, size - iocb->ki_pos),
         ((e->index + (1UL << e->order)) << PAGE_SHIFT) - iocb->ki_pos);
     ret = entry_prepare(mapping, e, index, DIV_ROUND_UP(min_t(u64, iter->count, size - iocb->ki_pos) + offset_in_page(iocb->ki_pos), PAGE_SIZE),
-        &iocb->ki_filp->f_ra.idax_stream, true);
+        &iocb->ki_filp->f_ra.idax_stream, true, false);
     if (ret < 0) goto out;
     count = min_t(size_t, count, (ret << PAGE_SHIFT) - offset_in_page(iocb->ki_pos));
-    WRITE_ONCE(e->hot, true);
+    if (!e->hot) WRITE_ONCE(e->hot, true);
+    relative = index - e->index;
+    pages = DIV_ROUND_UP(count + offset_in_page(iocb->ki_pos), PAGE_SIZE);
+    record_read = find_next_zero_bit(entry_reads(e), relative + pages, relative) < relative + pages;
     /* A destination fault can reenter this inode through mmap. The held
      * entry reference pins immutable bytes after dropping its mutation lock. */
     mutex_unlock(&e->lock);
+copy:
     copied = copy_to_iter(page_address(pfn_to_page(entry_pfn(e, index))) + offset_in_page(iocb->ki_pos), count, iter);
     if (copied) {
-        mutex_lock(&e->lock);
-        bitmap_set(entry_reads(e), index - e->index, DIV_ROUND_UP(copied + offset_in_page(iocb->ki_pos), PAGE_SIZE));
-        observe_access(e, 1, index, DIV_ROUND_UP(copied + offset_in_page(iocb->ki_pos), PAGE_SIZE));
-        mutex_unlock(&e->lock);
+        pages = DIV_ROUND_UP(copied + offset_in_page(iocb->ki_pos), PAGE_SIZE);
+        /* This entry's read bits only accumulate. The first lock establishes
+         * whether all requested pages were recorded before the user copy. */
+        if (record_read) {
+            mutex_lock(&e->lock);
+            bitmap_set(entry_reads(e), relative, pages);
+            mutex_unlock(&e->lock);
+        }
+        observe_access(e, 1, index, pages);
     }
     entry_put(e);
     return copied ?: -EFAULT;
@@ -990,6 +1121,7 @@ static vm_fault_t native_fault_window(struct vm_fault *vmf, struct address_space
     pgoff_t pos = first;
     unsigned int count = 0, locked = 0, n;
     unsigned long nr = last - first;
+    bool cold = false;
     vm_fault_t result = 0;
     int ret;
     if (first >= last || vmf->pgoff >= last) return 0;
@@ -1011,6 +1143,10 @@ static vm_fault_t native_fault_window(struct vm_fault *vmf, struct address_space
         struct native_entry *e = entries[n];
         pgoff_t end = min_t(pgoff_t, last, e->index + (1UL << e->order));
         if (xa_load(&mapping->i_pages, pos) != entry_value(e) || last > i_size_read(mapping->host) >> PAGE_SHIFT) goto out;
+        if (!e->source->hot && !e->source->window_token &&
+            find_next_zero_bit(entry_accessed(e), end - e->index,
+                               pos - e->index) < end - e->index)
+            cold = true;
         bitmap_set(entry_accessed(e), pos - e->index, end - pos);
         if (vmf->pgoff >= pos && vmf->pgoff < end) {
             __set_bit(vmf->pgoff - e->index, entry_faults(e));
@@ -1018,6 +1154,32 @@ static vm_fault_t native_fault_window(struct vm_fault *vmf, struct address_space
         }
         WRITE_ONCE(e->hot, true);
         for (; pos < end; pos++) pages[pos - first] = pfn_to_page(entry_pfn(e, pos));
+    }
+    /* A short header read can split this fault-around window into several
+     * XArray entries. Prepare each contiguous source run once, just as the
+     * single-entry path does before publishing its PTEs. */
+    if (cold) {
+        struct native_source *source = NULL;
+        u64 begin = 0, end = 0;
+        pos = first;
+        for (n = 0; n <= count; n++) {
+            struct native_entry *e = n < count ? entries[n] : NULL;
+            pgoff_t stop = e ? min_t(pgoff_t, last,
+                                      e->index + (1UL << e->order)) : last;
+            u64 offset = e ? (entry_pfn(e, pos) << PAGE_SHIFT) -
+                             e->source->dev->physical : 0;
+            if (source && (!e || e->source->binding != source->binding ||
+                           offset != end || e->source->window_token)) {
+                entry_predict(source, begin, (end - begin) >> PAGE_SHIFT,
+                    exec_bounded_hints && (vmf->vma->vm_flags & VM_EXEC));
+                source = NULL;
+            }
+            if (e && !e->source->hot && !e->source->window_token) {
+                if (!source) { source = e->source; begin = offset; }
+                end = offset + ((u64)(stop - pos) << PAGE_SHIFT);
+            }
+            pos = stop;
+        }
     }
     atomic64_add(nr, &entries[0]->source->dev->native_direct_pages);
     ret = mapping_native_insert(vmf->vma,
@@ -1089,7 +1251,7 @@ vm_fault_t idax_cache_fault(struct vm_fault *vmf)
         int prepared = entry_prepare(mapping, e, index,
             min_t(unsigned long, (vmf->vma->vm_end - address) >> PAGE_SHIFT,
                 (i_size_read(mapping->host) >> PAGE_SHIFT) - index),
-            &vmf->vma->vm_idax_stream, false);
+            &vmf->vma->vm_idax_stream, false, vmf->vma->vm_flags & VM_EXEC);
         __set_bit(vmf->pgoff - e->index, entry_faults(e));
         observe_access(e, 2, vmf->pgoff, 1);
         if (prepared < 0) { ret = VM_FAULT_SIGBUS; goto fault_unlock; }
@@ -1197,7 +1359,7 @@ static int entry_compact(struct address_space *mapping, struct native_source *so
         order = min_t(unsigned int, ilog2(stop - index), index ? __ffs(index) : 9);
         if (!order) { index++; continue; }
         stop = index + (1UL << order);
-        e = entry_alloc(source, index, (source->dev->physical + source->extent.offset +
+        e = entry_alloc(source, index, (source->dev->physical + source->mapped_offset +
             ((index << PAGE_SHIFT) - source->extent.logical)) >> PAGE_SHIFT, order);
         if (!e) return -ENOMEM;
         xas_lock_irq(&xas);
@@ -1220,7 +1382,7 @@ static int entry_install_run(struct address_space *mapping, struct native_source
     while (pages) {
         unsigned int order = min_t(unsigned int, min_t(unsigned int, 9, ilog2(pages)),
             index ? __ffs(index) : 9);
-        unsigned long pfn = (source->dev->physical + source->extent.offset +
+        unsigned long pfn = (source->dev->physical + source->mapped_offset +
             ((index << PAGE_SHIFT) - source->extent.logical)) >> PAGE_SHIFT;
         struct native_entry *e = entry_alloc(source, index, pfn, order);
         int ret;
@@ -1231,7 +1393,11 @@ static int entry_install_run(struct address_space *mapping, struct native_source
                 xas_lock_irq(&xas);
                 xas_store(&xas, entry_value(e));
                 ret = xas_error(&xas);
-                if (!ret) mapping->nr_shared += 1UL << order;
+                if (!ret) {
+                    bool first = !mapping->nr_shared;
+                    mapping->nr_shared += 1UL << order;
+                    if (first) idax_catalog_residency(mapping);
+                }
                 xas_unlock_irq(&xas);
             } while (xas_nomem(&xas, GFP_KERNEL));
         }
@@ -1277,7 +1443,7 @@ static int handoff_run(struct address_space *mapping, struct native_source *sour
             continue;
         }
         old[n] = folio_page(folio, 0);
-        pages[n] = pfn_to_page((source->dev->physical + source->extent.offset +
+        pages[n] = pfn_to_page((source->dev->physical + source->mapped_offset +
             (((index + n) << PAGE_SHIFT) - source->extent.logical)) >> PAGE_SHIFT);
     }
     work = stamp();
@@ -1308,35 +1474,32 @@ static int handoff_run(struct address_space *mapping, struct native_source *sour
     return ret;
 }
 
+static struct native_source *catalog_handoff_source(struct idax_device *d,
+        struct super_block *sb, struct idax_extent *extent, bool wide);
+
 /* Caller supplies file-coordinate extents resolved while the filesystem is
  * quiescent. The descriptor and binding own immutable bytes; writes never
  * consult this control representation again after replacing an entry. */
-long idax_native_ioctl(struct idax_device *d, void __user *arg)
+static int native_install_mapping(struct idax_device *d, struct inode *inode,
+        struct idax_native_install *request, struct idax_extent *extents)
 {
-    struct idax_native_install a;
-    struct idax_extent *extents;
+    struct idax_native_install a = *request;
     struct native_source **sources = NULL;
-    struct file *file;
     struct address_space *mapping;
     u64 end = 0;
     unsigned int i;
     int ret;
     u64 started = stamp(), work;
-    if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
     if (a.reserved & ~IDAX_NATIVE_HANDOFF || !a.count || a.count > IDAX_MAX_EXTENTS) return -EINVAL;
-    file = fget(a.fd);
-    if (!file) return -EBADF;
-    mapping = file->f_mapping;
+    mapping = inode->i_mapping;
     ret = -EINVAL;
-    if (!S_ISREG(file_inode(file)->i_mode) || IS_DAX(file_inode(file)) ||
-        file_inode(file)->i_blkbits != PAGE_SHIFT ||
-        strcmp(file_inode(file)->i_sb->s_type->name, "ext4")) goto put_file;
-    if (READ_ONCE(file_inode(file)->i_sb->s_writers.frozen) != SB_FREEZE_COMPLETE) {
+    if (!S_ISREG(inode->i_mode) || IS_DAX(inode) ||
+        inode->i_blkbits != PAGE_SHIFT ||
+        strcmp(inode->i_sb->s_type->name, "ext4")) goto out;
+    if (READ_ONCE(inode->i_sb->s_writers.frozen) != SB_FREEZE_COMPLETE) {
         ret = -EBUSY;
-        goto put_file;
+        goto out;
     }
-    extents = vmemdup_array_user(u64_to_user_ptr(a.extents), a.count, sizeof(*extents));
-    if (IS_ERR(extents)) { ret = PTR_ERR(extents); goto put_file; }
     sources = kcalloc(a.count, sizeof(*sources), GFP_KERNEL);
     if (!sources) { ret = -ENOMEM; goto free_extents; }
     /* Validate and register source descriptors before taking inode locks. */
@@ -1350,8 +1513,20 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
         ret = -EINVAL;
         if (e->logical < end || !e->length || !PAGE_ALIGNED(e->logical | e->offset | e->length) ||
             e->offset & IDAX_OFFSET_REPEAT || e->binding >= IDAX_MAX_BINDINGS ||
-            e->logical > i_size_read(file_inode(file)) || e->length > i_size_read(file_inode(file)) - e->logical)
+            e->logical > i_size_read(inode) || e->length > i_size_read(inode) - e->logical)
             goto unlock_device;
+        sources[i] = catalog_handoff_source(d, inode->i_sb, e,
+            i_size_read(mapping->host) >= (512 << 10));
+        if (IS_ERR(sources[i])) {
+            ret = PTR_ERR(sources[i]); sources[i] = NULL;
+            goto unlock_device;
+        }
+        if (sources[i]) {
+            sources[i]->hot = a.reserved & IDAX_NATIVE_HANDOFF;
+            sources[i]->wide_policy = i_size_read(mapping->host) >= (512 << 10);
+            end = e->logical + e->length;
+            continue;
+        }
         if (!idax_binding_read(d, e->binding, IDAX_READY) ||
             idax_binding_read(d, e->binding, IDAX_FLAGS) & (IDAX_BINDING_POOL | IDAX_BINDING_WRITABLE) ||
             idax_binding_read(d, e->binding, IDAX_GENERATION) != e->generation) { ret = -ESTALE; goto unlock_device; }
@@ -1364,16 +1539,14 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
         sources[i]->dev = d;
         sources[i]->extent = *e;
         sources[i]->hot = a.reserved & IDAX_NATIVE_HANDOFF;
+        sources[i]->wide_policy = i_size_read(mapping->host) >= (512 << 10);
         refcount_set(&sources[i]->refs, 1);
         INIT_DELAYED_WORK(&sources[i]->release, native_source_release);
         ret = idax_binding_ref(d, e, true);
-        if (!ret) {
-            ret = idax_get_pages(d, e->offset, e->length);
-            if (ret) idax_binding_ref(d, e, false);
-        }
         if (ret) { kfree(sources[i]); sources[i] = NULL; goto unlock_device; }
-        sources[i]->pages_held = true;
         atomic64_add(ksize(sources[i]), &source_bytes);
+        ret = source_get_pages(sources[i]);
+        if (ret) goto unlock_device;
         end = e->logical + e->length;
     }
     mutex_unlock(&d->lock);
@@ -1381,7 +1554,7 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
     if (a.reserved & IDAX_NATIVE_HANDOFF)
         lru_add_drain_all();
     mapping_native_vmas(mapping);
-    inode_lock(file_inode(file));
+    inode_lock(inode);
     ret = filemap_write_and_wait(mapping);
     if (ret) goto unlock_inode;
     filemap_invalidate_lock(mapping);
@@ -1428,8 +1601,8 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
 unlock_mapping:
     filemap_invalidate_unlock(mapping);
 unlock_inode:
-    inode_unlock(file_inode(file));
-    if (!ret && copy_to_user(arg, &a, sizeof(a))) ret = -EFAULT;
+    inode_unlock(inode);
+    request->installed = a.installed;
     goto free_extents;
 unlock_device:
     mutex_unlock(&d->lock);
@@ -1439,11 +1612,61 @@ free_extents:
             if (sources[i]) source_put(sources[i]);
         kfree(sources);
     }
-    kvfree(extents);
-put_file:
-    fput(file);
+out:
     handoff_elapsed(H_TOTAL_NS, started);
     return ret;
 }
 
+long idax_native_ioctl(struct idax_device *d, void __user *arg)
+{
+    struct idax_native_install a;
+    struct idax_extent *extents;
+    struct file *file;
+    int ret;
+    if (copy_from_user(&a, arg, sizeof(a))) return -EFAULT;
+    if (a.reserved & ~IDAX_NATIVE_HANDOFF || !a.count || a.count > IDAX_MAX_EXTENTS) return -EINVAL;
+    file = fget(a.fd);
+    if (!file) return -EBADF;
+    extents = vmemdup_array_user(u64_to_user_ptr(a.extents), a.count, sizeof(*extents));
+    if (IS_ERR(extents)) ret = PTR_ERR(extents);
+    else {
+        ret = native_install_mapping(d, file_inode(file), &a, extents);
+        if (!ret && copy_to_user(arg, &a, sizeof(a))) ret = -EFAULT;
+        kvfree(extents);
+    }
+    fput(file);
+    return ret;
+}
+
 #include "native_catalog.inc"
+#include "native_block.inc"
+
+#include "native_ranges.inc"
+
+#include "native_short_read.inc"
+
+long idax_tail_stats_ioctl(void __user *arg)
+{
+    struct idax_tail_stats a = { .values = {0} };
+    unsigned int n;
+    for (n = 0; n < TR_COUNT; n++) a.values[n] = atomic64_read(&tail_read_stats[n]);
+    a.values[6] = tail_small_files;
+    a.values[7] = tail_read;
+    return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
+}
+
+long idax_lightweight_stats_ioctl(struct idax_device *d, void __user *arg)
+{
+    struct idax_lightweight_stats a = {};
+    unsigned int n;
+    mutex_lock(&d->window_lock);
+    a.values[0] = d->window_maps; a.values[1] = d->window_unmaps;
+    a.values[2] = d->window_bytes; a.values[3] = d->window_reserved;
+    a.values[4] = d->window_fallbacks;
+    mutex_unlock(&d->window_lock);
+    for (n = 0; n <= SR_VIRTUAL; n++) a.values[5 + n] = atomic64_read(&short_read_stats[n]);
+    a.values[12] = compact_windows; a.values[13] = short_read;
+    a.values[14] = atomic64_read(&short_read_stats[SR_PREPARE_CALLS]);
+    a.values[15] = atomic64_read(&short_read_stats[SR_PREPARE_BYTES]);
+    return copy_to_user(arg, &a, sizeof(a)) ? -EFAULT : 0;
+}

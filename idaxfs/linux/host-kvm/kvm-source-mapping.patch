@@ -1,0 +1,348 @@
+diff --git a/arch/x86/include/asm/kvm_host.h b/arch/x86/include/asm/kvm_host.h
+--- a/arch/x86/include/asm/kvm_host.h
++++ b/arch/x86/include/asm/kvm_host.h
+@@ -9,6 +9,8 @@
+ #define _ASM_X86_KVM_HOST_H
+ 
+ #include <linux/types.h>
++#include <linux/xarray.h>
++#include <linux/rbtree.h>
+ #include <linux/mm.h>
+ #include <linux/mmu_notifier.h>
+ #include <linux/tracepoint.h>
+@@ -1382,7 +1384,36 @@
+ 	KVM_NR_MMU_TYPES,
+ };
+ 
++struct kvm_idax_hint {
++	struct rb_node node;
++	struct list_head fifo;
++	gfn_t first, end;
++	u64 index, generation;
++};
++
++struct kvm_idax_hint_cache {
++	spinlock_t lock;
++	struct rb_root ranges;
++	struct list_head fifo;
++	unsigned int count, peak;
++	u64 bytes, evictions, hits;
++	u64 prepare_calls, prepare_bytes, prepare_errors;
++	gfn_t lower, upper;
++};
++
++struct kvm_idax_prefetch {
++	gfn_t first, end, next, demand_first, demand_end;
++	bool bounded;
++	u64 generation;
++	unsigned int window;
++	spinlock_t lock;
++};
++
+ struct kvm_arch {
++	struct kvm_idax_hint_cache idax_hints;
++	struct xarray idax_prefetch_ranges;
++	struct kvm_idax_prefetch *idax_prefetch_ids[1024];
++	atomic_long_t idax_prefetch_inflight;
+ 	unsigned long n_used_mmu_pages;
+ 	unsigned long n_requested_mmu_pages;
+ 	unsigned long n_max_mmu_pages;
+diff --git a/arch/x86/kvm/mmu/mmu.c b/arch/x86/kvm/mmu/mmu.c
+--- a/arch/x86/kvm/mmu/mmu.c
++++ b/arch/x86/kvm/mmu/mmu.c
+@@ -48,6 +48,9 @@
+ #include <linux/kstrtox.h>
+ #include <linux/kthread.h>
+ #include <linux/wordpart.h>
++#include <linux/fadvise.h>
++#include <linux/file.h>
++#include "../idax_hints.h"
+ 
+ #include <asm/page.h>
+ #include <asm/memtype.h>
+@@ -6393,6 +6396,87 @@
+ 	return RET_PF_EMULATE;
+ }
+ 
++/* Reclaimed ranges reuse only previously requested coverage. The current VMA
++ * bounds each file readahead, including discontinuous compact aliases. */
++static unsigned int kvm_idax_refault_prepare(struct kvm *kvm, gfn_t gfn,
++                                            unsigned int pages)
++{
++	bool writable;
++	unsigned long hva = gfn_to_hva_prot(kvm, gfn, &writable);
++	struct kvm_idax_hint_cache *cache = &kvm->arch.idax_hints;
++	struct vm_area_struct *vma;
++	struct file *file = NULL;
++	loff_t offset = 0;
++	int ret = 0;
++	if (kvm_is_error_hva(hva) || writable) return 1;
++	mmap_read_lock(current->mm);
++	vma = vma_lookup(current->mm, hva);
++	if (vma && vma->vm_file && !(vma->vm_flags & VM_WRITE) &&
++	    S_ISREG(file_inode(vma->vm_file)->i_mode)) {
++		pages = min_t(u64, pages, (vma->vm_end - hva) >> PAGE_SHIFT);
++		offset = ((loff_t)vma->vm_pgoff << PAGE_SHIFT) + hva - vma->vm_start;
++		file = get_file(vma->vm_file);
++	}
++	mmap_read_unlock(current->mm);
++	if (!file) return 1;
++	if (pages > 1) {
++		ret = vfs_fadvise(file, offset, (loff_t)pages << PAGE_SHIFT, POSIX_FADV_WILLNEED);
++		spin_lock(&cache->lock);
++		cache->prepare_calls++;
++		cache->prepare_bytes += (u64)pages << PAGE_SHIFT;
++		cache->prepare_errors += ret != 0;
++		spin_unlock(&cache->lock);
++	}
++	fput(file);
++	return ret ? 1 : pages;
++}
++
++static void kvm_idax_prefetch_fault(struct kvm_vcpu *vcpu, gpa_t gpa)
++{
++	struct kvm *kvm = vcpu->kvm;
++	struct kvm_idax_prefetch *r;
++	struct kvm_pre_fault_memory range = {};
++	gfn_t gfn = gpa >> PAGE_SHIFT;
++	unsigned int pages = 1;
++	long bytes, prepared;
++	/* The vCPU ioctl holds kvm->srcu across fault handling and GUP. */
++	r = xa_load(&kvm->arch.idax_prefetch_ranges, gfn);
++	if (!r) goto retained;
++	spin_lock(&r->lock);
++	if (r->bounded) {
++		/* Exact read coverage or a guest-confirmed sequential window.
++		 * Unknown sparse faults have no adjacent body or EPT work. */
++		pages = gfn >= r->demand_first && gfn < r->demand_end ?
++			min_t(u64, 512, r->demand_end - gfn) : 1;
++	} else {
++		if (r->window && r->next == gfn)
++			r->window = r->window < 16 ? 16 : r->window < 64 ? 64 : 512;
++		else r->window = 1;
++		pages = min_t(u64, r->window, r->end - gfn);
++		r->next = gfn + pages;
++	}
++	spin_unlock(&r->lock);
++retained:
++	if (pages <= 1) {
++		pages = idax_hint_pages(kvm, gfn);
++		if (pages > 1) pages = kvm_idax_refault_prepare(kvm, gfn, pages);
++	}
++	if (pages <= 1) return;
++	bytes = (pages - 1) << PAGE_SHIFT;
++	if (atomic_long_add_return(bytes, &kvm->arch.idax_prefetch_inflight) > (16 << 20)) goto out;
++	range.gpa = (gfn + 1) << PAGE_SHIFT;
++	range.size = bytes;
++	while (range.size && !signal_pending(current)) {
++		prepared = kvm_arch_vcpu_pre_fault_memory(vcpu, &range);
++		if (prepared <= 0) break;
++		range.gpa += prepared;
++		range.size -= prepared;
++		cond_resched();
++	}
++out:
++	atomic_long_sub(bytes, &kvm->arch.idax_prefetch_inflight);
++}
++
+ int noinline kvm_mmu_page_fault(struct kvm_vcpu *vcpu, gpa_t cr2_or_gpa, u64 error_code,
+ 		       void *insn, int insn_len)
+ {
+@@ -6441,6 +6525,9 @@
+ 	if (r == RET_PF_WRITE_PROTECTED)
+ 		r = kvm_mmu_write_protect_fault(vcpu, cr2_or_gpa, error_code,
+ 						&emulation_type);
++
++	if (r == RET_PF_FIXED && direct)
++		kvm_idax_prefetch_fault(vcpu, cr2_or_gpa);
+ 
+ 	if (r == RET_PF_FIXED)
+ 		vcpu->stat.pf_fixed++;
+diff --git a/arch/x86/kvm/x86.c b/arch/x86/kvm/x86.c
+--- a/arch/x86/kvm/x86.c
++++ b/arch/x86/kvm/x86.c
+@@ -61,6 +61,7 @@
+ #include <linux/mem_encrypt.h>
+ #include <linux/suspend.h>
+ #include <linux/smp.h>
++#include "idax_hints.h"
+ 
+ #include <trace/events/ipi.h>
+ #include <trace/events/kvm.h>
+@@ -7239,6 +7240,146 @@
+ 	return -ENOIOCTLCMD;
+ }
+ 
++/* Immutable source windows. The VM's existing MMU notifiers invalidate EPT
++ * normally; no ready cache bypasses those invalidations. A subsequent source
++ * fault repeats bounded neighbor preparation using this generation's bounds. */
++struct kvm_idax_source_args { u64 index, generation, gpa, size, flags; };
++#define KVM_IDAX_SOURCE _IOW(KVMIO, 0xe1, struct kvm_idax_source_args)
++
++static int kvm_idax_source(struct kvm *kvm, void __user *argp)
++{
++	struct kvm_idax_source_args a;
++	struct kvm_idax_prefetch *r = NULL, *old;
++	struct kvm_memory_slot *slot;
++	unsigned long found;
++	int ret = 0, srcu;
++	if (copy_from_user(&a, argp, sizeof(a))) return -EFAULT;
++	if (a.flags > 10 || (a.flags != 5 && a.flags != 8 && a.flags != 9 && a.flags != 10 &&
++	                   (a.index >= 1024 || !a.generation))) return -EINVAL;
++	mutex_lock(&kvm->slots_lock);
++	if (a.flags == 10) {
++		u64 (*rows)[4];
++		int count;
++		if (!a.index || a.index > IDAX_HINT_LIMIT || a.gpa || a.size) {
++			ret = -EINVAL; goto out;
++		}
++		rows = kvcalloc(a.index, sizeof(*rows), GFP_KERNEL_ACCOUNT);
++		if (!rows) { ret = -ENOMEM; goto out; }
++		count = idax_hint_export(kvm, rows, a.index);
++		if (count < 0) ret = count;
++		else {
++			ret = copy_to_user(u64_to_user_ptr(a.generation), rows,
++				count * sizeof(*rows)) ? -EFAULT : 0;
++			a.index = count;
++			if (!ret && copy_to_user(argp, &a, sizeof(a))) ret = -EFAULT;
++		}
++		kvfree(rows);
++		goto out;
++	}
++	if (a.flags == 8) {
++		idax_hint_forget(kvm, 1024, 0, 0, ~(gfn_t)0);
++		goto out;
++	}
++	if (a.flags == 5 || a.flags == 9) {
++		struct kvm_idax_hint_cache *c = &kvm->arch.idax_hints;
++		spin_lock(&c->lock);
++		if (a.flags == 5) {
++			a.index = c->peak; a.generation = c->evictions;
++			a.gpa = c->bytes; a.size = c->count; a.flags = c->hits;
++		} else {
++			a.index = c->prepare_calls; a.generation = c->prepare_bytes;
++			a.gpa = c->prepare_errors; a.size = a.flags = 0;
++		}
++		spin_unlock(&c->lock);
++		ret = copy_to_user(argp, &a, sizeof(a)) ? -EFAULT : 0;
++		goto out;
++	}
++	old = kvm->arch.idax_prefetch_ids[a.index];
++	if (a.flags >= 2) {
++		if (!old || old->generation != a.generation) { ret = -ESTALE; goto out; }
++		if (a.flags == 2) {
++			if (a.gpa || a.size > 1) { ret = -EINVAL; goto out; }
++			spin_lock(&old->lock);
++			old->bounded = a.size;
++			old->demand_first = old->demand_end = 0;
++			spin_unlock(&old->lock);
++			idax_hint_forget(kvm, a.index, a.generation, 0, ~(gfn_t)0);
++		} else {
++			if (!a.size || !PAGE_ALIGNED(a.gpa | a.size) || a.gpa + a.size <= a.gpa) {
++				ret = -EINVAL; goto out;
++			}
++			if (a.flags <= 4) {
++				if ((a.gpa >> PAGE_SHIFT) < old->first ||
++				    ((a.gpa + a.size) >> PAGE_SHIFT) > old->end) { ret = -EINVAL; goto out; }
++				spin_lock(&old->lock);
++				old->demand_first = a.gpa >> PAGE_SHIFT;
++				old->demand_end = (a.gpa + a.size) >> PAGE_SHIFT;
++				spin_unlock(&old->lock);
++			} else {
++				/* Aliases share the sealed aperture's read-only memslot.
++				 * The device validates their source identity and token. */
++				srcu = srcu_read_lock(&kvm->srcu);
++				slot = gfn_to_memslot(kvm, a.gpa >> PAGE_SHIFT);
++				if (!slot || !(slot->flags & KVM_MEM_READONLY) ||
++				    (a.gpa + a.size) >> PAGE_SHIFT > slot->base_gfn + slot->npages)
++					ret = -EINVAL;
++				srcu_read_unlock(&kvm->srcu, srcu);
++				if (ret) goto out;
++			}
++			if (a.flags == 4 || a.flags == 6)
++				ret = idax_hint_remember(kvm, a.index, a.generation,
++					a.gpa >> PAGE_SHIFT, (a.gpa + a.size) >> PAGE_SHIFT,
++					a.flags == 4);
++			else if (a.flags == 7)
++				idax_hint_forget(kvm, a.index, a.generation,
++					a.gpa >> PAGE_SHIFT, (a.gpa + a.size) >> PAGE_SHIFT);
++		}
++		goto out;
++	}
++	if (a.flags == 1) {
++		if (!old || old->generation != a.generation) { ret = -ESTALE; goto out; }
++		xa_store_range(&kvm->arch.idax_prefetch_ranges, old->first, old->end - 1, NULL, GFP_KERNEL);
++		kvm->arch.idax_prefetch_ids[a.index] = NULL;
++		idax_hint_forget(kvm, a.index, a.generation, 0, ~(gfn_t)0);
++		synchronize_srcu(&kvm->srcu);
++		kfree(old);
++		goto out;
++	}
++	if (!a.size || !PAGE_ALIGNED(a.gpa | a.size) || a.gpa + a.size <= a.gpa) {
++		ret = -EINVAL; goto out;
++	}
++	if (old) {
++		if (old->first != a.gpa >> PAGE_SHIFT || old->end != (a.gpa + a.size) >> PAGE_SHIFT ||
++		    old->generation != a.generation) ret = -EBUSY;
++		goto out;
++	}
++	srcu = srcu_read_lock(&kvm->srcu);
++	slot = gfn_to_memslot(kvm, a.gpa >> PAGE_SHIFT);
++	if (!slot || !(slot->flags & KVM_MEM_READONLY) ||
++	    (a.gpa + a.size) >> PAGE_SHIFT > slot->base_gfn + slot->npages) ret = -EINVAL;
++	srcu_read_unlock(&kvm->srcu, srcu);
++	if (ret) goto out;
++	found = a.gpa >> PAGE_SHIFT;
++	if (xa_find(&kvm->arch.idax_prefetch_ranges, &found, ((a.gpa + a.size) >> PAGE_SHIFT) - 1, XA_PRESENT)) {
++		ret = -EBUSY; goto out;
++	}
++	r = kzalloc(sizeof(*r), GFP_KERNEL);
++	if (!r) { ret = -ENOMEM; goto out; }
++	r->first = a.gpa >> PAGE_SHIFT;
++	r->end = (a.gpa + a.size) >> PAGE_SHIFT;
++	r->generation = a.generation;
++	spin_lock_init(&r->lock);
++	ret = xa_err(xa_store_range(&kvm->arch.idax_prefetch_ranges, r->first, r->end - 1, r, GFP_KERNEL));
++	if (ret) {
++		xa_store_range(&kvm->arch.idax_prefetch_ranges, r->first, r->end - 1, NULL, GFP_KERNEL);
++		synchronize_srcu(&kvm->srcu);
++		kfree(r);
++	} else kvm->arch.idax_prefetch_ids[a.index] = r;
++ out:
++	mutex_unlock(&kvm->slots_lock);
++	return ret;
++}
++
+ int kvm_arch_vm_ioctl(struct file *filp, unsigned int ioctl, unsigned long arg)
+ {
+ 	struct kvm *kvm = filp->private_data;
+@@ -7259,6 +7400,9 @@
+ #endif
+ 
+ 	switch (ioctl) {
++	case KVM_IDAX_SOURCE:
++		r = kvm_idax_source(kvm, argp);
++		break;
+ 	case KVM_SET_TSS_ADDR:
+ 		r = kvm_vm_ioctl_set_tss_addr(kvm, arg);
+ 		break;
+@@ -13183,6 +13327,9 @@
+ 	int ret;
+ 	unsigned long flags;
+ 
++	xa_init(&kvm->arch.idax_prefetch_ranges);
++	idax_hints_init(&kvm->arch.idax_hints);
++	atomic_long_set(&kvm->arch.idax_prefetch_inflight, 0);
+ 	if (!kvm_is_vm_type_supported(type))
+ 		return -EINVAL;
+ 
+@@ -13358,6 +13505,9 @@
+ 		mutex_unlock(&kvm->slots_lock);
+ 	}
+ 	kvm_destroy_vcpus(kvm);
++	idax_hint_forget(kvm, 1024, 0, 0, ~(gfn_t)0);
++	for (unsigned int n = 0; n < 1024; n++) kfree(kvm->arch.idax_prefetch_ids[n]);
++	xa_destroy(&kvm->arch.idax_prefetch_ranges);
+ 	kvm_free_msr_filter(srcu_dereference_check(kvm->arch.msr_filter, &kvm->srcu, 1));
+ #ifdef CONFIG_KVM_IOAPIC
+ 	kvm_pic_destroy(kvm);

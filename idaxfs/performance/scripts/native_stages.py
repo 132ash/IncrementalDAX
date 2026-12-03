@@ -20,7 +20,7 @@ from native import NativeBindings
 SOURCE = 'repo/src/language-js/needs-parens.js'
 
 
-def prepare(work, application=False, combined=False, lifecycle=False, write_bench=False):
+def prepare(work, application=False, combined=False, lifecycle=False, write_bench=False, range_fixture=False, small_fixture=False):
     if application:
         from prepare import prepare as app_prepare
         app_prepare('prettier', ROOT/'build/prettier-6604/testbed', work/'inputs',
@@ -30,6 +30,19 @@ def prepare(work, application=False, combined=False, lifecycle=False, write_benc
     tree = work/'tree'
     (tree/Path(SOURCE).parent).mkdir(parents=True)
     shutil.copyfile(ROOT/'performance/fixtures/prettier/original-source', tree/SOURCE)
+    if range_fixture:
+        directory=tree/'lightweight-k1';directory.mkdir()
+        for n in range(10000):(directory/str(n)).write_bytes(b'Q'*4096)
+    if small_fixture:
+        from lightweight_fixture import create
+        create(tree)
+    if lifecycle:
+        (tree/'absent-source').write_bytes(b'Q')
+        (tree/'short-replay').write_bytes(b'V'*((64<<10)+17))
+        (tree/'tail-source').write_bytes(b'Q'*8193)
+        (tree/'tiny-source').write_bytes(b'Q'*511)
+        (tree/'far-tail-source').write_bytes(b'Q'*((320<<10)+17))
+        (tree/'large-tail-source').write_bytes(b'Q'*((512<<10)+17))
     from checkpoint_write import CASES
     for name, size in [('shared', 256 << 20), ('chain', 32 << 20), ('small', 4 << 20)]+([('sparse',256<<20)] if combined else [])+([('ordinary',16<<10),('trained-small',16<<10),('replacement',1<<20)] if lifecycle else [])+([(r['file'],r['size']) for r in CASES] if write_bench else []):
         with (tree/name).open('wb') as stream:
@@ -65,6 +78,12 @@ def cold_fixture(packed):
     # residency so deployment accounting includes pages the workload used.
     from prepare import cached_bytes
     path = packed/'base.data'
+    block_path=os.environ.get('IDAX_BLOCK_ROOT')
+    if block_path:
+        index=json.loads(Path(block_path).read_text())
+        for resource in [Path(block_path),*(Path(r['path']) for r in index['nodes'] if r)]:
+            with resource.open('rb') as stream:
+                os.posix_fadvise(stream.fileno(),0,0,os.POSIX_FADV_DONTNEED)
     with path.open('rb') as stream:
         os.fsync(stream.fileno())
         os.posix_fadvise(stream.fileno(),0,0,os.POSIX_FADV_DONTNEED)
@@ -97,7 +116,7 @@ class Session:
                 run('sudo','-n','chown',os.getuid(),work/'active')
             self.guest = Guest(work/'vm', self.backend.device, profile=args.profile,
                 script='native_checkpoint_guest.py', shared_device=system=='native', reporting=True,
-                external_sources=args.stage in ('vm','branch','app-branch','rollout','startup-lifecycle','checkpoint-faults','trajectory-a','trajectory-b','trajectory-large'), reporting_order=getattr(args,'reporting_order',9),
+                external_sources=args.stage in ('vm','branch','app-branch','rollout','startup-lifecycle','checkpoint-faults','trajectory-a','trajectory-b','trajectory-large','agent-replay'), reporting_order=getattr(args,'reporting_order',9),
                 io_threads=getattr(args,'io_threads',0),mount_options=getattr(args,'mount_options','noatime'),
                 expedited_rcu=getattr(args,'expedited_rcu',False),disable_thp=getattr(args,'disable_thp',False),
                 qemu_path=getattr(args,'qemu_path',None),kernel_path=getattr(args,'kernel_path',None),
@@ -194,9 +213,17 @@ class Session:
             freeze_trace=trace,held_frozen=success and hold_frozen,retirement_proven=retirement_proven)
 
     def stop(self):
-        result = self.call('stop',native_stats=getattr(self.guest,'mapping_enabled',False))
+        result = self.call('stop',native_stats=getattr(self.guest,'mapping_enabled',False),
+                           retire_timeout=getattr(self,'retire_timeout',10))
         self.guest.vm.wait('CMP_GUEST_PASS')
         check_kernel(self.guest)
+        if self.guest.lightweight_features.get('retained_hints'):
+            self.bindings.reclaim()
+            result['host_mapping'] = self.guest.vm.qmp.execute('x-idax-query-mapping')
+            assert result['host_mapping']['hint-ranges'] == 0, result['host_mapping']
+            assert result['host_mapping']['hint-metadata-bytes'] == 0, result['host_mapping']
+            assert result['host_mapping']['hint-errors'] == 0, result['host_mapping']
+            assert result['host_mapping']['hint-readahead-errors'] == 0, result['host_mapping']
         return result
 
     def close(self):
@@ -206,7 +233,7 @@ class Session:
             self.backend.close()
 
 
-def observe(sessions, output, name, file):
+def observe(sessions, output, name, file, before_sample=None):
     # Both systems use the same virtio free-page reporter; its 2 s worker delay
     # is outside operation timing, and remains visible in the configuration.
     time.sleep(3)
@@ -222,17 +249,26 @@ def observe(sessions, output, name, file):
         processes.append(dict(pid=s.backend.pid if s.system=='native' else
             daemon_pid(s.backend.process.pid, 'uvm-ublk-daemon'), role='backend'))
         backing.add(str(s.packed/'base.data'))
+        backing.update(str(p) for p in s.packed.parent.glob('*.nodes'))
+        if os.environ.get('IDAX_BLOCK_ROOT'):
+            index=json.loads(Path(os.environ['IDAX_BLOCK_ROOT']).read_text())
+            backing.update(r['path'] for r in index['nodes'] if r)
         if getattr(s,'catalog_input_path',None):backing.add(str(s.catalog_input_path))
         for p in s.work.rglob('*'):
-            if p.is_file() and p.suffix in ('.data', '.index'):
+            if p.is_file() and p.suffix in ('.data', '.index', '.nodes'):
                 backing.add(str(p))
     request = output/f'{name}-request.json'
     save(request, dict(processes=processes, backing=sorted(backing), controller_pid=os.getpid(),
         backing_roots=[str(s.work) for s in sessions],compare_source_offsets='all_pairs' if len(sessions)>1 else None))
+    if before_sample:before_sample()
     result = json.loads(run('sh', '-c', 'echo $$ > /sys/fs/cgroup/cgroup.procs; exec python3 "$@"', 'observer', ROOT/'performance/scripts/memory.py', request,
         capture_output=True, text=True).stdout)
     request.unlink()
     result.update(guest=guest, bindings=bindings)
+    result['retained_hint_metadata'] = [s.guest.vm.qmp.execute('x-idax-query-mapping')
+        for s in sessions if s.guest.lightweight_features.get('retained_hints')]
+    result['retained_hint_metadata_bytes'] = sum(
+        m['hint-metadata-bytes'] for m in result['retained_hint_metadata'])
     result['tasks'] = [dict(pid=p['pid'],role=p['role'],
         count=len(list(Path(f'/proc/{p["pid"]}/task').iterdir())),
         thp_enabled=next(line.split(':',1)[1].strip() for line in Path(f'/proc/{p["pid"]}/status').read_text().splitlines()
@@ -422,7 +458,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--stage', choices=['e3','e4','e5','e6','scale','pins'], required=True)
     p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--baseline', type=Path, default=ROOT/'build/native-p34-baseline-target/release/uvm-ublk-daemon')
+    p.add_argument('--baseline', type=Path, default=ROOT/'build/agentenv-durable-target/release/uvm-ublk-daemon')
     p.add_argument('--rounds', type=int, choices=[1,3,5], default=3)
     p.add_argument('--profile', choices=['basic','kasan'], default='basic')
     p.add_argument('--native-only', action='store_true')

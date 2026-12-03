@@ -54,8 +54,9 @@ def branch(parent,sessions,work,output,raw,packed,system,args):
 
 def _branch(parent,sessions,work,output,raw,packed,system,args):
     mark=getattr(args,'phase_hook',lambda name:None)
-    application=args.stage in ('app-branch','trajectory-a')
-    file='branch-marker' if application else 'shared'
+    replay=getattr(args,'replay_suffix',None)
+    application=args.stage in ('app-branch','trajectory-a') or replay is not None
+    file=args.replay_observe_file if replay else 'branch-marker' if application else 'shared'
     command='cd /testbed && /opt/miniconda3/envs/testbed/bin/python -c "import numpy, xarray; print(xarray.__version__)"'
     if getattr(args,'trajectory_prepared',False):
         prefix={'trajectory_prepared':True}
@@ -102,7 +103,8 @@ def _branch(parent,sessions,work,output,raw,packed,system,args):
         resealed=time.perf_counter_ns()
         save_breakdown=dict(checkpoint_ns=checkpoints_done-started,hot_ns=hot_done-checkpoints_done,
             unmount_ns=unmounted-hot_done,refreeze_ns=refrozen-unmounted,reseal_ns=resealed-refrozen)
-    backing=[packed/'base.data',*parent.work.rglob('*.data')]
+    backing=[packed/'base.data',*parent.work.rglob('*.data'),
+        *parent.work.rglob('*.nodes'),*packed.parent.glob('*.nodes')]
     record=save_memory(parent.guest,work/'memory',backing,hot_ranges=hot)
     memory_done=time.perf_counter_ns()
     boundary(args,'after-memory')
@@ -119,12 +121,14 @@ def _branch(parent,sessions,work,output,raw,packed,system,args):
     save_breakdown.update(memory_ns=memory_done-resealed,catalog_ns=catalog_done-memory_done,
         root_copy_ns=root_copied-catalog_done,root_sync_ns=save_ns-(root_copied-started))
     mark('saved')
-    children=[]
+    source_group=None
+    source_future=None
+    children=[None]*3
     def restore(n):
         started=time.perf_counter_ns()
         child=type(parent).__new__(type(parent));child.work=work/f'child{n}';child.work.mkdir()
         child.system=system;child.packed=packed;child.backend=child.guest=child.bindings=child.catalog=None
-        child.snapshots=[];children.append(child)
+        child.snapshots=[];children[n]=child
         if system=='native':child.backend=Native(child.work/'active',packed,snapshot=disk,image_bytes=raw.stat().st_size,binary=getattr(args,'native_binary',None),direct_io=True,cpu_affinity=list(range(16,24)))
         else:
             source=child.work/'source';source.mkdir();shutil.copyfile(disk,source/'image.json')
@@ -138,6 +142,7 @@ def _branch(parent,sessions,work,output,raw,packed,system,args):
         setup_ns=time.perf_counter_ns()-started
         child.guest.active_descriptors=getattr(parent.guest,'active_descriptors',False)
         child.guest.memory_writeback=getattr(parent.guest,'memory_writeback',False)
+        child.guest.prefault_preparation=source_future
         incoming=record
         if n==0 and getattr(args,'fault_point',None)=='during-child':
             incoming=dict(record,hot_ranges=[dict(record['hot_ranges'][0],generation=record['hot_ranges'][0]['generation']+1),*record['hot_ranges'][1:]])
@@ -152,11 +157,36 @@ def _branch(parent,sessions,work,output,raw,packed,system,args):
             child.bindings.manager._refresh()
             child.catalog=parent.catalog.fork(child.bindings);child.memory_optimized=True
             child.catalog_input_path=getattr(parent,'catalog_input_path',None)
-        return dict(setup_ns=setup_ns,restore=value,ready_ns=time.perf_counter_ns()-started)
+        return dict(role=f'child{n+1}',start_ns=started,end_ns=time.perf_counter_ns(),
+            setup_ns=setup_ns,restore=value,ready_ns=time.perf_counter_ns()-started)
     started=time.perf_counter_ns()
     try:
-        with ThreadPoolExecutor(max_workers=3) as pool:restores=list(pool.map(restore,range(3)))
-    finally:sessions.extend(children)
+        prepare_source=variant=='r1'
+        def prepare_parent():
+            nonlocal source_group
+            setup_started=time.perf_counter_ns()
+            from prefault_group import PrefaultGroup
+            from native_memory import prefault,merge_ranges
+            source_group=PrefaultGroup(record)
+            if source_group.fd is None:return source_group
+            parent.guest.prefault_group=source_group
+            try:
+                source_started=time.perf_counter_ns()
+                source_result=prefault(parent.guest,merge_ranges(record['hot_ranges'],gap=64<<10),source_only=True)
+                source_ended=time.perf_counter_ns()
+                source_group.measurement=dict(owner='parent',setup_ns=source_started-setup_started,
+                    total_ns=source_ended-setup_started,start_ns=source_started,end_ns=source_ended,
+                    elapsed_ns=source_ended-source_started,prepared=source_result)
+                return source_group
+            finally:parent.guest.prefault_group=None
+        with ThreadPoolExecutor(max_workers=4 if prepare_source else 3) as pool:
+            if prepare_source:source_future=pool.submit(prepare_parent)
+            restores=list(pool.map(restore,range(3)))
+        source_preparation=source_group.report() if source_group else None
+        if source_group and source_group.fd is not None:source_preparation.update(source_group.measurement)
+    finally:
+        if source_group:source_group.close()
+        sessions.extend(child for child in children if child is not None)
     restore_ns=time.perf_counter_ns()-started
     mark('children-ready')
     parent.guest.vm.qmp.execute('cont')
@@ -164,6 +194,8 @@ def _branch(parent,sessions,work,output,raw,packed,system,args):
     suffix_started=time.perf_counter_ns()
     complete_ready_ns=suffix_started-prepare_started
     def suffix(s):
+        if replay:
+            return replay(s,sessions.index(s))
         from checkpoint_prepare_control import configure,before_tool,after_tool
         prep=configure(s,args)
         def tool(operation,**kwargs):
@@ -207,14 +239,18 @@ def _branch(parent,sessions,work,output,raw,packed,system,args):
     measured=run('sh','-c','echo $$ > /sys/fs/cgroup/cgroup.procs; exec python3 "$@"','observer',ROOT/'performance/scripts/memory.py',request,capture_output=True,text=True)
     memory=json.loads(measured.stdout);memory['guest']=guest
     if system=='native':
-        assert memory['qemu_shared_backing_bytes']>=(128 if application else 256)<<20,memory['qemu_shared_backing_bytes']
+        if not replay:
+            assert memory['qemu_shared_backing_bytes']>=(128 if application else 256)<<20,memory['qemu_shared_backing_bytes']
         for row in memory['source_offset_comparison']:assert row['different_pfn_bytes']==0,row
-    for n,s in enumerate(sessions):s.call('mapping-write',file=file,offset=(n+1)*4096,bytes=4096,byte=90+n,sync=True)
-    verification=[s.call('mapping-verify',file=file) for s in sessions]
+    if replay:
+        verification=[args.replay_validate(s,sessions.index(s)) for s in sessions]
+    else:
+        for n,s in enumerate(sessions):s.call('mapping-write',file=file,offset=(n+1)*4096,bytes=4096,byte=90+n,sync=True)
+        verification=[s.call('mapping-verify',file=file) for s in sessions]
     if application:
         for s in sessions:s.call('agent-teardown')
     return dict(pipeline='single' if single else 'legacy',seal_calls=1 if single else 2,
         start_ns=prepare_started,ready_at_ns=suffix_started,suffix_completed_ns=suffix_started+suffix_ns,
         save_breakdown=save_breakdown,memory_save=record,catalog_snapshot=catalog_snapshot,controller_reclaim=controller_reclaim,prefix=prefix,checkpoint=cp,save_ns=save_ns,snapshot_bytes=record['snapshot_bytes'],restore_group_ns=restore_ns,complete_ready_ns=complete_ready_ns,
-        restores=restores,reads=reads,suffix_ns=suffix_ns,stagger_ms=getattr(args,'stagger_ms',0),memory=memory,isolation=verification,
+        source_preparation=source_preparation,restores=restores,reads=reads,suffix_ns=suffix_ns,stagger_ms=getattr(args,'stagger_ms',0),memory=memory,isolation=verification,
         remaining_after_inference_ns={str(seconds):max(0,complete_ready_ns-int(seconds*1e9)) for seconds in (0.5,1,2,5)})

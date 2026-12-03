@@ -43,7 +43,7 @@ def replay(parent,sessions,work,raw,packed,args,cut):
     restored=restore_memory(child.guest,json.loads((cut/'memory/memory.json').read_text()))
     child.bindings=NativeBindings(child.backend,child.guest)
     child.catalog=NativeCatalog.restore_prepared_state(child.bindings,cut/'memory/catalog.json')
-    child.prepared=child.catalog.records.base
+    child.prepared=getattr(child.catalog.records,'base',None)
     child.call('thaw')
     verified=child.call('mapping-verify',file='shared')
     stopped=child.stop();close_child(child,sessions)
@@ -60,16 +60,20 @@ def faults(parent,sessions,work,output,raw,packed,args):
     options.trajectory_prepared=True
     points=['after-unmount','after-freeze','after-seal','during-catalog','after-catalog',
             'during-memory','after-memory','after-root','during-child']
+    block=hasattr(parent.catalog,'block_state')
+    if block:points.insert(3,'during-block-sources')
     for n,point in enumerate(points):
         parent.call('mapping-write',file='shared',offset=(32+n)*4096,bytes=4096,byte=100+n,sync=True)
         options.generation=10+n*2;options.fault_point=point
         attempt=work/point;attempt.mkdir();original=parent.guest.call;injected=[]
         def call(operation,**kwargs):
             value=original(operation,**kwargs)
-            if operation=='catalog-publish' and not injected:
-                injected.append(True);raise RuntimeError('injected during-catalog lost acknowledgement')
+            publication=(operation=='catalog-block-root' and kwargs.get('action')==
+                         ('sources' if point=='during-block-sources' else 'commit')) if block else operation=='catalog-publish'
+            if publication and not injected:
+                injected.append(True);raise RuntimeError('injected '+point+' lost acknowledgement')
             return value
-        if point=='during-catalog':parent.guest.call=call
+        if point in ('during-catalog','during-block-sources'):parent.guest.call=call
         try:
             branch(parent,sessions,attempt,output,raw,packed,'native',options)
         except Exception as error:

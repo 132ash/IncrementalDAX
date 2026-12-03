@@ -888,6 +888,8 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
     int ret = -ENOTTY;
     if (!capable(CAP_SYS_ADMIN))
         return -EPERM;
+    if (cmd == IDAX_NATIVE_BLOCK_ROOT)
+        return idax_native_block_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_CATALOG || cmd == IDAX_NATIVE_CHANGES || cmd == IDAX_NATIVE_CATALOG_STATE)
         return idax_native_catalog_ioctl(d, cmd, arg);
     if (cmd == IDAX_NATIVE_DEVICE_RANGES)
@@ -898,6 +900,14 @@ static long control_ioctl(struct file *file, unsigned int cmd, unsigned long val
         return idax_native_ranges_ioctl(arg);
     if (cmd == IDAX_NATIVE_DUMP)
         return idax_native_dump_ioctl(d, arg);
+    if (cmd == IDAX_NATIVE_CATALOG_RANGES)
+        return idax_native_catalog_ranges_ioctl(d, arg);
+    if (cmd == IDAX_NATIVE_CATALOG_HANDOFF)
+        return idax_native_catalog_handoff_ioctl(d, arg);
+    if (cmd == IDAX_LIGHTWEIGHT_STATS)
+        return idax_lightweight_stats_ioctl(d, arg);
+    if (cmd == IDAX_TAIL_STATS)
+        return idax_tail_stats_ioctl(arg);
     if (cmd == IDAX_NATIVE_READ_STATS)
         return idax_native_read_stats_ioctl(d, arg);
     if (cmd == IDAX_NATIVE_MAPPING_STATS)
@@ -1143,6 +1153,8 @@ static int idax_probe(struct pci_dev *pci, const struct pci_device_id *id)
     atomic64_set(&d->pool_holds, 0);
     mutex_init(&d->lock);
     mutex_init(&d->native_map_lock);
+    ret = idax_native_windows_init(d);
+    if (ret) goto release_regions;
     idax_native_requests_init(d);
     mutex_init(&d->page_map_lock);
     xa_init(&d->page_maps);

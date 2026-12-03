@@ -45,6 +45,12 @@ def prepare(task, inputs, output, images):
     directory.mkdir(parents=True, exist_ok=True)
     record = directory / 'fixture.json'
     if record.exists():
+        raw, packed = directory/'base.ext4', directory/'packed'
+        if not raw.is_file():
+            raise FileNotFoundError(raw)
+        if not (packed/'base.data').is_file():
+            run(ROOT/'target/release/comparison-overlaybd-fixture','pack',raw,packed)
+            (packed/'base.data').chmod(0o444)
         return json.loads(record.read_text())
     manifest = json.loads((inputs / (task + '.json')).read_text())
     started = time.perf_counter_ns()

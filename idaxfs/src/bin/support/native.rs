@@ -236,6 +236,17 @@ fn persist(path: &Path, value: &Value) -> Result<()> {
     Ok(())
 }
 fn initialize(directory: &Path, length: u64, lowers: &[String]) -> Result<()> {
+    initialize_mode(directory, length, lowers, UpperMode::LogStructured)
+}
+
+fn initialize_mode(directory: &Path, length: u64, lowers: &[String], mode: UpperMode) -> Result<()> {
+    let (root, lowers) = if lowers.first().map(String::as_str) == Some("--block-root") {
+        ensure!(lowers.len() == 2, "--block-root requires exactly one root path");
+        let path = fs::canonicalize(&lowers[1])?;
+        let index = overlaybd::shared_index::SharedIndex::open(&path)?;
+        ensure!(index.root.image_bytes == length, "block root image size differs");
+        (Some(path), &lowers[2..])
+    } else { (None, lowers) };
     ensure!(
         length > 0 && length % 4096 == 0,
         "image size must be page aligned"
@@ -255,7 +266,7 @@ fn initialize(directory: &Path, length: u64, lowers: &[String]) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     let data = directory.join("upper.data");
     let index = directory.join("upper.index");
-    prepare_runtime_upper(&data, Some(&index), length, UpperMode::LogStructured)?;
+    prepare_runtime_upper(&data, Some(&index), length, mode)?;
     fs::File::open(&data)?.sync_all()?;
     fs::File::open(&index)?.sync_all()?;
     persist(
@@ -266,8 +277,8 @@ fn initialize(directory: &Path, length: u64, lowers: &[String]) -> Result<()> {
     )?;
     persist(
         &directory.join("image.json"),
-        &json!({"lowers":lower_configs,
-        "upper":{"mode":"logStructured", "data":data, "index":index}}),
+        &json!({"lowers":lower_configs,"nativeIndex":root,
+        "upper":{"mode":mode, "data":data, "index":index}}),
     )
 }
 async fn open(directory: &Path) -> Result<Arc<ImageFile>> {
@@ -293,7 +304,7 @@ pub fn main(args: &[String]) -> Result<()> {
         return runtime.block_on(ctrl.del_dev());
     }
     let directory = Path::new(&args[1]);
-    if args[0] == "native-init" {
+    if matches!(args[0].as_str(), "native-init" | "native-init-hybrid") {
         fs::create_dir_all(directory)?;
     }
     let owner = fs::OpenOptions::new()
@@ -305,9 +316,11 @@ pub fn main(args: &[String]) -> Result<()> {
     if unsafe { libc::flock(owner.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return Err(std::io::Error::last_os_error()).context("native image is already owned");
     }
-    if args[0] == "native-init" {
+    if matches!(args[0].as_str(), "native-init" | "native-init-hybrid") {
         ensure!(args.len() >= 3, "native-init needs image size");
-        return initialize(directory, args[2].parse()?, &args[3..]);
+        return if args[0] == "native-init-hybrid" {
+            initialize_mode(directory, args[2].parse()?, &args[3..], UpperMode::HybridLogStructured)
+        } else { initialize(directory, args[2].parse()?, &args[3..]) };
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -384,10 +397,27 @@ pub fn main(args: &[String]) -> Result<()> {
                         let request: Value = serde_json::from_str(&line)?;
                         match request["operation"].as_str() {
                             Some("metrics") => Ok(target.stats.value().into()),
+                            Some("resident-metrics") => {
+                                let [attempts,hits,bytes,errors,mappings,virtual_bytes] =
+                                    overlaybd::backend::local::resident_read_statistics();
+                                Ok(json!({"attempts":attempts,
+                                    "hits":hits,"bytes":bytes,"errors":errors,
+                                    "mappings":mappings,"virtual_bytes":virtual_bytes}).into())
+                            },
                             Some("shutdown") => Ok(json!({"shutdown":true}).into()),
                             Some("sources") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
                                 sources::resolve(&target.image, &request).await
+                            }),
+                            Some("compile-block-index") => runtime.block_on(async {
+                                let _guard = target.barrier.write().await;
+                                let path = Path::new(request["path"].as_str().context("index output path")?);
+                                let index = target.image.compile_native_index(path).await?;
+                                Ok(json!({"path":index.path,"root":index.root}).into())
+                            }),
+                            Some("block-root") => runtime.block_on(async {
+                                let _guard = target.barrier.write().await;
+                                sources::block_root(&target.image, &request).await
                             }),
                             Some("checkpoint") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
@@ -428,8 +458,156 @@ pub fn main(args: &[String]) -> Result<()> {
 mod tests {
     use super::*;
 
+    async fn initialize_block_index(directory: &Path, bytes: u64, mode: UpperMode) -> Result<Arc<ImageFile>> {
+        initialize_mode(directory, bytes, &[], mode)?;
+        let image = open(directory).await?;
+        let index = image.compile_native_index(&directory.join("base-index.json")).await?;
+        drop(image);
+        let path = directory.join("image.json");
+        let mut config: Value = serde_json::from_slice(&fs::read(&path)?)?;
+        config["nativeIndex"] = json!(index.path);
+        persist(&path, &config)?;
+        open(directory).await
+    }
+
+    #[test]
+    fn native_block_index_generations_and_reopen() -> Result<()> {
+        native_block_index_generations_and_reopen_mode(UpperMode::LogStructured)
+    }
+
+    #[test]
+    fn hybrid_native_block_index_generations_and_reopen() -> Result<()> {
+        native_block_index_generations_and_reopen_mode(UpperMode::HybridLogStructured)
+    }
+
+    fn native_block_index_generations_and_reopen_mode(mode: UpperMode) -> Result<()> {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(async {
+            let tmp = tempfile::tempdir()?;
+            let mut image = initialize_block_index(tmp.path(), 4 << 20, mode).await?;
+            let service = ImageService::from_config_path(tmp.path().join("global.json")).await?;
+            let mut early = None; let mut latest = Vec::new();
+            for generation in 1..=32 {
+                let data = vec![0x30 + generation as u8; 65536];
+                image.write_at(65536, &data).await?;
+                image.sync().await?;
+                let snapshot = image.native_snapshot(&tmp.path().join("image.json")).await?;
+                assert_eq!(snapshot.payload_copy_bytes, 0);
+                let (index, changes) = image.native_index_state().await?;
+                index.audit()?; assert!(changes.is_empty());
+                assert_eq!(index.root.level, 2);
+                assert!(index.root.build.written_nodes <= 2);
+                assert!(index.root.sources.len() <= 2 && index.root.nodes.len() <= 2);
+                assert_eq!(&image.read_at(65536, 65536).await?[..], &data);
+                if generation == 1 { early = Some(snapshot.snapshot_config.clone()); }
+                latest.push(snapshot.snapshot_config);
+                if latest.len() > 2 { latest.remove(0); }
+                if [1, 8, 32].contains(&generation) {
+                    drop(image); image = open(tmp.path()).await?;
+                    assert_eq!(&image.read_at(65536, 65536).await?[..], &data);
+                }
+            }
+            let old = service.create_image_file(early.context("first cut")?).await?;
+            assert_eq!(&old.read_at(65536, 65536).await?[..], &vec![0x31; 65536]);
+            let (branch_root, _) = image.native_index_state().await?;
+            let branch_dir = tmp.path().join("branch");
+            initialize_mode(&branch_dir, 4 << 20,
+                &["--block-root".into(), branch_root.path.to_string_lossy().into_owned()], mode)?;
+            let branch = open(&branch_dir).await?;
+            assert_eq!(&branch.read_at(65536, 4096).await?[..], &[0x50; 4096]);
+            branch.write_at(65536, &[0x61; 4096]).await?;
+            branch.native_snapshot(&branch_dir.join("image.json")).await?;
+            assert_eq!(&image.read_at(65536, 4096).await?[..], &[0x50; 4096]);
+            for (path, byte) in latest.iter().zip([0x4f, 0x50]) {
+                let cut = service.create_image_file(path).await?;
+                assert_eq!(&cut.read_at(65536, 65536).await?[..], &vec![byte; 65536]);
+            }
+            image.write_at(69632, &[0x71; 4096]).await?; image.sync().await?;
+            drop(image); let reopened = open(tmp.path()).await?;
+            let (_, changes) = reopened.native_index_state().await?;
+            assert!(changes.iter().any(|m| m.offset()*512 <= 69632 && m.end()*512 >= 73728));
+            assert_eq!(&reopened.read_at(69632, 4096).await?[..], &[0x71; 4096]);
+            assert_eq!(&reopened.read_at(65536, 4096).await?[..], &[0x50; 4096]);
+            let reply = sources::block_root(&reopened, &json!({})).await?;
+            assert_eq!(reply.files.len(), reply.value["sources"].as_array().unwrap().len());
+            assert!(!reply.value["mutable"].as_array().unwrap().is_empty());
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn native_block_mutable_transfer_is_bounded() -> Result<()> {
+        tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
+            let tmp = tempfile::tempdir()?;
+            let image = initialize_block_index(tmp.path(), 32 << 20, UpperMode::LogStructured).await?;
+            for n in 0..2050 { image.write_at(n * 8192, &[0x41; 4096]).await?; }
+            let first = sources::block_root(&image, &json!({})).await?;
+            assert_eq!(first.value["mutable"].as_array().unwrap().len(), 2048);
+            assert_eq!(first.value["mutable_complete"], false);
+            let second = sources::block_root(&image, &json!({"cursor":first.value["cursor"],
+                "generation":first.value["root"]["generation"],"mutable_cursor":2048})).await?;
+            assert_eq!(second.value["mutable"].as_array().unwrap().len(), 2);
+            assert_eq!(second.value["mutable_complete"], true);
+            assert!(sources::block_root(&image, &json!({"mutable_cursor":2051})).await.is_err());
+            assert!(sources::block_root(&image, &json!({"generation":99})).await.is_err());
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn native_block_index_publication_boundary_recovery() -> Result<()> {
+        native_block_index_publication_boundary_recovery_mode(UpperMode::LogStructured)
+    }
+
+    #[test]
+    fn hybrid_native_block_index_publication_boundary_recovery() -> Result<()> {
+        native_block_index_publication_boundary_recovery_mode(UpperMode::HybridLogStructured)
+    }
+
+    fn native_block_index_publication_boundary_recovery_mode(mode: UpperMode) -> Result<()> {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(async {
+            for cut in ["after-seal-append", "after-upper-create", "after-index-write", "after-restack",
+                "after-snapshot-write", "after-image-write", "after-files-sync", "after-upper-directory-sync",
+                "after-snapshot-rename", "after-image-rename", "after-config-directory-sync"] {
+                let tmp = tempfile::tempdir()?;
+                let image = initialize_block_index(tmp.path(), 1 << 20, mode).await?;
+                image.write_at(0, &[0x31; 8192]).await?; image.sync().await?;
+                let first = image.native_snapshot(&tmp.path().join("image.json")).await?;
+                image.write_at(4096, &[0x52; 4096]).await?; image.sync().await?;
+                let result = image.native_snapshot_with_boundary(&tmp.path().join("image.json"),
+                    |point| { if point == cut { bail!("injected {point}"); } Ok(()) }).await;
+                assert!(result.is_err(), "boundary not reached: {cut}"); drop(image);
+                for entry in fs::read_dir(tmp.path())? {
+                    let path = entry?.path();
+                    if path.extension().is_some_and(|ext| ext == "pending") { fs::remove_file(path)?; }
+                }
+                let recovered = open(tmp.path()).await?;
+                recovered.native_index_state().await?.0.audit()?;
+                assert_eq!(&recovered.read_at(0, 4096).await?[..], &[0x31; 4096], "{cut}");
+                assert_eq!(&recovered.read_at(4096, 4096).await?[..], &[0x52; 4096], "{cut}");
+                let service = ImageService::from_config_path(tmp.path().join("global.json")).await?;
+                let old = service.create_image_file(&first.snapshot_config).await?;
+                assert_eq!(&old.read_at(0, 8192).await?[..], &[0x31; 8192], "{cut}");
+                recovered.write_at(8192, &[0x63; 4096]).await?;
+                recovered.native_snapshot(&tmp.path().join("image.json")).await?;
+                assert_eq!(&recovered.read_at(8192, 4096).await?[..], &[0x63; 4096], "{cut}");
+            }
+            Ok(())
+        })
+    }
+
     #[test]
     fn native_checkpoint_publication_boundary_recovery() -> Result<()> {
+        native_checkpoint_publication_boundary_recovery_mode(UpperMode::LogStructured)
+    }
+
+    #[test]
+    fn hybrid_native_checkpoint_publication_boundary_recovery() -> Result<()> {
+        native_checkpoint_publication_boundary_recovery_mode(UpperMode::HybridLogStructured)
+    }
+
+    fn native_checkpoint_publication_boundary_recovery_mode(mode: UpperMode) -> Result<()> {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         runtime.block_on(async {
             for cut in ["after-seal-append", "after-upper-create", "after-restack",
@@ -437,7 +615,7 @@ mod tests {
                 "after-upper-directory-sync", "after-snapshot-rename", "after-image-rename",
                 "after-config-directory-sync"] {
                 let tmp = tempfile::tempdir()?;
-                initialize(tmp.path(), 32768, &[])?;
+                initialize_mode(tmp.path(), 32768, &[], mode)?;
                 let image = open(tmp.path()).await?;
                 image.write_at(0, &[0x31; 8192]).await?;
                 image.sync().await?;
@@ -475,6 +653,15 @@ mod tests {
     }
     #[test]
     fn native_checkpoint_recovery_and_in_place_isolation() -> Result<()> {
+        native_checkpoint_recovery_and_in_place_isolation_mode(UpperMode::LogStructured)
+    }
+
+    #[test]
+    fn hybrid_native_checkpoint_recovery_and_in_place_isolation() -> Result<()> {
+        native_checkpoint_recovery_and_in_place_isolation_mode(UpperMode::HybridLogStructured)
+    }
+
+    fn native_checkpoint_recovery_and_in_place_isolation_mode(mode: UpperMode) -> Result<()> {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -482,7 +669,7 @@ mod tests {
         runtime.block_on(async {
             for cut in ["partial", "sealed", "published"] {
                 let tmp = tempfile::tempdir()?;
-                initialize(tmp.path(), 32768, &[])?;
+                initialize_mode(tmp.path(), 32768, &[], mode)?;
                 let image = open(tmp.path()).await?;
                 image.write_at(0, &[0x31; 8192]).await?;
                 image.sync().await?;
@@ -579,13 +766,22 @@ mod tests {
     }
     #[test]
     fn fua_and_flush_drain_other_queues_and_recover() -> Result<()> {
+        fua_and_flush_drain_other_queues_and_recover_mode(UpperMode::LogStructured)
+    }
+
+    #[test]
+    fn hybrid_fua_and_flush_drain_other_queues_and_recover() -> Result<()> {
+        fua_and_flush_drain_other_queues_and_recover_mode(UpperMode::HybridLogStructured)
+    }
+
+    fn fua_and_flush_drain_other_queues_and_recover_mode(mode: UpperMode) -> Result<()> {
         use std::{
             future::Future,
             task::{Context as TaskContext, Poll, Waker},
         };
         use storage_util::io_ring::AsyncIoRingBuilder;
         let tmp = tempfile::tempdir()?;
-        initialize(tmp.path(), 16384, &[])?;
+        initialize_mode(tmp.path(), 16384, &[], mode)?;
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?

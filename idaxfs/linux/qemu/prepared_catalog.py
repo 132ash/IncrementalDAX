@@ -61,9 +61,14 @@ def source_identity(fd):
 
 
 def policy(args):
-    return dict(min_native_bytes=args.min_native_bytes, descriptors=args.descriptors,
+    from native_catalog import TAIL_READ_ENABLED,TAIL_FULL_PAGE_FILES
+    value=dict(min_native_bytes=args.min_native_bytes, descriptors=args.descriptors,
                 source_policy=args.source_policy, dense_hint_bytes=args.dense_hint_bytes,
                 hint_cache=args.hint_cache,binding_layout=getattr(args,'source_bindings','windows'))
+    if getattr(args,'tail_read',TAIL_READ_ENABLED):value['tail_read']=True
+    if value.get('tail_read') and getattr(args,'tail_full_page_files',TAIL_FULL_PAGE_FILES):
+        value['tail_full_page_files']=True
+    return value
 
 
 class CompileBindings:
@@ -121,6 +126,8 @@ def compile_catalog(path, backend, layouts, image_bytes, paths, configuration, *
     # A temporary file holds offline scratch; only the final container is kept.
     catalog.records = CompactRecords()
     catalog.min_native_bytes = configuration['min_native_bytes']
+    catalog.tail_read = configuration.get('tail_read',False)
+    catalog.tail_full_page_files = configuration.get('tail_full_page_files',False)
     catalog.seed_mode = configuration['descriptors']
     result = catalog.publish(layouts, image_bytes)
     records = catalog.records
@@ -183,7 +190,7 @@ def compile_catalog(path, backend, layouts, image_bytes, paths, configuration, *
     try:
         with temporary.open('xb') as stream:
             created = True
-            stream.write(HEADER.pack(MAGIC, 1, 0, len(metadata), len(records.mapping)))
+            stream.write(HEADER.pack(MAGIC, 1, int(catalog.tail_read), len(metadata), len(records.mapping)))
             stream.write(metadata)
             stream.write(records.mapping)
             stream.flush()
@@ -279,11 +286,12 @@ class PreparedCatalog:
             require(HEADER.size <= size <= MAX_ARTIFACT, 'invalid prepared catalog size')
             self.mapping = mmap.mmap(self.stream.fileno(), 0, access=mmap.ACCESS_READ)
             magic, version, flags, metadata_size, base_size = HEADER.unpack_from(self.mapping)
-            require(magic == MAGIC and version == 1 and flags == 0, 'prepared catalog version')
+            require(magic == MAGIC and version == 1 and flags in (0,1), 'prepared catalog version')
             require(metadata_size <= MAX_METADATA and base_size >= BASE_HEADER.size and
                     HEADER.size+metadata_size+base_size == size, 'prepared catalog lengths')
             self.base = HEADER.size+metadata_size
             self.meta = json.loads(self.mapping[HEADER.size:self.base])
+            require(flags == int(self.meta['policy'].get('tail_read',False)), 'prepared tail policy')
             require(self.meta['policy'] == configuration, 'prepared catalog policy mismatch')
             require(self.meta['image_bytes'] == image_bytes, 'prepared catalog image mismatch')
             require(str(uuid.UUID(self.meta['artifact_generation'])) == self.meta['artifact_generation'], 'artifact generation')
@@ -295,6 +303,7 @@ class PreparedCatalog:
                     index+self.count*INDEX.size == base_size, 'prepared index count')
             self.index = self.base+index
             self.validate()
+            self.validated_identity = self.file_identity(attributes)
             if sys.byteorder=='little':
                 self.index_keys=memoryview(self.mapping)[self.index:].cast('Q')[::2]
             self.load_ns = time.perf_counter_ns()-started
@@ -315,36 +324,49 @@ class PreparedCatalog:
             require(uint(source, len(sources)-1) and uint(begin) and uint(length) and length > 0 and
                     (begin | length) % PAGE == 0 and begin <= sources[source]['bytes'] and
                     length <= sources[source]['bytes']-begin, 'prepared source window')
-        previous, end = 0, self.base+BASE_HEADER.size
-        actual_batches = []
-        batch_start, batch_count = end, 0
-        for n in range(self.count):
-            ino, offset = INDEX.unpack_from(self.mapping, self.index+n*INDEX.size)
-            offset += self.base
-            require(previous < ino <= 0xffffffff and offset == end and offset+RECORD.size <= self.index, 'prepared inode index')
-            key, generation, size, count = RECORD.unpack_from(self.mapping, offset)
-            require(key == ino and generation <= 0xffffffff and size <= (1<<63)-1 and
-                    count <= (self.index-offset-RECORD.size)//EXTENT.size, 'prepared record bounds')
-            end = offset+RECORD.size+count*EXTENT.size
-            require(end-offset <= MAX_BATCH_BYTES, 'prepared record exceeds batch')
-            file_end = 0
-            for at in range(offset+RECORD.size, end, EXTENT.size):
-                logical, source_offset, length, slot, epoch = EXTENT.unpack_from(self.mapping, at)
-                require(slot < len(windows) and epoch == 1, 'prepared source generation')
-                _, begin, span = windows[slot]
-                require(length > 0 and (logical | source_offset | length) % PAGE == 0 and
-                        file_end <= logical <= size and length <= size-logical and
-                        begin <= source_offset <= begin+span and length <= begin+span-source_offset,
-                        'prepared extent bounds')
-                file_end = logical+length
-            if batch_count and (batch_count == MAX_RECORDS or end-batch_start > MAX_BATCH_BYTES):
-                actual_batches.append([batch_start-self.base, offset-batch_start, batch_count])
-                batch_start, batch_count = offset, 0
-            batch_count += 1
-            previous = ino
-        require(end == self.index, 'prepared records have trailing bytes')
-        if batch_count: actual_batches.append([batch_start-self.base, end-batch_start, batch_count])
-        require(actual_batches == m['batches'], 'prepared batch index mismatch')
+        native=sys.modules.get('catalog_native')
+        if native is None and self.count>=256:
+            import catalog_native as native
+        library=native.codec(load=self.count>=256) if native is not None else None
+        if library is not None:
+            batches=m['batches']
+            require(isinstance(batches,list) and len(batches)<=self.count and
+                    all(isinstance(row,list) and len(row)==3 and all(uint(v) for v in row) for row in batches),
+                    'prepared batch index bounds')
+            require(native.validate(library,self.mapping,self.base,self.index,self.count,windows,batches)==0,
+                    'prepared record/index/extent validation')
+        else:
+            previous, end = 0, self.base+BASE_HEADER.size
+            actual_batches = []
+            batch_start, batch_count = end, 0
+            for n in range(self.count):
+                ino, offset = INDEX.unpack_from(self.mapping, self.index+n*INDEX.size)
+                offset += self.base
+                require(previous < ino <= 0xffffffff and offset == end and offset+RECORD.size <= self.index, 'prepared inode index')
+                key, generation, size, count = RECORD.unpack_from(self.mapping, offset)
+                require(key == ino and generation <= 0xffffffff and size <= (1<<63)-1 and
+                        count <= (self.index-offset-RECORD.size)//EXTENT.size, 'prepared record bounds')
+                end = offset+RECORD.size+count*EXTENT.size
+                require(end-offset <= MAX_BATCH_BYTES, 'prepared record exceeds batch')
+                file_end = 0
+                coverage=(size+PAGE-1)//PAGE*PAGE if m['policy'].get('tail_read') else size
+                for at in range(offset+RECORD.size, end, EXTENT.size):
+                    logical, source_offset, length, slot, epoch = EXTENT.unpack_from(self.mapping, at)
+                    require(slot < len(windows) and epoch == 1, 'prepared source generation')
+                    _, begin, span = windows[slot]
+                    require(length > 0 and (logical | source_offset | length) % PAGE == 0 and
+                            file_end <= logical <= size and length <= coverage-logical and
+                            begin <= source_offset <= begin+span and length <= begin+span-source_offset,
+                            'prepared extent bounds')
+                    file_end = logical+length
+                if batch_count and (batch_count == MAX_RECORDS or end-batch_start > MAX_BATCH_BYTES):
+                    actual_batches.append([batch_start-self.base, offset-batch_start, batch_count])
+                    batch_start, batch_count = offset, 0
+                batch_count += 1
+                previous = ino
+            require(end == self.index, 'prepared records have trailing bytes')
+            if batch_count: actual_batches.append([batch_start-self.base, end-batch_start, batch_count])
+            require(actual_batches == m['batches'], 'prepared batch index mismatch')
         seen = set()
         for slot, epoch, section, count in m['sections']:
             require(uint(slot, len(windows)-1) and epoch == 1 and uint(section) and uint(count) and
@@ -362,6 +384,26 @@ class PreparedCatalog:
             require(begin <= offset <= begin+span and length <= begin+span-offset, 'prepared density window')
         require(all(len(row) == 2 and uint(row[0], 0xffffffff) and uint(row[1], 0xffffffff)
                     for row in m['trained_inodes']), 'prepared trained inode')
+
+    @staticmethod
+    def file_identity(attributes):
+        return (attributes.st_dev, attributes.st_ino, attributes.st_size,
+                attributes.st_mtime_ns, attributes.st_ctime_ns, attributes.st_mode)
+
+    def verify_reuse(self, path, configuration, image_bytes, generation):
+        """Reuse an already validated, still-live immutable artifact in this process.
+
+        A different inode, in-place change, writable mode or closed mapping must
+        not inherit validation merely because the path or artifact UUID matches.
+        The owner keeps the base open until all restored catalogs are retired.
+        """
+        require(self.stream is not None and not self.stream.closed and self.mapping is not None,
+                'prepared reuse requires a live base')
+        require(self.file_identity(os.fstat(self.stream.fileno())) == self.validated_identity and
+                self.file_identity(os.stat(path)) == self.validated_identity,
+                'prepared reuse identity changed')
+        require(self.meta['policy'] == configuration and self.meta['image_bytes'] == image_bytes and
+                self.meta['artifact_generation'] == generation, 'prepared reuse snapshot mismatch')
 
     def associate(self, paths):
         require(len(paths) == len(self.meta['sources']), 'prepared source layer count')
@@ -467,6 +509,21 @@ class PreparedRecords:
         value=dict(ino=key,generation=generation,size=size)
         if with_count:value['extent_count']=count
         return value
+
+    def identities(self,rows):
+        from catalog_native import codec,identity_sizes
+        library=codec()
+        if library is None or not hasattr(library,'idax_catalog_identities'):
+            return [value for row in rows if (value:=self.identity(row['ino'])) is not None
+                    and value['generation']==row['generation']]
+        sizes=identity_sizes(library,self.base,rows)
+        result=[]
+        for row,size in zip(rows,sizes):
+            if row['ino'] in self.delta:
+                value=self.identity(row['ino'])
+                size=value['size'] if value['generation']==row['generation'] else None
+            if size is not None:result.append(dict(ino=row['ino'],generation=row['generation'],size=size))
+        return result
 
     def __setitem__(self, ino, row):
         require(ino == row['ino'], 'catalog inode mismatch')

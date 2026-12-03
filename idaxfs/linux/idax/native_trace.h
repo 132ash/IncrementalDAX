@@ -5,7 +5,8 @@
 #define _IDAX_NATIVE_TRACE_H
 #include <linux/tracepoint.h>
 
-/* Page-aligned source coordinates: read copy, mmap fault, PTE publication. */
+/* Page-aligned source coordinates: read copy, mmap fault, PTE publication,
+ * and descriptor-free short source reads (kind 3). */
 TRACE_EVENT(idax_native_access,
     TP_PROTO(unsigned int kind, u64 binding, u64 generation, u64 offset, u64 length),
     TP_ARGS(kind, binding, generation, offset, length),
