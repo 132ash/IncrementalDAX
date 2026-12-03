@@ -101,7 +101,7 @@ aenv upload "$sandbox_id" "$workload_root/actions.tsv" /workspace/replay-actions
 aenv upload "$sandbox_id" "$script_dir/guest-runner.sh" /workspace/guest-runner.sh
 
 printf 'idle\n' > "$phase_file"
-"$repo_root/motivation/experiments/lib/host-memory-monitor.sh" \
+"$repo_root/moti/experiments/lib/host-memory-monitor.sh" \
   "$host_dir/memory-samples.tsv" "$phase_file" "$MEMORY_SAMPLE_INTERVAL_SECONDS" &
 monitor_pid=$!
 sleep 0.2

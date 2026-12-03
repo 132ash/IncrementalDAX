@@ -6,14 +6,14 @@
 
 ## 一键运行
 
-前置条件与 [当前部署说明](../../../../../docs/deployment/agentenv-baseline.md) 相同：`aenv-server` 容器健康、
+前置条件与 [当前部署说明](../../../../../docs/moti/deployment/agentenv-baseline.md) 相同：`aenv-server` 容器健康、
 CLI 已认证、x86_64/KVM/ublk 可用，且 host 可无交互 `sudo` 读取 Firecracker
 `smaps_rollup`。为避免 host 内存归因混淆，脚本要求开始时没有 active sandbox。
 从空机器开始部署时，先按 [`DEPLOYMENT.md`](DEPLOYMENT.md) 完成检查。
 
 ```bash
 # 在仓库根目录执行
-bash motivation/experiments/run.sh agentenv prettier-14400
+bash moti/experiments/run.sh agentenv prettier-14400
 ```
 
 默认流程为：固定 digest 冷启动 → 上传公共 action → 清空 guest page cache → 测量 26
@@ -24,20 +24,20 @@ bash motivation/experiments/run.sh agentenv prettier-14400
 
 ```bash
 # 保留 guest 启动后 cache 状态
-DROP_GUEST_CACHES=0 bash motivation/experiments/run.sh agentenv prettier-14400
+DROP_GUEST_CACHES=0 bash moti/experiments/run.sh agentenv prettier-14400
 
 # 指定唯一 run id（已存在时拒绝覆盖）
-RUN_ID=trial-02 bash motivation/experiments/run.sh agentenv prettier-14400
+RUN_ID=trial-02 bash moti/experiments/run.sh agentenv prettier-14400
 ```
 
 固定镜像、资源配额、timeout 和采样周期集中在 `config.env`。结果默认写到
-`motivation/results/exp1-single-app-smoke/agentenv/`。
+`moti/results/exp1-single-app-smoke/agentenv/`。
 
 Direct I/O 实验先执行下述实验专用部署脚本，再用预期值保护重跑：
 
 ```bash
 EXPECTED_OVERLAYBD_IO_ENGINE=2 \
-  bash motivation/experiments/run.sh agentenv prettier-14400
+  bash moti/experiments/run.sh agentenv prettier-14400
 ```
 
 runner 会把实际生成的 `overlaybd-global.json` 和 `ioEngine` 写入该次 raw 结果；值不是
@@ -49,9 +49,9 @@ data 的 page cache，guest page cache 仍然存在，writable upper 与 index �
 重启并验证；恢复脚本会换回原二进制：
 
 ```bash
-bash motivation/experiments/run.sh agentenv prettier-14400 enable-direct-io
+bash moti/experiments/run.sh agentenv prettier-14400 enable-direct-io
 # ... unified run command ...
-bash motivation/experiments/run.sh agentenv prettier-14400 disable-direct-io
+bash moti/experiments/run.sh agentenv prettier-14400 disable-direct-io
 ```
 
 ## 清理
@@ -60,7 +60,7 @@ bash motivation/experiments/run.sh agentenv prettier-14400 disable-direct-io
 校验的 ID 做幂等清理：
 
 ```bash
-bash motivation/experiments/run.sh agentenv prettier-14400 cleanup
+bash moti/experiments/run.sh agentenv prettier-14400 cleanup
 ```
 
 清理脚本只删除仍 active 且在本实验 raw 目录记录过的 sandbox；不删除 raw 数据、输入

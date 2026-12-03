@@ -5,40 +5,40 @@
 ## Exp1：单任务回放
 
 ```bash
-bash motivation/experiments/run.sh agentenv prettier-14400
+bash moti/experiments/run.sh agentenv prettier-14400
 conda activate hybridfs
-bash motivation/experiments/run.sh trenvx prettier-14400 setup
-bash motivation/experiments/run.sh trenvx prettier-14400
+bash moti/experiments/run.sh trenvx prettier-14400 setup
+bash moti/experiments/run.sh trenvx prettier-14400
 ```
 
-每侧执行 26 个动作，默认先清 guest cache。结果位于 `motivation/results/exp1-single-app-smoke/{agentenv,trenvx}/`；TrEnv-X 分析器读取 AgentENV 结果生成比较。动作超时默认 60 s，guest 内存采样目标间隔 20 ms。AgentENV 可通过环境变量 `DROP_GUEST_CACHES=0` 保留启动后缓存；TrEnv-X 的该值在 `config.env` 中直接赋值，需修改配置才生效。变体必须单独标注。
+每侧执行 26 个动作，默认先清 guest cache。结果位于 `moti/results/exp1-single-app-smoke/{agentenv,trenvx}/`；TrEnv-X 分析器读取 AgentENV 结果生成比较。动作超时默认 60 s，guest 内存采样目标间隔 20 ms。AgentENV 可通过环境变量 `DROP_GUEST_CACHES=0` 保留启动后缓存；TrEnv-X 的该值在 `config.env` 中直接赋值，需修改配置才生效。变体必须单独标注。
 
 ## Exp2：四轮保存与恢复
 
 ```bash
-bash motivation/experiments/run.sh agentenv-page-cache prettier-6604
-bash motivation/experiments/run.sh agentenv-drop-cache prettier-6604
+bash moti/experiments/run.sh agentenv-page-cache prettier-6604
+bash moti/experiments/run.sh agentenv-drop-cache prettier-6604
 conda activate hybridfs
-bash motivation/experiments/run.sh trenvx prettier-6604 setup
-bash motivation/experiments/run.sh trenvx prettier-6604
-python3 motivation/experiments/exp2-multi-rounds/compare.py
+bash moti/experiments/run.sh trenvx prettier-6604 setup
+bash moti/experiments/run.sh trenvx prettier-6604
+python3 moti/experiments/exp2-multi-rounds/compare.py
 ```
 
-三组结果分别位于 `motivation/results/exp2-multi-rounds/{agentenv-preserve-cache,agentenv-drop-cache,trenvx}/`。每轮 8 个动作，默认动作超时 300 s、guest 采样间隔 20 ms。第四轮也做 checkpoint/restore；`transitions.tsv` 记录生命周期耗时，比较只计工具动作。
+三组结果分别位于 `moti/results/exp2-multi-rounds/{agentenv-preserve-cache,agentenv-drop-cache,trenvx}/`。每轮 8 个动作，默认动作超时 300 s、guest 采样间隔 20 ms。第四轮也做 checkpoint/restore；`transitions.tsv` 记录生命周期耗时，比较只计工具动作。
 
 ## Exp3：多任务多分支
 
-Exp3 使用当前目录的私有入口。公共 `run.sh` 的 RL 路由仍指向旧 Exp5，不能使用。先选任务；从 `task.json` 读取固定镜像，避免手工复制错误 digest：
+Exp3 的公共入口支持 Prettier。以下多任务流程直接调用实验内入口。先选任务；从 `task.json` 读取固定镜像，避免手工复制错误 digest：
 
 ```bash
-export EXP="$PWD/motivation/experiments/exp3-RL-fork"
+export EXP="$PWD/moti/experiments/exp3-RL-fork"
 export TASK=xarray-6992
 # TASK 也可为 prettier-6604 或 sphinx-7590
 export WORKLOAD_NAME="$TASK-rl-fork"
 export WORKLOAD_IMAGE="$(python3 -c 'import json,os; from pathlib import Path; print(json.loads((Path(os.environ["EXP"])/"workloads"/os.environ["WORKLOAD_NAME"]/"task.json").read_text())["source_image"])')"
 export DERIVED_IMAGE="mixfs/$TASK-exp3-trenvx:frozen"
 export TEMPLATE_ID="$TASK-exp3-ch-layered"
-export RESULT_ROOT="$PWD/motivation/results/exp3-RL-fork/$TASK"
+export RESULT_ROOT="$PWD/moti/results/exp3-RL-fork/$TASK"
 python3 "$EXP/workloads/$WORKLOAD_NAME/plan.py"
 
 bash "$EXP/systems/agentenv/set-balloon.sh" off
@@ -59,7 +59,7 @@ for scenario in grpo bpo tvcache; do
 done
 ```
 
-显式 `OUTPUT_ROOT` 必不可少：runner 默认仍写旧 `exp5-RL-fork`。循环中每侧都完成清理后才运行另一侧。每个场景最终保留七个实例，完成终态采样再清理。`run.sh` 自动调用分析器并更新 `latest-run.txt`；`compare.py` 读取两个组各自的 latest run，输出 BPO 的 `summary.md`、另外两组的 `grpo-summary.md/tvcache-summary.md` 和逐点差额 TSV。
+显式 `OUTPUT_ROOT` 将不同任务的结果分开归档；默认输出位于 `moti/results/exp3-RL-fork/<system>/<scenario>`。循环中每侧都完成清理后才运行另一侧。每个场景最终保留七个实例，完成终态采样再清理。`run.sh` 自动调用分析器并更新 `latest-run.txt`；`compare.py` 读取两个组各自的 latest run，输出 BPO 的 `summary.md`、另外两组的 `grpo-summary.md/tvcache-summary.md` 和逐点差额 TSV。
 
 Exp3 controller 当前实际将动作超时设为 **600 s**、guest 采样间隔设为 **0.1 s**；host VMM 监测目标间隔也是 0.1 s。不要把 `config.env` 的 300 s/0.05 s 直接写作本次运行的生效值。物理文件页在每个 segment 后和终态采样，终态默认额外保留 3 s。
 
@@ -88,9 +88,9 @@ Exp3 比较器还审计失败集合：保留 agent 的失败探索，允许其�
 
 ```bash
 # 将 RAW_DIR 设置为某次已有运行目录
-python3 motivation/experiments/exp3-RL-fork/analyze.py "$RAW_DIR"
-python3 motivation/experiments/exp3-RL-fork/compare.py \
-  xarray-6992-rl-fork bpo motivation/results/exp3-RL-fork/xarray-6992
+python3 moti/experiments/exp3-RL-fork/analyze.py "$RAW_DIR"
+python3 moti/experiments/exp3-RL-fork/compare.py \
+  xarray-6992-rl-fork bpo moti/results/exp3-RL-fork/xarray-6992
 ```
 
 分析会重写派生报告。强制终止后先根据 raw 记录核对残留实例/模板，归档数据后再清理；不要把删除阶段的内存变化算作 workload 收益。

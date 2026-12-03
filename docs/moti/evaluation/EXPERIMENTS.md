@@ -23,7 +23,7 @@
 
 ### 版本冻结
 
-先完成 checkpoint P5 的当前候选验收，再选 I 的论文版本。保留 C0/S1 作开发历史，不与新版本混算。当前候选采用 `fanout-pipeline=auto`、`ram-writeback=on`、`catalog-retirement=auto`、`prepare-mode=off`；实际加载文件必须随 run 记录。[阶段记录](../../incremental-dax/improvement/20261129-checkpoint-latency/STEP.md)
+当前 IDAX 已完成三任务、三策略和 4/7 条轨迹的 18 场景比较；论文扩展实验以固定生产实现及输入清单为起点。当前运行配置采用 `fanout-pipeline=auto`、`ram-writeback=on`、`catalog-retirement=auto`、`prepare-mode=off`；实际加载文件必须随 run 记录。[验证记录](../../idaxfs/TESTING.md)
 
 补 NB 和 B 模式的生命周期、数据一致性与来源 PFN 验证。把可共同使用的 RAM 传输/页报告等优化给到各方，后端特定改动在 NB/B/I 内对齐。[baseline 实现条件](BASELINES.md)
 
@@ -113,7 +113,7 @@ F4 给出各阶段墙钟与重叠关系；不要把不同中位数相加。展�
 | 元数据 | 固定小文件树 create/stat/open/rename/unlink/hardlink，1/4/16 线程 | shared 路径之外是否回归，checkpoint 变化跟踪开销 |
 | 混合/负例 | CPU 主导局部测试、低共读、100% 写、未训练小文件 | 方法适用边界、固定成本 |
 
-先复核已知问题：稀疏有效读取 4 MiB 曾产生 272 MiB 来源驻留；大共享 mmap 全覆盖写曾慢于 block；恢复首次共享扫描也曾较慢。这些都是**历史版本定位线索**，需要在冻结 I/O 上重测。[已有结果](../../incremental-dax/performance/RESULTS.md)
+先复核已知问题：稀疏有效读取 4 MiB 曾产生 272 MiB 来源驻留；大共享 mmap 全覆盖写曾慢于 block；恢复首次共享扫描也曾较慢。这些都是**历史版本定位线索**，需要在冻结 I/O 上重测。[已有结果](../../../idaxfs/performance/RESULTS.md)
 
 尾延迟采用至少 30 批次及足够事件，完整应用仅有 5 次时不报告稳定 p99。文件 THP、hint、fault-around 与 guest RAM THP 分开控制，不将其全部叫作“大页开关”。
 
@@ -146,7 +146,7 @@ F4 给出各阶段墙钟与重叠关系；不要把不同中位数相加。展�
 
 逐代保存持久层数、live/零引用 binding、QEMU/backend FD、catalog/索引、设备描述、aperture、快照分配与驻留、checkpoint/restore/首工具。资源趋势至少做 3 次独立生命周期运行；不是拿 256 个相关代次当 256 个重复。
 
-最新记录已显示映射 binding 可以保持少量，但持久层/后端 FD 仍增长；层依赖裁剪和合并尚未完全解决。[生命周期现状](../../incremental-dax/docs/NATIVE-CHECKPOINT.md) 若 GC/compaction 尚未实现，照实测增长并限制长期 claim，不画不存在的“有 GC”配置。
+最新记录已显示映射 binding 可以保持少量，但持久层/后端 FD 仍增长；层依赖裁剪和合并尚未完全解决。[生命周期现状](../../idaxfs/NATIVE-CHECKPOINT.md) 若 GC/compaction 尚未实现，照实测增长并限制长期 claim，不画不存在的“有 GC”配置。
 
 ## 9. E7：消融与未训练访问
 
@@ -184,14 +184,14 @@ CPU sandbox 节省不等于总训练节省；模型推理/优化步骤可能占�
 
 | 现有入口 | 可以复用 | 必须补的能力 |
 | --- | --- | --- |
-| [checkpoint_final_lab.py](../../incremental-dax/performance/scripts/checkpoint_final_lab.py) | 每样本新 L1、轮换 C0/C1/O、配置和清理记录 | NB/B 版本打包、通用任务 manifest、正式版本冻结 |
-| [checkpoint_trajectory.py](../../incremental-dax/performance/scripts/checkpoint_trajectory.py) | 连续工具/checkpoint、时间锚点、控制分解 | 持续 shell/async adapter、外部任务、独立工具/事件图 |
-| [demand_branch.py](../../incremental-dax/performance/scripts/demand_branch.py) | 保存、三个 child 完整恢复、后缀和失败清理 | 可变 fanout、CPU/NUMA 分配、异构 suffix、每 child 生命周期与保留策略 |
-| [sparse_agent.py](../../incremental-dax/performance/scripts/sparse_agent.py) 与[相关脚本索引](../../incremental-dax/performance/scripts/README.md) | 原三任务的输入与应用回放基础 | 冻结当前实现下完整三任务对照；与新事件 schema 统一 |
-| [memory_footprint.py](../../incremental-dax/performance/scripts/memory_footprint.py)、[memory_results.py](../../incremental-dax/performance/scripts/memory_results.py) | PFN 并集、分区闭合和旧矩阵解析 | base/history 归因、cgroup 连续积分、遗漏/不稳定覆盖标志；不只匹配旧 variant 名 |
-| [host_pressure.py](../../incremental-dax/performance/scripts/host_pressure.py) | PSI/调度/I/O 诊断 | 正式 capacity runner、共同预算/SLO、排队和失败统计；此脚本本身不是压力产生器 |
-| [memory_rollout.py](../../incremental-dax/performance/scripts/memory_rollout.py) | 多代覆盖、旧切点及清理检查 | 256+ 代、分支保留/淘汰、真实 GC 与层依赖统计 |
-| [checkpoint_results.py](../../incremental-dax/performance/scripts/checkpoint_results.py) | 当前阶段分解与配对结果 | 多任务整次运行 bootstrap、artifact CSV、全量失败保留 |
+| [core_agent_suite.py](../../../idaxfs/performance/scripts/core_agent_suite.py) | 独立 L1、IDAX / OverlayBD 反向配对、配置和清理记录 | NB/B 版本打包、通用任务 manifest、正式版本冻结 |
+| [checkpoint_trajectory.py](../../../idaxfs/performance/scripts/checkpoint_trajectory.py) | 连续工具/checkpoint、时间锚点、控制分解 | 持续 shell/async adapter、外部任务、独立工具/事件图 |
+| [demand_branch.py](../../../idaxfs/performance/scripts/demand_branch.py) | 保存、三个 child 完整恢复、后缀和失败清理 | 可变 fanout、CPU/NUMA 分配、异构 suffix、每 child 生命周期与保留策略 |
+| [sparse_agent.py](../../../idaxfs/performance/scripts/sparse_agent.py) 与[相关脚本索引](../../../idaxfs/performance/scripts/README.md) | 原三任务的输入与应用回放基础 | 冻结当前实现下完整三任务对照；与新事件 schema 统一 |
+| [memory_footprint.py](../../../idaxfs/performance/scripts/memory_footprint.py)、[core_agent_report.py](../../../idaxfs/performance/scripts/core_agent_report.py) | PFN 并集、分区、执行峰值和连续积分 | base/history 归因、容量场景及遗漏覆盖统计 |
+| [memory.py](../../../idaxfs/performance/scripts/memory.py) | 资源趋势与内存观察 | 正式 capacity runner、共同预算/SLO、排队和失败统计；此脚本本身不是压力产生器 |
+| [memory_rollout.py](../../../idaxfs/performance/scripts/memory_rollout.py) | 多代覆盖、旧切点及清理检查 | 256+ 代、分支保留/淘汰、真实 GC 与层依赖统计 |
+| [checkpoint_results.py](../../../idaxfs/performance/scripts/checkpoint_results.py) | 当前阶段分解与配对结果 | 多任务整次运行 bootstrap、artifact CSV、全量失败保留 |
 
 目前代码仍固定 Xarray fixture、三个 child 和若干 CPU 编号；O/NB/B/I 的新矩阵不能通过简单改 `--systems` 字符串完成。实现 adapter、eligibility 和计量后才生成正式可执行命令，避免在计划里提供实际不存在的 `--base-only` 或 `--fanout 16`。
 

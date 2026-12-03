@@ -3,5 +3,5 @@
   "source": "src/language-js/needs-parens.js",
   "base_commit": "affa24ce764bd14ac087abeef0603012f5c635d6",
   "original_bytes": 25804,
-  "frozen_edit": "motivation/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/segments/core_verify/actions.tsv:002"
+  "frozen_edit": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/segments/core_verify/actions.tsv:002"
 }

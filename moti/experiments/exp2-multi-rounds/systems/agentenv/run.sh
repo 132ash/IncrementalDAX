@@ -9,7 +9,7 @@ source "$script_dir/config.env"
 cache_mode=${AGENTENV_CACHE_MODE:-preserve}
 [[ $cache_mode == preserve || $cache_mode == drop ]] || { echo "invalid AGENTENV_CACHE_MODE: $cache_mode" >&2; exit 2; }
 workload_root="$experiment_root/workloads/${MIXFS_WORKLOAD_NAME:-$WORKLOAD_NAME}"
-output_root="${OUTPUT_ROOT:-$repo_root/motivation/results/exp2-multi-rounds/agentenv-$cache_mode-cache}"
+output_root="${OUTPUT_ROOT:-$repo_root/moti/results/exp2-multi-rounds/agentenv-$cache_mode-cache}"
 run_id="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-agentenv-$cache_mode}"
 raw_dir="$output_root/raw/$run_id"
 lock_file="$output_root/.run.lock"

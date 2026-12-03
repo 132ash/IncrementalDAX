@@ -1,7 +1,7 @@
 {
   "task": "sphinx-7590",
   "source_image": "ghcr.io/epoch-research/swe-bench.eval.x86_64.sphinx-doc__sphinx-7590@sha256:577ebfcce825e4c9621e066dc1c8375443be94bbc6de30b9368e422b8f123731",
-  "source": "/home/shao/IncrementalDAX_moti/motivation/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork",
+  "source": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork",
   "rollouts": {
     "backbone": [
       "read_repo",

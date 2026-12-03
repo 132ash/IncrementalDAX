@@ -12,9 +12,9 @@
 | Prettier #14400 的 Exp1 | 新 adapter 的 26 步兼容性 smoke | 只覆盖一个任务，不替代主套件 |
 | Prettier #6604 的 Exp2 | 连续 checkpoint 的历史回归 | 人工整理的 4×8 动作，与 Exp3 输入不同 |
 
-来源：[本地任务索引](../workload/README.md)、[Exp3 调度定义](../../motivation/experiments/exp3-RL-fork/README.md)。Exp3 的 GRPO / BPO / TVCache 实际执行 segment 分别是 35、17、13 或 17；跨调度比较既改变执行量也改变调度，不能把差额归因给文件系统。主比较在**每个固定调度内**替换 O/NB/B/I。
+来源：[本地任务索引](../workload/README.md)、[Exp3 调度定义](../../../moti/experiments/exp3-RL-fork/README.md)。Exp3 的 GRPO / BPO / TVCache 实际执行 segment 分别是 35、17、13 或 17；跨调度比较既改变执行量也改变调度，不能把差额归因给文件系统。主比较在**每个固定调度内**替换 O/NB/B/I。
 
-最新性能负载主要是 Xarray 的导入、grep 和局部 groupby 测试，并非三个完整修复任务。Xarray 已用于布局和参数选择，应列作 development workload；Prettier、Sphinx 用于跨运行时回归，新外部任务用于主要泛化检查。[现有实验设置](../../incremental-dax/performance/CONFIGURATIONS.md)
+最新性能负载主要是 Xarray 的导入、grep 和局部 groupby 测试，并非三个完整修复任务。Xarray 已用于布局和参数选择，应列作 development workload；Prettier、Sphinx 用于跨运行时回归，新外部任务用于主要泛化检查。[现有实验设置](../../../idaxfs/performance/TESTING.md)
 
 ### 外部 AgentSandboxWorkloadResults
 

@@ -4,7 +4,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
 mode=${AGENTENV_CACHE_MODE:-preserve}
-output_root="${OUTPUT_ROOT:-$repo_root/motivation/results/exp2-multi-rounds/agentenv-$mode-cache}"
+output_root="${OUTPUT_ROOT:-$repo_root/moti/results/exp2-multi-rounds/agentenv-$mode-cache}"
 active="$(aenv list)"
 shopt -s nullglob
 for record in "$output_root"/raw/*/sandbox-ids.txt; do

@@ -1,7 +1,7 @@
 {
   "task": "xarray-6992",
   "source_image": "ghcr.io/epoch-research/swe-bench.eval.x86_64.pydata__xarray-6992@sha256:c05101ef7105599eca1b7d15279a2928ac5453876cd2b83008deb9165d752655",
-  "source": "motivation/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork",
+  "source": "moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork",
   "rollouts": {
     "backbone": [
       "read_repo",

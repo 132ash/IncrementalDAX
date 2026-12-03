@@ -6,11 +6,15 @@ from pathlib import Path
 import subprocess
 
 
-PREFIX = "incremental-dax/"
+PREFIX = "idaxfs/"
 MAX_BLOB = 1024 * 1024
 SUMMARIES = {
     "README.md", "summary.csv", "coverage.csv", "contract.json",
     "comparison.png", "comparison.svg", "mechanisms/README.md",
+}
+MOTI_FIGURES = {
+    "moti/results/exp1-single-app-smoke/agentenv/figures/latency-by-action.svg",
+    "moti/results/exp1-single-app-smoke/agentenv/figures/memory-breakdown.svg",
 }
 GENERATED = (
     "build/", "target/", "runtime/", "results/", "improvement/",
@@ -23,7 +27,18 @@ SUFFIXES = (
 
 
 def excluded(path):
-    """Return the publication exclusion reason for an IDAX repository path."""
+    """Return the publication exclusion reason for a project repository path."""
+    parts = path.split("/")
+    if any(p in {".aws", ".agents", ".codex", "__pycache__", "raw", "diagnostics"} for p in parts):
+        return "local configuration or raw measurement"
+    if parts[-1] == "deepseekAPI" or parts[-1] == ".env" or parts[-1].startswith(".env."):
+        return "local credential configuration"
+    if path.endswith((".pptx", ".pdf", ".pem", ".key")):
+        return "local document export or credential"
+    if path.startswith("moti/results/") and not path.endswith(".md") and path not in MOTI_FIGURES:
+        return "detailed motivation measurement"
+    if path.startswith(("incremental-dax/", "motivation/")):
+        return "obsolete repository layout"
     if not path.startswith(PREFIX):
         return None
     rel = path[len(PREFIX):]
@@ -56,7 +71,7 @@ def main():
     blobs = {}
     failures = set()
     for commit in commits:
-        for row in git("ls-tree", "-r", "-z", commit, "--", PREFIX).split(b"\0"):
+        for row in git("ls-tree", "-r", "-z", commit).split(b"\0"):
             if not row:
                 continue
             metadata, raw_path = row.split(b"\t", 1)

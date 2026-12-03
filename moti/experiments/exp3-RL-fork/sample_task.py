@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
-KEY_FILE = REPO / "deepseekAPI"
+KEY_FILE = REPO / "moti" / "deepseekAPI"
 TOOLS = [
     {"type": "function", "function": {"name": "run_shell", "description": "Run one shell action in /testbed and inspect its output.",
         "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}},

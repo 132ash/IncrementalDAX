@@ -127,7 +127,7 @@ def main():
         f"后端封层与持久发布为 {pair(example,'checkpoint_backend_sum_ms',1,1)} ms。",'',
         f"保留的同场景 OverlayBD 历史记录也是两次保存：保存前处理累计 {show(median(old_example,'checkpoint_sum_ms'),1,1)} ms，"
         f"完整保存累计 {show(median(old_example,'save_total_sum_ms'),1,1)} ms。该记录的 L1 内核与当前不同，CPU 频率未记录。"
-        '更早的checkpoint 专项（本地 `../docs/NATIVE-CHECKPOINT.md`）按工具轮安排 3 或 7 次普通 checkpoint，'
+        '更早的[checkpoint 专项](../../docs/idaxfs/NATIVE-CHECKPOINT.md)按工具轮安排 3 或 7 次普通 checkpoint，'
         '并计至 thaw 完成；其累计值对应不同切点数量和边界。','',
         '## Page cache 与内存积分','',
         '文件数据缓存物理并集 = guest 普通文件缓存页与 host 来源正文缓存的 PFN 并集。'

@@ -4,6 +4,7 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
+cd -- "$repo_root"
 trenv_root="$repo_root/baselines/TrEnv-X"
 source "$script_dir/config.env"
 "$script_dir/prepare-cow-volume.sh"

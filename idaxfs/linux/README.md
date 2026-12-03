@@ -4,4 +4,4 @@
 
 `/usr/bin/python3 linux/idax/prepare.py` 从固定上游内容准备当前实现，核对已有文件后应用补丁并复制驱动。KVM 扩展编入独立 L1 宿主，使用 `bash linux/host-kvm/build-lab.sh` 构建。
 
-当前开关见 [lightweight-features.json](qemu/lightweight-features.json)，完整架构见[设计文档](../docs/ARCHITECTURE.md)，编译与目录说明见[构建指南](../docs/BUILD.md)。
+当前开关见 [lightweight-features.json](qemu/lightweight-features.json)，完整架构见[设计文档](../../docs/idaxfs/ARCHITECTURE.md)，编译与目录说明见[构建指南](../../docs/idaxfs/BUILD.md)。

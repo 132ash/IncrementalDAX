@@ -2,3 +2,21 @@
 **/diagnostics/
 __pycache__/
 *.py[cod]
+.env
+.env.*
+**/.aws/
+**/.agents/
+**/.codex/
+**/deepseekAPI
+*.pem
+*.key
+
+# Keep readable motivation summaries; regenerate detailed measurements locally.
+/moti/results/**/*
+!/moti/results/**/
+!/moti/results/**/*.md
+!/moti/results/exp1-single-app-smoke/agentenv/figures/*.svg
+
+# Slides and generated document exports are local artifacts.
+*.pptx
+*.pdf

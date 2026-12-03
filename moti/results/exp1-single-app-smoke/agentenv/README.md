@@ -1,6 +1,6 @@
 # Prettier #14400：AgentENV 结果
 
-运行 `bash motivation/experiments/run.sh agentenv prettier-14400` 后，此目录会出现：
+运行 `bash moti/experiments/run.sh agentenv prettier-14400` 后，此目录会出现：
 
 - `summary.md`：延迟、内存分项、正确性和测量限制；
 - `figures/latency-by-action.svg`：每个 action/tool 的运行时延；

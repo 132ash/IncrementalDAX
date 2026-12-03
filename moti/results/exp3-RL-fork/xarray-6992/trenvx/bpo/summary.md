@@ -10,7 +10,7 @@
 | **文件内容采样峰值**：guest file-LRU host PFN 去重 + DAX 文件映射 PSS | **442.6** |
 | **VMM 映射监测峰值**：聚合 PSS | **2608.5** |
 
-文件内容在每个 segment 完成后及终态逐页采样，共 18 次；最大样本来自 `host/physical-samples/018-terminal-retained/physical-memory.json`。两次采样之间的瞬时峰值可能更高。 VMM PSS 监控目标间隔为 0.1 秒，取全程观测峰（阶段 `terminal-retained`，当时 7 个 VMM）；七条 rollout 同时存活期间的峰值另为 2608.5 MiB。两个主指标峰值不要求同时发生。VMM PSS 不含 daemon、kernel 或未映射的 host 块文件缓存，不能称为全机沙箱关联内存。原始逐页探针和映射保存在 `raw/20260921T083721Z-bpo-trenvx-incremental-dax/host/`。
+文件内容在每个 segment 完成后及终态逐页采样，共 18 次；最大样本来自 `host/physical-samples/018-terminal-retained/physical-memory.json`。两次采样之间的瞬时峰值可能更高。 VMM PSS 监控目标间隔为 0.1 秒，取全程观测峰（阶段 `terminal-retained`，当时 7 个 VMM）；七条 rollout 同时存活期间的峰值另为 2608.5 MiB。两个主指标峰值不要求同时发生。VMM PSS 不含 daemon、kernel 或未映射的 host 块文件缓存，不能称为全机沙箱关联内存。原始逐页探针和映射保存在 `raw/20260921T083721Z-bpo-trenvx-idaxfs/host/`。
 
 在 VMM PSS 峰值样本里，匿名页 PSS 为 2083.4 MiB，文件映射 PSS 为 525.1 MiB；内存共享和已释放 guest 页的宿主驻留均影响前者。
 

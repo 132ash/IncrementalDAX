@@ -73,13 +73,13 @@
 
 | 资料 | 在计划中的用途 |
 | --- | --- |
-| [ideas.md](../../incremental-dax/docs/ideas.md) | 机制、实际收益与部署收益三层区分；base-only 对照的必要性 |
-| [架构](../../incremental-dax/docs/ARCHITECTURE.md)、[文件访问](../../incremental-dax/docs/FILE-ACCESS.md) | DAX / folio 的责任边界、COW、来源策略和小文件 fallback |
-| [清单](../../incremental-dax/docs/SOURCE-CATALOG.md)、[checkpoint](../../incremental-dax/docs/NATIVE-CHECKPOINT.md) | 离线成本、运行时增量、fanout 交接、完整 VM 恢复与跨机限制 |
-| [性能结果](../../incremental-dax/performance/RESULTS.md)、[配置](../../incremental-dax/performance/CONFIGURATIONS.md) | 历史数据的版本/样本/拓扑，不能当最终版结果 |
-| [现有性能计划](../../incremental-dax/performance/PLAN.md) | 可直接延续的写入、冷读、完整任务、压力和长历史工作 |
-| [最新优化记录](../../incremental-dax/improvement/20261129-checkpoint-latency/STEP.md) | P1–P4 具体改动、默认 prepare off；P5 首批 75 个有效样本后仍在追加回归确认 |
-| [动机](../moti/moti.md)、[Exp3](../../motivation/experiments/exp3-RL-fork/README.md) | 外生分支策略与条件收益；真实任务不等于生产 RL trace |
+| [设计取舍](../../idaxfs/TRADEOFFS.md) | 机制、实际收益与部署收益三层区分；base-only 对照的必要性 |
+| [架构](../../idaxfs/ARCHITECTURE.md)、[文件访问](../../idaxfs/FILE-ACCESS.md) | DAX / folio 的责任边界、COW、来源策略和小文件 fallback |
+| [清单](../../idaxfs/SOURCE-CATALOG.md)、[checkpoint](../../idaxfs/NATIVE-CHECKPOINT.md) | 按需块索引、增量根、fanout 交接和完整 VM 恢复 |
+| [性能结果](../../../idaxfs/performance/RESULTS.md)、[配置](../../../idaxfs/performance/TESTING.md) | 最新 18 场景的版本、样本、拓扑与完整保存/恢复口径 |
+| [实验指南](../../../idaxfs/performance/TESTING.md) | 可直接延续的写入、冷读、完整任务、压力和长历史工作 |
+| [当前验证](../../idaxfs/TESTING.md) | 范围、窗口、增量共享、KASAN/lockdep 和提交中断验证 |
+| [动机](../moti.md)、[Exp3](../../../moti/experiments/exp3-RL-fork/README.md) | 外生分支策略与条件收益；真实任务不等于生产 RL trace |
 | [baseline 说明](../baselines/README.md)与[原任务说明](../workload/README.md) | 本地修改范围、语义差异、输入来源及失败处理 |
 
 本目录是论文 evaluation 的上层方案，现有实现文档和实验记录继续保留其具体版本事实。新正式结果产生后，先更新所属数据批次和性能汇总，再据此修改论文结论；不在计划中预填加速倍数或胜出目标。

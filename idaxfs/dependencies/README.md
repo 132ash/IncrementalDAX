@@ -9,8 +9,8 @@
 
 ```bash
 git submodule update --init baselines/AgentENV
-python3 incremental-dax/dependencies/prepare_agentenv.py
+python3 idaxfs/dependencies/prepare_agentenv.py
 ```
 
 脚本先检查补丁是否已应用，再核对基线并执行 `git apply --check`。
-重复运行不会重复修改源码。构建入口见[构建说明](../docs/BUILD.md)。
+重复运行不会重复修改源码。构建入口见[构建说明](../../docs/idaxfs/BUILD.md)。

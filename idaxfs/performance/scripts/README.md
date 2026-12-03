@@ -15,7 +15,7 @@
 | `benchmarks/support/agent_io.py` | 普通文件 syscall 及 guest 块设备统计 |
 | `lightweight_cpu.py` | 固定 2.8 GHz，记录并恢复 CPU 设置 |
 
-运行命令和指标定义见[实验指南](../TESTING.md)。在 `incremental-dax/` 下复算：
+运行命令和指标定义见[实验指南](../TESTING.md)。在 `idaxfs/` 下复算：
 
 ```bash
 /usr/bin/python3 performance/scripts/core_agent_report.py

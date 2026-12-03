@@ -1,6 +1,6 @@
 # Xarray #6992：七条冻结修复轨迹
 
-任务、固定 commit/镜像、分支目标和验证方式见[workload 说明](../../../../../docs/workload/workload-xarray-6992.md)。
+任务、固定 commit/镜像、分支目标和验证方式见[workload 说明](../../../../../docs/moti/workload/workload-xarray-6992.md)。
 
 - `task.json`：任务元数据与镜像来源。
 - `agent-sampling.json`：DeepSeek 采样消息、命令、退出码和输出。
@@ -11,7 +11,7 @@
 - `plan.py`：核验冻结输入，不生成新轨迹。
 
 ```bash
-python3 motivation/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/plan.py
+python3 moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/plan.py
 ```
 
 七条路径共 35 个逻辑 segment；物理执行次数由 GRPO/BPO/TVCache 调度决定。保留失败探索，不以“所有动作返回 0”作为验收。两系统须重放同一 manifest 并得到一致终态 patch，聚焦测试结果另行审计。运行见 [Exp3 README](../../README.md)。

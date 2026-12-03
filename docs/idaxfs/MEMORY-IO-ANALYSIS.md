@@ -39,7 +39,7 @@ IDAX 与 OverlayBD 的普通块路径都使用正文 Direct I/O，并执行 dura
 | Sphinx BPO | 3109.7 | 4257.6 | 3221.4 / 4316.2 |
 | Xarray TVCache | 4970.2 | 8699.5 | 5129.2 / 8901.2 |
 
-Xarray 的共读依赖与文件工作集更大，文件共享对总量的贡献更高。Prettier 的应用私有内存占比更高，因此文件缓存降低后，总内存下降幅度较小。完整分解见[page-cache.csv](../performance/data/README.md)、[memory.csv](../performance/data/README.md)及[总体结果](../performance/RESULTS.md)。
+Xarray 的共读依赖与文件工作集更大，文件共享对总量的贡献更高。Prettier 的应用私有内存占比更高，因此文件缓存降低后，总内存下降幅度较小。完整分解见[page-cache.csv](../../idaxfs/performance/data/README.md)、[memory.csv](../../idaxfs/performance/data/README.md)及[总体结果](../../idaxfs/performance/RESULTS.md)。
 
 ## 测量方法
 
@@ -49,4 +49,4 @@ Xarray 的共读依赖与文件工作集更大，文件共享对总量的贡献�
 
 guest 先读取页标志及 inode 类型，再经 QEMU 的 GPA→HVA 和 host pagemap 得到 PFN。页结构偏移用同一内核配置编译验证。源页身份采样要求页表项在观察时有效；定向共享实验在既定等待结束后同步触达，再采集共同 PFN。
 
-源码：[memory.py](../performance/scripts/memory.py)、[agent_cache_observer.py](../performance/scripts/agent_cache_observer.py)、[agent_cache.py](../benchmarks/support/agent_cache.py)、[agent_io_reconcile.py](../performance/scripts/agent_io_reconcile.py)。
+源码：[memory.py](../../idaxfs/performance/scripts/memory.py)、[agent_cache_observer.py](../../idaxfs/performance/scripts/agent_cache_observer.py)、[agent_cache.py](../../idaxfs/benchmarks/support/agent_cache.py)、[agent_io_reconcile.py](../../idaxfs/performance/scripts/agent_io_reconcile.py)。

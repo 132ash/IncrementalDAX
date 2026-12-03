@@ -11,7 +11,7 @@ scenario=${1:?usage: run.sh '<grpo|bpo|tvcache>'}
 }
 balloon_mode=${BALLOON_MODE:-on}
 [[ $balloon_mode == on || $balloon_mode == off ]] || { echo 'BALLOON_MODE must be on or off' >&2; exit 2; }
-output_root="${OUTPUT_ROOT:-$repo/motivation/results/exp5-RL-fork/agentenv/$scenario}"
+output_root="${OUTPUT_ROOT:-$repo/moti/results/exp3-RL-fork/agentenv/$scenario}"
 run_id="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$scenario-agentenv}"
 raw="$output_root/raw/$run_id"
 mkdir -p "$output_root/raw"
@@ -40,7 +40,7 @@ while read -r pid; do
   ((rss < 32768)) || { echo "preexisting active Firecracker PID $pid has $rss KiB RSS" >&2; exit 1; }
 done < "$raw/host/preexisting-vmm-pids.txt"
 printf 'setup\n' > "$raw/.phase"
-"$repo/motivation/experiments/lib/host-vmm-memory-monitor.sh" "$raw/host/memory-samples.tsv" "$raw/.phase" 0.1 "$cgroup" firecracker &
+"$repo/moti/experiments/lib/host-vmm-memory-monitor.sh" "$raw/host/memory-samples.tsv" "$raw/.phase" 0.1 "$cgroup" firecracker &
 monitor=$!
 sudo -n stdbuf -oL bpftrace -q "$root/host-kvm-slots.bt" > "$raw/host/kvm-slots.tsv" 2> "$raw/host/kvm-slots.stderr.log" &
 slotmon=$!

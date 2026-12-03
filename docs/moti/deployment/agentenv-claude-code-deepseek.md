@@ -73,7 +73,7 @@ DeepSeek key，仓库中的恶意指令也可能诱导 agent 泄露环境变量�
 `aenv` CLI、准备 ublk/KVM 权限，并创建 `aenv.service`：
 
 ```bash
-cd /home/shao/MixFS
+cd /path/to/IncrementalDAX
 sudo AENV_HOME_PATH=/var/lib/aenv-mixfs \
   bash baselines/AgentENV/scripts/install.sh
 sudo systemctl start aenv
@@ -557,9 +557,9 @@ test -n "$ANTHROPIC_AUTH_TOKEN"
 
 ## 12. 参考资料
 
-- 仓库内 [AgentENV README](../../baselines/AgentENV/README.md)
-- 仓库内 [AgentENV CLI reference](../../baselines/AgentENV/docs/src/getting-started/aenv-cli.md)
-- 仓库内 [AgentENV snapshots](../../baselines/AgentENV/docs/src/concepts/snapshots.md)
+- 仓库内 [AgentENV README](../../../baselines/AgentENV/README.md)
+- 仓库内 [AgentENV CLI reference](../../../baselines/AgentENV/docs/src/getting-started/aenv-cli.md)
+- 仓库内 [AgentENV snapshots](../../../baselines/AgentENV/docs/src/concepts/snapshots.md)
 - [AgentENV upstream](https://github.com/kvcache-ai/AgentENV)
 - [Claude Code CLI reference](https://code.claude.com/docs/en/cli-usage)
 - [Claude Code installation](https://code.claude.com/docs/en/setup)

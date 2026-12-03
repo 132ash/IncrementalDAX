@@ -82,7 +82,7 @@ def freeze(destination):
 
 
 def verify_commands(task):
-    source=ROOT.parent/'motivation/experiments/exp3-RL-fork/workloads'/f'{task}-rl-fork'
+    source=ROOT.parent/'moti/experiments/exp3-RL-fork/workloads'/f'{task}-rl-fork'
     saved=json.loads((ROOT/'performance/fixtures/rl-rollout'/f'{task}.json').read_text())
     original=json.loads((source/'agent-sampling.json').read_text())
     if saved['rollouts']!=json.loads((source/'rollouts.json').read_text()):

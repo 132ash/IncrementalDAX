@@ -47,16 +47,8 @@ done
 
 ## 修正机器路径，构建模板
 
-三个实验的 `systems/trenvx/config.toml` 中，`envd_path` 仍指向原实验机 `/home/shao/MixFS/...`。在新的 Linux checkout 中改成当前仓库绝对路径：
-
-```bash
-for exp in exp1-single-app-smoke exp2-multi-rounds exp3-RL-fork; do
-  sed -i "s|^envd_path = .*|envd_path = \"$PWD/baselines/TrEnv-X/packages/envd/bin/envd\"|" \
-    "motivation/experiments/$exp/systems/trenvx/config.toml"
-done
-bash motivation/experiments/run.sh trenvx prettier-14400 setup
-bash motivation/experiments/run.sh trenvx prettier-14400
-```
+三个实验的 `config.toml` 使用相对项目根目录的 `envd_path`。
+`setup.sh` 和 `start-backend.sh` 自动切换到项目根目录，移动 checkout 后无需修改机器绝对路径。
 
 setup 依次构建包含 workload 的派生 Docker 镜像、指定 VMM、`envd/orchestrator/cli/template-manager`，必要时编译 CH guest kernel，安装本地 Python SDK，并生成 snapshot 模板。Exp1 还写入 `provenance.env`（commit、kernel/rootfs 哈希）。run 启动本地 orchestrator，经 SDK 创建 sandbox，检查 pmem/DAX，采集后删除实例。
 

@@ -41,7 +41,7 @@ def render(report, destination):
             ['内存回收','两侧 page_reporting_order=9（2 MiB）；工具结束后来源回收、控制器 trim；等待 3 s 后测 PFN'],
             ['冷态与样本','每个样本新建 L2；定向释放 base.data 和 IDAX 清单缓存，mincore 核对为 0；样本内保留自然缓存；同一场景复用 L1'],
             ['版本核对','guest 内核、QEMU、两后端及核心 catalog/memory 模块与 build/checkpoint-latency-c1 逐字节一致；新增的是重放及计量入口']]),
-        '', '新轨迹来自 [固定输入](../benchmarks/fixtures/sparse-agent/README.md) 和 `motivation/experiments/exp3-RL-fork` 的实际采样命令，逐条文本核对一致。保留错误解释器、依赖缺失、失败测试、搜索、源码修改和验证动作，不按退出码筛掉失败探索。',
+        '', '新轨迹来自 [固定输入](../benchmarks/fixtures/sparse-agent/README.md) 和 `moti/experiments/exp3-RL-fork` 的实际采样命令，逐条文本核对一致。保留错误解释器、依赖缺失、失败测试、搜索、源码修改和验证动作，不按退出码筛掉失败探索。',
         '', table(['本次场景','实际执行内容','样本'],[
             ['Prettier 单实例','29 个原始动作，五段完整 backbone；每动作后一次普通 checkpoint，共 29 次','2 对 / 4 样本'],
             ['Sphinx 单实例','35 个原始动作，五段完整 backbone；35 次普通 checkpoint','2 对 / 4 样本'],

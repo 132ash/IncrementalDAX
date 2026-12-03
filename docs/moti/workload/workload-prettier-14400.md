@@ -1,6 +1,6 @@
 # Prettier #14400：SVG 中的 script 格式化
 
-用于 [Exp1](../../motivation/experiments/exp1-single-app-smoke/README.md)。任务要求修复 HTML parser 对 SVG `<script>` 内嵌 JavaScript 的处理；源码改动小，调查阶段大量访问仓库文件，适合首先验证 block/DAX 的执行与测量链路。
+用于 [Exp1](../../../moti/experiments/exp1-single-app-smoke/README.md)。任务要求修复 HTML parser 对 SVG `<script>` 内嵌 JavaScript 的处理；源码改动小，调查阶段大量访问仓库文件，适合首先验证 block/DAX 的执行与测量链路。
 
 ## 固定来源
 
@@ -19,7 +19,7 @@
 ghcr.io/timesler/swe-polybench.eval.x86_64.prettier__prettier-14400@sha256:e625c9b9776870e2cc87172e886bbc90cfc3d6ce1521492f113a46b3f6dfcf44
 ```
 
-当前输入在 [workloads/prettier-14400](../../motivation/experiments/exp1-single-app-smoke/workloads/prettier-14400/README.md)：26 个 `actions/*.sh` 和 `actions.tsv`，保留原命令顺序。每个 action 在 `/testbed` 中单独启动 shell。
+当前输入在 [workloads/prettier-14400](../../../moti/experiments/exp1-single-app-smoke/workloads/prettier-14400/README.md)：26 个 `actions/*.sh` 和 `actions.tsv`，保留原命令顺序。每个 action 在 `/testbed` 中单独启动 shell。
 
 ## 动作与验证
 
@@ -36,6 +36,6 @@ ghcr.io/timesler/swe-polybench.eval.x86_64.prettier__prettier-14400@sha256:e625c
 
 ## 运行与在线路径
 
-自动 replay 直接使用固定镜像，AgentENV 冷启动后上传动作；TrEnv-X 将同一输入烘焙到模板。命令与结果见 [Exp1 README](../../motivation/experiments/exp1-single-app-smoke/README.md)。
+自动 replay 直接使用固定镜像，AgentENV 冷启动后上传动作；TrEnv-X 将同一输入烘焙到模板。命令与结果见 [Exp1 README](../../../moti/experiments/exp1-single-app-smoke/README.md)。
 
 早期另有 Claude Code/DeepSeek online-agent 方案：在共同 snapshot 中准备 Node 22、Claude Code 和 agent 用户，再采集新的轨迹。它与当前自动 replay 的准备状态不同，不能混用性能数字。完整下载、提取、在线执行与原始轨迹审计步骤保存在[历史操作手册](../deployment/prettier-14400-online.md)。

@@ -86,6 +86,6 @@ cgroup file 峰值仅约 12.6 MiB，但因切换模式必须重启 daemon/contai
 
 ## 正确性与可复现性
 
-oracle 检查 action 024 的 Prettier 输出是否把 SVG `<script>` 中两条关键 JavaScript 语句展开到预期缩进。`replay/patch.diff`、全部 stdout/stderr、guest/host 原始采样、镜像 digest、action manifest digest 和清理日志均保存在 [`raw/20260914T124833Z-agentenv-replay/`](raw/20260914T124833Z-agentenv-replay/)。
+oracle 检查 action 024 的 Prettier 输出是否把 SVG `<script>` 中两条关键 JavaScript 语句展开到预期缩进。`replay/patch.diff`、全部 stdout/stderr、guest/host 原始采样、镜像 digest、action manifest digest 和清理日志均保存在 本地记录 `raw/20260914T124833Z-agentenv-replay`。
 
 本结果是单次 AgentENV block baseline 的功能与测量管线验证，不能据此宣称 block 与 DAX 的性能差异。正式比较应做多次独立重复，并在相同 cache policy、CPU/内存配额和固定 action manifest 下报告方差。

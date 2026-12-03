@@ -84,7 +84,7 @@ restore 平均和最慢值先在单次样本内统计，再取两次中位数。
 
 因此，148.1 / 26.5 ms 比较的是保存前处理；完整快照保存为 832.8 / 835.8 ms。IDAX 的前处理主要耗在共享页交接和映射准备，后端封层与持久发布为 9.6 / 14.1 ms。
 
-保留的同场景 OverlayBD 历史记录也是两次保存：保存前处理累计 61.2 ms，完整保存累计 1059.1 ms。该记录的 L1 内核与当前不同，CPU 频率未记录。更早的[checkpoint 专项](../docs/NATIVE-CHECKPOINT.md)按工具轮安排 3 或 7 次普通 checkpoint，并计至 thaw 完成；其累计值对应不同切点数量和边界。
+保留的同场景 OverlayBD 历史记录也是两次保存：保存前处理累计 61.2 ms，完整保存累计 1059.1 ms。该记录的 L1 内核与当前不同，CPU 频率未记录。更早的[checkpoint 专项](../../docs/idaxfs/NATIVE-CHECKPOINT.md)按工具轮安排 3 或 7 次普通 checkpoint，并计至 thaw 完成；其累计值对应不同切点数量和边界。
 
 ## Page cache 与内存积分
 

@@ -96,10 +96,10 @@
 ## 真实场景收益调研（2026-09-16）
 
 * 完整调研见
-  [`docs/deployment/真实Agent负载与增量DAX收益调研.md`](deployment/真实Agent负载与增量DAX收益调研.md)。
+  [工作负载与文献索引](evaluation/REFERENCES.md)。
 * Tree-GRPO/stateful MCTS、Best-of-N test-time scaling 与 AgentENV reward judging
   的 fork 行为、证据边界和对应实验协议，单独整理于
-  [`docs/deployment/RL树搜索、Best-of-N与Reward-Judging的Sandbox-Fork行为调研.md`](deployment/RL树搜索、Best-of-N与Reward-Judging的Sandbox-Fork行为调研.md)。
+  [工作负载设计](evaluation/WORKLOADS.md)。
 * 真实 Claude Code/Codex trace 中，显式 file read/search 和 write/edit 占 tool calls
   9.3%/10.4%；再加上 shell 中严格可识别的查看文件命令，文件操作下界为
   58.0%。direct file read/search 的 0.58% tool-time 只是显式工具时间，严重漏算了
@@ -267,7 +267,7 @@ online 回答“整个 RL/controller 系统最终快多少”。
 4. **BPO fork**：在确实需要评估算法级 tree rollout 时再做；先补齐历史 top-M state
    的保存/replay 语义，区分总 returns 与同时活动 sandbox。它不应作为当前
    incremental-DAX 动机的唯一支撑。详细证据审计见
-   [`RL树搜索、Best-of-N与Reward-Judging的Sandbox-Fork行为调研.md`](deployment/RL树搜索、Best-of-N与Reward-Judging的Sandbox-Fork行为调研.md)。
+   [工作负载设计](evaluation/WORKLOADS.md)。
 
 ## Exp3 局限与 Exp4 realistic fork
 
@@ -276,7 +276,7 @@ online 回答“整个 RL/controller 系统最终快多少”。
   因此 AgentENV preserve-cache 与 TrEnv-X 的 action 时延基本持平。
 * 这不是对 motivation 的否定，而是“从充分预热父实例派生、且后续复用热文件”这一边界条件。
   真正能区分 block guest cache 与 DAX backing 的是 fork 后首次触达、但多个分支重复读取的文件。
-* [`exp4-realistic-fork`](../motivation/experiments/exp4-realistic-fork/README.md) 固定以下协议：
+* 历史冷页扇出实验 `exp4-realistic-fork` 固定以下协议：
   * fork 前只做轻量元数据访问和 checkpoint 状态创建，不读 `src/tests/node_modules` 目标语料；
   * fork 后保留 1 个父延续分支和 4 个 child，5 个 peer 首先并发读取完全相同的冷文件集合；
   * AgentENV 原父实例正常继续；TrEnv-X 从同一 snapshot 恢复父等价实例和 4 个 child，准备
@@ -309,8 +309,8 @@ online 回答“整个 RL/controller 系统最终快多少”。
 * 冷读 critical path 分别为 18.849 s 与 4.495 s，TrEnv-X 降低 76.2%；进入已热的
   divergent round 后，aggregate 差距缩小到 11.9%。
 * 结果支持 motivation 的限定版本：DAX 的主要收益出现在“父未预热、fork 后多个实例重复
-  读取”的文件集合；exp3 的父级热 cache 确实会掩盖该收益。完整数据见
-  [`motivation/results/exp4-realistic-fork/summary.md`](../motivation/results/exp4-realistic-fork/summary.md)。
+  读取”的文件集合；exp3 的父级热 cache 确实会掩盖该收益。核心测量汇总于本节，后续真实任务实验见
+  [Exp3](../../moti/experiments/exp3-RL-fork/README.md)。
 * 在真实负载映射上，Exp4 更接近 TVCache/BPO 的“中间快照后多 suffix”或多个
   reward judge，不代表仅从同一 root template 独立启动的普通 GRPO。K3 没有公开
   judge fan-out，TVCache 也没有公开 LPM snapshot-resume rate；BPO `M=4,K=4` 的 13 个
@@ -319,14 +319,12 @@ online 回答“整个 RL/controller 系统最终快多少”。
 * 以上是各 baseline 一次完整重跑。跨系统绝对时延还受到 VMM、snapshot、rootfs 与 host
   cache 状态影响；共享物理页使用 mapping PSS，不使用会重复计算共享页的 RSS。
 
-## Exp5：七条 RL rollout 形状的条件收益（2026-09-18）
+## 七条 rollout 的真实任务回放
 
-[`exp5-RL-fork`](../motivation/experiments/exp5-RL-fork/README.md) 已构造固定版本的
-Prettier 任务七条脚本轨迹与 GRPO/BPO/TVCache 调度，包含真实源码读取、构建和 Jest。
-轨迹不是采集自线上 agent 或 RL policy。严格分层协议现已实现：TrEnv-X 封存**整个**
-根可写层为只读 DAX 层，让父子从同一份清除 guest 文件缓存后的 checkpoint VM 内存模板
-恢复，并为每个实例分配独立 upper。BPO、GRPO、TVCache 的功能轨迹均已通过；旧终态
-内存数字只用于 [`内存差额归因`](../motivation/results/exp5-RL-fork/memory-diagnosis.md)。
-BPO 已按每段文件内容物理采样最大值与全程 VMM PSS 监测最大值重测 AgentENV balloon
-开/关两组，并与 TrEnv-X 对比；详见 [`Exp5 BPO 峰值比较`](../motivation/results/exp5-RL-fork/summary.md)。
-GRPO 和 TVCache 暂未按此口径重测。
+当前 [Exp3](../../moti/experiments/exp3-RL-fork/README.md) 包含 Prettier、
+Xarray、Sphinx 三个任务，每个任务七条模型采样轨迹，并执行 GRPO、BPO、TVCache
+三种调度。轨迹、分支点和工具命令在测量前冻结；实验记录文件内容物理量、
+VMM PSS、工具时间及保存/恢复事件。三任务结果见[结果索引](../../moti/results/README.md)。
+
+文件系统实现及最新 IDAX / OverlayBD 比较见[总体性能](../idaxfs/PERFORMANCE.md)，
+完整 VM restore 与文件系统 checkpoint 的计时边界见[性能结果](../../idaxfs/performance/RESULTS.md)。

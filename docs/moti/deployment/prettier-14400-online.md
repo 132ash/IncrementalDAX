@@ -2,7 +2,7 @@
 
 本文保留早期在线 agent 和手工 replay 的完整操作步骤。当前自动实验直接冷启动固定任务镜像，不要求安装 Claude Code；简明任务介绍见 [workload 文档](../workload/workload-prettier-14400.md)，当前运行入口见[执行与验收](experiments.md)。下文版本、模型名和原机器路径是历史配置记录，重新在线采样时应单独核验并归档实际版本。
 
-本文把 [AgentENV + Claude Code + DeepSeek 部署](./agentenv-claude-code-deepseek.md)
+本文把 [AgentENV + Claude Code + DeepSeek 部署](agentenv-claude-code-deepseek.md)
 中的泛化流程收敛为一个具体任务，并提供两种运行方式：
 
 1. **online-agent**：让 Claude Code 使用 DeepSeek API 自主完成任务，记录新的
@@ -90,7 +90,7 @@ docker buildx imagetools inspect \
 
 ## 3. 下载并审计开源 trajectory
 
-在 MixFS 根目录执行：
+在 IncrementalDAX 项目根目录执行：
 
 ```bash
 export WORKLOAD_ROOT="$PWD/runs/workloads/$WORKLOAD_NAME"
@@ -514,7 +514,7 @@ aenv template delete prettier-14400-base
 
 ## 11. 参考资料
 
-- 仓库内 [AgentENV sandbox 与网络策略](../../baselines/AgentENV/docs/src/concepts/sandboxes.md)
+- 仓库内 [AgentENV sandbox 与网络策略](../../../baselines/AgentENV/docs/src/concepts/sandboxes.md)
 - [Claude Code CLI reference](https://code.claude.com/docs/en/cli-usage)
 - [Claude Code 2.1.236 npm package](https://www.npmjs.com/package/@anthropic-ai/claude-code/v/2.1.236)
 - [DeepSeek × Claude Code](https://api-docs.deepseek.com/quick_start/agent_integrations/claude_code/)

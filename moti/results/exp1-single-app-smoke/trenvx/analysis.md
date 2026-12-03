@@ -167,8 +167,8 @@ snapshot restore 混在了一张表里**。
 
 ## 6. 原始证据
 
-- [TrEnv-X raw run](raw/20260914T124731Z-trenvx-ch-dax-replay/)
-- [AgentENV raw run](../agentenv/raw/20260914T124833Z-agentenv-replay/)
+- 本地记录 `raw/20260914T124731Z-trenvx-ch-dax-replay`
+- 本地记录 `../agentenv/raw/20260914T124833Z-agentenv-replay`
 - [汇总表](summary.md)
 
 本文所有数值均由上述 raw TSV 重新计算，没有把 host cgroup 数值混入 guest breakdown。

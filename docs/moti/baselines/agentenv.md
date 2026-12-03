@@ -8,13 +8,13 @@ AgentENV 使用 Firecracker；文件系统经 ublk/OverlayBD 提供 block 设备
 
 | 文件 | 修改 |
 | --- | --- |
-| [config/default.toml](../../baselines/AgentENV/config/default.toml) | 默认值为 `true`，保持原有行为 |
-| [src/cfg.rs](../../baselines/AgentENV/src/cfg.rs) | `FirecrackerConfig` 新增布尔字段，缺省为 `true` |
-| [sandbox.rs](../../baselines/AgentENV/src/sandbox/firecracker/sandbox.rs) | 冷启动 VM 时按开关决定是否调用 `set_balloon()` |
+| [config/default.toml](../../../baselines/AgentENV/config/default.toml) | 默认值为 `true`，保持原有行为 |
+| [src/cfg.rs](../../../baselines/AgentENV/src/cfg.rs) | `FirecrackerConfig` 新增布尔字段，缺省为 `true` |
+| [sandbox.rs](../../../baselines/AgentENV/src/sandbox/firecracker/sandbox.rs) | 冷启动 VM 时按开关决定是否调用 `set_balloon()` |
 
 该开关控制 virtio-balloon free-page reporting，不能理解为关闭 guest 的 DAMON/LRU 回收。原实现将 guest 回收后的空闲页报告给 host，以释放物理内存；关闭 reporting 后，guest 逻辑空闲量与 host 实际驻留量可能分离。已有 snapshot 继承创建设备时的状态，切换配置后需重新冷启动并创建快照。
 
-Exp3 的 [set-balloon.sh](../../motivation/experiments/exp3-RL-fork/systems/agentenv/set-balloon.sh) 要求无活跃 sandbox，修改 `aenv-server` 容器内 `/workspace/config/default.toml` 后重启服务。`BALLOON_MODE=off` 只声明 runner 的预期状态并触发核验，不能替代该切换步骤。主比较使用 `agentenv-balloon-off`；历史 balloon-on 结果单独归档。
+Exp3 的 [set-balloon.sh](../../../moti/experiments/exp3-RL-fork/systems/agentenv/set-balloon.sh) 要求无活跃 sandbox，修改 `aenv-server` 容器内 `/workspace/config/default.toml` 后重启服务。`BALLOON_MODE=off` 只声明 runner 的预期状态并触发核验，不能替代该切换步骤。主比较使用 `agentenv-balloon-off`；历史 balloon-on 结果单独归档。
 
 ## 实验适配（位于主仓库，不属于源码补丁）
 

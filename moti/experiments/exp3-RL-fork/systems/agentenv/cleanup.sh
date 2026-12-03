@@ -4,7 +4,7 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
-output_root="${OUTPUT_ROOT:-$repo_root/motivation/results/exp5-RL-fork}"
+output_root="${OUTPUT_ROOT:-$repo_root/moti/results/exp3-RL-fork}"
 active="$(aenv list)"
 while IFS= read -r -d '' record; do
   tail -n +2 "$record" | cut -f2 | while read -r id; do

@@ -89,7 +89,7 @@ test -r "$cgroup_dir/memory.current"
 } > "$raw_dir/metadata.env"
 
 printf 'idle\n' > "$phase_file"
-"$repo_root/motivation/experiments/lib/host-cgroup-memory-monitor.sh" \
+"$repo_root/moti/experiments/lib/host-cgroup-memory-monitor.sh" \
   "$host_dir/memory-samples.tsv" "$phase_file" \
   "$MEMORY_SAMPLE_INTERVAL_SECONDS" "$cgroup_dir" &
 monitor_pid=$!
@@ -119,7 +119,7 @@ oracle_status=0
 printf '%s\n' "$oracle_status" > "$raw_dir/oracle-exit-code.txt"
 printf '%s\n' "$run_id" > "$output_root/latest-run.txt"
 python "$script_dir/analyze.py" "$output_root" \
-  "$repo_root/motivation/results/exp1-single-app-smoke/agentenv"
+  "$repo_root/moti/results/exp1-single-app-smoke/agentenv"
 echo "raw result: $raw_dir"
 echo "summary:    $output_root/summary.md"
 ((client_status == 0)) || exit "$client_status"

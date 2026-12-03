@@ -1,6 +1,6 @@
 # 功能验证与复现
 
-功能检查验证内容、物理共享、持久化、恢复和资源生命周期。性能比较使用独立的正常样本及详细 I/O 回放，配置见[实验指南](../performance/TESTING.md)。
+功能检查验证内容、物理共享、持久化、恢复和资源生命周期。性能比较使用独立的正常样本及详细 I/O 回放，配置见[实验指南](../../idaxfs/performance/TESTING.md)。
 
 ## 功能覆盖
 
@@ -30,7 +30,7 @@ source env.sh
 cargo test --features ublk --bin idax-overlaybd
 ```
 
-性能脚本单元测试覆盖范围、根关联与 GC、恢复提示、迁移 FD、同步写回、协议及指标分类。`tests/unit` 检查控制通道与基础事务状态；native 后端检查位于 [native.rs](../src/bin/support/native.rs)。
+性能脚本单元测试覆盖范围、根关联与 GC、恢复提示、迁移 FD、同步写回、协议及指标分类。`tests/unit` 检查控制通道与基础事务状态；native 后端检查位于 [native.rs](../../idaxfs/src/bin/support/native.rs)。
 
 ## 当前实现的 VM 检查
 
@@ -54,12 +54,12 @@ common=(--reporting-order 9 --reclaim inference --descriptors trained
   --systems native --rounds 1 "${common[@]}"
 ```
 
-`lightweight-k1`、`lightweight-k2-c1/s1/c7/s7` 和 `lightweight-k3` 是范围、连续/分散映射及多代增量共享的机制检查入口；参数由同一 L1 运行器提供。它们的保存数据集中在[机制数据索引](../performance/data/mechanisms/README.md)。
+`lightweight-k1`、`lightweight-k2-c1/s1/c7/s7` 和 `lightweight-k3` 是范围、连续/分散映射及多代增量共享的机制检查入口；参数由同一 L1 运行器提供。它们的保存数据集中在[机制数据索引](../../idaxfs/performance/data/mechanisms/README.md)。
 
 ## 已完成的验证
 
-最新实现的机制验证包含 60 个正常样本与 4 个 KASAN/lockdep 阶段，覆盖 smoke、startup-lifecycle、branch 和 checkpoint-faults。后端 28 项检查通过。验证及矩阵记录见 [validation.json](../performance/data/mechanisms/README.md)、[matrix.json](../performance/data/mechanisms/README.md)。
+最新实现的机制验证包含 60 个正常样本与 4 个 KASAN/lockdep 阶段，覆盖 smoke、startup-lifecycle、branch 和 checkpoint-faults。后端 28 项检查通过。验证及矩阵记录见 [validation.json](../../idaxfs/performance/data/mechanisms/README.md)、[matrix.json](../../idaxfs/performance/data/mechanisms/README.md)。
 
-最新 Agent 比较包含 72 个正常样本、36 个详细 I/O 样本；18 场景全部覆盖。原命令和终态文件逐字节相等，全部 trace 调用完成分类。恢复数据包含 396 条 child 记录，切点数据包含 192 条记录（含保留的历史样本和详细回放）。见 [audit.json](../performance/data/README.md)、[coverage.csv](../performance/data/coverage.csv)。
+最新 Agent 比较包含 72 个正常样本、36 个详细 I/O 样本；18 场景全部覆盖。原命令和终态文件逐字节相等，全部 trace 调用完成分类。恢复数据包含 396 条 child 记录，切点数据包含 192 条记录（含保留的历史样本和详细回放）。见 [audit.json](../../idaxfs/performance/data/README.md)、[coverage.csv](../../idaxfs/performance/data/coverage.csv)。
 
 此次文档和目录整理的源码、依赖、补丁与运行检查统一保存在维护记录（本地 `../results/maintenance/20261203-consolidation/`）。KASAN、lockdep 和详细 tracing 用于功能检查或独立诊断；正式耗时、CPU 和内存取未跟踪的正常样本。

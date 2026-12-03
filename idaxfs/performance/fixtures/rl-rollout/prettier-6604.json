@@ -1,7 +1,7 @@
 {
   "task": "prettier-6604",
   "source_image": "mixfs/prettier-6604:exp2",
-  "source": "motivation/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork",
+  "source": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork",
   "rollouts": {
     "backbone": [
       "read_repo",

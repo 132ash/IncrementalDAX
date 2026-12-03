@@ -26,25 +26,25 @@ aenv list
 
 `docker-setup.sh` 会在 host 准备 ublk 和 sysctl；首次构建/启动还会下载运行依赖。已有服务时先核对版本，不重复创建容器。配置在 `/workspace/config/default.toml`，镜像缓存与 snapshot 等数据位于 `/workspace/env`。上述最小部署依赖容器可写层，删除容器会删除其中状态；普通重启会保留。
 
-`install-cli.sh` 是上游下载入口，需记录实际 `aenv --version`。同时记录 server 的 Git commit、Docker image ID 和实际 Firecracker/kernel 版本；server 源码固定不等于所有下载资产都已固定。构建细节见[子模块 Docker 文档](../../baselines/AgentENV/docs/src/deployment/docker.md)。
+`install-cli.sh` 是上游下载入口，需记录实际 `aenv --version`。同时记录 server 的 Git commit、Docker image ID 和实际 Firecracker/kernel 版本；server 源码固定不等于所有下载资产都已固定。构建细节见[子模块 Docker 文档](../../../baselines/AgentENV/docs/src/deployment/docker.md)。
 
 ## 冒烟与缓存策略
 
 ```bash
 test "$(aenv list | jq 'length')" = 0
 sudo -n true
-bash motivation/experiments/run.sh agentenv prettier-14400
+bash moti/experiments/run.sh agentenv prettier-14400
 ```
 
-runner 冷启动固定 workload 镜像，上传动作与 guest runner，默认清 guest cache，再测量并下载产物。Exp1 不要求预建 Claude Code snapshot。结果写入 `motivation/results/exp1-single-app-smoke/agentenv/`，结束或常规异常时删除实例；`KEEP_SANDBOX=1` 只用于调试。
+runner 冷启动固定 workload 镜像，上传动作与 guest runner，默认清 guest cache，再测量并下载产物。Exp1 不要求预建 Claude Code snapshot。结果写入 `moti/results/exp1-single-app-smoke/agentenv/`，结束或常规异常时删除实例；`KEEP_SANDBOX=1` 只用于调试。
 
 Exp2 的 `agentenv-page-cache` / `agentenv-drop-cache` 选择 checkpoint 前缓存策略；该选择不改变 balloon 设备。Exp3 主比较使用自然缓存且关闭 reporting：
 
 ```bash
-bash motivation/experiments/exp3-RL-fork/systems/agentenv/set-balloon.sh off
+bash moti/experiments/exp3-RL-fork/systems/agentenv/set-balloon.sh off
 # 随后运行 Exp3 时显式设置 BALLOON_MODE=off
 # 完成该组后，如需恢复默认：
-bash motivation/experiments/exp3-RL-fork/systems/agentenv/set-balloon.sh on
+bash moti/experiments/exp3-RL-fork/systems/agentenv/set-balloon.sh on
 ```
 
 两次切换都要求无活跃 sandbox，并会重启 server。关闭后必须使用新冷启动实例；已有 snapshot 不能用于验证新配置。`BALLOON_MODE` 本身不修改 server。
@@ -54,10 +54,10 @@ bash motivation/experiments/exp3-RL-fork/systems/agentenv/set-balloon.sh on
 这是 Exp1 的独立变体，不是所有实验的必要步骤：
 
 ```bash
-bash motivation/experiments/run.sh agentenv prettier-14400 enable-direct-io
+bash moti/experiments/run.sh agentenv prettier-14400 enable-direct-io
 EXPECTED_OVERLAYBD_IO_ENGINE=2 \
-  bash motivation/experiments/run.sh agentenv prettier-14400
-bash motivation/experiments/run.sh agentenv prettier-14400 disable-direct-io
+  bash moti/experiments/run.sh agentenv prettier-14400
+bash moti/experiments/run.sh agentenv prettier-14400 disable-direct-io
 ```
 
 启用脚本备份 ublk daemon 并安装 wrapper，在 server 生成配置后将 `ioEngine` 改为 2，重启后验证；回退脚本恢复原二进制。runner 将实际配置写入 raw，预期值不符时拒绝运行。它仅绕过 host 的本地只读 lower data cache，guest page cache、upper 和 index 仍存在。

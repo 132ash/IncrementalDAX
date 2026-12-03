@@ -30,7 +30,7 @@
 `sample_id` 关联各表；`raw_path` 指向本地原始来源。正式耗时、CPU 和内存
 取正常样本，syscall I/O 取独立详细回放。GRPO 的 checkpoint/restore 为空。
 
-在 `incremental-dax/` 下，完成[实验运行](../TESTING.md)后复算：
+在 `idaxfs/` 下，完成[实验运行](../TESTING.md)后复算：
 
 ```bash
 /usr/bin/python3 performance/scripts/core_agent_report.py

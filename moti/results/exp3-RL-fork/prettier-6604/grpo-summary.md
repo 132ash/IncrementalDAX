@@ -10,7 +10,7 @@
 
 TrEnv-X 的文件内容物理峰值相对 AgentENV 为 -73.0%。在匹配的 `after-late_3-core_patch` 采样点，逐点差额 `AgentENV - TrEnv-X` 最大，为 **1244.1 MiB (81.1%)**。AgentENV 文件峰值所在的 `terminal-retained` 采样点，估算优化空间为 1165.6 MiB (73.0%)。
 
-完整逐点结果见 [grpo-file-physical-delta.tsv](grpo-file-physical-delta.tsv)。这里按相同的 segment 完成里程碑配对，而非按两次独立运行的绝对墙钟时间配对；并发分支在该时刻的进度可能略有差异，因此差额是优化空间估算，不是逐页因果归因。
+完整逐点结果见 本地记录 `grpo-file-physical-delta.tsv`。这里按相同的 segment 完成里程碑配对，而非按两次独立运行的绝对墙钟时间配对；并发分支在该时刻的进度可能略有差异，因此差额是优化空间估算，不是逐页因果归因。
 
 文件内容物理量在每个物理 segment 后及终态采样，共 36 个点：guest file-LRU 页映射到 host PFN 后去重，再加只读 DAX rootfs 映射 PSS。PSS 仅报告 AgentENV 的 VMM 聚合观测峰值；不再用 TrEnv-X PSS 做跨系统比较。每组只运行一次，不能估计方差。
 

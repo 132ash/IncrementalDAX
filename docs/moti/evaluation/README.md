@@ -25,26 +25,25 @@
 
 ## 2. 对当前项目的理解
 
-当前系统复用 ext4 的文件语义、Linux 普通 folio 的私有写入和写回，以及 OverlayBD 的持久层。IDAX 维护文件偏移到不可变来源的关联，通过 guest 设备与 KVM 将多个 VM 映射到同一宿主文件页。这里的 DAX 使用普通存储与宿主 DRAM 缓存，不要求物理持久内存。[架构](../../incremental-dax/docs/ARCHITECTURE.md)
+当前系统复用 ext4 的文件语义、Linux 普通 folio 的私有写入和写回，以及 OverlayBD 的持久层。IDAX 维护文件偏移到不可变来源的关联，通过 guest 设备与 KVM 将多个 VM 映射到同一宿主文件页。这里的 DAX 使用普通存储与宿主 DRAM 缓存，不要求物理持久内存。[架构](../../idaxfs/ARCHITECTURE.md)
 
-普通 checkpoint 原位封层并更新来源，父 VM 保留热普通 folio；实际 fanout 才交接合格驻留页并保存 RAM/device 状态。基础清单离线生成，运行时保留小增量；设备描述按活跃范围登记。当前共享资格还受完整页、文件大小、训练范围和来源布局影响。[文件访问](../../incremental-dax/docs/FILE-ACCESS.md)、[来源清单](../../incremental-dax/docs/SOURCE-CATALOG.md)、[Checkpoint](../../incremental-dax/docs/NATIVE-CHECKPOINT.md)
+普通 checkpoint 原位封层并更新来源，父 VM 保留热普通 folio；实际 fanout 才交接合格驻留页并保存 RAM/device 状态。来源通过 ext4 布局和共享只读块索引按需解析，启动发布 0 条文件记录；紧凑窗口与短期 read 减少设备描述。当前配置的文件共享最小长度为 4 KiB，私有覆盖及文件尾部按普通文件语义处理。[文件访问](../../idaxfs/FILE-ACCESS.md)、[来源清单](../../idaxfs/SOURCE-CATALOG.md)、[Checkpoint](../../idaxfs/NATIVE-CHECKPOINT.md)
 
 因此需分别证明四件事：版本身份和写隔离正确；后续封存页确实被多个分支读取和共享；共享收益超过来源正文超取及元数据开销；内存节省能够降低整个任务的资源占用或提高固定预算内的有效吞吐。不能将任意字节相同的独立输出视为可合并页。
 
-## 3. 已有证据与缺口
+## 3. 当前证据与扩展实验
 
-| 证据 | 可以支持 | 尚不能支持 |
-| --- | --- | --- |
-| motivation 三个修复任务、七条路径、三种调度 | 文件共享机会与固定动作回放方法 | 生产 RL 分支分布、一般进程状态恢复、完整 checkpoint 提速。每组仅一次成对运行，部分 raw 未在 checkout 中 |
-| 内存优化版四实例 Xarray：2910.789 / 4227.051 MiB，配对节省 31.3%，每方 6 轮 | 这一版本和形状下的净物理内存收益 | 最新版本结果、增量层独立贡献、最大承载量 |
-| S1 单实例：工具累计 15.546 / 16.312 s；稳态 999.980 / 969.984 MiB，3 轮 | 冷读收益与单实例额外内存同时存在 | 所有应用都更快或更省内存 |
-| S1 普通 checkpoint：120.416 / 78.907 ms，3 轮 | 旧起点的额外成本 | 当前 C1 的 checkpoint 时延 |
-| 11 月 30 日 checkpoint 优化阶段 | P1–P4 已有功能、故障和分段数据；P5 首批 75 个有效样本，保存/ready 达阶段目标 | 工具、冷读和周期 fsync 的置信上界仍待确认；最终验收前不宣布当前候选全部通过 |
-| 外部 10 任务、652 工具、662 驻留边界 | 扩展应用类型、定位候选前缀与后缀 | 多 VM 共享、无观察器扰动的内存需求、端到端 RL 提速 |
+| 已有证据 | 结果与下一步 |
+| --- | --- |
+| 三任务 × 三策略 × 4/7 轨迹：72 正常、36 详细 I/O 样本 | 总内存降低 11.0%–42.9%，12 个分支场景平均 restore 降低 13.5%–35.9%；继续扩展应用、分支形状与压力 |
+| 完整快照保存与工具 CPU | IDAX / OverlayBD 完整保存为 0.90–1.09，工具 CPU 增加 2.0%–15.9%；同时观察 CPU 预算和端到端墙钟 |
+| 仅基础层共享与增量共享消融 | 新增 32 MiB 的四 VM 实验验证了增量内容共享、首次交接成本与 child 首访收益 |
+| 32 代与故障恢复 | 索引变化路径、保留切点、独立分支和有界 GC 已验证；扩展到更长寿命及多控制会话 |
+| 固定真实 Agent 命令回放 | 提供可重复的工具轨迹；controller 在线调度、推理重叠和部署容量另行测量 |
 
-本表的斜线为 IDAX/OverlayBD，来源分别是 [motivation 结果索引](../../motivation/results/README.md)、[性能总结](../../incremental-dax/performance/RESULTS.md)、[checkpoint 阶段记录](../../incremental-dax/improvement/20261129-checkpoint-latency/STEP.md)和[外部数据固定版本](https://github.com/RyanShen30/AgentSandboxWorkloadResults/tree/cbe767b2aa23ceb59875b1cb0a7a6141c749312a)。不同批次、版本和时间边界不能拼接成一组结果。
+当前数据见[性能总结](../../idaxfs/PERFORMANCE.md)，计时见[checkpoint 与 restore](../../idaxfs/NATIVE-CHECKPOINT.md)，功能证据见[验证](../../idaxfs/TESTING.md)。动机与外部任务分别由 [motivation 结果索引](../../../moti/results/README.md)和本目录的任务规划管理。
 
-本次读取时，本地 HEAD 为 `2f3755cf7552b026d019e78f9f9b1e66ff0e8668`，工作区存在大量未提交实现和文档更新，**该 HEAD 不能唯一代表当前实现**。论文版本需要另存完整源码、构建与输入清单。最新阶段以其 [README](../../incremental-dax/improvement/20261129-checkpoint-latency/README.md) 和实际验收产物为准；上层历史索引的状态可能滞后。
+论文实验记录完整源码、构建和输入清单。当前固定实现位于 `idaxfs/build/agent-performance/reference`，运行副本位于 `idaxfs/build/agent-performance/idax`；生产文件通过直接字节比较核对。[构建与复现](../../idaxfs/BUILD.md)
 
 ## 4. 建议的论文章节
 

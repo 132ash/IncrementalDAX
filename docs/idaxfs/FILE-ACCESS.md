@@ -47,4 +47,4 @@ IDAX 与 OverlayBD 比较均使用正文 Direct I/O，并检查 data FD 的 `O_D
 
 共享范围、PTE/GUP 和短期 read 分别持有相应引用。退出后，设备有序队列释放来源及页描述，控制器回收零引用绑定。磁盘正文是否可删除由活跃版本和保留切点共同决定，见[checkpoint 生命周期](NATIVE-CHECKPOINT.md)。
 
-源码：[native_cache.c](../linux/idax/native_cache.c)、[native_short_read.inc](../linux/idax/native_short_read.inc)、[native_window.inc](../linux/idax/native_window.inc)、[native_tail.inc](../linux/idax/native_tail.inc)。
+源码：[native_cache.c](../../idaxfs/linux/idax/native_cache.c)、[native_short_read.inc](../../idaxfs/linux/idax/native_short_read.inc)、[native_window.inc](../../idaxfs/linux/idax/native_window.inc)、[native_tail.inc](../../idaxfs/linux/idax/native_tail.inc)。

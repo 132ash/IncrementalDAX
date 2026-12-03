@@ -24,7 +24,7 @@
 
 每条 rollout 是一条完整终态轨迹，包含选中的 backbone。GRPO 独立执行每条路径；BPO 复用两个实际分叉点；并发 TVCache 从所选路径构造公共前缀树。四条路径重新执行完整调度。共享前缀执行一次，耗时和 CPU 也累计一次。
 
-原始命令来自 `../motivation/experiments/exp3-RL-fork/workloads/`，回放清单位于 `performance/fixtures/rl-rollout/`。验证逐条比较原命令及终态文件字节，同时核对输入元数据。全部检查使用元数据和直接字节比较。
+原始命令来自 `../moti/experiments/exp3-RL-fork/workloads/`，回放清单位于 `performance/fixtures/rl-rollout/`。验证逐条比较原命令及终态文件字节，同时核对输入元数据。全部检查使用元数据和直接字节比较。
 
 ## 指标口径
 
@@ -58,9 +58,9 @@ GRPO 没有分叉 checkpoint 和 restore，这两项记为“不适用”。rest
 
 ## 运行与复算
 
-输入磁盘为 `build/sparse-agent-lab-fixtures.ext4`，其 packed 正文保存在磁盘内；`build/sparse-agent-fixtures/*/base.ext4` 由只读导出提供。离线输入位于 `build/agent-performance/offline/`。构建与首次准备见[构建指南](../docs/BUILD.md)。
+输入磁盘为 `build/sparse-agent-lab-fixtures.ext4`，其 packed 正文保存在磁盘内；`build/sparse-agent-fixtures/*/base.ext4` 由只读导出提供。离线输入位于 `build/agent-performance/offline/`。构建与首次准备见[构建指南](../../docs/idaxfs/BUILD.md)。
 
-在 `incremental-dax/` 下执行：
+在 `idaxfs/` 下执行：
 
 ```bash
 /usr/bin/python3 performance/scripts/core_agent_prepare.py

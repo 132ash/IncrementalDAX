@@ -4,6 +4,6 @@
 
 主比较先执行 `set-balloon.sh off`，运行时再声明 `BALLOON_MODE=off`。只设置环境变量不会改变设备。保留自然缓存，不主动 drop cache。
 
-必须显式设置任务的 `WORKLOAD_NAME/WORKLOAD_IMAGE` 和 `OUTPUT_ROOT`；默认输出仍为旧 `exp5-RL-fork`。完整命令见[执行与验收](../../../../../docs/deployment/experiments.md)。`fork_api.py` 是保留的辅助实现，不在当前 controller 路径中。
+必须显式设置任务的 `WORKLOAD_NAME/WORKLOAD_IMAGE` 和 `OUTPUT_ROOT`；默认输出为 `moti/results/exp3-RL-fork`。完整命令见[执行与验收](../../../../../docs/moti/deployment/experiments.md)。`fork_api.py` 是保留的辅助实现，不在当前 controller 路径中。
 
 controller 在 `finally` 清理实例和临时 snapshot，runner 清理监测进程；异常时检查 raw 中的 ID 与 `cleanup-errors.log`。`cleanup.sh` 默认搜索旧结果根，使用前也需明确 `OUTPUT_ROOT`。

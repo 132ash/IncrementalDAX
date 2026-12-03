@@ -14,7 +14,7 @@
 
 Exp1 是开源轨迹的动作级回放；Exp2 是保留任务访问路径的人工整理；Exp3 是模型根据工具反馈采样一次后冻结的修复轨迹。真实任务不等于生产 sandbox fork trace：Exp3 的 checkpoint 位置和分支目标由实验者指定，没有训练 RL policy，也没有采集线上 fork 频率。
 
-Exp3 每条主干有 5 个 segment；前两段完成调查，前四段完成候选修改与验证。早期三分支继承前两段，后期三分支继承前四段，各再执行两个 segment，因此逻辑段数为 `5 + 3×4 + 3×6 = 35`。实际执行段数取决于调度，见 [Exp3 README](../../motivation/experiments/exp3-RL-fork/README.md)。
+Exp3 每条主干有 5 个 segment；前两段完成调查，前四段完成候选修改与验证。早期三分支继承前两段，后期三分支继承前四段，各再执行两个 segment，因此逻辑段数为 `5 + 3×4 + 3×6 = 35`。实际执行段数取决于调度，见 [Exp3 README](../../../moti/experiments/exp3-RL-fork/README.md)。
 
 每个 Exp3 workload 保存：
 

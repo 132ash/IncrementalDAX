@@ -10,7 +10,7 @@
 
 TrEnv-X 的文件内容物理峰值相对 AgentENV 为 -45.6%。在匹配的 `after-early_1-early_1_finish` 采样点，逐点差额 `AgentENV - TrEnv-X` 最大，为 **202.6 MiB (56.7%)**。AgentENV 文件峰值所在的 `terminal-retained` 采样点，估算优化空间为 197.5 MiB (54.2%)。
 
-完整逐点结果见 [tvcache-file-physical-delta.tsv](tvcache-file-physical-delta.tsv)。这里按相同的 segment 完成里程碑配对，而非按两次独立运行的绝对墙钟时间配对；并发分支在该时刻的进度可能略有差异，因此差额是优化空间估算，不是逐页因果归因。
+完整逐点结果见 本地记录 `tvcache-file-physical-delta.tsv`。这里按相同的 segment 完成里程碑配对，而非按两次独立运行的绝对墙钟时间配对；并发分支在该时刻的进度可能略有差异，因此差额是优化空间估算，不是逐页因果归因。
 
 两个系统的非零退出集合另有 1 个只读 `find/grep | head` 调度差异（exit 1/141）；这些 action 不写状态，终态 patch 已单独校验一致。
 

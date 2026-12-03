@@ -401,7 +401,7 @@ class Controller:
         await replay_prefix_tree(root, list(ROLES), 0)
 
     async def mappings(self, phase: str) -> None:
-        await asyncio.to_thread(shell, str(REPO / "motivation/experiments/lib/host-vmm-mapping-snapshot.sh"),
+        await asyncio.to_thread(shell, str(REPO / "moti/experiments/lib/host-vmm-mapping-snapshot.sh"),
                                 str(self.raw / "host/mapping-snapshots.tsv"), phase, str(self.args.cgroup),
                                 "firecracker" if self.args.system == "agentenv" else "cloud-hyperviso*", "32768")
 

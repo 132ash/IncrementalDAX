@@ -15,7 +15,7 @@
 
 ### 为什么需要 Native-block
 
-现有测试的 O 载入 `uvm-ublk-daemon`，native 载入 `idax-overlaybd`。虽然共同使用 OverlayBD 体系，checkpoint 发布和控制路径并非天然完全相同。最新优化又包含通用的 RAM 文件传输、空闲页报告、异步写回和后端同步分组。[当前运行器](../../incremental-dax/performance/scripts/demand_fanout.py)、[分支流程](../../incremental-dax/performance/scripts/demand_branch.py)、[优化记录](../../incremental-dax/improvement/20261129-checkpoint-latency/STEP.md)
+现有测试的 O 载入 `uvm-ublk-daemon`，native 载入 `idax-overlaybd`。虽然共同使用 OverlayBD 体系，checkpoint 发布和控制路径并非天然完全相同。最新优化又包含通用的 RAM 文件传输、空闲页报告、异步写回和后端同步分组。[当前运行器](../../../idaxfs/performance/scripts/demand_fanout.py)、[分支流程](../../../idaxfs/performance/scripts/demand_branch.py)、[优化记录](../../idaxfs/TESTING.md)
 
 NB 需要让普通块 I/O 连接同一 native 服务，关闭共享设备/清单及交接，保留完整文件持久化和 VM 保存恢复。NB/B/I 使用相同版本的通用优化；O 在可兼容的范围内也使用相同优化。无法移植的差异明确列出。NB 的设置不能通过“保持 IDAX 但故意让它查询失败”模拟，否则会加入不必要慢路径。
 
@@ -25,7 +25,7 @@ B 的共享资格按**来源身份**判定：允许基础层来源集合，拒�
 
 必须继续处理写失效、inode 代次、截断/删除、洞和混合来源更新；不能简单关闭 checkpoint 清单发布，否则可能把旧基础内容误映射到新版本。新的 extent 即使不共享，也必须明确屏蔽旧记录。恢复与 fanout 同样只能交接合格基础页。
 
-验收场景：A 的三页文件在 B/C 两代分别修改不同页；四 VM 恢复后，基础未改页 PFN 相同，新改页内容正确且不经 IDAX 共享；再次写入不影响父/兄弟，旧切点读回正确。另测新文件、大文件跨阈值增长、训练小文件、truncate 和 inode 重用。[现有语义测试](../../incremental-dax/docs/TESTING.md)
+验收场景：A 的三页文件在 B/C 两代分别修改不同页；四 VM 恢复后，基础未改页 PFN 相同，新改页内容正确且不经 IDAX 共享；再次写入不影响父/兄弟，旧切点读回正确。另测新文件、大文件跨阈值增长、训练小文件、truncate 和 inode 重用。[现有语义测试](../../idaxfs/TESTING.md)
 
 B 不应执行只有增量映射才需要的来源预建。为了进一步定位成本，可另做一个“保留增量元数据、禁止正文映射”的诊断配置，但不把故意保留冗余工作的配置当作主 B。
 

@@ -72,9 +72,9 @@ guest 按最多 64 页批次写保护旧 PTE并同步 TLB，检查 dirty/writeba
 | 完整快照保存 | 832.8 | 835.8 |
 | 单 child 平均 restore | 388.3 | 530.5 |
 
-几十 ms 的 OverlayBD 数值和一百多 ms 的 IDAX 数值都对应保存前处理，IDAX 在该区间完成额外共享准备。完整保存约为 0.83 s，已包含 RAM/device 和持久同步。[逐切点数据](../performance/data/README.md)、[逐 child 数据](../performance/data/README.md)保留分项。
+几十 ms 的 OverlayBD 数值和一百多 ms 的 IDAX 数值都对应保存前处理，IDAX 在该区间完成额外共享准备。完整保存约为 0.83 s，已包含 RAM/device 和持久同步。[逐切点数据](../../idaxfs/performance/data/README.md)、[逐 child 数据](../../idaxfs/performance/data/README.md)保留分项。
 
-此前按工具轮执行 3 或 7 次普通 checkpoint 的实验还将 thaw 计入结束点；其累计值随切点数量和边界变化。最新比较统一使用真实策略分叉点，具体调度见[任务与策略](../performance/WORKLOADS.md)。
+此前按工具轮执行 3 或 7 次普通 checkpoint 的实验还将 thaw 计入结束点；其累计值随切点数量和边界变化。最新比较统一使用真实策略分叉点，具体调度见[任务与策略](../../idaxfs/performance/WORKLOADS.md)。
 
 ## 回收与失败处理
 
@@ -82,4 +82,4 @@ guest 按最多 64 页批次写保护旧 PTE并同步 TLB，检查 dirty/writeba
 
 后端封层结果未知时，控制器保持 VM 暂停并等待恢复判定。VM 保存失败时取消在途迁移、释放临时 FD；已知可恢复状态继续执行解冻与清理。来源、分支隔离、持久发布和中断检查见[验证](TESTING.md)。
 
-源码：[native_snapshot.rs](../dependencies/agentenv.patch)、[native_memory.py](../linux/qemu/native_memory.py)、[native_catalog.py](../linux/qemu/native_catalog.py)、[rl_rollout.py](../performance/scripts/rl_rollout.py)。
+源码：[native_snapshot.rs](../../idaxfs/dependencies/agentenv.patch)、[native_memory.py](../../idaxfs/linux/qemu/native_memory.py)、[native_catalog.py](../../idaxfs/linux/qemu/native_catalog.py)、[rl_rollout.py](../../idaxfs/performance/scripts/rl_rollout.py)。

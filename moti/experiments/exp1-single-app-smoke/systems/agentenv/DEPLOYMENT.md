@@ -3,9 +3,9 @@
 本实验复用仓库已有 AgentENV Docker 部署，不另建第二套 server。完整安装原理和安全边界
 见：
 
-- [`docs/deployment/agentenv-claude-code-deepseek.md`](../../../../../docs/deployment/agentenv-claude-code-deepseek.md)
-- [`docs/workload/workload-prettier-14400.md`](../../../../../docs/workload/workload-prettier-14400.md)
-- [当前实验的 Docker 部署](../../../../../docs/deployment/agentenv-baseline.md)
+- [`docs/deployment/agentenv-claude-code-deepseek.md`](../../../../../docs/moti/deployment/agentenv-claude-code-deepseek.md)
+- [`docs/workload/workload-prettier-14400.md`](../../../../../docs/moti/workload/workload-prettier-14400.md)
+- [当前实验的 Docker 部署](../../../../../docs/moti/deployment/agentenv-baseline.md)
 
 固定 action replay 本身不需要 Claude Code 或 DeepSeek key。最小部署检查为：
 
@@ -30,7 +30,7 @@ sudo -n true
 
 ```bash
 # 在仓库根目录执行
-bash motivation/experiments/run.sh agentenv prettier-14400
+bash moti/experiments/run.sh agentenv prettier-14400
 ```
 
 runner 会自己创建一次性 cold-start sandbox，不要求预建 template/snapshot，结束后自动

@@ -6,7 +6,7 @@
 
 ### 已有环境与正式结果的区别
 
-当前 [配置记录](../../incremental-dax/performance/CONFIGURATIONS.md) 为 Xeon Platinum 8562Y+、128 逻辑 CPU、约 503 GiB RAM、swap=0；存储记录是 PERC H755 Front / LVM / ext4，`ROTA=0`。不能据此将介质写成已核实的 NVMe。
+当前 [配置记录](../../../idaxfs/performance/TESTING.md) 为 Xeon Platinum 8562Y+、128 逻辑 CPU、约 503 GiB RAM、swap=0；存储记录是 PERC H755 Front / LVM / ext4，`ROTA=0`。不能据此将介质写成已核实的 NVMe。
 
 现有可控测试使用 24 vCPU / 24 GiB 的 L1 和每台 4 vCPU / 3 GiB 的 L2，四实例有固定 CPU 分区。这适合机制回归，但新应用不能全部塞进该配置：外部轨迹原先大多给 8 GiB、CompCert 给 32 GiB；当前分支运行器还硬编码三个 child。
 
@@ -166,7 +166,7 @@ net_saving = 实测减少的重复页和快照驻留 − 新增正文超取/元�
 
 ## 7. 正确性、持久性与资源生命周期
 
-利用[已有测试覆盖](../../incremental-dax/docs/TESTING.md)和[最新优化功能记录](../../incremental-dax/improvement/20261129-checkpoint-latency/STEP.md)，补齐下面的验收表。
+利用[已有测试覆盖](../../idaxfs/TESTING.md)和[最新优化功能记录](../../idaxfs/TESTING.md)，补齐下面的验收表。
 
 | 类别 | 必须观察 |
 | --- | --- |
@@ -180,7 +180,7 @@ net_saving = 实测减少的重复页和快照驻留 − 新增正文超取/元�
 
 内容验证和额外扫描在计时窗口之外，原轨迹自身的校验命令仍按原样计时。异常注入、KASAN/lockdep 在隔离实验中运行。普通进程 kill / reopen 只能证明相应故障模型；若宣称断电耐久性，需要模拟持久设备故障或相应 crash-consistency 测试，不能用源码有 fsync 代替实证。
 
-当前完整 VM 恢复核对本机来源 device/inode，跨主机重新绑定尚待实现。若论文不承诺跨主机迁移，明确限于单机；如果加入该 claim，再增加复制依赖、身份重建、冷恢复和失败清理实验，不将其默认视为已有能力。[恢复限制](../../incremental-dax/docs/NATIVE-CHECKPOINT.md)
+当前完整 VM 恢复核对本机来源 device/inode，跨主机重新绑定尚待实现。若论文不承诺跨主机迁移，明确限于单机；如果加入该 claim，再增加复制依赖、身份重建、冷恢复和失败清理实验，不将其默认视为已有能力。[恢复限制](../../idaxfs/NATIVE-CHECKPOINT.md)
 
 ## 8. 每次实验的复现产物
 

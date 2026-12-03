@@ -81,7 +81,7 @@ def load_system(results: Path, label: str, directory: str) -> dict[str, object]:
 
 def main() -> int:
     repo = Path(__file__).resolve().parents[3]
-    results = repo / "motivation/results/exp2-multi-rounds"
+    results = repo / "moti/results/exp2-multi-rounds"
     data = [load_system(results, *system) for system in SYSTEMS]
     manifest_shas = {item["metadata"]["rounds_sha256"] for item in data}  # type: ignore[index]
     if manifest_shas != {"99b5ad92442e77fc93c525914e797298c2ffb97297b30b50fba01973e7a836dc"}:

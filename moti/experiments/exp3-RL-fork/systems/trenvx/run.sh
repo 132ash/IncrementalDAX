@@ -10,7 +10,7 @@ scenario=${1:?usage: run.sh '<grpo|bpo|tvcache>'}
   exit 2
 }
 [[ ${CONDA_DEFAULT_ENV:-} == hybridfs ]] || { echo 'activate hybridfs first' >&2; exit 1; }
-output_root="${OUTPUT_ROOT:-$repo/motivation/results/exp5-RL-fork/trenvx/$scenario}"
+output_root="${OUTPUT_ROOT:-$repo/moti/results/exp3-RL-fork/trenvx/$scenario}"
 run_id="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$scenario-trenvx}"
 raw="$output_root/raw/$run_id"
 mkdir -p "$output_root/raw"
@@ -30,7 +30,7 @@ mkdir -p "$raw/host"
 printf 'setup\n' > "$raw/.phase"
 "$script_dir/start-backend.sh" > "$raw/orchestrator.stdout.log" 2> "$raw/orchestrator.stderr.log" &
 backend=$!
-HOST_INCLUDE_ALL_MATCHING_VMM=1 "$repo/motivation/experiments/lib/host-vmm-memory-monitor.sh" "$raw/host/memory-samples.tsv" "$raw/.phase" 0.1 /sys/fs/cgroup/user.slice/trenvx-exp5 'cloud-hyperviso*' &
+HOST_INCLUDE_ALL_MATCHING_VMM=1 "$repo/moti/experiments/lib/host-vmm-memory-monitor.sh" "$raw/host/memory-samples.tsv" "$raw/.phase" 0.1 /sys/fs/cgroup/user.slice/trenvx-exp5 'cloud-hyperviso*' &
 monitor=$!
 sudo -n stdbuf -oL bpftrace -q "$root/host-kvm-slots.bt" > "$raw/host/kvm-slots.tsv" 2> "$raw/host/kvm-slots.stderr.log" &
 slotmon=$!

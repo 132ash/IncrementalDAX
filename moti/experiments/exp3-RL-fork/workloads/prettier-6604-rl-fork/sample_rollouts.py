@@ -19,7 +19,7 @@ from plan import ROLLOUTS
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[4]
-KEY_FILE = REPO / "deepseekAPI"
+KEY_FILE = REPO / "moti" / "deepseekAPI"
 IMAGE = "mixfs/prettier-6604:exp2"
 SYSTEM = """You are a code-repair agent working inside the pinned Prettier 1.18.2 repository at /testbed.
 The real task is prettier/prettier#6603: formatting double-parenthesized TypeScript types can change semantics. Examples:

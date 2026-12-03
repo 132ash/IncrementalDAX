@@ -48,4 +48,4 @@ Guest page cache、匿名页、kernel/other 分桶，以及启动和 action 差�
 
 ## 复现信息
 
-原始数据、stdout/stderr、patch、guest 内存/vmstat、host per-sandbox cgroup 采样、VMM RSS/PSS、内核命令行和 mount 拓扑位于 [`raw/20260914T124731Z-trenvx-ch-dax-replay/`](raw/20260914T124731Z-trenvx-ch-dax-replay/)。这是一轮管线验证；性能结论应至少做 10 次交错重复并报告方差。
+原始数据、stdout/stderr、patch、guest 内存/vmstat、host per-sandbox cgroup 采样、VMM RSS/PSS、内核命令行和 mount 拓扑位于 本地记录 `raw/20260914T124731Z-trenvx-ch-dax-replay`。这是一轮管线验证；性能结论应至少做 10 次交错重复并报告方差。

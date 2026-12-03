@@ -62,12 +62,12 @@ flowchart TB
 
 | 入口 | 内容 |
 | --- | --- |
-| [native_cache.c](../linux/idax/native_cache.c)、[native_block.inc](../linux/idax/native_block.inc) | guest 文件缓存与按需块索引查询 |
-| [native_ranges.inc](../linux/idax/native_ranges.inc)、[native_catalog.inc](../linux/idax/native_catalog.inc) | 变化、活跃与驻留集合，批量范围接口 |
-| [native_window.inc](../linux/idax/native_window.inc)、[native_short_read.inc](../linux/idax/native_short_read.inc) | 紧凑 mmap 地址与短期 read 窗口 |
-| [page_map.c](../linux/idax/page_map.c)、[idax_hints.h](../linux/host-kvm/idax_hints.h) | 设备页描述、KVM 提示管理 |
-| [idax.c](../linux/qemu/idax.c)、[native_hints.inc](../linux/qemu/native_hints.inc) | QEMU 设备与提示恢复 |
-| [native_block.py](../linux/qemu/native_block.py)、[native_block_gc.py](../linux/qemu/native_block_gc.py) | 根关联、读取根复用、版本回收 |
-| [native_memory.py](../linux/qemu/native_memory.py)、[rl_rollout.py](../performance/scripts/rl_rollout.py) | 完整 VM 保存恢复和任务调度 |
-| [native.rs](../src/bin/support/native.rs)、[native_sources.rs](../src/bin/support/native_sources.rs) | 存储控制、来源 FD 和同步屏障 |
-| [native_snapshot.rs](../dependencies/agentenv.patch)、[shared_index.rs](../dependencies/agentenv.patch) | 原位封层、索引路径复制及持久发布 |
+| [native_cache.c](../../idaxfs/linux/idax/native_cache.c)、[native_block.inc](../../idaxfs/linux/idax/native_block.inc) | guest 文件缓存与按需块索引查询 |
+| [native_ranges.inc](../../idaxfs/linux/idax/native_ranges.inc)、[native_catalog.inc](../../idaxfs/linux/idax/native_catalog.inc) | 变化、活跃与驻留集合，批量范围接口 |
+| [native_window.inc](../../idaxfs/linux/idax/native_window.inc)、[native_short_read.inc](../../idaxfs/linux/idax/native_short_read.inc) | 紧凑 mmap 地址与短期 read 窗口 |
+| [page_map.c](../../idaxfs/linux/idax/page_map.c)、[idax_hints.h](../../idaxfs/linux/host-kvm/idax_hints.h) | 设备页描述、KVM 提示管理 |
+| [idax.c](../../idaxfs/linux/qemu/idax.c)、[native_hints.inc](../../idaxfs/linux/qemu/native_hints.inc) | QEMU 设备与提示恢复 |
+| [native_block.py](../../idaxfs/linux/qemu/native_block.py)、[native_block_gc.py](../../idaxfs/linux/qemu/native_block_gc.py) | 根关联、读取根复用、版本回收 |
+| [native_memory.py](../../idaxfs/linux/qemu/native_memory.py)、[rl_rollout.py](../../idaxfs/performance/scripts/rl_rollout.py) | 完整 VM 保存恢复和任务调度 |
+| [native.rs](../../idaxfs/src/bin/support/native.rs)、[native_sources.rs](../../idaxfs/src/bin/support/native_sources.rs) | 存储控制、来源 FD 和同步屏障 |
+| [native_snapshot.rs](../../idaxfs/dependencies/agentenv.patch)、[shared_index.rs](../../idaxfs/dependencies/agentenv.patch) | 原位封层、索引路径复制及持久发布 |

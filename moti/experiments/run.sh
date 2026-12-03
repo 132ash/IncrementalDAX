@@ -7,7 +7,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<'EOF'
-usage: bash motivation/experiments/run.sh <system> <workload> [action] [args...]
+usage: bash moti/experiments/run.sh [--dry-run] <system> <workload> [action] [args...]
 
 Available combinations:
   agentenv prettier-14400 [run|cleanup|enable-direct-io|disable-direct-io]
@@ -15,20 +15,18 @@ Available combinations:
   agentenv-page-cache prettier-6604 [run|cleanup]
   agentenv-drop-cache prettier-6604 [run|cleanup]
   trenvx               prettier-6604 [run|setup|build-kernel]
-  agentenv-page-cache prettier-6604-fork [run|cleanup]
-  agentenv-drop-cache prettier-6604-fork [run|cleanup]
-  trenvx               prettier-6604-fork [run|setup|build-kernel]
-  agentenv prettier-6604-realistic-fork [run|cleanup]
-  trenvx   prettier-6604-realistic-fork [run|setup|build-kernel]
   agentenv prettier-6604-rl-fork [grpo|bpo|tvcache|cleanup]
   trenvx   prettier-6604-rl-fork [grpo|bpo|tvcache|setup|build-kernel]
 
 `run` is the default action.  Examples:
-  bash motivation/experiments/run.sh agentenv prettier-14400
-  bash motivation/experiments/run.sh trenvx prettier-14400 setup
-  RUN_ID=trial-02 bash motivation/experiments/run.sh trenvx prettier-14400
+  bash moti/experiments/run.sh agentenv prettier-14400
+  bash moti/experiments/run.sh trenvx prettier-14400 setup
+  RUN_ID=trial-02 bash moti/experiments/run.sh trenvx prettier-14400
 EOF
 }
+
+dry_run=0
+if [[ ${1:-} == --dry-run ]]; then dry_run=1; shift; fi
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   usage
@@ -71,44 +69,22 @@ case "$system:$workload:$action" in
     experiment_root="$script_dir/exp2-multi-rounds"
     target="$experiment_root/systems/trenvx/$action.sh"
     ;;
-  agentenv-page-cache:prettier-6604-fork:run|agentenv-page-cache:prettier-6604-fork:cleanup)
-    experiment_root="$script_dir/exp3-fork"
-    target="$experiment_root/systems/agentenv/$action.sh"
-    export AGENTENV_CACHE_MODE=preserve
-    ;;
-  agentenv-drop-cache:prettier-6604-fork:run|agentenv-drop-cache:prettier-6604-fork:cleanup)
-    experiment_root="$script_dir/exp3-fork"
-    target="$experiment_root/systems/agentenv/$action.sh"
-    export AGENTENV_CACHE_MODE=drop
-    ;;
-  trenvx:prettier-6604-fork:run|trenvx:prettier-6604-fork:setup|trenvx:prettier-6604-fork:build-kernel)
-    experiment_root="$script_dir/exp3-fork"
-    target="$experiment_root/systems/trenvx/$action.sh"
-    ;;
-  agentenv:prettier-6604-realistic-fork:run|agentenv:prettier-6604-realistic-fork:cleanup)
-    experiment_root="$script_dir/exp4-realistic-fork"
-    target="$experiment_root/systems/agentenv/$action.sh"
-    ;;
-  trenvx:prettier-6604-realistic-fork:run|trenvx:prettier-6604-realistic-fork:setup|trenvx:prettier-6604-realistic-fork:build-kernel)
-    experiment_root="$script_dir/exp4-realistic-fork"
-    target="$experiment_root/systems/trenvx/$action.sh"
-    ;;
   agentenv:prettier-6604-rl-fork:grpo|agentenv:prettier-6604-rl-fork:bpo|agentenv:prettier-6604-rl-fork:tvcache)
-    experiment_root="$script_dir/exp5-RL-fork"
+    experiment_root="$script_dir/exp3-RL-fork"
     target="$experiment_root/systems/agentenv/run.sh"
     set -- "$action" "$@"
     ;;
   agentenv:prettier-6604-rl-fork:cleanup)
-    experiment_root="$script_dir/exp5-RL-fork"
+    experiment_root="$script_dir/exp3-RL-fork"
     target="$experiment_root/systems/agentenv/cleanup.sh"
     ;;
   trenvx:prettier-6604-rl-fork:grpo|trenvx:prettier-6604-rl-fork:bpo|trenvx:prettier-6604-rl-fork:tvcache)
-    experiment_root="$script_dir/exp5-RL-fork"
+    experiment_root="$script_dir/exp3-RL-fork"
     target="$experiment_root/systems/trenvx/run.sh"
     set -- "$action" "$@"
     ;;
   trenvx:prettier-6604-rl-fork:setup|trenvx:prettier-6604-rl-fork:build-kernel)
-    experiment_root="$script_dir/exp5-RL-fork"
+    experiment_root="$script_dir/exp3-RL-fork"
     target="$experiment_root/systems/trenvx/$action.sh"
     ;;
   *)
@@ -119,4 +95,8 @@ case "$system:$workload:$action" in
 esac
 
 [[ -x $target ]] || { echo "private script is not executable: $target" >&2; exit 1; }
+if [[ $dry_run == 1 ]]; then
+  printf '%s\n' "$target"
+  exit 0
+fi
 exec env MIXFS_EXPERIMENT_ROOT="$experiment_root" MIXFS_WORKLOAD_NAME="$workload" "$target" "$@"

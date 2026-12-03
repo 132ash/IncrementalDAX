@@ -1,6 +1,6 @@
 # Sphinx #7590：C++ 用户定义字面量
 
-用于 [Exp3](../../motivation/experiments/exp3-RL-fork/README.md)。任务实例为 `sphinx-doc__sphinx-7590`，本地任务元数据标记为 SWE-bench Verified、难度 `>4 hours`，基线 commit 为 `2e506c5ab457cba743bb47eb5b8c8eb9dd51d23d`。
+用于 [Exp3](../../../moti/experiments/exp3-RL-fork/README.md)。任务实例为 `sphinx-doc__sphinx-7590`，本地任务元数据标记为 SWE-bench Verified、难度 `>4 hours`，基线 commit 为 `2e506c5ab457cba743bb47eb5b8c8eb9dd51d23d`。
 
 Sphinx C++ domain parser 无法解析带自定义后缀的字面量，例如 `6.62607015e-34q_J * 1q_s`，报 `Expected end of definition`。任务需补充数值、字符串及字符字面量后缀解析，同时保持 AST 表示、渲染和 ID 生成一致。
 
@@ -10,7 +10,7 @@ Sphinx C++ domain parser 无法解析带自定义后缀的字面量，例如 `6.
 ghcr.io/epoch-research/swe-bench.eval.x86_64.sphinx-doc__sphinx-7590@sha256:577ebfcce825e4c9621e066dc1c8375443be94bbc6de30b9368e422b8f123731
 ```
 
-[输入目录](../../motivation/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/README.md)保存任务、DeepSeek 工具调用记录、七条路径和命令 manifest。测量重放冻结动作，模型决策不随 baseline 变化。
+[输入目录](../../../moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/README.md)保存任务、DeepSeek 工具调用记录、七条路径和命令 manifest。测量重放冻结动作，模型决策不随 baseline 变化。
 
 | 路径 | 调查或验证重点 |
 | --- | --- |
@@ -26,4 +26,4 @@ ghcr.io/epoch-research/swe-bench.eval.x86_64.sphinx-doc__sphinx-7590@sha256:577e
 
 保留失败探索和测试输出，比较器检查输入、七条终态 patch 及允许的只读命令退出差异。聚焦测试用于观察修复行为；未执行独立隐藏评测时，不把“完成轨迹”写成“任务已解决”。
 
-[当前 BPO 结果](../../motivation/results/exp3-RL-fork/sphinx-7590/summary.md)及其他调度按 `motivation/results/exp3-RL-fork/sphinx-7590/<system>/<scenario>/` 归档。
+[当前 BPO 结果](../../../moti/results/exp3-RL-fork/sphinx-7590/summary.md)及其他调度按 `moti/results/exp3-RL-fork/sphinx-7590/<system>/<scenario>/` 归档。

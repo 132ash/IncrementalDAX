@@ -1,4 +1,4 @@
-# Source this file from Bash: source /path/to/incremental-dax/env.sh
+# Source this file from Bash: source /path/to/idaxfs/env.sh
 # All development paths are project-local; no system toolchain is replaced.
 export DAX_WORK="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 export RUSTUP_HOME="$DAX_WORK/toolchains/rust/rustup"

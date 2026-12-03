@@ -6,7 +6,7 @@
 
 本报告以作者论文、官方会议页面、作者机构页面和官方项目为证据。重点论文核对了相关全文章节，但没有复现其实现；“未核实”不等于“不支持”。arXiv 工作在未核实录用时均标为预印本。搜索覆盖不等于对截至当日所有论文的穷尽检索，搜索引擎抓取日期也不作为论文发表日期。
 
-项目判断依据是当前工作区的 [实现说明](../../incremental-dax/docs/ARCHITECTURE.md)、[研究动机](../moti/moti.md)、[第 07 轮结果](../../incremental-dax/docs/ARCHITECTURE.md)、[冷热路径口径](../../incremental-dax/docs/ARCHITECTURE.md)，以及更新的 [第 08 轮实现](../../incremental-dax/docs/ARCHITECTURE.md)和[缓存说明](../../incremental-dax/docs/ARCHITECTURE.md)。本次只新增调研材料，没有运行性能实验。
+项目判断依据是当前工作区的 [实现说明](../../idaxfs/ARCHITECTURE.md)、[研究动机](../moti.md)、[第 07 轮结果](../../idaxfs/ARCHITECTURE.md)、[冷热路径口径](../../idaxfs/ARCHITECTURE.md)，以及更新的 [第 08 轮实现](../../idaxfs/ARCHITECTURE.md)和[缓存说明](../../idaxfs/ARCHITECTURE.md)。本次只新增调研材料，没有运行性能实验。
 
 你当前的研究对象可以表述为：**面向有状态 rollout 的增量文件系统，在 checkpoint 时将运行中产生的文件修改封为不可变层，维持文件页的来源身份，使多个隔离 VM 在后续访问中共享同一宿主物理页，同时支持页级私有写入和持续分叉。** 当前组合是 ext4 前端、分层存储核心与定制 DAX 设备；DAX 不要求真实持久内存硬件。
 
@@ -88,7 +88,7 @@
 
 DSec 尤其值得重新读 §4.4 和 §5.2。它报告的任务内 image fanout：microVM 中位数为 1、p90 为 3，container 中位数为 3、p90 为 28。这是其生产观测，不能外推为全部 agentic RL 的分布，更不能解释成每个 checkpoint 的 child 数。不过，它足以说明实验必须包含低复用场景。[DSec §4.4](https://arxiv.org/html/2609.22978v1#S4.SS4)
 
-DSec 还讨论了 pmem 地址范围的 `struct page` 成本。当前第 08 轮缓存文档恰好记录了 4 GiB DAX window 约需 64 MiB／guest 的固定元数据。这意味着判断共享盈亏时，要把随地址窗口增长的元数据与实际驻留的共享文件页分别计量。[DSec §5.2](https://arxiv.org/html/2609.22978v1#S5.SS2)、[本地第 08 轮缓存说明](../../incremental-dax/docs/ARCHITECTURE.md)
+DSec 还讨论了 pmem 地址范围的 `struct page` 成本。当前第 08 轮缓存文档恰好记录了 4 GiB DAX window 约需 64 MiB／guest 的固定元数据。这意味着判断共享盈亏时，要把随地址窗口增长的元数据与实际驻留的共享文件页分别计量。[DSec §5.2](https://arxiv.org/html/2609.22978v1#S5.SS2)、[本地第 08 轮缓存说明](../../idaxfs/ARCHITECTURE.md)
 
 根据上述文献与当前实现，我建议把可争取的贡献集中在四个可验证命题。以下是本报告的研究建议，不是已证明的新颖性结论：
 

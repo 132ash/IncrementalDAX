@@ -40,4 +40,4 @@ TVCache 的物理执行数取决于冻结轨迹中是否还有更长公共前缀
 - Xarray 6992：[BPO](xarray-6992/summary.md)、[GRPO](xarray-6992/grpo-summary.md)、[TVCache](xarray-6992/tvcache-summary.md)
 - Sphinx 7590：[BPO](sphinx-7590/summary.md)、[GRPO](sphinx-7590/grpo-summary.md)、[TVCache](sphinx-7590/tvcache-summary.md)
 
-每个已完成的系统对都有对应的 `{bpo,grpo,tvcache}-file-physical-delta.tsv`，记录两个系统的采样序号、文件内容物理量、逐点 MiB 差额和百分比。实验实现与冻结轨迹见 [实验目录](../../experiments/exp5-RL-fork/README.md)。
+每个已完成的系统对都有对应的 `{bpo,grpo,tvcache}-file-physical-delta.tsv`，记录两个系统的采样序号、文件内容物理量、逐点 MiB 差额和百分比。实验实现与冻结轨迹见 [实验目录](../../experiments/exp3-RL-fork/README.md)。

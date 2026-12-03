@@ -1,6 +1,6 @@
 # 构建与运行
 
-命令在 `incremental-dax/` 下执行。源码基于 Linux 6.19.9、QEMU 8.2.2，Rust 使用仓库内工具链。运行需要 x86_64、嵌套 KVM、ublk、cgroup v2，以及创建块设备、固定 CPU 和读取 pagemap 的权限。
+命令在 `idaxfs/` 下执行。源码基于 Linux 6.19.9、QEMU 8.2.2，Rust 使用仓库内工具链。运行需要 x86_64、嵌套 KVM、ublk、cgroup v2，以及创建块设备、固定 CPU 和读取 pagemap 的权限。
 
 ## 当前目录
 
@@ -21,12 +21,12 @@
 
 ## 编译
 
-先在仓库根目录准备[AgentENV 存储依赖](../dependencies/README.md)：
+先在仓库根目录准备[AgentENV 存储依赖](../../idaxfs/dependencies/README.md)：
 
 ```bash
 git submodule update --init baselines/AgentENV
-python3 incremental-dax/dependencies/prepare_agentenv.py
-cd incremental-dax
+python3 idaxfs/dependencies/prepare_agentenv.py
+cd idaxfs
 ```
 
 依赖包括 C/C++ 编译器、make、ninja、Python 3、busybox、cpio、e2fsprogs，以及 QEMU 和 rootfs 构建依赖。运行脚本使用系统 `/usr/bin/python3`，需要 Linux `os.memfd_create`。
@@ -71,11 +71,11 @@ IDAX 的 OverlayBD 依赖来自 `../baselines/AgentENV/storage/`，当前工作�
 
 | 补丁 | 内容 |
 | --- | --- |
-| [linux-build.patch](../linux/patches/linux-build.patch) | 驱动接入与构建配置 |
-| [linux-filesystem.patch](../linux/patches/linux-filesystem.patch) | ext4、DAX、文件缓存接口与布局变化 |
-| [linux-memory.patch](../linux/patches/linux-memory.patch) | folio、映射、页报告和并发状态 |
-| [kvm-source-mapping.patch](../linux/host-kvm/kvm-source-mapping.patch) | 来源缺页、提示和恢复 |
-| [qemu-idax.patch](../linux/patches/qemu-idax.patch) | 设备构建、QAPI、KVM 来源与窗口接口 |
+| [linux-build.patch](../../idaxfs/linux/patches/linux-build.patch) | 驱动接入与构建配置 |
+| [linux-filesystem.patch](../../idaxfs/linux/patches/linux-filesystem.patch) | ext4、DAX、文件缓存接口与布局变化 |
+| [linux-memory.patch](../../idaxfs/linux/patches/linux-memory.patch) | folio、映射、页报告和并发状态 |
+| [kvm-source-mapping.patch](../../idaxfs/linux/host-kvm/kvm-source-mapping.patch) | 来源缺页、提示和恢复 |
+| [qemu-idax.patch](../../idaxfs/linux/patches/qemu-idax.patch) | 设备构建、QAPI、KVM 来源与窗口接口 |
 
 准备过程接受上游或当前已准备内容，通过直接字节比较识别状态，可重复执行。此次补丁合并后，49 个上游文件与合并前逐字节一致；最新构建保存的 16 个接口文件也一致。核对记录（本地 `../results/maintenance/20261203-consolidation/patch-consolidation.json`）。
 
@@ -97,7 +97,7 @@ IDAX 的 OverlayBD 依赖来自 `../baselines/AgentENV/storage/`，当前工作�
 /usr/bin/python3 performance/scripts/core_agent_prepare.py --verify-only
 ```
 
-在全新构建完成且尚无 reference 的工作区，使用 `core_agent_prepare.py --freeze-current` 创建固定来源及测量副本；已有 reference 时，普通调用仅准备测量 hook 并核对生产文件。配置、文件元数据和内容采用直接字节比较。正式测量命令见[实验指南](../performance/TESTING.md)。
+在全新构建完成且尚无 reference 的工作区，使用 `core_agent_prepare.py --freeze-current` 创建固定来源及测量副本；已有 reference 时，普通调用仅准备测量 hook 并核对生产文件。配置、文件元数据和内容采用直接字节比较。正式测量命令见[实验指南](../../idaxfs/performance/TESTING.md)。
 
 ## 运行宿主与检查内核
 

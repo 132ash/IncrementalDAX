@@ -8,21 +8,21 @@
 
 | 文件 | 新增能力 |
 | --- | --- |
-| [orchestrator/sandbox/config.go](../../baselines/TrEnv-X/packages/orchestrator/sandbox/config.go) | 将模板中的 `checkpoint-*.ext4` hard link 到每个实例；`TRENVX_PRIVATE_UPPER_COPY=1` 时用 `cp --reflink=never --sparse=always` 为实例创建独立 upper |
-| [shared/hypervisor/ch.go](../../baselines/TrEnv-X/packages/shared/hypervisor/ch.go) | `ExtraPmemPaths` 将 checkpoint 层作为额外只读 pmem 设备附加到 VM |
-| [template-manager/build/runtime_config.go](../../baselines/TrEnv-X/packages/template-manager/build/runtime_config.go) | 增加 `dax_layer_paths`、`base_template_id` 和 `clone-template` 模式，复用基础镜像并挂接历史层 |
-| [template-manager/build/snapshot.go](../../baselines/TrEnv-X/packages/template-manager/build/snapshot.go) | 向 VM 配置传递 pmem 层并生成 `dax_layers=N` 内核参数 |
-| [template-manager/build/overlay-init](../../baselines/TrEnv-X/packages/template-manager/build/overlay-init) | 挂载 `/dev/pmem1..N` 为 `ro,dax=always`，将各层 `/delta` 按新到旧排列在基础 lower 前 |
+| [orchestrator/sandbox/config.go](../../../baselines/TrEnv-X/packages/orchestrator/sandbox/config.go) | 将模板中的 `checkpoint-*.ext4` hard link 到每个实例；`TRENVX_PRIVATE_UPPER_COPY=1` 时用 `cp --reflink=never --sparse=always` 为实例创建独立 upper |
+| [shared/hypervisor/ch.go](../../../baselines/TrEnv-X/packages/shared/hypervisor/ch.go) | `ExtraPmemPaths` 将 checkpoint 层作为额外只读 pmem 设备附加到 VM |
+| [template-manager/build/runtime_config.go](../../../baselines/TrEnv-X/packages/template-manager/build/runtime_config.go) | 增加 `dax_layer_paths`、`base_template_id` 和 `clone-template` 模式，复用基础镜像并挂接历史层 |
+| [template-manager/build/snapshot.go](../../../baselines/TrEnv-X/packages/template-manager/build/snapshot.go) | 向 VM 配置传递 pmem 层并生成 `dax_layers=N` 内核参数 |
+| [template-manager/build/overlay-init](../../../baselines/TrEnv-X/packages/template-manager/build/overlay-init) | 挂载 `/dev/pmem1..N` 为 `ro,dax=always`，将各层 `/delta` 按新到旧排列在基础 lower 前 |
 
 提交还包含 `scripts/cgexec` 的 gitlink，它是 host 辅助工具引用，不是 DAX 机制改动。部署应另行核验可用的 `cgexec`，不将这个引用视为 DAX 补丁。
 
 ## Exp2：提升已有实例状态
 
-[client.py](../../motivation/experiments/exp2-multi-rounds/systems/trenvx/client.py) 在每轮结束后清 guest cache、调用 `snapshot(delete=False)`，将最新 writable rootfs 与 VM snapshot 组合成临时模板，并修正 Cloud Hypervisor `config.json`、`state.json` 内嵌的磁盘和 pmem 绝对路径。基础 rootfs、upper 与 snapshot 文件均通过 `cp --reflink=auto` 复制，模板 ID 也同步更新。下一轮从该模板启动。**这里不会把历史 upper 转成 DAX 层**；临时模板在实验后清理。
+[client.py](../../../moti/experiments/exp2-multi-rounds/systems/trenvx/client.py) 在每轮结束后清 guest cache、调用 `snapshot(delete=False)`，将最新 writable rootfs 与 VM snapshot 组合成临时模板，并修正 Cloud Hypervisor `config.json`、`state.json` 内嵌的磁盘和 pmem 绝对路径。基础 rootfs、upper 与 snapshot 文件均通过 `cp --reflink=auto` 复制，模板 ID 也同步更新。下一轮从该模板启动。**这里不会把历史 upper 转成 DAX 层**；临时模板在实验后清理。
 
 ## Exp3：封存 checkpoint 为只读 DAX 层
 
-实现位于 [controller.py](../../motivation/experiments/exp3-RL-fork/controller.py) 和 [checkpoint_dax.py](../../motivation/experiments/exp3-RL-fork/checkpoint_dax.py)：
+实现位于 [controller.py](../../../moti/experiments/exp3-RL-fork/controller.py) 和 [checkpoint_dax.py](../../../moti/experiments/exp3-RL-fork/checkpoint_dax.py)：
 
 1. 在动作边界对父实例 `sync` 并清除 guest 文件缓存，单独打包 `/tmp`。
 2. 复制 writable 镜像，归档整个 OverlayFS upper，保留 whiteout、ownership、ACL 与 xattr。

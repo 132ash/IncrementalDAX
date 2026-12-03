@@ -230,8 +230,8 @@ GRPO 的保存和 restore 次数均为零。BPO 与并发 TVCache 都从一个 r
 
 | 入口 | 可以查看的内容 |
 | --- | --- |
-| [当前回放清单](fixtures/rl-rollout/) | 三个任务的全部路径、segment、命令及采样退出码 |
-| [原始采样目录](../../motivation/experiments/exp3-RL-fork/workloads/) | 任务目标、模型消息、原命令和输出 |
+| [当前回放清单](fixtures/rl-rollout) | 三个任务的全部路径、segment、命令及采样退出码 |
+| [原始采样目录](../../moti/experiments/exp3-RL-fork/workloads) | 任务目标、模型消息、原命令和输出 |
 | [轨迹调度器](scripts/rl_rollout.py) | 四条路径选择、最长公共前缀、BPO 时序、并发子树与计数规则 |
 | [guest 工具执行器](scripts/sparse_agent_guest.py) | 任务环境建立、命令执行、退出码、CPU 与工具输出采集 |
 | [逐工具记录](data/README.md) | 用 `sample_id、role、segment、step` 定位一条实际调用 |
