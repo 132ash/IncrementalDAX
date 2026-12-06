@@ -3,10 +3,10 @@
 执行依据：[Milestone 1 计划](../docs/sandbox/idax_firecracker_agentenv_m1_plan.md)。
 工作区独立保存移植实现，不覆盖 `idaxfs` 和 `baselines/AgentENV` 的现有改动。
 
-**P0–P4 已通过。** 入口是[完整反馈报告](docs/M1-report.md)和[构建/运行说明](docs/runbook.md)。
+**M1.5 优化与 P3/P4 回归已完成。** 最新入口是 [M1.5 完整报告](improvements/M1.5_fork/experiment/report.md)和[构建/运行说明](docs/runbook.md)，M1 基线保留在 [M1 报告](docs/M1-report.md)。
 四路 fork 的新增 32 MiB 文件全部 8192 页共享同一宿主 PFN；snapshot 独立恢复、pause 恢复、页复用和三个故障边界均通过。
 
-Xarray #6992 两轮对照中，IDAX 的物理 PFN 并集采样最大值中位数降低 37.4%、文件缓存并集降低 67.6%、cgroup 峰值降低 33.5%。三子 fork 就绪变慢至基线的 2.66×/3.41×；工具 CPU 基本持平。两侧使用同一 Firecracker/6.19.9、O_DIRECT，pool/DAMON/KSM 关闭。详见[原始样本与中位数](results/comparison.md)和[测量口径](docs/measurement.md)。
+Xarray #6992 正式两轮对照中，early/late 三子 fork 中位数为 **1101.70 / 657.62 ms**，较 M1 降低 **50.2% / 76.6%**；相对本轮 OverlayBD 分别为 +32.8% / −19.6%。early 剩余差距主要来自 capture。IDAX 的 PFN 并集绝对值较 M1 更低，本轮相对基线节省 36.5%，文件缓存节省 67.8%；snapshot/save 快 46.9%/52.6%，工具 CPU 高 1.1%。两侧使用同一 Firecracker/6.19.9、O_DIRECT，pool/DAMON/KSM/GC 关闭。详见[原始样本与中位数](results/comparison.md)和[测量口径](docs/measurement.md)。
 
 | 目录 | 内容 |
 | --- | --- |
@@ -23,4 +23,4 @@ Xarray #6992 两轮对照中，IDAX 的物理 PFN 并集采样最大值中位数
 
 默认 `storage_mode=overlaybd` 保留原路径，生成 `--mode idax` 配置启用新路径。当前物理宿主机缺少 KVM source-mapping 扩展，因此正式结果来自专用带补丁的嵌套 host；被测沙箱全部为 Firecracker。M1 的接口与来源寿命设计见[架构说明](docs/architecture.md)。
 
-下一阶段：[M1.5 fork 恢复就绪时延优化计划](improvements/M1.5_fork/idax_firecracker_m1_5_fork_latency_plan.md)。该计划随 M1 基线保存，尚未实施。
+M1.5 按[原计划](improvements/M1.5_fork/idax_firecracker_m1_5_fork_latency_plan.md)完成阶段观测、两项开关 A/B 与回归；实验脚本、时间线、结果和 M1 原始摘要保存在[独立实验目录](improvements/M1.5_fork/experiment/README.md)。

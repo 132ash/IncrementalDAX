@@ -1,0 +1,53 @@
+{
+  "phase": "P3",
+  "passed": true,
+  "run": "improvements/M1.5_fork/experiment/results/regression/runs/lab-20261206-101431/results/runs/p3-20261206-101449",
+  "steps": [
+    {
+      "report_then_reuse": true,
+      "bytes": 33554432,
+      "proven_reused_pages": 2304,
+      "zero_pages": 83707,
+      "skipped_zero_pages": 8965
+    },
+    {
+      "direct_fork": true,
+      "children": 4,
+      "new_source_shared_pages": 8192,
+      "write_isolation": true
+    },
+    {
+      "repository_snapshot": "01a24ada-7ecc-7fb0-8419-a8a88fdc812d",
+      "parent_deleted": true,
+      "restored": "01a24ada-902c-7e72-8754-710f32ff0d50",
+      "second_snapshot": "01a24ada-cb22-70c2-80fa-dd2609133fda"
+    },
+    {
+      "pause_stop_build_from_paused_state": true,
+      "old_pid_gone": true
+    },
+    {
+      "fault": "seal",
+      "terminal": true,
+      "no_snapshot_published": true
+    },
+    {
+      "fault": "root",
+      "terminal": true,
+      "no_snapshot_published": true
+    },
+    {
+      "fault": "ram",
+      "terminal": true,
+      "no_snapshot_published": true
+    }
+  ],
+  "fork_ns": 4397854758,
+  "lifecycle_passed": true,
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": [],
+    "new_native_server_fds": []
+  },
+  "host": "owned nested KVM host with IDAX source mapping"
+}

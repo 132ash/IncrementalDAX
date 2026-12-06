@@ -9,5 +9,11 @@
   "input_worktrees": "Current IDAX and AgentENV local modifications are preserved; see baseline.json",
   "body_io": "O_DIRECT (ioEngine=2); metadata buffered",
   "native_runtime": "One native process per sandbox; shared radix/body inodes",
-  "public_api": "SandboxBackend methods, aenv CLI and HTTP unchanged"
+  "public_api": "SandboxBackend methods, aenv CLI and HTTP unchanged",
+  "milestone": "M1.5",
+  "restore_defaults": {
+    "vsock_reconnect": "fast",
+    "prefault_budget_bytes": 131072
+  },
+  "restore_compatibility": "Original snapshot state schema and kernel/helper unchanged; optional restore-ready budget field added"
 }

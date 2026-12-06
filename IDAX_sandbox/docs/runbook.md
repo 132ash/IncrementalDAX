@@ -67,6 +67,16 @@ AgentENV 会缩减子进程 capabilities，因此所有运行路径的父目录�
 
 来源目录、工作目录和本机 snapshot repository 必须位于同一文件系统。跨文件系统 hardlink 返回 EXDEV，捕获/恢复失败，不复制来源来掩盖 inode 改变。M1 不支持服务重启后重建全局租约、跨节点迁移、IDAX 附加盘、pool、DAMON 或旧版本快照格式互通。
 
+## M1.5 恢复路径开关与独立实验
+
+实验入口及逐阶段时间线见 [M1.5 实验说明](../improvements/M1.5_fork/experiment/README.md)。`lab.py` / `benchmark.py` 的 `--output-dir` 可以把摘要和原始 runs 放入指定的 sandbox 子目录；`--test-script` 选择 sandbox 树内的实验脚本。`summarize.py --results-dir` 汇总该目录，不覆盖 M1 基线。
+
+- `IDAX_VSOCK_RECONNECT=fast`（默认）：捕获后重连采用短初始尝试预算与退避；`legacy` 恢复 M1 的 1 秒 status timeout 和 50 ms 固定重试。两者都必须完成事务/root generation 校验后才能解冻。
+- `IDAX_RESTORE_PREFAULT_BYTES=131072`（默认）：每 VM 恢复时最多同步预填 128 KiB，全部来源、窗口 VMA、hint 元数据仍恢复，剩余页按需加载。`16777216` 恢复原 16 MiB 上限，0 禁止同步预填；必须页对齐且不超过 16 MiB。
+- `IDAX_FORK_TIMELINE=/absolute/path.jsonl`：可选的跨进程 CLOCK_MONOTONIC 阶段记录，输出路径父目录必须已存在且可写。它只记录时间，未启用时不产生文件。
+
+这些变量在启动 AgentENV server 时设置，由 broker 继承；lab 内的专用实验脚本显式设置对照策略。修改 Firecracker 模块后重跑 `build-firecracker.sh`，修改 AgentENV 计时模块后重跑 `apply-agentenv.py` 与 server 构建；本轮未修改 guest helper，无需变更 tools 版本。
+
 ## 有针对性的内存单元测试
 
 ```bash

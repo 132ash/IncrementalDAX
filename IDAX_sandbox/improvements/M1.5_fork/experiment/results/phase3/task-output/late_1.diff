@@ -1,0 +1,55 @@
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+index 620f32f8..67abce04 100644
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -4178,6 +4178,7 @@ class Dataset(
+         variables.update(new_variables)
+ 
+         coord_names = set(new_variables) | self._coord_names
++        coord_names &= variables.keys()
+ 
+         return self._replace(variables, coord_names=coord_names, indexes=indexes)
+ 
+diff --git a/xarray/tests/test_dataset.py b/xarray/tests/test_dataset.py
+index fc2806c7..1e813740 100644
+--- a/xarray/tests/test_dataset.py
++++ b/xarray/tests/test_dataset.py
+@@ -3253,6 +3253,38 @@ class TestDataset:
+         with pytest.raises(ValueError, match=r".*not coordinates with an index"):
+             ds.reset_index("y")
+ 
++    def test_reset_index_drop(self) -> None:
++        # regression test for GH6992: dropping an index should also drop it
++        # from the coordinate names so that Dataset remains consistent
++        ds = Dataset(coords={"x": [1, 2, 3], "y": ("x", [4, 5, 6])}).set_index(
++            x="y"
++        )
++        actual = ds.reset_index("x", drop=True)
++        expected = Dataset(coords={"x": [1, 2, 3]})
++        assert_identical(actual, expected, check_default_indexes=False)
++        assert actual._coord_names == set(actual._variables)
++        assert len(actual.data_vars) == 0
++
++    def test_reset_index_drop_multiindex(self) -> None:
++        ds = create_test_multiindex()
++
++        # dropping the multi-index dimension coordinate keeps the single
++        # level coordinates (they become regular, non-index coordinates)
++        actual = ds.reset_index("x", drop=True)
++        assert actual._coord_names == set(actual._variables)
++        assert len(actual.data_vars) == 0
++        assert "x" not in actual._variables
++        assert "level_1" in actual._variables
++        assert "level_2" in actual._variables
++
++        # dropping a single level keeps the dimension coordinate and the
++        # remaining levels
++        actual = ds.reset_index("level_1", drop=True)
++        assert actual._coord_names == set(actual._variables)
++        assert "level_1" not in actual._variables
++        assert "x" in actual._variables
++        assert "level_2" in actual._variables
++
+     def test_reset_index_keep_attrs(self) -> None:
+         coord_1 = DataArray([1, 2], dims=["coord_1"], attrs={"attrs": True})
+         ds = Dataset({}, {"coord_1": coord_1})

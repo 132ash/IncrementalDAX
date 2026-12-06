@@ -1,0 +1,74 @@
+[
+  {
+    "phase": "p1",
+    "raw": "results/runs/lab-20261206-071544/results/runs/p1-20261206-071559/mapping-0.json",
+    "csv": "p1-mapping-0.csv",
+    "pages": 256,
+    "guest_inode": 46,
+    "byte_sum": 129601536
+  },
+  {
+    "phase": "p1",
+    "raw": "results/runs/lab-20261206-071544/results/runs/p1-20261206-071559/mapping-1.json",
+    "csv": "p1-mapping-1.csv",
+    "pages": 256,
+    "guest_inode": 46,
+    "byte_sum": 129601536
+  },
+  {
+    "phase": "p2",
+    "raw": "results/runs/lab-20261206-083354/results/runs/p2-20261206-083414/mapping-0.json",
+    "csv": "p2-mapping-0.csv",
+    "pages": 1218,
+    "guest_inode": 413,
+    "byte_sum": 460044386
+  },
+  {
+    "phase": "p2",
+    "raw": "results/runs/lab-20261206-083354/results/runs/p2-20261206-083414/mapping-1.json",
+    "csv": "p2-mapping-1.csv",
+    "pages": 1218,
+    "guest_inode": 413,
+    "byte_sum": 460044386
+  },
+  {
+    "phase": "p3",
+    "raw": "results/runs/lab-20261206-081652/results/runs/p3-20261206-081710/fork-chain-0.json",
+    "csv": "p3-fork-chain-0.csv",
+    "pages": 8192,
+    "guest_inode": 536,
+    "byte_sum": 4198039552
+  },
+  {
+    "phase": "p3",
+    "raw": "results/runs/lab-20261206-081652/results/runs/p3-20261206-081710/fork-chain-1.json",
+    "csv": "p3-fork-chain-1.csv",
+    "pages": 8192,
+    "guest_inode": 536,
+    "byte_sum": 4198039552
+  },
+  {
+    "phase": "p3",
+    "raw": "results/runs/lab-20261206-081652/results/runs/p3-20261206-081710/fork-chain-2.json",
+    "csv": "p3-fork-chain-2.csv",
+    "pages": 8192,
+    "guest_inode": 536,
+    "byte_sum": 4198039552
+  },
+  {
+    "phase": "p3",
+    "raw": "results/runs/lab-20261206-081652/results/runs/p3-20261206-081710/fork-chain-3.json",
+    "csv": "p3-fork-chain-3.csv",
+    "pages": 8192,
+    "guest_inode": 536,
+    "byte_sum": 4198039552
+  },
+  {
+    "phase": "p3",
+    "raw": "results/runs/lab-20261206-081652/results/runs/p3-20261206-081710/repository-chain.json",
+    "csv": "p3-repository-chain.csv",
+    "pages": 8192,
+    "guest_inode": 536,
+    "byte_sum": 4198039552
+  }
+]

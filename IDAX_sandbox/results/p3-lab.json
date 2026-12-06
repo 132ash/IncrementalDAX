@@ -1,14 +1,14 @@
 {
   "phase": "P3",
   "passed": true,
-  "run": "results/runs/lab-20261206-081652/results/runs/p3-20261206-081710",
+  "run": "improvements/M1.5_fork/experiment/results/regression/runs/lab-20261206-101431/results/runs/p3-20261206-101449",
   "steps": [
     {
       "report_then_reuse": true,
       "bytes": 33554432,
-      "proven_reused_pages": 2608,
-      "zero_pages": 84671,
-      "skipped_zero_pages": 10049
+      "proven_reused_pages": 2304,
+      "zero_pages": 83707,
+      "skipped_zero_pages": 8965
     },
     {
       "direct_fork": true,
@@ -17,10 +17,10 @@
       "write_isolation": true
     },
     {
-      "repository_snapshot": "01a24a6e-dbb3-76d3-9b9c-b1c6d21eb970",
+      "repository_snapshot": "01a24ada-7ecc-7fb0-8419-a8a88fdc812d",
       "parent_deleted": true,
-      "restored": "01a24a6e-f756-71b1-b772-d386790e1df5",
-      "second_snapshot": "01a24a6f-2eef-76c0-bc1e-47865377519d"
+      "restored": "01a24ada-902c-7e72-8754-710f32ff0d50",
+      "second_snapshot": "01a24ada-cb22-70c2-80fa-dd2609133fda"
     },
     {
       "pause_stop_build_from_paused_state": true,
@@ -42,7 +42,7 @@
       "no_snapshot_published": true
     }
   ],
-  "fork_ns": 3673398052,
+  "fork_ns": 4397854758,
   "lifecycle_passed": true,
   "cleanup": {
     "new_processes": [],

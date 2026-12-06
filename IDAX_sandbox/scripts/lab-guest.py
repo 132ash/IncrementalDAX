@@ -102,7 +102,8 @@ def main():
         if phase=='p4':
             shutil.copytree('/host/build/workload',ROOT/'build/workload')
             shutil.copytree('/host/src/measure',ROOT/'src/measure')
-        run(sys.executable, str(ROOT / f'tests/{phase}.py'))
+        test_script=sys.argv[2] if len(sys.argv)>2 and sys.argv[2] else None
+        run(sys.executable, str(Path('/host')/test_script if test_script else ROOT/f'tests/{phase}.py'))
         report = json.loads((ROOT / f'results/{phase}.json').read_text())
         assert report['passed'], report
         print('IDAX_LAB_PASS', flush=True)
@@ -113,7 +114,7 @@ def main():
             proxy.shutdown()
             if log:log.close()
         for source in (ROOT / 'results').rglob('*'):
-            if source.is_file() and source.suffix in ('.json','.log','.diff','.tar','.csv','.tsv'):
+            if source.is_file() and source.suffix in ('.json','.jsonl','.log','.diff','.tar','.csv','.tsv'):
                 target=Path('/out')/source.relative_to(ROOT)
                 target.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(source,target)

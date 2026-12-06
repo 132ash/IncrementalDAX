@@ -3,12 +3,15 @@
 from pathlib import Path
 import difflib
 import shutil
+import sys
 from agentenv_p3 import install as install_p3
 
 ROOT=Path(__file__).resolve().parents[1]
 TREE=ROOT/'vendor/agentenv'
 BASE=ROOT/'build/agentenv-integration-base'
 LAST=ROOT/'build/agentenv-integration-last'
+sys.path.insert(0, str(ROOT/'improvements/M1.5_fork/experiment/scripts'))
+from instrument_agentenv import install as install_timing
 
 
 def main():
@@ -163,6 +166,7 @@ def main():
 
         debug!("sandbox restored from snapshot config");''')
     install_p3(edit, edits)
+    install_timing(edit)
     patches=[]
     for name,changed in edits.items():
         (TREE/name).write_text(changed)
@@ -170,6 +174,7 @@ def main():
         original=(BASE/name).read_text()
         patches.extend(difflib.unified_diff(original.splitlines(True),changed.splitlines(True),fromfile='a/'+name,tofile='b/'+name))
     shutil.copy2(ROOT/'src/agentenv/idax.rs',TREE/base/'idax.rs')
+    shutil.copy2(ROOT/'src/agentenv/fork_timing.rs',TREE/base/'fork_timing.rs')
     (ROOT/'patches/agentenv.patch').write_text(''.join(patches))
 
 

@@ -19,17 +19,21 @@ def command(path, request, fd=None):
 
 class Guest:
     """Keep this connection alive from freeze through capture and thaw."""
-    def __init__(self, path):
+    def __init__(self, path, connect_timeout=2):
         self.stream = socket.socket(socket.AF_UNIX)
-        self.stream.settimeout(2)
-        self.stream.connect(str(path))
-        self.stream.sendall(b"CONNECT 10555\n")
-        self.reader = self.stream.makefile("rb")
-        reply = self.reader.readline(256)
-        if not reply.startswith(b"OK "):
+        self.reader = None
+        try:
+            self.stream.settimeout(connect_timeout)
+            self.stream.connect(str(path))
+            self.stream.sendall(b"CONNECT 10555\n")
+            self.reader = self.stream.makefile("rb")
+            reply = self.reader.readline(256)
+            if not reply.startswith(b"OK "):
+                raise RuntimeError(f"vsock connect: {reply!r}")
+            self.stream.settimeout(30)
+        except BaseException:
             self.close()
-            raise RuntimeError(f"vsock connect: {reply!r}")
-        self.stream.settimeout(30)
+            raise
 
     def call(self, op, **args):
         self.stream.sendall((json.dumps(dict(op=op, **args)) + "\n").encode())
@@ -41,7 +45,9 @@ class Guest:
         return result
 
     def close(self):
-        self.reader.close()
+        if self.reader is not None:
+            self.reader.close()
+            self.reader = None
         self.stream.close()
 
     def __enter__(self):

@@ -37,11 +37,12 @@
          "enableAudit": false,
 --- a/src/sandbox/firecracker/mod.rs
 +++ b/src/sandbox/firecracker/mod.rs
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  //! global [`ConfigManager`][crate::cfg::ConfigManager].
  
  mod config;
 +pub(crate) mod idax;
++mod fork_timing;
  mod connector;
  mod factory;
  mod instance;
@@ -154,7 +155,35 @@
      mem_ublk_device: Option<SharedMemDevice>,
      /// image.json path the memory device was opened with. Used as the device
      /// key to release held background downloads once envd is ready.
-@@ -529,6 +531,10 @@
+@@ -404,15 +406,19 @@
+         &mut self,
+         spec: &[SandboxForkSpec],
+     ) -> SandboxCaptureResult<Vec<SandboxForkResult>> {
++        let _fork = super::fork_timing::span(self.work_dir.path(), "fork_total");
++        let capture_span = super::fork_timing::span(self.work_dir.path(), "capture");
+         let snapshot_config = match FirecrackerSandbox::pause(self).await {
+             Ok(snapshot_config) => snapshot_config,
+             Err(error) => return self.recover_capture_failure("fork snapshot", error).await,
+         };
++        drop(capture_span);
+ 
+         FirecrackerSandbox::resume(self)
+             .await
+             .map_err(SandboxCaptureError::terminal)?;
+ 
++        let children_span = super::fork_timing::span(self.work_dir.path(), "children_construct");
+         let children = spec
+             .iter()
+             .map(|child| {
+@@ -440,6 +446,7 @@
+             })
+             .collect::<Vec<_>>();
+ 
++        drop(children_span);
+         let start_results = futures::future::join_all(children.into_iter().map(|child| {
+             async move {
+                 let mut child = child?;
+@@ -529,6 +536,10 @@
          operation: &'static str,
          error: anyhow::Error,
      ) -> SandboxCaptureResult<T> {
@@ -165,7 +194,15 @@
          let capture_error = SandboxCaptureError::from(error);
          if capture_error.is_terminal() {
              return Err(capture_error);
-@@ -954,6 +960,8 @@
+@@ -744,6 +755,7 @@
+     /// This should be called after `start_nowait()` if you want to interact with the sandbox.
+     #[tracing::instrument(skip(self))]
+     pub(crate) async fn wait_for_ready(&self) -> Result<()> {
++        let _ready = super::fork_timing::span(self.work_dir.path(), "child_envd_ready");
+         let Some(envd_instance) = self.envd_instance.as_ref() else {
+             return Err(anyhow::anyhow!("envd instance not initialized"));
+         };
+@@ -954,6 +966,8 @@
          &mut self,
          snapshot_dir: &Path,
      ) -> Result<(FirecrackerSnapshotConfig, FirecrackerSnapshotManifest)> {
@@ -174,7 +211,7 @@
          debug!(snapshot_dir = %snapshot_dir.display(), "pausing sandbox");
          if self.has_writable_persistent_volumes() {
              let envd = self
-@@ -962,13 +970,34 @@
+@@ -962,13 +976,34 @@
                  .context("cannot flush writable volumes because envd is not running")?;
              Self::sync_writable_volume_filesystems(envd).await?;
          }
@@ -210,7 +247,7 @@
          match snapshot_result {
              Ok(snapshot) => Ok(snapshot),
              Err(err) => {
-@@ -1028,7 +1057,9 @@
+@@ -1028,7 +1063,9 @@
              runtime_upper_mode: overlaybd::config::UpperMode::LogStructured,
          };
  
@@ -221,7 +258,7 @@
              let overlaybd_source = self
                  .launch
                  .common()
-@@ -1078,6 +1109,9 @@
+@@ -1078,6 +1115,9 @@
              .cloned()
              .collect::<Vec<_>>();
          let mut snapshot_common = self.launch.common().clone();
@@ -231,7 +268,7 @@
          snapshot_common.network_policy = self.current_network_policy.clone();
          snapshot_common.custom_extension_params = self.current_custom_extension_params.clone();
          snapshot_common.extra_drives = snapshot_extra_drives.clone();
-@@ -1113,6 +1147,7 @@
+@@ -1113,6 +1153,7 @@
              &manifest_extra_drives,
          )
          .context("build firecracker snapshot manifest")?;
@@ -239,7 +276,7 @@
          manifest.volume_drive_slots = snapshot_common.volume_drive_slots;
          manifest.physical_extra_drive_count = manifest_extra_drives.len();
  
-@@ -1147,6 +1182,9 @@
+@@ -1147,6 +1188,9 @@
          // `vm_state.bin` now represents this paused VM state. Any later
          // error aborts this direct snapshot attempt and is propagated to
          // the lifecycle caller for recovery.
@@ -249,9 +286,11 @@
          let dirty_ranges = self.fc_instance.get_dirty_memory_ranges().await?;
          convert_dirty_memory_to_overlaybd(
              firecracker_pid,
-@@ -1163,7 +1201,9 @@
+@@ -1162,8 +1206,11 @@
+     ///
      /// Use this when you want to keep the same sandbox instance.
      pub async fn resume(&self) -> Result<()> {
++        let _resume = super::fork_timing::span(self.work_dir.path(), "parent_resume_thaw");
          debug!("resuming paused sandbox in-place");
 -        self.fc_instance.resume().await
 +        self.fc_instance.resume().await?;
@@ -260,7 +299,7 @@
      }
  
      /// Resume a new sandbox instance from snapshot config.
-@@ -1186,6 +1226,8 @@
+@@ -1186,6 +1233,8 @@
          self.fc_instance
              .stop(self.runtime_policy.socket_timeout)
              .await?;
@@ -269,7 +308,7 @@
  
          // Clear envd instance
          if let Some(envd) = self.envd_instance.as_ref() {
-@@ -1476,7 +1518,8 @@
+@@ -1476,7 +1525,8 @@
      fn build(id: SandboxId, launch: LaunchMode) -> Result<Self> {
          let work_dir =
              create_firecracker_work_dir(launch.common().firecracker_work_base_dir.as_deref())?;
@@ -279,7 +318,7 @@
          let runtime_policy = launch.common().runtime_policy;
          let current_network_policy = launch.common().network_policy.clone();
          let current_custom_extension_params = launch.common().custom_extension_params.clone();
-@@ -1497,6 +1540,8 @@
+@@ -1497,6 +1547,8 @@
              current_custom_extension_params,
              envd_instance: None,
              rootfs_runtime: None,
@@ -288,7 +327,7 @@
              mem_ublk_device: None,
              mem_snapshot_image_config_path: None,
              rootfs_image_config_path: None,
-@@ -1520,6 +1565,16 @@
+@@ -1520,6 +1572,16 @@
          // relative path inside the work directory.
          self.link_tools_drive(&config.common, work_dir)?;
  
@@ -305,7 +344,7 @@
          // ── User image: overlaybd via ublk, writable, per-sandbox ──
          let user_image_symlink = work_dir.join(USER_ROOTFS_DRIVE_PATH);
          let global_cfg_path = global_config.ublk.overlaybd.global_config_path.clone();
-@@ -1565,6 +1620,8 @@
+@@ -1565,6 +1627,8 @@
          });
          self.current_rootfs_virtual_size = Some(runtime_device.actual_virtual_size);
  
@@ -314,7 +353,7 @@
          // ── Boot args: init=/init (tools drive has init baked in) ──
          let mut boot_args = config.boot_args.clone();
          // Tools drive contains /init; ensure boot args include init=/init.
-@@ -1683,7 +1740,9 @@
+@@ -1683,13 +1747,17 @@
              .await?;
          self.configure_microvm(&config, boot_args.as_deref(), &extra_drive_attachments)
              .await?;
@@ -324,7 +363,15 @@
          debug!("fresh sandbox started");
          Ok(())
      }
-@@ -1752,8 +1811,15 @@
+ 
+     #[tracing::instrument(skip(self, config))]
+     async fn start_resume(&mut self, config: FirecrackerSnapshotConfig) -> Result<()> {
++        let _child = super::fork_timing::span(self.work_dir.path(), "child_start_resume");
++        let storage_span = super::fork_timing::span(self.work_dir.path(), "child_storage_broker");
+         // NOTE: The virtio-balloon device is NOT configured here. Balloon state
+         // is part of vm_state.bin and is restored automatically by Firecracker.
+         // Snapshots taken before balloon support was added will simply not have
+@@ -1752,8 +1820,15 @@
          // ── Tools drive: symlink rootfs.ext4 → tools drive (read-only, from snapshot config) ──
          self.link_tools_drive(&config.common, fc_cwd)?;
  
@@ -342,16 +389,46 @@
              let user_image_symlink = fc_cwd.join(USER_ROOTFS_DRIVE_PATH);
              let global_cfg_path = global_config.ublk.overlaybd.global_config_path.clone();
              let runtime_dir = fc_cwd.join("overlaybd");
-@@ -1969,7 +2035,9 @@
+@@ -1831,6 +1906,8 @@
+             }
+         }
+ 
++        drop(storage_span);
++        let launch_span = super::fork_timing::span(self.work_dir.path(), "child_fc_launch");
+         // ── Network + Firecracker spawn ──
+         let needs_socket_wait = self.network_slot.is_none();
+         let interaction_ip = if let Some(slot) = self.network_slot.as_ref() {
+@@ -1920,6 +1997,8 @@
+ 
+         self.configure_logger(&config.common).await?;
+ 
++        drop(launch_span);
++        let load_span = super::fork_timing::span(self.work_dir.path(), "child_load_snapshot");
+         // Override the network interface to use the new tap0 in our namespace
+         let network_overrides = [("eth0", "tap0")];
+         self.fc_instance
+@@ -1932,6 +2011,7 @@
+             )
+             .await?;
+ 
++        drop(load_span);
+         // A volume absent from the source state was loaded as a placeholder.
+         // Replace and PATCH it once so Firecracker reopens the path and reports
+         // the real capacity. Existing volumes were bound before snapshot load.
+@@ -1969,8 +2049,12 @@
              .await
              .context("reconcile disk rate limiter on snapshot resume")?;
  
 +        if let Some(idax)=&self.idax_runtime { idax.call(serde_json::json!({"op":"restore-ready"})).await?; }
++        let resume_span = super::fork_timing::span(self.work_dir.path(), "child_resume_vsock_thaw");
          self.fc_instance.resume().await?;
+-
 +        if let Some(idax)=&self.idax_runtime { idax.call(serde_json::json!({"op":"thaw"})).await?; }
- 
++
++        drop(resume_span);
          debug!("sandbox restored from snapshot config");
          Ok(())
+     }
 --- a/src/sandbox/mod.rs
 +++ b/src/sandbox/mod.rs
 @@ -4,6 +4,7 @@

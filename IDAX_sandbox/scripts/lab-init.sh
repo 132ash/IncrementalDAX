@@ -15,7 +15,7 @@ ip link set lo up
 ip addr add 10.0.2.15/24 dev eth0
 ip route add default via 10.0.2.2
 echo 1 >/proc/sys/net/ipv4/ip_forward
-python3 /host/scripts/lab-guest.py "${1:-p1}"
+python3 /host/scripts/lab-guest.py "${1:-p1}" "${2:-}"
 if [[ $? != 0 ]]; then echo IDAX_LAB_FAIL; fi
 sync
 /bin/busybox poweroff -f

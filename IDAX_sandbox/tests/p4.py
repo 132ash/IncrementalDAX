@@ -128,7 +128,10 @@ def run_once(mode,round_number,output):
     cgroup=Path('/sys/fs/cgroup')/f'idax-m1-{mode}-{round_number}';cgroup.mkdir()
     server,log=start_service(mode,output,cgroup)
     before=processes();devices=set(Path('/dev').glob('ublkb*'));fds=native_server_fds()
-    owned=[];record=dict(mode=mode,round=round_number,actions=[],observations=[],fork_ns=[],passed=False)
+    owned=[];record=dict(mode=mode,round=round_number,actions=[],observations=[],fork_ns=[],fork_intervals=[],passed=False)
+    if mode=='idax':
+        record['vsock_reconnect']=os.environ.get('IDAX_VSOCK_RECONNECT','fast')
+        record['restore_prefault_budget_bytes']=int(os.environ.get('IDAX_RESTORE_PREFAULT_BYTES',str(128<<10)))
     try:
         started=time.monotonic_ns();parent=start();owned.append(parent)
         record['start_ns']=time.monotonic_ns()-started;install_trace(parent)
@@ -139,9 +142,12 @@ def run_once(mode,round_number,output):
                 started=time.monotonic_ns();snapshot=cli('snapshot','create',parent['sid']).splitlines()[0].split()[-1]
                 record['snapshot_ns']=time.monotonic_ns()-started;record['snapshot']=snapshot
             started=time.monotonic_ns();response=http('/sandboxes/'+parent['sid']+'/fork',{'count':3})
-            record['fork_ns'].append(time.monotonic_ns()-started)
+            ended=time.monotonic_ns()
+            record['fork_ns'].append(ended-started)
             children=[locate(r['sandbox']['sandboxID']) for r in response if r.get('sandbox')]
             owned.extend(children);assert len(children)==3,response
+            record['fork_intervals'].append(dict(generation=generation,start_ns=started,end_ns=ended,
+                parent_work=str(parent['work']),children=[str(c['work']) for c in children]))
             active=[parent,*children]
             record['observations'].append(observe(active,cgroup,output,generation+'-fork-ready'))
             def branch_run(index):

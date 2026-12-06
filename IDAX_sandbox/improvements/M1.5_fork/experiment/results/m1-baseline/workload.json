@@ -1,0 +1,16 @@
+{
+  "task": "pydata__xarray-6992",
+  "base_commit": "45c0a114e2b7b27b83c9618bc05b36afac82183c",
+  "agent": "frozen deepseek-chat tool trajectory",
+  "original": "moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork",
+  "commands_per_run": 104,
+  "groups": 4,
+  "maximum_concurrency": 4,
+  "branch_paths": 7,
+  "online_model_called": false,
+  "all_patches_byte_equal": true,
+  "exit_code_vectors_equal": true,
+  "nonzero_exit_commands_per_run": 26,
+  "pytest_count_vectors_equal": true,
+  "pytest_log_paths_compared": 22
+}

@@ -20,9 +20,15 @@ def run(*args, **kwargs):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--phase',choices=['p0','p1','p2','p3','p4'],default='p1')
+    parser.add_argument('--output-dir',type=Path,default=ROOT/'results')
+    parser.add_argument('--test-script',default='')
     args=parser.parse_args()
+    if args.test_script:
+        script=(ROOT/args.test_script).resolve()
+        assert script.is_file() and script.is_relative_to(ROOT), 'test script must be inside sandbox tree'
+        args.test_script=str(script.relative_to(ROOT))
     stamp = time.strftime('%Y%m%d-%H%M%S',time.gmtime())
-    output = ROOT / 'results/runs' / ('lab-'+stamp)
+    output = args.output_dir.resolve() / 'runs' / ('lab-'+stamp)
     output.mkdir(parents=True)
     work = ROOT / 'runtime' / ('lab-'+stamp)
     work.mkdir()
@@ -39,8 +45,8 @@ mount -t ext4 /dev/vda /newroot
 mkdir -p /newroot/host /newroot/out /newroot/mnt
 mount -t 9p -o trans=virtio,version=9p2000.L,ro host /newroot/host
 mount -t 9p -o trans=virtio,version=9p2000.L out /newroot/out
-exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE
-'''.replace('PHASE',args.phase))
+exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
+'''.replace('PHASE',args.phase).replace('TEST_SCRIPT',__import__('shlex').quote(args.test_script)))
     (initrd/'init').chmod(0o755)
     entries=['.']+[str(p.relative_to(initrd)) for p in sorted(initrd.rglob('*'))]
     with (work/'initrd.cpio').open('wb') as stream:
@@ -94,8 +100,8 @@ exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE
         report=json.loads((output/f'results/{args.phase}.json').read_text())
         report['run']=str(output.relative_to(ROOT))+'/'+report.get('run','results')
         report['host']='owned nested KVM host with IDAX source mapping'
-        (ROOT/f'results/{args.phase}-lab.json').write_text(json.dumps(report,indent=2)+'\n')
-        print(json.dumps(report,indent=2))
+        (args.output_dir/f'{args.phase}-lab.json').write_text(json.dumps(report,indent=2)+'\n')
+        print(json.dumps({k:v for k,v in report.items() if k!='runs'},indent=2))
         assert report['passed'], args.phase+' acceptance failed'
     finally:
         if process and process.poll() is None:

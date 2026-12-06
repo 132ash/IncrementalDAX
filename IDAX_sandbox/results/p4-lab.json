@@ -1,7 +1,7 @@
 {
   "phase": "P4",
   "passed": true,
-  "run": "results/runs/lab-20261206-082134/results/runs/p4-20261206-082152",
+  "run": "improvements/M1.5_fork/experiment/results/phase3/runs/lab-20261206-102252/results/runs/p4-20261206-102310",
   "task": "pydata__xarray-6992",
   "agent": "existing deepseek-chat tool trajectory replay",
   "concurrent_sandboxes": 4,
@@ -9,24 +9,47 @@
   "all_branch_patches_byte_equal": true,
   "tool_exit_codes_equal": true,
   "host": "owned nested KVM host with IDAX source mapping",
-  "raw_run": "results/runs/lab-20261206-082134/results/runs/p4-20261206-082152",
   "runs": [
     {
       "mode": "overlaybd",
       "round": 1,
       "fork_ns": [
-        783013226,
-        862255979
+        834128837,
+        886556832
+      ],
+      "fork_intervals": [
+        {
+          "generation": "early",
+          "start_ns": 107239170045,
+          "end_ns": 108073298882,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-e88RoA",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2zaoO4",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-GAirlM",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-I9DFi2"
+          ]
+        },
+        {
+          "generation": "late",
+          "start_ns": 159043621087,
+          "end_ns": 159930177919,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-e88RoA",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-7QehcI",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ozCoBL",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-6U4Ro0"
+          ]
+        }
       ],
       "passed": true,
-      "start_ns": 3522188783,
-      "snapshot_ns": 1886769673,
-      "snapshot": "01a24a74-080f-7661-bbb9-e30073e2c89c",
-      "tool_wall_seconds": 232.694209906,
-      "tool_cpu_seconds": 231.762,
-      "cgroup_memory_peak_bytes": 6270959616,
-      "physical_union_bytes": 5319241728,
-      "file_cache_union_bytes": 1132048384,
+      "start_ns": 3714518572,
+      "snapshot_ns": 1898989753,
+      "snapshot": "01a24ae3-291d-7403-a645-d36dbba6b5ed",
+      "tool_wall_seconds": 231.906546828,
+      "tool_cpu_seconds": 231.417118,
+      "cgroup_memory_peak_bytes": 6154264576,
+      "physical_union_bytes": 5220331520,
+      "file_cache_union_bytes": 1130536960,
       "cleanup": {
         "new_processes": [],
         "new_devices": [],
@@ -34,89 +57,89 @@
       },
       "capture_timings": [
         {
-          "prepare_pause_ns": 334262,
-          "pause_ns": 252904,
-          "prepare_ns": 81358,
-          "save_ns": 472430422,
-          "capture_ns": 472765604,
+          "prepare_pause_ns": 338975,
+          "pause_ns": 261417,
+          "prepare_ns": 77558,
+          "save_ns": 456730674,
+          "capture_ns": 457070471,
           "gc_enabled": false,
           "idax": null,
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a72-e9a6-7ea0-85e3-f488a00e8111/01a24a73-444f-7e12-bf70-6912f0dc141b/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae2-09dc-7d91-9d95-4975f8220061/01a24ae2-6402-73c2-be54-b0299b9ed786/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 466852,
-          "pause_ns": 349340,
-          "prepare_ns": 117512,
-          "save_ns": 544674443,
-          "capture_ns": 545142301,
+          "prepare_pause_ns": 478793,
+          "pause_ns": 348513,
+          "prepare_ns": 130280,
+          "save_ns": 551208606,
+          "capture_ns": 551688335,
           "gc_enabled": false,
           "idax": null,
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a72-e9a6-7ea0-85e3-f488a00e8111/01a24a74-05ed-75b0-86d9-51bfc4760372/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae2-09dc-7d91-9d95-4975f8220061/01a24ae3-26f5-7ea1-a2a6-ec7ef7649373/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 528896,
-          "pause_ns": 416764,
-          "prepare_ns": 112132,
-          "save_ns": 559786708,
-          "capture_ns": 560316376,
+          "prepare_pause_ns": 17351345,
+          "pause_ns": 390637,
+          "prepare_ns": 16960708,
+          "save_ns": 553082543,
+          "capture_ns": 570434746,
           "gc_enabled": false,
           "idax": null,
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a72-e9a6-7ea0-85e3-f488a00e8111/01a24a74-0d4a-75e1-8a56-6ff5a081297f/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae2-09dc-7d91-9d95-4975f8220061/01a24ae3-2e5e-74a1-9821-b24e8aee84f9/capture-timing.json"
         }
       ],
       "observations": [
         {
-          "physical_union_bytes": 933662720,
+          "physical_union_bytes": 858284032,
           "file_cache_union_bytes": 474218496,
           "regular_guest_cache_bytes": 474206208,
           "source_body_cache_bytes": 12288,
           "source_index_cache_bytes": 8192,
-          "cgroup_memory_peak_bytes": 1331949568,
-          "cgroup_memory_current_bytes": 1322160128,
+          "cgroup_memory_peak_bytes": 1259692032,
+          "cgroup_memory_current_bytes": 1244991488,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "prefix"
         },
         {
-          "physical_union_bytes": 2036572160,
-          "file_cache_union_bytes": 493953024,
-          "regular_guest_cache_bytes": 493920256,
+          "physical_union_bytes": 1897226240,
+          "file_cache_union_bytes": 494182400,
+          "regular_guest_cache_bytes": 494149632,
           "source_body_cache_bytes": 32768,
           "source_index_cache_bytes": 16384,
-          "cgroup_memory_peak_bytes": 2678296576,
-          "cgroup_memory_current_bytes": 2678296576,
+          "cgroup_memory_peak_bytes": 2541170688,
+          "cgroup_memory_current_bytes": 2540851200,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-fork-ready"
         },
         {
-          "physical_union_bytes": 3376959488,
-          "file_cache_union_bytes": 1132048384,
-          "regular_guest_cache_bytes": 1132015616,
+          "physical_union_bytes": 3330945024,
+          "file_cache_union_bytes": 1130536960,
+          "regular_guest_cache_bytes": 1130504192,
           "source_body_cache_bytes": 32768,
-          "source_index_cache_bytes": 98304,
-          "cgroup_memory_peak_bytes": 4281643008,
-          "cgroup_memory_current_bytes": 4273885184,
+          "source_index_cache_bytes": 94208,
+          "cgroup_memory_peak_bytes": 4274569216,
+          "cgroup_memory_current_bytes": 4254601216,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-tasks-complete"
         },
         {
-          "physical_union_bytes": 4294209536,
-          "file_cache_union_bytes": 622501888,
-          "regular_guest_cache_bytes": 609079296,
-          "source_body_cache_bytes": 13422592,
+          "physical_union_bytes": 4252213248,
+          "file_cache_union_bytes": 620564480,
+          "regular_guest_cache_bytes": 607186944,
+          "source_body_cache_bytes": 13377536,
           "source_index_cache_bytes": 32768,
-          "cgroup_memory_peak_bytes": 5048549376,
-          "cgroup_memory_current_bytes": 5038854144,
+          "cgroup_memory_peak_bytes": 5020753920,
+          "cgroup_memory_current_bytes": 5016621056,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-fork-ready"
         },
         {
-          "physical_union_bytes": 5319241728,
-          "file_cache_union_bytes": 881803264,
-          "regular_guest_cache_bytes": 868380672,
-          "source_body_cache_bytes": 13422592,
+          "physical_union_bytes": 5220331520,
+          "file_cache_union_bytes": 865718272,
+          "regular_guest_cache_bytes": 852340736,
+          "source_body_cache_bytes": 13377536,
           "source_index_cache_bytes": 32768,
-          "cgroup_memory_peak_bytes": 6270959616,
-          "cgroup_memory_current_bytes": 6233255936,
+          "cgroup_memory_peak_bytes": 6154264576,
+          "cgroup_memory_current_bytes": 6141083648,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-tasks-complete"
         }
@@ -260,18 +283,44 @@
       "mode": "idax",
       "round": 1,
       "fork_ns": [
-        2210671049,
-        2778090369
+        1017695365,
+        653319040
+      ],
+      "fork_intervals": [
+        {
+          "generation": "early",
+          "start_ns": 222947580281,
+          "end_ns": 223965275646,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-qN5aG3",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-W9NW8E",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Pl8GqY",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-cGO9u7"
+          ]
+        },
+        {
+          "generation": "late",
+          "start_ns": 272689175345,
+          "end_ns": 273342494385,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-qN5aG3",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-o1KaTs",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-jsPu23",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DFk0gb"
+          ]
+        }
       ],
       "passed": true,
-      "start_ns": 2656004528,
-      "snapshot_ns": 1209729551,
-      "snapshot": "01a24a75-d036-7fe1-a2cd-306426976119",
-      "tool_wall_seconds": 227.209266654,
-      "tool_cpu_seconds": 232.941519,
-      "cgroup_memory_peak_bytes": 4048777216,
-      "physical_union_bytes": 3225108480,
-      "file_cache_union_bytes": 367984640,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2686846536,
+      "snapshot_ns": 967092917,
+      "snapshot": "01a24ae4-e7f7-7de2-912a-6476c23a3e21",
+      "tool_wall_seconds": 227.806140963,
+      "tool_cpu_seconds": 233.211924,
+      "cgroup_memory_peak_bytes": 4120727552,
+      "physical_union_bytes": 3234455552,
+      "file_cache_union_bytes": 366100480,
       "cleanup": {
         "new_processes": [],
         "new_devices": [],
@@ -279,110 +328,110 @@
       },
       "capture_timings": [
         {
-          "prepare_pause_ns": 287438627,
-          "pause_ns": 340703,
-          "prepare_ns": 287097924,
-          "save_ns": 220246038,
-          "capture_ns": 507685189,
+          "prepare_pause_ns": 348409426,
+          "pause_ns": 340094,
+          "prepare_ns": 348069332,
+          "save_ns": 217844539,
+          "capture_ns": 566254562,
           "gc_enabled": false,
           "idax": {
-            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-0a4f-7190-a85b-2bcc952a3df1/idax/idax.json",
-            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-0a4f-7190-a85b-2bcc952a3df1/idax/image.json",
-            "freeze_ns": 138801552,
-            "seal_root_ns": 7695617,
-            "handoff_ns": 132738491,
-            "installed_pages": 11792
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-27ff-7143-b2c7-08be2723cbee/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-27ff-7143-b2c7-08be2723cbee/idax/image.json",
+            "freeze_ns": 149776534,
+            "seal_root_ns": 8745055,
+            "handoff_ns": 182331559,
+            "installed_pages": 11244
           },
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-0a4f-7190-a85b-2bcc952a3df1/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-27ff-7143-b2c7-08be2723cbee/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 290255097,
-          "pause_ns": 274830,
-          "prepare_ns": 289980267,
-          "save_ns": 252116001,
-          "capture_ns": 542371597,
+          "prepare_pause_ns": 102762601,
+          "pause_ns": 304476,
+          "prepare_ns": 102458125,
+          "save_ns": 249659689,
+          "capture_ns": 352422898,
           "gc_enabled": false,
           "idax": {
-            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-cdd5-73c2-b3d4-aef3ec514253/idax/idax.json",
-            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-cdd5-73c2-b3d4-aef3ec514253/idax/image.json",
-            "freeze_ns": 31489829,
-            "seal_root_ns": 7960420,
-            "handoff_ns": 243498799,
-            "installed_pages": 1927
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-e687-7d93-9772-cd481ae517fc/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-e687-7d93-9772-cd481ae517fc/idax/image.json",
+            "freeze_ns": 22569009,
+            "seal_root_ns": 6814496,
+            "handoff_ns": 65907748,
+            "installed_pages": 1928
           },
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-cdd5-73c2-b3d4-aef3ec514253/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-e687-7d93-9772-cd481ae517fc/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 48496697,
-          "pause_ns": 233094,
-          "prepare_ns": 48263603,
-          "save_ns": 244157695,
-          "capture_ns": 292654921,
+          "prepare_pause_ns": 48444819,
+          "pause_ns": 280275,
+          "prepare_ns": 48164544,
+          "save_ns": 245182022,
+          "capture_ns": 293627388,
           "gc_enabled": false,
           "idax": {
-            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-d28d-78c2-8460-da280d8604af/idax/idax.json",
-            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-d28d-78c2-8460-da280d8604af/idax/image.json",
-            "freeze_ns": 13274746,
-            "seal_root_ns": 5866525,
-            "handoff_ns": 23342640,
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-ea4c-7af3-8b08-fe7b863bf330/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-ea4c-7af3-8b08-fe7b863bf330/idax/image.json",
+            "freeze_ns": 13295345,
+            "seal_root_ns": 5882035,
+            "handoff_ns": 23007680,
             "installed_pages": 0
           },
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-d28d-78c2-8460-da280d8604af/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae3-e026-7a01-b37d-038c3278bbc5/01a24ae4-ea4c-7af3-8b08-fe7b863bf330/capture-timing.json"
         }
       ],
       "observations": [
         {
-          "physical_union_bytes": 661934080,
-          "file_cache_union_bytes": 241205248,
-          "regular_guest_cache_bytes": 72933376,
-          "source_body_cache_bytes": 168271872,
+          "physical_union_bytes": 658223104,
+          "file_cache_union_bytes": 241045504,
+          "regular_guest_cache_bytes": 70672384,
+          "source_body_cache_bytes": 170373120,
           "source_index_cache_bytes": 4042752,
-          "cgroup_memory_peak_bytes": 1064210432,
-          "cgroup_memory_current_bytes": 1064210432,
+          "cgroup_memory_peak_bytes": 1060691968,
+          "cgroup_memory_current_bytes": 1060687872,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "prefix"
         },
         {
-          "physical_union_bytes": 1343193088,
-          "file_cache_union_bytes": 216723456,
-          "regular_guest_cache_bytes": 35037184,
-          "source_body_cache_bytes": 181686272,
-          "source_index_cache_bytes": 4706304,
-          "cgroup_memory_peak_bytes": 1947045888,
-          "cgroup_memory_current_bytes": 1946771456,
+          "physical_union_bytes": 1323864064,
+          "file_cache_union_bytes": 207912960,
+          "regular_guest_cache_bytes": 35459072,
+          "source_body_cache_bytes": 172453888,
+          "source_index_cache_bytes": 4710400,
+          "cgroup_memory_peak_bytes": 1894014976,
+          "cgroup_memory_current_bytes": 1893216256,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-fork-ready"
         },
         {
-          "physical_union_bytes": 2264498176,
-          "file_cache_union_bytes": 367984640,
-          "regular_guest_cache_bytes": 91045888,
-          "source_body_cache_bytes": 276938752,
+          "physical_union_bytes": 2215755776,
+          "file_cache_union_bytes": 366100480,
+          "regular_guest_cache_bytes": 91107328,
+          "source_body_cache_bytes": 274993152,
           "source_index_cache_bytes": 4710400,
-          "cgroup_memory_peak_bytes": 3174100992,
-          "cgroup_memory_current_bytes": 3100319744,
+          "cgroup_memory_peak_bytes": 3033337856,
+          "cgroup_memory_current_bytes": 3012669440,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-tasks-complete"
         },
         {
-          "physical_union_bytes": 2446790656,
-          "file_cache_union_bytes": 319881216,
-          "regular_guest_cache_bytes": 39727104,
-          "source_body_cache_bytes": 280154112,
-          "source_index_cache_bytes": 5218304,
-          "cgroup_memory_peak_bytes": 3174100992,
-          "cgroup_memory_current_bytes": 3110195200,
+          "physical_union_bytes": 2440617984,
+          "file_cache_union_bytes": 315129856,
+          "regular_guest_cache_bytes": 40050688,
+          "source_body_cache_bytes": 275079168,
+          "source_index_cache_bytes": 5226496,
+          "cgroup_memory_peak_bytes": 3079954432,
+          "cgroup_memory_current_bytes": 3079327744,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-fork-ready"
         },
         {
-          "physical_union_bytes": 3225108480,
-          "file_cache_union_bytes": 345706496,
-          "regular_guest_cache_bytes": 57094144,
-          "source_body_cache_bytes": 288612352,
-          "source_index_cache_bytes": 5218304,
-          "cgroup_memory_peak_bytes": 4048777216,
-          "cgroup_memory_current_bytes": 4030406656,
+          "physical_union_bytes": 3234455552,
+          "file_cache_union_bytes": 343048192,
+          "regular_guest_cache_bytes": 56676352,
+          "source_body_cache_bytes": 286371840,
+          "source_index_cache_bytes": 5226496,
+          "cgroup_memory_peak_bytes": 4120727552,
+          "cgroup_memory_current_bytes": 4060102656,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-tasks-complete"
         }
@@ -526,18 +575,44 @@
       "mode": "idax",
       "round": 2,
       "fork_ns": [
-        2215855503,
-        2853013102
+        1185697142,
+        661917284
+      ],
+      "fork_intervals": [
+        {
+          "generation": "early",
+          "start_ns": 333761106981,
+          "end_ns": 334946804123,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-LUnZTM",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-3864Kn",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-TkV2L8",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-VVgBDW"
+          ]
+        },
+        {
+          "generation": "late",
+          "start_ns": 383949701856,
+          "end_ns": 384611619140,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-LUnZTM",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-KyVRsJ",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-R2YISW",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-0CDbkU"
+          ]
+        }
       ],
       "passed": true,
-      "start_ns": 2619008696,
-      "snapshot_ns": 1096981018,
-      "snapshot": "01a24a77-9046-7ba2-a062-567cfd7cae65",
-      "tool_wall_seconds": 228.874497423,
-      "tool_cpu_seconds": 234.044381,
-      "cgroup_memory_peak_bytes": 4291944448,
-      "physical_union_bytes": 3389022208,
-      "file_cache_union_bytes": 367448064,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2635049719,
+      "snapshot_ns": 979686500,
+      "snapshot": "01a24ae6-9a83-70f2-b37b-5122010d3a0c",
+      "tool_wall_seconds": 228.778597918,
+      "tool_cpu_seconds": 234.20216,
+      "cgroup_memory_peak_bytes": 4177817600,
+      "physical_union_bytes": 3280900096,
+      "file_cache_union_bytes": 365916160,
       "cleanup": {
         "new_processes": [],
         "new_devices": [],
@@ -545,110 +620,110 @@
       },
       "capture_timings": [
         {
-          "prepare_pause_ns": 252580395,
-          "pause_ns": 279290,
-          "prepare_ns": 252301105,
-          "save_ns": 256377000,
-          "capture_ns": 508957883,
+          "prepare_pause_ns": 521319601,
+          "pause_ns": 347875,
+          "prepare_ns": 520971726,
+          "save_ns": 234253130,
+          "capture_ns": 755573353,
           "gc_enabled": false,
           "idax": {
-            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a76-cbf9-7dc0-9634-2f303fa18115/idax/idax.json",
-            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a76-cbf9-7dc0-9634-2f303fa18115/idax/image.json",
-            "freeze_ns": 142218083,
-            "seal_root_ns": 7857562,
-            "handoff_ns": 95183088,
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae5-d8dc-7701-a699-99f34d29a25c/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae5-d8dc-7701-a699-99f34d29a25c/idax/image.json",
+            "freeze_ns": 149297454,
+            "seal_root_ns": 8570503,
+            "handoff_ns": 353966427,
             "installed_pages": 11793
           },
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a76-cbf9-7dc0-9634-2f303fa18115/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae5-d8dc-7701-a699-99f34d29a25c/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 105245245,
-          "pause_ns": 289140,
-          "prepare_ns": 104956105,
-          "save_ns": 266016172,
-          "capture_ns": 371261967,
+          "prepare_pause_ns": 92357972,
+          "pause_ns": 328128,
+          "prepare_ns": 92029844,
+          "save_ns": 256427970,
+          "capture_ns": 348786453,
           "gc_enabled": false,
           "idax": {
-            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-8e91-73d3-bcaf-e02adcca48e4/idax/idax.json",
-            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-8e91-73d3-bcaf-e02adcca48e4/idax/image.json",
-            "freeze_ns": 20069117,
-            "seal_root_ns": 8455707,
-            "handoff_ns": 69759046,
-            "installed_pages": 1931
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae6-9917-7631-a84d-27e6468d1316/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae6-9917-7631-a84d-27e6468d1316/idax/image.json",
+            "freeze_ns": 25587066,
+            "seal_root_ns": 7287218,
+            "handoff_ns": 53325575,
+            "installed_pages": 1927
           },
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-8e91-73d3-bcaf-e02adcca48e4/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae6-9917-7631-a84d-27e6468d1316/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 48727998,
-          "pause_ns": 274387,
-          "prepare_ns": 48453611,
-          "save_ns": 259157349,
-          "capture_ns": 307885863,
+          "prepare_pause_ns": 47572956,
+          "pause_ns": 299748,
+          "prepare_ns": 47273208,
+          "save_ns": 250871212,
+          "capture_ns": 298444734,
           "gc_enabled": false,
           "idax": {
-            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-92d9-7cf0-b22a-43df6c1547a3/idax/idax.json",
-            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-92d9-7cf0-b22a-43df6c1547a3/idax/image.json",
-            "freeze_ns": 13307084,
-            "seal_root_ns": 6263775,
-            "handoff_ns": 23118188,
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae6-9ce8-7d41-8474-dc278e6ba050/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae6-9ce8-7d41-8474-dc278e6ba050/idax/image.json",
+            "freeze_ns": 12764171,
+            "seal_root_ns": 6172394,
+            "handoff_ns": 22630927,
             "installed_pages": 0
           },
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-92d9-7cf0-b22a-43df6c1547a3/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae5-90bc-7872-8f2c-3a2fa6e79cae/01a24ae6-9ce8-7d41-8474-dc278e6ba050/capture-timing.json"
         }
       ],
       "observations": [
         {
-          "physical_union_bytes": 732459008,
-          "file_cache_union_bytes": 241434624,
+          "physical_union_bytes": 698400768,
+          "file_cache_union_bytes": 241287168,
           "regular_guest_cache_bytes": 72933376,
-          "source_body_cache_bytes": 168501248,
+          "source_body_cache_bytes": 168353792,
           "source_index_cache_bytes": 4042752,
-          "cgroup_memory_peak_bytes": 1135603712,
-          "cgroup_memory_current_bytes": 1135579136,
+          "cgroup_memory_peak_bytes": 1099571200,
+          "cgroup_memory_current_bytes": 1099571200,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "prefix"
         },
         {
-          "physical_union_bytes": 1462263808,
-          "file_cache_union_bytes": 217174016,
-          "regular_guest_cache_bytes": 35254272,
-          "source_body_cache_bytes": 181919744,
-          "source_index_cache_bytes": 4710400,
-          "cgroup_memory_peak_bytes": 2087350272,
-          "cgroup_memory_current_bytes": 2087084032,
+          "physical_union_bytes": 1376272384,
+          "file_cache_union_bytes": 207093760,
+          "regular_guest_cache_bytes": 35246080,
+          "source_body_cache_bytes": 171847680,
+          "source_index_cache_bytes": 4702208,
+          "cgroup_memory_peak_bytes": 1963462656,
+          "cgroup_memory_current_bytes": 1961852928,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-fork-ready"
         },
         {
-          "physical_union_bytes": 2373701632,
-          "file_cache_union_bytes": 367448064,
-          "regular_guest_cache_bytes": 90275840,
-          "source_body_cache_bytes": 277172224,
-          "source_index_cache_bytes": 4710400,
-          "cgroup_memory_peak_bytes": 3214954496,
-          "cgroup_memory_current_bytes": 3195088896,
+          "physical_union_bytes": 2305871872,
+          "file_cache_union_bytes": 365916160,
+          "regular_guest_cache_bytes": 91156480,
+          "source_body_cache_bytes": 274759680,
+          "source_index_cache_bytes": 4706304,
+          "cgroup_memory_peak_bytes": 3136462848,
+          "cgroup_memory_current_bytes": 3122081792,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-tasks-complete"
         },
         {
-          "physical_union_bytes": 2599604224,
-          "file_cache_union_bytes": 319213568,
-          "regular_guest_cache_bytes": 38809600,
-          "source_body_cache_bytes": 280403968,
-          "source_index_cache_bytes": 5218304,
-          "cgroup_memory_peak_bytes": 3284701184,
-          "cgroup_memory_current_bytes": 3284692992,
+          "physical_union_bytes": 2506235904,
+          "file_cache_union_bytes": 314396672,
+          "regular_guest_cache_bytes": 39550976,
+          "source_body_cache_bytes": 274845696,
+          "source_index_cache_bytes": 5210112,
+          "cgroup_memory_peak_bytes": 3169288192,
+          "cgroup_memory_current_bytes": 3163635712,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-fork-ready"
         },
         {
-          "physical_union_bytes": 3389022208,
-          "file_cache_union_bytes": 344276992,
-          "regular_guest_cache_bytes": 55414784,
-          "source_body_cache_bytes": 288862208,
-          "source_index_cache_bytes": 5218304,
-          "cgroup_memory_peak_bytes": 4291944448,
-          "cgroup_memory_current_bytes": 4245991424,
+          "physical_union_bytes": 3280900096,
+          "file_cache_union_bytes": 342982656,
+          "regular_guest_cache_bytes": 56844288,
+          "source_body_cache_bytes": 286138368,
+          "source_index_cache_bytes": 5210112,
+          "cgroup_memory_peak_bytes": 4177817600,
+          "cgroup_memory_current_bytes": 4120670208,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-tasks-complete"
         }
@@ -792,18 +867,42 @@
       "mode": "overlaybd",
       "round": 2,
       "fork_ns": [
-        878555153,
-        788525769
+        824439743,
+        749224838
+      ],
+      "fork_intervals": [
+        {
+          "generation": "early",
+          "start_ns": 443110039849,
+          "end_ns": 443934479592,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-fyFOEZ",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-WaBAAj",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-vhecRt",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-UoKoaa"
+          ]
+        },
+        {
+          "generation": "late",
+          "start_ns": 494568345147,
+          "end_ns": 495317569985,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-fyFOEZ",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-PsMk4v",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-gs6hJs",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-FmxZT9"
+          ]
+        }
       ],
       "passed": true,
-      "start_ns": 2466213188,
-      "snapshot_ns": 1862023768,
-      "snapshot": "01a24a79-4857-7c81-ac96-b40327a58b53",
-      "tool_wall_seconds": 229.676493613,
-      "tool_cpu_seconds": 233.174996,
-      "cgroup_memory_peak_bytes": 6272593920,
-      "physical_union_bytes": 5254254592,
-      "file_cache_union_bytes": 1139695616,
+      "start_ns": 2481407183,
+      "snapshot_ns": 1765740201,
+      "snapshot": "01a24ae8-4825-7530-8829-68252c21e180",
+      "tool_wall_seconds": 227.716131874,
+      "tool_cpu_seconds": 231.10647400000002,
+      "cgroup_memory_peak_bytes": 5930127360,
+      "physical_union_bytes": 5033271296,
+      "file_cache_union_bytes": 1143001088,
       "cleanup": {
         "new_processes": [],
         "new_devices": [],
@@ -811,89 +910,89 @@
       },
       "capture_timings": [
         {
-          "prepare_pause_ns": 368918,
-          "pause_ns": 283588,
-          "prepare_ns": 85330,
-          "save_ns": 480853568,
-          "capture_ns": 481223395,
+          "prepare_pause_ns": 383467,
+          "pause_ns": 283895,
+          "prepare_ns": 99572,
+          "save_ns": 443971925,
+          "capture_ns": 444356010,
           "gc_enabled": false,
           "idax": null,
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a78-4224-7270-96a2-079ab4072aae/01a24a78-84bd-79d0-bf4e-022fd1a89b97/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae7-42c4-7a61-beeb-9acaeaad3e12/01a24ae7-8401-7f91-ab7c-d3b84b59376e/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 472922,
-          "pause_ns": 347835,
-          "prepare_ns": 125087,
-          "save_ns": 540450988,
-          "capture_ns": 540924592,
+          "prepare_pause_ns": 457810,
+          "pause_ns": 334597,
+          "prepare_ns": 123213,
+          "save_ns": 516484284,
+          "capture_ns": 516942758,
           "gc_enabled": false,
           "idax": null,
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a78-4224-7270-96a2-079ab4072aae/01a24a79-463a-78d0-bce5-ed38398bf451/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae7-42c4-7a61-beeb-9acaeaad3e12/01a24ae8-461f-7821-9ff1-7ec0e1d8a3c4/capture-timing.json"
         },
         {
-          "prepare_pause_ns": 502348,
-          "pause_ns": 397985,
-          "prepare_ns": 104363,
-          "save_ns": 539966547,
-          "capture_ns": 540469905,
+          "prepare_pause_ns": 478086,
+          "pause_ns": 363093,
+          "prepare_ns": 114993,
+          "save_ns": 510820342,
+          "capture_ns": 511299320,
           "gc_enabled": false,
           "idax": null,
-          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a78-4224-7270-96a2-079ab4072aae/01a24a79-4d7e-7a32-ad76-b89ca0ec9401/capture-timing.json"
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ae7-42c4-7a61-beeb-9acaeaad3e12/01a24ae8-4d03-70d1-9de5-703c040d1414/capture-timing.json"
         }
       ],
       "observations": [
         {
-          "physical_union_bytes": 930562048,
+          "physical_union_bytes": 859643904,
           "file_cache_union_bytes": 474218496,
           "regular_guest_cache_bytes": 474206208,
           "source_body_cache_bytes": 12288,
           "source_index_cache_bytes": 8192,
-          "cgroup_memory_peak_bytes": 1319165952,
-          "cgroup_memory_current_bytes": 1319165952,
+          "cgroup_memory_peak_bytes": 1246765056,
+          "cgroup_memory_current_bytes": 1246765056,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "prefix"
         },
         {
-          "physical_union_bytes": 1985814528,
-          "file_cache_union_bytes": 494927872,
-          "regular_guest_cache_bytes": 494895104,
+          "physical_union_bytes": 1881591808,
+          "file_cache_union_bytes": 496234496,
+          "regular_guest_cache_bytes": 496201728,
           "source_body_cache_bytes": 32768,
           "source_index_cache_bytes": 16384,
-          "cgroup_memory_peak_bytes": 2628595712,
-          "cgroup_memory_current_bytes": 2628313088,
+          "cgroup_memory_peak_bytes": 2482585600,
+          "cgroup_memory_current_bytes": 2482053120,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-fork-ready"
         },
         {
-          "physical_union_bytes": 3319783424,
-          "file_cache_union_bytes": 1139695616,
-          "regular_guest_cache_bytes": 1139662848,
+          "physical_union_bytes": 3243765760,
+          "file_cache_union_bytes": 1143001088,
+          "regular_guest_cache_bytes": 1142968320,
           "source_body_cache_bytes": 32768,
-          "source_index_cache_bytes": 94208,
-          "cgroup_memory_peak_bytes": 4250890240,
-          "cgroup_memory_current_bytes": 4221427712,
+          "source_index_cache_bytes": 90112,
+          "cgroup_memory_peak_bytes": 4169895936,
+          "cgroup_memory_current_bytes": 4156993536,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "early-tasks-complete"
         },
         {
-          "physical_union_bytes": 4261560320,
-          "file_cache_union_bytes": 620531712,
-          "regular_guest_cache_bytes": 607158272,
-          "source_body_cache_bytes": 13373440,
+          "physical_union_bytes": 4091142144,
+          "file_cache_union_bytes": 620453888,
+          "regular_guest_cache_bytes": 607039488,
+          "source_body_cache_bytes": 13414400,
           "source_index_cache_bytes": 32768,
-          "cgroup_memory_peak_bytes": 5040185344,
-          "cgroup_memory_current_bytes": 5038153728,
+          "cgroup_memory_peak_bytes": 4869124096,
+          "cgroup_memory_current_bytes": 4860166144,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-fork-ready"
         },
         {
-          "physical_union_bytes": 5254254592,
-          "file_cache_union_bytes": 856035328,
-          "regular_guest_cache_bytes": 842661888,
-          "source_body_cache_bytes": 13373440,
+          "physical_union_bytes": 5033271296,
+          "file_cache_union_bytes": 875171840,
+          "regular_guest_cache_bytes": 861757440,
+          "source_body_cache_bytes": 13414400,
           "source_index_cache_bytes": 32768,
-          "cgroup_memory_peak_bytes": 6272593920,
-          "cgroup_memory_current_bytes": 6187765760,
+          "cgroup_memory_peak_bytes": 5930127360,
+          "cgroup_memory_current_bytes": 5902082048,
           "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
           "stage": "late-tasks-complete"
         }
@@ -1034,5 +1133,6 @@
       ]
     }
   ],
-  "pytest_count_vectors_equal": true
+  "pytest_count_vectors_equal": true,
+  "raw_run": "improvements/M1.5_fork/experiment/results/phase3/runs/lab-20261206-102252/results/runs/p4-20261206-102310"
 }

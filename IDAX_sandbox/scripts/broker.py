@@ -18,6 +18,7 @@ import time
 import uuid
 
 from control import Guest, command
+from fork_timing import span
 
 
 def atomic(path, value):
@@ -114,11 +115,13 @@ class Broker:
         self.device=self.work/'idax.sock';self.vsock=self.work/'idax.vsock'
         self.saved=None
         if config.get('restore'):
-            self.saved=clone_bundle(config['restore'],self.work/'idax-restored')
+            with span(self.work, 'broker_clone_bundle'):
+                self.saved=clone_bundle(config['restore'],self.work/'idax-restored')
             self.last_root=Path(self.saved['root'])
             self.bindings=self.saved['bindings']
         else:self.last_root=cached_base(config)
-        subprocess.run([config['native'],'native-init-hybrid',str(self.native_dir),str(config['size']),'--block-root',str(self.last_root)],check=True)
+        with span(self.work, 'broker_native_init'):
+            subprocess.run([config['native'],'native-init-hybrid',str(self.native_dir),str(config['size']),'--block-root',str(self.last_root)],check=True)
         self.log=(self.work/'native.log').open('wb')
         self.child=subprocess.Popen([config['native'],'native-serve',str(self.native_dir),'1'],stdout=self.log,stderr=subprocess.STDOUT)
         deadline=time.monotonic()+30
@@ -164,23 +167,42 @@ class Broker:
         self.root_payload=dict(root=value['root'],sources=sources,mutable=mutable)
         return self.root_payload
 
-    def connect(self):
+    def connect(self, *, reconnect=False):
         if self.guest:return
+        with span(self.work, 'broker_vsock_connect') as timing:
+            self.connect_inner(timing, reconnect)
+
+    def connect_inner(self, timing, reconnect):
         deadline=time.monotonic()+30
+        policy=os.environ.get('IDAX_VSOCK_RECONNECT','fast') if reconnect else 'legacy'
+        if policy not in ('legacy','fast'):raise ValueError('IDAX_VSOCK_RECONNECT must be legacy or fast')
+        fast=policy=='fast'
+        attempt_timeout=.02
+        delay=.002
+        timing.update(attempts=0,policy=policy,failures=[])
         while True:
+            timing['attempts']+=1
+            started=time.monotonic_ns();stage='handshake'
             try:
-                self.guest=Guest(self.vsock)
+                budget=min(attempt_timeout,max(.001,deadline-time.monotonic())) if fast else 2
+                self.guest=Guest(self.vsock,connect_timeout=budget)
+                stage='status'
                 # A new connection may race the guest's queued VSOCK reset.
                 # Retry a complete handshake/status, without changing freeze
                 # validity or thawing on timeout.
-                self.guest.stream.settimeout(1)
+                self.guest.stream.settimeout(budget if fast else 1)
                 self.guest.call('status')
                 self.guest.stream.settimeout(30)
                 return
-            except (OSError,ValueError,RuntimeError,EOFError):
+            except (OSError,ValueError,RuntimeError,EOFError) as error:
+                timing['failures'].append(dict(attempt=timing['attempts'],stage=stage,
+                    error=type(error).__name__,elapsed_ns=time.monotonic_ns()-started))
                 if self.guest:self.guest.close();self.guest=None
                 if time.monotonic()>deadline:raise
-                time.sleep(.05)
+                time.sleep(min(delay, max(0,deadline-time.monotonic())) if fast else .05)
+                if fast:
+                    attempt_timeout=min(attempt_timeout*2,.25)
+                    delay=min(delay*2,.02)
 
     def fresh(self):
         self.connect();self.tx=str(uuid.uuid4())
@@ -190,17 +212,25 @@ class Broker:
         return dict(ready=True,published_file_records=0)
 
     def prepare_restore(self):
-        for binding in self.bindings:
-            with open(binding['path'],'rb') as stream:
-                command(self.device,dict(binding,op='bind'),stream.fileno())
-        return command(self.device,dict(op='restore-ready'))
+        with span(self.work, 'child_bind_sources', sources=len(self.bindings)):
+            for binding in self.bindings:
+                with open(binding['path'],'rb') as stream:
+                    command(self.device,dict(binding,op='bind'),stream.fileno())
+        with span(self.work, 'child_restore_windows') as timing:
+            # Keep all VMA/hint metadata, but only prepare a small portion of
+            # previously accessed ranges synchronously. Remaining EPT entries
+            # fault on demand through the unchanged KVM source-hint path.
+            budget=int(os.environ.get('IDAX_RESTORE_PREFAULT_BYTES',str(128<<10)))
+            result=command(self.device,dict(op='restore-ready',prefault_budget_bytes=budget))
+            timing.update(result)
+            return result
 
     def thaw(self):
         # Firecracker prepares VSOCK for save by injecting a transport reset,
         # including in the parent. Reconnect only after the complete capture;
         # the helper explicitly revalidates the sealed root/transaction below.
         if self.guest:self.guest.close();self.guest=None
-        self.connect()
+        self.connect(reconnect=True)
         tx=self.tx or (self.saved and self.saved['tx'])
         status=self.guest.call('status')
         if status['frozen']:

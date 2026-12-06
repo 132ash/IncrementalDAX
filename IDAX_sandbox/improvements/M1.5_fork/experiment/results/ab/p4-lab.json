@@ -1,0 +1,4488 @@
+{
+  "phase": "M1.5 reconnect A/B",
+  "passed": true,
+  "run": "improvements/M1.5_fork/experiment/results/ab/runs/lab-20261206-100548/results/runs/reconnect-ab-20261206-100606",
+  "runs": [
+    {
+      "mode": "idax",
+      "round": 1,
+      "actions": [
+        {
+          "segment": "read_repo",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 1,
+              "wall_ns": 366038421,
+              "cpu_seconds": 0.267327
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8025935,
+              "cpu_seconds": 0.009070000000000022
+            },
+            {
+              "step": "003",
+              "exit_code": 127,
+              "wall_ns": 16771615,
+              "cpu_seconds": 0.013308000000000014
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 7758540,
+              "cpu_seconds": 0.0042560000000000375
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 64440692,
+              "cpu_seconds": 0.039991000000000027
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 33413185,
+              "cpu_seconds": 0.03303700000000001
+            }
+          ],
+          "wall_ns": 496448388,
+          "cpu_seconds": 0.366989
+        },
+        {
+          "segment": "trace_index_state",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 5823259813,
+              "cpu_seconds": 3.832173
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 16221950,
+              "cpu_seconds": 0.013340000000000574
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 5828704427,
+              "cpu_seconds": 5.265024
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 2170009326,
+              "cpu_seconds": 2.3206029999999993
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 8015573,
+              "cpu_seconds": 0.003839000000000148
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 9028175,
+              "cpu_seconds": 0.010882000000000502
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 2074717043,
+              "cpu_seconds": 2.2640909999999996
+            }
+          ],
+          "wall_ns": 15929956307,
+          "cpu_seconds": 13.709951999999998
+        },
+        {
+          "segment": "core_patch",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 16880405,
+              "cpu_seconds": 0.01434
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 16173203,
+              "cpu_seconds": 0.015338000000000001
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 64737592,
+              "cpu_seconds": 0.04352699999999999
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 2772129448,
+              "cpu_seconds": 2.946127
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 6231956938,
+              "cpu_seconds": 6.077991
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 5179763983,
+              "cpu_seconds": 5.316105
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 8075203,
+              "cpu_seconds": 0.0045269999999986155
+            },
+            {
+              "step": "008",
+              "exit_code": 1,
+              "wall_ns": 2169720639,
+              "cpu_seconds": 2.3415959999999982
+            },
+            {
+              "step": "009",
+              "exit_code": 0,
+              "wall_ns": 8046842,
+              "cpu_seconds": 0.005936999999998083
+            }
+          ],
+          "wall_ns": 16467484253,
+          "cpu_seconds": 16.765487999999998
+        },
+        {
+          "segment": "core_verify",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 1,
+              "wall_ns": 2921542865,
+              "cpu_seconds": 3.0767889999999998
+            },
+            {
+              "step": "002",
+              "exit_code": 1,
+              "wall_ns": 2170594581,
+              "cpu_seconds": 2.323308
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2121239301,
+              "cpu_seconds": 2.306846
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 2170664047,
+              "cpu_seconds": 2.3137169999999996
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 8285598844,
+              "cpu_seconds": 8.418621000000002
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 3322677466,
+              "cpu_seconds": 3.508807999999998
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 64401102,
+              "cpu_seconds": 0.041431000000001994
+            }
+          ],
+          "wall_ns": 21056718206,
+          "cpu_seconds": 21.989520000000002
+        },
+        {
+          "segment": "early_1_inspect",
+          "branch": "early_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 4791632165,
+              "cpu_seconds": 4.964436
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 19181433,
+              "cpu_seconds": 0.010091000000000072
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2223427498,
+              "cpu_seconds": 2.3827959999999995
+            },
+            {
+              "step": "004",
+              "exit_code": 141,
+              "wall_ns": 10963715,
+              "cpu_seconds": 0.010639000000000731
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2322750682,
+              "cpu_seconds": 2.503158999999999
+            }
+          ],
+          "wall_ns": 9367955493,
+          "cpu_seconds": 9.871120999999999
+        },
+        {
+          "segment": "early_1_finish",
+          "branch": "early_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 9518952,
+              "cpu_seconds": 0.00548
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 67675179,
+              "cpu_seconds": 0.0479
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2623028743,
+              "cpu_seconds": 2.7839609999999997
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 8638873892,
+              "cpu_seconds": 8.785995000000002
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 5680865593,
+              "cpu_seconds": 5.567761
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 8035604,
+              "cpu_seconds": 0.007000000000001005
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 4124940071,
+              "cpu_seconds": 4.283866999999997
+            }
+          ],
+          "wall_ns": 21152938034,
+          "cpu_seconds": 21.481964
+        },
+        {
+          "segment": "early_2_inspect",
+          "branch": "early_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 36940877,
+              "cpu_seconds": 0.031058999999999996
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 14707879,
+              "cpu_seconds": 0.011727999999999999
+            },
+            {
+              "step": "003",
+              "exit_code": 1,
+              "wall_ns": 4788056808,
+              "cpu_seconds": 4.958060000000001
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 18446511,
+              "cpu_seconds": 0.021727000000000718
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 9295560,
+              "cpu_seconds": 0.0073910000000005915
+            }
+          ],
+          "wall_ns": 4867447635,
+          "cpu_seconds": 5.029965000000001
+        },
+        {
+          "segment": "early_2_finish",
+          "branch": "early_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 9794129,
+              "cpu_seconds": 0.005280999999999999
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 17739412,
+              "cpu_seconds": 0.019056999999999998
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 65003083,
+              "cpu_seconds": 0.046388999999999986
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 2421990193,
+              "cpu_seconds": 2.571148
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 7035511493,
+              "cpu_seconds": 6.835025000000001
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 2170279909,
+              "cpu_seconds": 2.3175969999999992
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 10089697585,
+              "cpu_seconds": 10.235727
+            }
+          ],
+          "wall_ns": 21810015804,
+          "cpu_seconds": 22.030224
+        },
+        {
+          "segment": "early_3_inspect",
+          "branch": "early_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 38979563,
+              "cpu_seconds": 0.037007
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 22473052,
+              "cpu_seconds": 0.021764000000000002
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 10313158,
+              "cpu_seconds": 0.008962000000000005
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 4840662540,
+              "cpu_seconds": 5.0098460000000005
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 2374540435,
+              "cpu_seconds": 2.556068
+            }
+          ],
+          "wall_ns": 7286968748,
+          "cpu_seconds": 7.633647
+        },
+        {
+          "segment": "early_3_finish",
+          "branch": "early_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 10621096,
+              "cpu_seconds": 0.0060999999999999995
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 9392190,
+              "cpu_seconds": 0.007064999999999999
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 116536526,
+              "cpu_seconds": 0.08011199999999999
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 2424001379,
+              "cpu_seconds": 2.606746
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2221329981,
+              "cpu_seconds": 2.402477
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 2172661064,
+              "cpu_seconds": 2.3542650000000007
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 5629915329,
+              "cpu_seconds": 5.485826999999999
+            }
+          ],
+          "wall_ns": 12584457565,
+          "cpu_seconds": 12.942592
+        },
+        {
+          "segment": "backbone_finish",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 32550664,
+              "cpu_seconds": 0.021623
+            },
+            {
+              "step": "002",
+              "exit_code": 1,
+              "wall_ns": 5579972202,
+              "cpu_seconds": 5.754582
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2270668329,
+              "cpu_seconds": 2.412539999999999
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 65105084,
+              "cpu_seconds": 0.0415400000000008
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4526760276,
+              "cpu_seconds": 4.675386
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 5278797504,
+              "cpu_seconds": 5.424120000000001
+            }
+          ],
+          "wall_ns": 17753854059,
+          "cpu_seconds": 18.329791
+        },
+        {
+          "segment": "late_1_inspect",
+          "branch": "late_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 70815254,
+              "cpu_seconds": 0.048521
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 20661039,
+              "cpu_seconds": 0.01191699999999999
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 4390353979,
+              "cpu_seconds": 4.563733
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 2374178815,
+              "cpu_seconds": 2.5163699999999998
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2171601286,
+              "cpu_seconds": 2.3543220000000007
+            }
+          ],
+          "wall_ns": 9027610373,
+          "cpu_seconds": 9.494863000000002
+        },
+        {
+          "segment": "late_1_finish",
+          "branch": "late_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 9041965598,
+              "cpu_seconds": 9.41164
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8703680,
+              "cpu_seconds": 0.004510000000000458
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2171575943,
+              "cpu_seconds": 2.3301959999999986
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 65376290,
+              "cpu_seconds": 0.043356000000000616
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4777230945,
+              "cpu_seconds": 4.921994
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 2120566044,
+              "cpu_seconds": 2.303182999999997
+            }
+          ],
+          "wall_ns": 18185418500,
+          "cpu_seconds": 19.014878999999997
+        },
+        {
+          "segment": "late_2_inspect",
+          "branch": "late_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 121653040,
+              "cpu_seconds": 0.090348
+            },
+            {
+              "step": "002",
+              "exit_code": 1,
+              "wall_ns": 7999885924,
+              "cpu_seconds": 8.154929000000001
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2221776632,
+              "cpu_seconds": 2.3621659999999993
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 65880971,
+              "cpu_seconds": 0.04877000000000109
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4578263157,
+              "cpu_seconds": 4.733176000000002
+            }
+          ],
+          "wall_ns": 14987459724,
+          "cpu_seconds": 15.389389000000003
+        },
+        {
+          "segment": "late_2_finish",
+          "branch": "late_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 2170600734,
+              "cpu_seconds": 2.339099
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8357214,
+              "cpu_seconds": 0.00592699999999996
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 8496314,
+              "cpu_seconds": 0.004455000000000098
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 66206524,
+              "cpu_seconds": 0.041970000000000174
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 3474519192,
+              "cpu_seconds": 3.633846
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 4176685989,
+              "cpu_seconds": 4.3460160000000005
+            }
+          ],
+          "wall_ns": 9904865967,
+          "cpu_seconds": 10.371313
+        },
+        {
+          "segment": "late_3_inspect",
+          "branch": "late_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 1,
+              "wall_ns": 8104811654,
+              "cpu_seconds": 8.282567
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 9825823,
+              "cpu_seconds": 0.00879899999999978
+            },
+            {
+              "step": "003",
+              "exit_code": 1,
+              "wall_ns": 3975719517,
+              "cpu_seconds": 4.138099
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 66704225,
+              "cpu_seconds": 0.049104999999999066
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4628070261,
+              "cpu_seconds": 4.7747399999999995
+            }
+          ],
+          "wall_ns": 16785131480,
+          "cpu_seconds": 17.25331
+        },
+        {
+          "segment": "late_3_finish",
+          "branch": "late_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 2221912044,
+              "cpu_seconds": 2.396924
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8799040,
+              "cpu_seconds": 0.0046220000000001815
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 65572736,
+              "cpu_seconds": 0.04259199999999952
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 3525072639,
+              "cpu_seconds": 3.6736170000000006
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2272264354,
+              "cpu_seconds": 2.4540929999999994
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 4076681021,
+              "cpu_seconds": 4.264131
+            }
+          ],
+          "wall_ns": 12170301834,
+          "cpu_seconds": 12.835978999999998
+        }
+      ],
+      "observations": [
+        {
+          "physical_union_bytes": 664678400,
+          "file_cache_union_bytes": 241197056,
+          "regular_guest_cache_bytes": 72933376,
+          "source_body_cache_bytes": 168263680,
+          "source_index_cache_bytes": 4042752,
+          "body_io_fds": [
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 1070059520,
+          "cgroup_memory_current_bytes": 1066307584,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883994,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 168259584
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883986,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884003,
+              "resident_bytes": 8192
+            }
+          ],
+          "processes": [
+            {
+              "pid": 390,
+              "resident_pfn_bytes": 54915072
+            },
+            {
+              "pid": 419,
+              "resident_pfn_bytes": 11849728
+            },
+            {
+              "pid": 473,
+              "resident_pfn_bytes": 14962688
+            },
+            {
+              "pid": 475,
+              "resident_pfn_bytes": 16080896
+            },
+            {
+              "pid": 504,
+              "resident_pfn_bytes": 575496192
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix"
+        },
+        {
+          "physical_union_bytes": 1354502144,
+          "file_cache_union_bytes": 217100288,
+          "regular_guest_cache_bytes": 35237888,
+          "source_body_cache_bytes": 181862400,
+          "source_index_cache_bytes": 4718592,
+          "body_io_fds": [
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 596,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 596,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 596,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 597,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 597,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 597,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 598,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 598,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 598,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 1950490624,
+          "cgroup_memory_current_bytes": 1950490624,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-2-81a45b0e-eb7f-46fe-be9c-0df8e8207d73.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884036,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 180011008
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883986,
+              "resident_bytes": 1835008
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-2-81a45b0e-eb7f-46fe-be9c-0df8e8207d73.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884035,
+              "resident_bytes": 634880
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884033,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884034,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884061,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884074,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884075,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884064,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884080,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884083,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884065,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884081,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884082,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884039,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884044,
+              "resident_bytes": 408231936
+            }
+          ],
+          "processes": [
+            {
+              "pid": 390,
+              "resident_pfn_bytes": 60239872
+            },
+            {
+              "pid": 419,
+              "resident_pfn_bytes": 18010112
+            },
+            {
+              "pid": 473,
+              "resident_pfn_bytes": 15253504
+            },
+            {
+              "pid": 475,
+              "resident_pfn_bytes": 16605184
+            },
+            {
+              "pid": 504,
+              "resident_pfn_bytes": 578748416
+            },
+            {
+              "pid": 588,
+              "resident_pfn_bytes": 14925824
+            },
+            {
+              "pid": 590,
+              "resident_pfn_bytes": 14925824
+            },
+            {
+              "pid": 591,
+              "resident_pfn_bytes": 14901248
+            },
+            {
+              "pid": 596,
+              "resident_pfn_bytes": 12140544
+            },
+            {
+              "pid": 597,
+              "resident_pfn_bytes": 12165120
+            },
+            {
+              "pid": 598,
+              "resident_pfn_bytes": 12161024
+            },
+            {
+              "pid": 629,
+              "resident_pfn_bytes": 144621568
+            },
+            {
+              "pid": 641,
+              "resident_pfn_bytes": 146542592
+            },
+            {
+              "pid": 654,
+              "resident_pfn_bytes": 146083840
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-fork-ready"
+        },
+        {
+          "physical_union_bytes": 2241814528,
+          "file_cache_union_bytes": 368181248,
+          "regular_guest_cache_bytes": 91246592,
+          "source_body_cache_bytes": 276934656,
+          "source_index_cache_bytes": 4718592,
+          "body_io_fds": [
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 596,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 596,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 596,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 597,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 597,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 597,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 598,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 598,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 598,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 3072847872,
+          "cgroup_memory_current_bytes": 3047645184,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-2-81a45b0e-eb7f-46fe-be9c-0df8e8207d73.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884036,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 274976768
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883986,
+              "resident_bytes": 1941504
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-2-81a45b0e-eb7f-46fe-be9c-0df8e8207d73.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884035,
+              "resident_bytes": 634880
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884033,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884034,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884061,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884074,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884075,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884064,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884080,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884083,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884065,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884081,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884082,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884039,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884044,
+              "resident_bytes": 408231936
+            }
+          ],
+          "processes": [
+            {
+              "pid": 390,
+              "resident_pfn_bytes": 57708544
+            },
+            {
+              "pid": 419,
+              "resident_pfn_bytes": 18010112
+            },
+            {
+              "pid": 473,
+              "resident_pfn_bytes": 15253504
+            },
+            {
+              "pid": 475,
+              "resident_pfn_bytes": 17063936
+            },
+            {
+              "pid": 504,
+              "resident_pfn_bytes": 701579264
+            },
+            {
+              "pid": 588,
+              "resident_pfn_bytes": 14925824
+            },
+            {
+              "pid": 590,
+              "resident_pfn_bytes": 14925824
+            },
+            {
+              "pid": 591,
+              "resident_pfn_bytes": 14901248
+            },
+            {
+              "pid": 596,
+              "resident_pfn_bytes": 13176832
+            },
+            {
+              "pid": 597,
+              "resident_pfn_bytes": 13254656
+            },
+            {
+              "pid": 598,
+              "resident_pfn_bytes": 13180928
+            },
+            {
+              "pid": 629,
+              "resident_pfn_bytes": 630681600
+            },
+            {
+              "pid": 641,
+              "resident_pfn_bytes": 648376320
+            },
+            {
+              "pid": 654,
+              "resident_pfn_bytes": 571453440
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-tasks-complete"
+        },
+        {
+          "physical_union_bytes": 2432512000,
+          "file_cache_union_bytes": 318717952,
+          "regular_guest_cache_bytes": 38559744,
+          "source_body_cache_bytes": 280158208,
+          "source_index_cache_bytes": 5226496,
+          "body_io_fds": [
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-4-c2187977-8db9-4755-b1c2-a5df1d2138b7.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 3097112576,
+          "cgroup_memory_current_bytes": 3096846336,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-4-2635370d-af6c-4cbe-82ae-0bea30d38b77.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884092,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 276570112
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883986,
+              "resident_bytes": 1941504
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884033,
+              "resident_bytes": 1622016
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884055,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-2-81a45b0e-eb7f-46fe-be9c-0df8e8207d73.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884035,
+              "resident_bytes": 634880
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-3-393b4dc0-7d62-45db-804e-dbbfef222d27.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884057,
+              "resident_bytes": 483328
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-4-2635370d-af6c-4cbe-82ae-0bea30d38b77.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884091,
+              "resident_bytes": 16384
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-4-c2187977-8db9-4755-b1c2-a5df1d2138b7.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884089,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-4-c2187977-8db9-4755-b1c2-a5df1d2138b7.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884090,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884127,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884147,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884148,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884128,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884152,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884154,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884130,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884155,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884156,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884039,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884044,
+              "resident_bytes": 408231936
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7304-7333-be70-c0fc3df870f7/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884061,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7304-7333-be70-c0fc3df870f7/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884066,
+              "resident_bytes": 468111360
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7708-7191-ad76-bea052c68b79/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884095,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7708-7191-ad76-bea052c68b79/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884100,
+              "resident_bytes": 468127744
+            }
+          ],
+          "processes": [
+            {
+              "pid": 390,
+              "resident_pfn_bytes": 61546496
+            },
+            {
+              "pid": 419,
+              "resident_pfn_bytes": 19701760
+            },
+            {
+              "pid": 473,
+              "resident_pfn_bytes": 15257600
+            },
+            {
+              "pid": 475,
+              "resident_pfn_bytes": 17731584
+            },
+            {
+              "pid": 504,
+              "resident_pfn_bytes": 700489728
+            },
+            {
+              "pid": 897,
+              "resident_pfn_bytes": 14970880
+            },
+            {
+              "pid": 898,
+              "resident_pfn_bytes": 14979072
+            },
+            {
+              "pid": 899,
+              "resident_pfn_bytes": 15007744
+            },
+            {
+              "pid": 905,
+              "resident_pfn_bytes": 12169216
+            },
+            {
+              "pid": 906,
+              "resident_pfn_bytes": 11976704
+            },
+            {
+              "pid": 907,
+              "resident_pfn_bytes": 12095488
+            },
+            {
+              "pid": 927,
+              "resident_pfn_bytes": 152973312
+            },
+            {
+              "pid": 930,
+              "resident_pfn_bytes": 156561408
+            },
+            {
+              "pid": 931,
+              "resident_pfn_bytes": 156127232
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-fork-ready"
+        },
+        {
+          "physical_union_bytes": 3202011136,
+          "file_cache_union_bytes": 344051712,
+          "regular_guest_cache_bytes": 55435264,
+          "source_body_cache_bytes": 288616448,
+          "source_index_cache_bytes": 5226496,
+          "body_io_fds": [
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 475,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-4-c2187977-8db9-4755-b1c2-a5df1d2138b7.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 905,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 906,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 907,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 4107472896,
+          "cgroup_memory_current_bytes": 4035522560,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-4-2635370d-af6c-4cbe-82ae-0bea30d38b77.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884092,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 284434432
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883986,
+              "resident_bytes": 1941504
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-2-bc800398-380b-43e7-bdb7-940a318be6c7.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884033,
+              "resident_bytes": 2215936
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-3-a542d684-931a-4a68-a9d0-7281f7322f22.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884055,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-2-81a45b0e-eb7f-46fe-be9c-0df8e8207d73.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884035,
+              "resident_bytes": 634880
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-3-393b4dc0-7d62-45db-804e-dbbfef222d27.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884057,
+              "resident_bytes": 483328
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/index-4-2635370d-af6c-4cbe-82ae-0bea30d38b77.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884091,
+              "resident_bytes": 16384
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-4-c2187977-8db9-4755-b1c2-a5df1d2138b7.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884089,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp/native/upper-4-c2187977-8db9-4755-b1c2-a5df1d2138b7.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884090,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884127,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884147,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884148,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884128,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884152,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884154,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884130,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884155,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884156,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884039,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884044,
+              "resident_bytes": 408231936
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7304-7333-be70-c0fc3df870f7/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884061,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7304-7333-be70-c0fc3df870f7/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884066,
+              "resident_bytes": 468111360
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7708-7191-ad76-bea052c68b79/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884095,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7708-7191-ad76-bea052c68b79/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884100,
+              "resident_bytes": 468127744
+            }
+          ],
+          "processes": [
+            {
+              "pid": 390,
+              "resident_pfn_bytes": 59179008
+            },
+            {
+              "pid": 419,
+              "resident_pfn_bytes": 19701760
+            },
+            {
+              "pid": 473,
+              "resident_pfn_bytes": 15257600
+            },
+            {
+              "pid": 475,
+              "resident_pfn_bytes": 17731584
+            },
+            {
+              "pid": 504,
+              "resident_pfn_bytes": 714379264
+            },
+            {
+              "pid": 897,
+              "resident_pfn_bytes": 14970880
+            },
+            {
+              "pid": 898,
+              "resident_pfn_bytes": 14979072
+            },
+            {
+              "pid": 899,
+              "resident_pfn_bytes": 15007744
+            },
+            {
+              "pid": 905,
+              "resident_pfn_bytes": 12316672
+            },
+            {
+              "pid": 906,
+              "resident_pfn_bytes": 12124160
+            },
+            {
+              "pid": 907,
+              "resident_pfn_bytes": 12242944
+            },
+            {
+              "pid": 927,
+              "resident_pfn_bytes": 620752896
+            },
+            {
+              "pid": 930,
+              "resident_pfn_bytes": 618733568
+            },
+            {
+              "pid": 931,
+              "resident_pfn_bytes": 616001536
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-tasks-complete"
+        }
+      ],
+      "fork_ns": [
+        2522068469,
+        2984843206
+      ],
+      "fork_intervals": [
+        {
+          "generation": "early",
+          "start_ns": 102142193679,
+          "end_ns": 104664262148,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Mxqcry",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nCaTRv",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-QvqIvq"
+          ]
+        },
+        {
+          "generation": "late",
+          "start_ns": 153168376946,
+          "end_ns": 156153220152,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8ykTYp",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ewq7vH",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DM2Fpq",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Lb3fMQ"
+          ]
+        }
+      ],
+      "passed": true,
+      "start_ns": 3720120741,
+      "snapshot_ns": 1029623247,
+      "snapshot": "01a24ad3-74b8-7990-ae21-4cb96fe65ff2",
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 122991765,
+          "pause_ns": 328434,
+          "prepare_ns": 122663331,
+          "save_ns": 248013731,
+          "capture_ns": 371005996,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7304-7333-be70-c0fc3df870f7/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7304-7333-be70-c0fc3df870f7/idax/image.json",
+            "freeze_ns": 16808531,
+            "seal_root_ns": 7202447,
+            "handoff_ns": 92238615,
+            "installed_pages": 1929
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7304-7333-be70-c0fc3df870f7/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 48072009,
+          "pause_ns": 343717,
+          "prepare_ns": 47728292,
+          "save_ns": 242735711,
+          "capture_ns": 290808292,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7708-7191-ad76-bea052c68b79/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7708-7191-ad76-bea052c68b79/idax/image.json",
+            "freeze_ns": 12932577,
+            "seal_root_ns": 6070754,
+            "handoff_ns": 22715242,
+            "installed_pages": 0
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad3-7708-7191-ad76-bea052c68b79/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 669643509,
+          "pause_ns": 335218,
+          "prepare_ns": 669308291,
+          "save_ns": 220547620,
+          "capture_ns": 890191638,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/idax/image.json",
+            "freeze_ns": 156205879,
+            "seal_root_ns": 8640330,
+            "handoff_ns": 497671204,
+            "installed_pages": 11793
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad2-5803-77a3-8752-44f59e66806f/01a24ad2-afb7-7371-a7ff-696cc4800cf1/capture-timing.json"
+        }
+      ],
+      "tool_wall_seconds": 229.83503237,
+      "tool_cpu_seconds": 234.510986,
+      "cgroup_memory_peak_bytes": 4107472896,
+      "physical_union_bytes": 3202011136,
+      "file_cache_union_bytes": 368181248,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "reconnect_policy": "legacy"
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "actions": [
+        {
+          "segment": "read_repo",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 1,
+              "wall_ns": 416844470,
+              "cpu_seconds": 0.263399
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8096344,
+              "cpu_seconds": 0.008944000000000007
+            },
+            {
+              "step": "003",
+              "exit_code": 127,
+              "wall_ns": 16118196,
+              "cpu_seconds": 0.012090999999999963
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 7892274,
+              "cpu_seconds": 0.005045999999999967
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 31918606,
+              "cpu_seconds": 0.021990999999999955
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 32993042,
+              "cpu_seconds": 0.030365999999999976
+            }
+          ],
+          "wall_ns": 513862932,
+          "cpu_seconds": 0.34183699999999995
+        },
+        {
+          "segment": "trace_index_state",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 2220869392,
+              "cpu_seconds": 1.514295
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 16507298,
+              "cpu_seconds": 0.013928999999999858
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 6179402120,
+              "cpu_seconds": 5.635862999999999
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 2169568761,
+              "cpu_seconds": 2.323901
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 7988454,
+              "cpu_seconds": 0.0038530000000012166
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 8791530,
+              "cpu_seconds": 0.011705000000000076
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 2076490890,
+              "cpu_seconds": 2.2524920000000006
+            }
+          ],
+          "wall_ns": 12679618445,
+          "cpu_seconds": 11.756038
+        },
+        {
+          "segment": "core_patch",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 16528242,
+              "cpu_seconds": 0.013080999999999999
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 16250666,
+              "cpu_seconds": 0.01445
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 116324685,
+              "cpu_seconds": 0.06950200000000001
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 2721801579,
+              "cpu_seconds": 2.9097930000000005
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 6181561636,
+              "cpu_seconds": 6.048691999999999
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 5078900423,
+              "cpu_seconds": 5.221374000000001
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 8003826,
+              "cpu_seconds": 0.0038240000000007157
+            },
+            {
+              "step": "008",
+              "exit_code": 1,
+              "wall_ns": 2169705411,
+              "cpu_seconds": 2.327838000000001
+            },
+            {
+              "step": "009",
+              "exit_code": 0,
+              "wall_ns": 8244155,
+              "cpu_seconds": 0.006034999999998014
+            }
+          ],
+          "wall_ns": 16317320623,
+          "cpu_seconds": 16.614589
+        },
+        {
+          "segment": "core_verify",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 1,
+              "wall_ns": 3022041276,
+              "cpu_seconds": 3.1941640000000002
+            },
+            {
+              "step": "002",
+              "exit_code": 1,
+              "wall_ns": 2169805600,
+              "cpu_seconds": 2.333624
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2119607278,
+              "cpu_seconds": 2.305305
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 2219964503,
+              "cpu_seconds": 2.3917370000000013
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 8185579497,
+              "cpu_seconds": 8.361604999999997
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 3322106902,
+              "cpu_seconds": 3.496156000000002
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 64350983,
+              "cpu_seconds": 0.03973099999999885
+            }
+          ],
+          "wall_ns": 21103456039,
+          "cpu_seconds": 22.122322
+        },
+        {
+          "segment": "early_1_inspect",
+          "branch": "early_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 4844162261,
+              "cpu_seconds": 5.024486
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 18683985,
+              "cpu_seconds": 0.01106700000000016
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2222603498,
+              "cpu_seconds": 2.3666980000000004
+            },
+            {
+              "step": "004",
+              "exit_code": 141,
+              "wall_ns": 9053742,
+              "cpu_seconds": 0.009895999999999905
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2172148501,
+              "cpu_seconds": 2.3473040000000003
+            }
+          ],
+          "wall_ns": 9266651987,
+          "cpu_seconds": 9.759451000000002
+        },
+        {
+          "segment": "early_1_finish",
+          "branch": "early_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 9789476,
+              "cpu_seconds": 0.005101
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 65687947,
+              "cpu_seconds": 0.048284999999999995
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2221718097,
+              "cpu_seconds": 2.3653790000000003
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 8738623320,
+              "cpu_seconds": 8.879016
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 5681994615,
+              "cpu_seconds": 5.491927000000001
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 8152488,
+              "cpu_seconds": 0.005667999999996676
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 4225720475,
+              "cpu_seconds": 4.391541000000002
+            }
+          ],
+          "wall_ns": 20951686418,
+          "cpu_seconds": 21.186917
+        },
+        {
+          "segment": "early_2_inspect",
+          "branch": "early_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 36528592,
+              "cpu_seconds": 0.026482
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 20690148,
+              "cpu_seconds": 0.014004000000000006
+            },
+            {
+              "step": "003",
+              "exit_code": 1,
+              "wall_ns": 4790997233,
+              "cpu_seconds": 4.983999
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 18796789,
+              "cpu_seconds": 0.02341799999999994
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 9579822,
+              "cpu_seconds": 0.00804899999999975
+            }
+          ],
+          "wall_ns": 4876592584,
+          "cpu_seconds": 5.055952
+        },
+        {
+          "segment": "early_2_finish",
+          "branch": "early_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 8814283,
+              "cpu_seconds": 0.004216
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 17711052,
+              "cpu_seconds": 0.018758000000000004
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 65079131,
+              "cpu_seconds": 0.04794499999999999
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 2371365730,
+              "cpu_seconds": 2.5229090000000003
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 6836749496,
+              "cpu_seconds": 6.66272
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 2169863135,
+              "cpu_seconds": 2.3238109999999996
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 10041985684,
+              "cpu_seconds": 10.2038
+            }
+          ],
+          "wall_ns": 21511568511,
+          "cpu_seconds": 21.784159
+        },
+        {
+          "segment": "early_3_inspect",
+          "branch": "early_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 36321011,
+              "cpu_seconds": 0.035836
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 20012516,
+              "cpu_seconds": 0.019092
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 17969928,
+              "cpu_seconds": 0.011345000000000001
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 4892619796,
+              "cpu_seconds": 5.056875
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 2272295363,
+              "cpu_seconds": 2.450515
+            }
+          ],
+          "wall_ns": 7239218614,
+          "cpu_seconds": 7.573663
+        },
+        {
+          "segment": "early_3_finish",
+          "branch": "early_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 11058361,
+              "cpu_seconds": 0.006671999999999999
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 6654171,
+              "cpu_seconds": 0.007945
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 116597955,
+              "cpu_seconds": 0.07961099999999999
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 2220501030,
+              "cpu_seconds": 2.391628
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2421838771,
+              "cpu_seconds": 2.5957679999999996
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 2272989802,
+              "cpu_seconds": 2.438993
+            },
+            {
+              "step": "007",
+              "exit_code": 0,
+              "wall_ns": 5680853340,
+              "cpu_seconds": 5.546595999999999
+            }
+          ],
+          "wall_ns": 12730493430,
+          "cpu_seconds": 13.067212999999999
+        },
+        {
+          "segment": "backbone_finish",
+          "branch": "backbone",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 32693043,
+              "cpu_seconds": 0.027413999999999997
+            },
+            {
+              "step": "002",
+              "exit_code": 1,
+              "wall_ns": 5583264840,
+              "cpu_seconds": 5.737634999999999
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2220109124,
+              "cpu_seconds": 2.3741
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 64902317,
+              "cpu_seconds": 0.04203400000000057
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4475957903,
+              "cpu_seconds": 4.6214509999999995
+            },
+            {
+              "step": "006",
+              "exit_code": 1,
+              "wall_ns": 5529095927,
+              "cpu_seconds": 5.697421
+            }
+          ],
+          "wall_ns": 17906023154,
+          "cpu_seconds": 18.500055000000003
+        },
+        {
+          "segment": "late_1_inspect",
+          "branch": "late_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 35891123,
+              "cpu_seconds": 0.0318
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 18474432,
+              "cpu_seconds": 0.012326999999999998
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 4391256792,
+              "cpu_seconds": 4.530921
+            },
+            {
+              "step": "004",
+              "exit_code": 1,
+              "wall_ns": 2422934739,
+              "cpu_seconds": 2.5756570000000005
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2572230562,
+              "cpu_seconds": 2.723521999999999
+            }
+          ],
+          "wall_ns": 9440787648,
+          "cpu_seconds": 9.874227
+        },
+        {
+          "segment": "late_1_finish",
+          "branch": "late_1",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 8589929066,
+              "cpu_seconds": 8.973296
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8893471,
+              "cpu_seconds": 0.004929000000000405
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2119469054,
+              "cpu_seconds": 2.2974240000000012
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 64780311,
+              "cpu_seconds": 0.04125099999999993
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4476181090,
+              "cpu_seconds": 4.620626999999999
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 2119754599,
+              "cpu_seconds": 2.276548000000001
+            }
+          ],
+          "wall_ns": 17379007591,
+          "cpu_seconds": 18.214075
+        },
+        {
+          "segment": "late_2_inspect",
+          "branch": "late_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 121886204,
+              "cpu_seconds": 0.09832099999999999
+            },
+            {
+              "step": "002",
+              "exit_code": 1,
+              "wall_ns": 8102228074,
+              "cpu_seconds": 8.280023
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 2323101445,
+              "cpu_seconds": 2.4652449999999995
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 66749849,
+              "cpu_seconds": 0.044182000000001054
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4629538684,
+              "cpu_seconds": 4.773089
+            }
+          ],
+          "wall_ns": 15243504256,
+          "cpu_seconds": 15.66086
+        },
+        {
+          "segment": "late_2_finish",
+          "branch": "late_2",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 2170529028,
+              "cpu_seconds": 2.3268150000000003
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8749536,
+              "cpu_seconds": 0.0057569999999997346
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 8383214,
+              "cpu_seconds": 0.004209999999999936
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 66333451,
+              "cpu_seconds": 0.043144000000000404
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 3423093000,
+              "cpu_seconds": 3.590803
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 3825597468,
+              "cpu_seconds": 3.989329999999999
+            }
+          ],
+          "wall_ns": 9502685697,
+          "cpu_seconds": 9.960059
+        },
+        {
+          "segment": "late_3_inspect",
+          "branch": "late_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 1,
+              "wall_ns": 8204838512,
+              "cpu_seconds": 8.402973
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 9811555,
+              "cpu_seconds": 0.0084480000000009
+            },
+            {
+              "step": "003",
+              "exit_code": 1,
+              "wall_ns": 3877285026,
+              "cpu_seconds": 4.061354999999999
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 66149441,
+              "cpu_seconds": 0.048773999999998985
+            },
+            {
+              "step": "005",
+              "exit_code": 1,
+              "wall_ns": 4476845894,
+              "cpu_seconds": 4.648332000000002
+            }
+          ],
+          "wall_ns": 16634930428,
+          "cpu_seconds": 17.169882
+        },
+        {
+          "segment": "late_3_finish",
+          "branch": "late_3",
+          "actions": [
+            {
+              "step": "001",
+              "exit_code": 0,
+              "wall_ns": 2171615321,
+              "cpu_seconds": 2.353258
+            },
+            {
+              "step": "002",
+              "exit_code": 0,
+              "wall_ns": 8891510,
+              "cpu_seconds": 0.0048790000000003
+            },
+            {
+              "step": "003",
+              "exit_code": 0,
+              "wall_ns": 64400220,
+              "cpu_seconds": 0.04207499999999981
+            },
+            {
+              "step": "004",
+              "exit_code": 0,
+              "wall_ns": 3423222363,
+              "cpu_seconds": 3.5950620000000004
+            },
+            {
+              "step": "005",
+              "exit_code": 0,
+              "wall_ns": 2170034760,
+              "cpu_seconds": 2.324468
+            },
+            {
+              "step": "006",
+              "exit_code": 0,
+              "wall_ns": 4075786724,
+              "cpu_seconds": 4.248742
+            }
+          ],
+          "wall_ns": 11913950898,
+          "cpu_seconds": 12.568484
+        }
+      ],
+      "observations": [
+        {
+          "physical_union_bytes": 659050496,
+          "file_cache_union_bytes": 241442816,
+          "regular_guest_cache_bytes": 72933376,
+          "source_body_cache_bytes": 168509440,
+          "source_index_cache_bytes": 4042752,
+          "body_io_fds": [
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 1071591424,
+          "cgroup_memory_current_bytes": 1061093376,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883994,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/base.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 168505344
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-6bb85d09-d5b1-4c4c-8209-a7e19daf6d47/root.nodes",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884014,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884015,
+              "resident_bytes": 8192
+            }
+          ],
+          "processes": [
+            {
+              "pid": 1049,
+              "resident_pfn_bytes": 54931456
+            },
+            {
+              "pid": 1078,
+              "resident_pfn_bytes": 11788288
+            },
+            {
+              "pid": 1132,
+              "resident_pfn_bytes": 14970880
+            },
+            {
+              "pid": 1134,
+              "resident_pfn_bytes": 16187392
+            },
+            {
+              "pid": 1163,
+              "resident_pfn_bytes": 569823232
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix"
+        },
+        {
+          "physical_union_bytes": 1345826816,
+          "file_cache_union_bytes": 216928256,
+          "regular_guest_cache_bytes": 35000320,
+          "source_body_cache_bytes": 181927936,
+          "source_index_cache_bytes": 4710400,
+          "body_io_fds": [
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-2-30f677a4-d4ed-4322-af02-bda45b5fef9f.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1257,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1257,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1257,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1258,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1258,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1258,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1259,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1259,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1259,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 1870807040,
+          "cgroup_memory_current_bytes": 1867022336,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884081,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 180256768
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884014,
+              "resident_bytes": 1654784
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883989",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884047",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884047,
+              "resident_bytes": 626688
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884092,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884093,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884083,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884098,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884099,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884082,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884100,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884101,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/index-2-66720861-bbe0-4079-9b7f-4073b78b575d.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884050,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-2-30f677a4-d4ed-4322-af02-bda45b5fef9f.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884045,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-2-30f677a4-d4ed-4322-af02-bda45b5fef9f.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884046,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884057,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884062,
+              "resident_bytes": 412696576
+            }
+          ],
+          "processes": [
+            {
+              "pid": 1049,
+              "resident_pfn_bytes": 59920384
+            },
+            {
+              "pid": 1078,
+              "resident_pfn_bytes": 18046976
+            },
+            {
+              "pid": 1132,
+              "resident_pfn_bytes": 15171584
+            },
+            {
+              "pid": 1134,
+              "resident_pfn_bytes": 16658432
+            },
+            {
+              "pid": 1163,
+              "resident_pfn_bytes": 573071360
+            },
+            {
+              "pid": 1250,
+              "resident_pfn_bytes": 14983168
+            },
+            {
+              "pid": 1252,
+              "resident_pfn_bytes": 14954496
+            },
+            {
+              "pid": 1253,
+              "resident_pfn_bytes": 14938112
+            },
+            {
+              "pid": 1257,
+              "resident_pfn_bytes": 12218368
+            },
+            {
+              "pid": 1258,
+              "resident_pfn_bytes": 12062720
+            },
+            {
+              "pid": 1259,
+              "resident_pfn_bytes": 12193792
+            },
+            {
+              "pid": 1291,
+              "resident_pfn_bytes": 145670144
+            },
+            {
+              "pid": 1304,
+              "resident_pfn_bytes": 145920000
+            },
+            {
+              "pid": 1316,
+              "resident_pfn_bytes": 142544896
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-fork-ready"
+        },
+        {
+          "physical_union_bytes": 2173726720,
+          "file_cache_union_bytes": 367960064,
+          "regular_guest_cache_bytes": 90779648,
+          "source_body_cache_bytes": 277180416,
+          "source_index_cache_bytes": 4710400,
+          "body_io_fds": [
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-2-30f677a4-d4ed-4322-af02-bda45b5fef9f.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1257,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1257,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1257,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1258,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1258,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1258,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1259,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1259,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1259,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 2970808320,
+          "cgroup_memory_current_bytes": 2934579200,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884081,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883979",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 275222528
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884014",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884014,
+              "resident_bytes": 1941504
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2883989",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/idax-restored/source-64784-2884047",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884047,
+              "resident_bytes": 626688
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884092,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884093,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884083,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884098,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884099,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884082,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884100,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884101,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/index-2-66720861-bbe0-4079-9b7f-4073b78b575d.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884050,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-2-30f677a4-d4ed-4322-af02-bda45b5fef9f.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884045,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-2-30f677a4-d4ed-4322-af02-bda45b5fef9f.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884046,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884057,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884062,
+              "resident_bytes": 412696576
+            }
+          ],
+          "processes": [
+            {
+              "pid": 1049,
+              "resident_pfn_bytes": 57593856
+            },
+            {
+              "pid": 1078,
+              "resident_pfn_bytes": 18046976
+            },
+            {
+              "pid": 1132,
+              "resident_pfn_bytes": 15171584
+            },
+            {
+              "pid": 1134,
+              "resident_pfn_bytes": 17117184
+            },
+            {
+              "pid": 1163,
+              "resident_pfn_bytes": 699846656
+            },
+            {
+              "pid": 1250,
+              "resident_pfn_bytes": 14983168
+            },
+            {
+              "pid": 1252,
+              "resident_pfn_bytes": 14954496
+            },
+            {
+              "pid": 1253,
+              "resident_pfn_bytes": 14938112
+            },
+            {
+              "pid": 1257,
+              "resident_pfn_bytes": 13266944
+            },
+            {
+              "pid": 1258,
+              "resident_pfn_bytes": 13172736
+            },
+            {
+              "pid": 1259,
+              "resident_pfn_bytes": 13299712
+            },
+            {
+              "pid": 1291,
+              "resident_pfn_bytes": 606232576
+            },
+            {
+              "pid": 1304,
+              "resident_pfn_bytes": 574873600
+            },
+            {
+              "pid": 1316,
+              "resident_pfn_bytes": 600899584
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-tasks-complete"
+        },
+        {
+          "physical_union_bytes": 2477785088,
+          "file_cache_union_bytes": 319057920,
+          "regular_guest_cache_bytes": 38637568,
+          "source_body_cache_bytes": 280420352,
+          "source_index_cache_bytes": 5222400,
+          "body_io_fds": [
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-4-1bbdc863-44e3-4202-a4ce-b6b041beeb0e.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 3162488832,
+          "cgroup_memory_current_bytes": 3162222592,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884168,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 276815872
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884014,
+              "resident_bytes": 1941504
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884045,
+              "resident_bytes": 1638400
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884073,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883989",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884047",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884047,
+              "resident_bytes": 626688
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884075",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884075,
+              "resident_bytes": 487424
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884124",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884124,
+              "resident_bytes": 16384
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884194,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884195,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884169,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884205,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884206,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884171,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884198,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884202,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/index-4-2d43b010-4a95-469e-8e9d-a99a6158414b.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884125,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-4-1bbdc863-44e3-4202-a4ce-b6b041beeb0e.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884119,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-4-1bbdc863-44e3-4202-a4ce-b6b041beeb0e.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884120,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884057,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884062,
+              "resident_bytes": 412696576
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2896-7df2-b381-9facef21c900/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884079,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2896-7df2-b381-9facef21c900/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884084,
+              "resident_bytes": 488689664
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2ca3-7060-a066-080c079dbd27/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884128,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2ca3-7060-a066-080c079dbd27/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884136,
+              "resident_bytes": 488689664
+            }
+          ],
+          "processes": [
+            {
+              "pid": 1049,
+              "resident_pfn_bytes": 63008768
+            },
+            {
+              "pid": 1078,
+              "resident_pfn_bytes": 19161088
+            },
+            {
+              "pid": 1132,
+              "resident_pfn_bytes": 15278080
+            },
+            {
+              "pid": 1134,
+              "resident_pfn_bytes": 17764352
+            },
+            {
+              "pid": 1163,
+              "resident_pfn_bytes": 700407808
+            },
+            {
+              "pid": 1596,
+              "resident_pfn_bytes": 14991360
+            },
+            {
+              "pid": 1597,
+              "resident_pfn_bytes": 15011840
+            },
+            {
+              "pid": 1598,
+              "resident_pfn_bytes": 14983168
+            },
+            {
+              "pid": 1604,
+              "resident_pfn_bytes": 12189696
+            },
+            {
+              "pid": 1605,
+              "resident_pfn_bytes": 12120064
+            },
+            {
+              "pid": 1607,
+              "resident_pfn_bytes": 12156928
+            },
+            {
+              "pid": 1627,
+              "resident_pfn_bytes": 152190976
+            },
+            {
+              "pid": 1629,
+              "resident_pfn_bytes": 154714112
+            },
+            {
+              "pid": 1630,
+              "resident_pfn_bytes": 154693632
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-fork-ready"
+        },
+        {
+          "physical_union_bytes": 3247845376,
+          "file_cache_union_bytes": 344371200,
+          "regular_guest_cache_bytes": 55492608,
+          "source_body_cache_bytes": 288878592,
+          "source_index_cache_bytes": 5222400,
+          "body_io_fds": [
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1134,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-4-1bbdc863-44e3-4202-a4ce-b6b041beeb0e.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1604,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1605,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "flags": "02140000",
+              "direct": true
+            },
+            {
+              "pid": 1607,
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/native/upper.data",
+              "flags": "02140002",
+              "direct": true
+            }
+          ],
+          "cgroup_memory_peak_bytes": 4078145536,
+          "cgroup_memory_current_bytes": 4037869568,
+          "files": [
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884168,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883979",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2883979,
+              "resident_bytes": 284680192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884014",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884014,
+              "resident_bytes": 1941504
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884045",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884045,
+              "resident_bytes": 2232320
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884073",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884073,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2883989",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2883989,
+              "resident_bytes": 4030464
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884047",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884047,
+              "resident_bytes": 626688
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884075",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884075,
+              "resident_bytes": 487424
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/idax-restored/source-64784-2884124",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884124,
+              "resident_bytes": 16384
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884194,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884195,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884169,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884205,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884206,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/idax-restored/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884171,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/native/upper.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884198,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj/native/upper.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884202,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/index-4-2d43b010-4a95-469e-8e9d-a99a6158414b.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884125,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-4-1bbdc863-44e3-4202-a4ce-b6b041beeb0e.data",
+              "kind": "body",
+              "device": 64784,
+              "inode": 2884119,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe/native/upper-4-1bbdc863-44e3-4202-a4ce-b6b041beeb0e.index",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884120,
+              "resident_bytes": 8192
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884057,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884062,
+              "resident_bytes": 412696576
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2896-7df2-b381-9facef21c900/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884079,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2896-7df2-b381-9facef21c900/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884084,
+              "resident_bytes": 488689664
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2ca3-7060-a066-080c079dbd27/idax/root.json",
+              "kind": "index",
+              "device": 64784,
+              "inode": 2884128,
+              "resident_bytes": 4096
+            },
+            {
+              "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2ca3-7060-a066-080c079dbd27/mem_overlaybd/overlaybd.commit",
+              "kind": "ram",
+              "device": 64784,
+              "inode": 2884136,
+              "resident_bytes": 488689664
+            }
+          ],
+          "processes": [
+            {
+              "pid": 1049,
+              "resident_pfn_bytes": 58867712
+            },
+            {
+              "pid": 1078,
+              "resident_pfn_bytes": 19161088
+            },
+            {
+              "pid": 1132,
+              "resident_pfn_bytes": 15278080
+            },
+            {
+              "pid": 1134,
+              "resident_pfn_bytes": 17764352
+            },
+            {
+              "pid": 1163,
+              "resident_pfn_bytes": 749232128
+            },
+            {
+              "pid": 1596,
+              "resident_pfn_bytes": 14991360
+            },
+            {
+              "pid": 1597,
+              "resident_pfn_bytes": 15011840
+            },
+            {
+              "pid": 1598,
+              "resident_pfn_bytes": 14983168
+            },
+            {
+              "pid": 1604,
+              "resident_pfn_bytes": 12324864
+            },
+            {
+              "pid": 1605,
+              "resident_pfn_bytes": 12255232
+            },
+            {
+              "pid": 1607,
+              "resident_pfn_bytes": 12288000
+            },
+            {
+              "pid": 1627,
+              "resident_pfn_bytes": 612233216
+            },
+            {
+              "pid": 1629,
+              "resident_pfn_bytes": 604041216
+            },
+            {
+              "pid": 1630,
+              "resident_pfn_bytes": 608468992
+            }
+          ],
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-tasks-complete"
+        }
+      ],
+      "fork_ns": [
+        1266876747,
+        712543946
+      ],
+      "fork_intervals": [
+        {
+          "generation": "early",
+          "start_ns": 215724856729,
+          "end_ns": 216991733476,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dXNKWn",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2Xj9GF",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-HVz39V"
+          ]
+        },
+        {
+          "generation": "late",
+          "start_ns": 265194621062,
+          "end_ns": 265907165008,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-f6kFXe",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-S7Uvzv",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-CniXAN",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-X3oeoj"
+          ]
+        }
+      ],
+      "passed": true,
+      "start_ns": 2664769573,
+      "snapshot_ns": 1038400884,
+      "snapshot": "01a24ad5-2a36-7513-af7e-041a5ffd0f8b",
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 407321339,
+          "pause_ns": 382338,
+          "prepare_ns": 406939001,
+          "save_ns": 221991060,
+          "capture_ns": 629312937,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/idax/image.json",
+            "freeze_ns": 140676577,
+            "seal_root_ns": 8021728,
+            "handoff_ns": 252400849,
+            "installed_pages": 11793
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad4-6b65-7733-a848-1d42198b3b79/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 47246723,
+          "pause_ns": 290137,
+          "prepare_ns": 46956586,
+          "save_ns": 251344622,
+          "capture_ns": 298591890,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2ca3-7060-a066-080c079dbd27/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2ca3-7060-a066-080c079dbd27/idax/image.json",
+            "freeze_ns": 12509465,
+            "seal_root_ns": 6254180,
+            "handoff_ns": 22513332,
+            "installed_pages": 0
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2ca3-7060-a066-080c079dbd27/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 123233137,
+          "pause_ns": 311933,
+          "prepare_ns": 122921204,
+          "save_ns": 256989846,
+          "capture_ns": 380223566,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2896-7df2-b381-9facef21c900/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2896-7df2-b381-9facef21c900/idax/image.json",
+            "freeze_ns": 36501964,
+            "seal_root_ns": 8198272,
+            "handoff_ns": 72520305,
+            "installed_pages": 1927
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24ad4-26c8-75d0-bacb-343d600d0f16/01a24ad5-2896-7df2-b381-9facef21c900/capture-timing.json"
+        }
+      ],
+      "tool_wall_seconds": 225.211359255,
+      "tool_cpu_seconds": 231.20978300000002,
+      "cgroup_memory_peak_bytes": 4078145536,
+      "physical_union_bytes": 3247845376,
+      "file_cache_union_bytes": 367960064,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "reconnect_policy": "fast"
+    }
+  ],
+  "host": "owned nested KVM host with IDAX source mapping"
+}

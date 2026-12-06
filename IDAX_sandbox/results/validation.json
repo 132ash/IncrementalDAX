@@ -1,61 +1,64 @@
 {
-  "passed": true,
-  "recorded_at": "2026-12-06T16:38:27.594730+08:00",
+  "milestone": "M1.5",
+  "recorded_at": "2026-12-06T18:36:59.028218+08:00",
   "checks": {
-    "storage_build": {
-      "passed": true,
-      "log": "results/runs/setup/storage-delivery-build.log"
-    },
     "agentenv_build": {
       "passed": true,
-      "log": "results/runs/setup/agentenv-delivery-build.log"
-    },
-    "helper_build": {
-      "passed": true,
-      "log": "results/runs/setup/helper-delivery-build.log"
+      "log": "improvements/M1.5_fork/experiment/results/agentenv-build.log"
     },
     "firecracker_build": {
       "passed": true,
-      "log": "results/runs/setup/firecracker-delivery-build.log"
+      "log": "improvements/M1.5_fork/experiment/results/firecracker-build.log"
     },
     "ram_zero": {
       "passed": true,
-      "log": "results/runs/setup/ram-zero-test.log"
+      "log": "improvements/M1.5_fork/experiment/results/ram-zero-test.log"
     },
     "ram_image_offset": {
       "passed": true,
-      "log": "results/runs/setup/ram-offset-test.log"
+      "log": "improvements/M1.5_fork/experiment/results/ram-offset-test.log"
     },
-    "native_durability": {
+    "reconnect_contract": {
       "passed": true,
-      "log": "results/runs/setup/native-durability-test.log"
+      "log": "improvements/M1.5_fork/experiment/results/reconnect-tests.log"
     }
   },
+  "phases": {
+    "phase1": true,
+    "ab": true,
+    "budget-ab": true,
+    "regression": true,
+    "phase3": true
+  },
   "git_history": {
-    "revision": "dea72df414c7d04e15886cd8995439c93da65ba3",
-    "commits_checked": 54,
-    "unique_blobs": 2005,
-    "unique_blob_bytes": 21643060,
+    "revision": "9f242d4c63082aba08835f8d159bb15097b95ff3",
+    "commits_checked": 55,
+    "index_checked": false,
+    "unique_blobs": 2172,
+    "unique_blob_bytes": 26687907,
     "largest_blob_bytes": 662927,
     "violations": 0,
     "first_violations": []
   },
-  "new_files": {
-    "count": 99,
-    "largest_bytes": 551800,
-    "all_below_1_mib": true,
-    "scope": "Untracked non-ignored delivery files; existing Git history checked separately"
+  "delivery_files": {
+    "count": 115,
+    "largest_bytes": 551802,
+    "violations": []
   },
   "python_and_shell_syntax": true,
   "rustfmt": true,
-  "milestones": {
-    "p0": true,
-    "p1": true,
-    "p2": true,
-    "p3": true,
-    "p4": true
-  },
-  "documentation_links": true,
+  "diff_check": true,
   "source_identity": true,
-  "cleanup": true
+  "all_branch_patches_byte_equal": true,
+  "tool_exit_codes_equal": true,
+  "pytest_count_vectors_equal": true,
+  "verified_fast_reconnect_and_128k_budget_children": 12,
+  "cleanup": true,
+  "inherited_unchanged_checks": [
+    "M1 P0/P1/P2",
+    "native durable FLUSH/FUA"
+  ],
+  "passed": true,
+  "documentation_links": true,
+  "plot_preview": true
 }

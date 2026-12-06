@@ -738,12 +738,27 @@ impl Idax {
                 if !self.restoring {
                     return Err(invalid("not restoring"));
                 }
+                let restore_started = std::time::Instant::now();
+                let budget = if r.get("prefault_budget_bytes").is_some() {
+                    number(&r, "prefault_budget_bytes")?
+                } else {
+                    BUDGET
+                };
+                if budget > BUDGET || budget % PAGE != 0 {
+                    return Err(invalid(
+                        "restore prefault budget must be page aligned and <= 16 MiB",
+                    ));
+                }
+                let mut hint_ns = 0u64;
+                let mut window_map_ns = 0u64;
+                let mut prefault_ns = 0u64;
                 for b in self.state.bindings.iter().flatten() {
                     self.binding(b.index, b.generation)?;
                 }
                 let windows: Vec<_> = self.state.windows.values().cloned().collect();
-                let mut remaining = BUDGET;
+                let mut remaining = budget;
                 for h in self.state.hints.clone() {
+                    let hint_started = std::time::Instant::now();
                     let b = self.binding(h.index, h.generation)?;
                     if !inside(h.offset, h.length, b.offset, b.length)
                         || h.length > BUDGET
@@ -752,23 +767,35 @@ impl Idax {
                         return Err(invalid("restored hint coordinates"));
                     }
                     self.hint(h.index, h.generation, h.offset, h.length, 4)?;
+                    hint_ns += hint_started.elapsed().as_nanos() as u64;
                     let bytes = remaining.min(h.length).min(128 << 10);
                     if bytes > 0 {
+                        let prefault_started = std::time::Instant::now();
                         self.prefault(h.offset, bytes)?;
+                        prefault_ns += prefault_started.elapsed().as_nanos() as u64;
                         remaining -= bytes;
                     }
                 }
                 for w in windows {
+                    let map_started = std::time::Instant::now();
                     self.window_map(w.clone(), true)?;
+                    window_map_ns += map_started.elapsed().as_nanos() as u64;
                     let bytes = remaining.min(w.length).min(128 << 10);
                     if bytes > 0 {
+                        let prefault_started = std::time::Instant::now();
                         self.prefault(w.offset, bytes)?;
+                        prefault_ns += prefault_started.elapsed().as_nanos() as u64;
                         remaining -= bytes;
                     }
                 }
                 self.restoring = false;
                 self.quiesced = true;
-                return Ok(json!({"prefault_bytes":BUDGET-remaining,"budget_bytes":BUDGET}));
+                return Ok(
+                    json!({"prefault_bytes":budget-remaining,"budget_bytes":budget,
+                    "hint_count":self.state.hints.len(),"window_count":self.state.windows.len(),
+                    "hint_ns":hint_ns,"window_map_ns":window_map_ns,"prefault_ns":prefault_ns,
+                    "restore_ns":restore_started.elapsed().as_nanos() as u64}),
+                );
             }
             _ => return Err(invalid("unsupported IDAX control operation")),
         }

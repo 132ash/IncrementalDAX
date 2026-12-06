@@ -1,0 +1,2075 @@
+{
+  "clock": "CLOCK_MONOTONIC",
+  "aggregation": "Stage durations of the last child to finish; concurrent children are never summed.",
+  "source_run": "improvements/M1.5_fork/experiment/results/phase3/runs/lab-20261206-102252/results/runs/p4-20261206-102310",
+  "forks": [
+    {
+      "mode": "overlaybd",
+      "round": 1,
+      "generation": "early",
+      "total_ms": 834.128837,
+      "critical_child": 1,
+      "stages": {
+        "capture_ms": 457.362509,
+        "parent_resume_thaw_ms": 0.456949,
+        "child_storage_broker_ms": 68.124926,
+        "child_fc_launch_fd_ms": 120.924915,
+        "child_load_window_ms": 5.642934,
+        "child_resume_vsock_thaw_ms": 0.290859,
+        "child_envd_ready_ms": 166.755055,
+        "other_ms": 14.570690000000013
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2zaoO4",
+          "start_ms": 471.284,
+          "end_ms": 833.488407,
+          "stages": {
+            "child_storage_broker_ms": 68.124926,
+            "child_fc_launch_fd_ms": 120.924915,
+            "child_load_window_ms": 5.642934,
+            "child_resume_vsock_thaw_ms": 0.290859,
+            "child_envd_ready_ms": 166.755055
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 471.285552,
+              "end_ms": 539.410478
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 539.431346,
+              "end_ms": 660.356261
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 660.374536,
+              "end_ms": 666.01747
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 666.394135,
+              "end_ms": 666.684994
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 471.284,
+              "end_ms": 666.710769
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 666.733352,
+              "end_ms": 833.488407
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-GAirlM",
+          "start_ms": 471.384673,
+          "end_ms": 831.105066,
+          "stages": {
+            "child_storage_broker_ms": 99.510257,
+            "child_fc_launch_fd_ms": 89.543449,
+            "child_load_window_ms": 5.804445,
+            "child_resume_vsock_thaw_ms": 0.311998,
+            "child_envd_ready_ms": 164.169885
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 471.385086,
+              "end_ms": 570.895343
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 570.921812,
+              "end_ms": 660.465261
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 660.473474,
+              "end_ms": 666.277919
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 666.594509,
+              "end_ms": 666.906507
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 471.384673,
+              "end_ms": 666.91911
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 666.935181,
+              "end_ms": 831.105066
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-I9DFi2",
+          "start_ms": 471.459438,
+          "end_ms": 830.706356,
+          "stages": {
+            "child_storage_broker_ms": 133.679273,
+            "child_fc_launch_fd_ms": 55.362798,
+            "child_load_window_ms": 5.667898,
+            "child_resume_vsock_thaw_ms": 0.505939,
+            "child_envd_ready_ms": 163.649339
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 471.459826,
+              "end_ms": 605.139099
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 605.163534,
+              "end_ms": 660.526332
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 660.5331,
+              "end_ms": 666.200998
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 666.514796,
+              "end_ms": 667.020735
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 471.459438,
+              "end_ms": 667.043748
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 667.057017,
+              "end_ms": 830.706356
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.91518,
+          "end_ms": 458.277689
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 458.299366,
+          "end_ms": 458.756315
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 458.785867,
+          "end_ms": 471.228309
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.914728,
+          "end_ms": 833.514871
+        }
+      ]
+    },
+    {
+      "mode": "overlaybd",
+      "round": 1,
+      "generation": "late",
+      "total_ms": 886.556832,
+      "critical_child": 2,
+      "stages": {
+        "capture_ms": 570.547762,
+        "parent_resume_thaw_ms": 0.403225,
+        "child_storage_broker_ms": 69.890342,
+        "child_fc_launch_fd_ms": 14.854897,
+        "child_load_window_ms": 5.453082,
+        "child_resume_vsock_thaw_ms": 0.423183,
+        "child_envd_ready_ms": 220.808762,
+        "other_ms": 4.175578999999971
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-7QehcI",
+          "start_ms": 573.953976,
+          "end_ms": 883.034942,
+          "stages": {
+            "child_storage_broker_ms": 61.993394,
+            "child_fc_launch_fd_ms": 18.059681,
+            "child_load_window_ms": 5.952998,
+            "child_resume_vsock_thaw_ms": 0.246613,
+            "child_envd_ready_ms": 222.344386
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 573.954503,
+              "end_ms": 635.947897
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 635.967305,
+              "end_ms": 654.026986
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 654.042812,
+              "end_ms": 659.99581
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 660.397527,
+              "end_ms": 660.64414
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 573.953976,
+              "end_ms": 660.66985
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 660.690556,
+              "end_ms": 883.034942
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ozCoBL",
+          "start_ms": 574.043218,
+          "end_ms": 885.866459,
+          "stages": {
+            "child_storage_broker_ms": 69.890342,
+            "child_fc_launch_fd_ms": 14.854897,
+            "child_load_window_ms": 5.453082,
+            "child_resume_vsock_thaw_ms": 0.423183,
+            "child_envd_ready_ms": 220.808762
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 574.043605,
+              "end_ms": 643.933947
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 643.95538,
+              "end_ms": 658.810277
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 658.82781,
+              "end_ms": 664.280892
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 664.611612,
+              "end_ms": 665.034795
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 574.043218,
+              "end_ms": 665.046031
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 665.057697,
+              "end_ms": 885.866459
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-6U4Ro0",
+          "start_ms": 574.123852,
+          "end_ms": 881.342097,
+          "stages": {
+            "child_storage_broker_ms": 70.060049,
+            "child_fc_launch_fd_ms": 14.708963,
+            "child_load_window_ms": 5.158388,
+            "child_resume_vsock_thaw_ms": 0.315158,
+            "child_envd_ready_ms": 216.498072
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 574.12429,
+              "end_ms": 644.184339
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 644.197227,
+              "end_ms": 658.90619
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 658.914182,
+              "end_ms": 664.07257
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 664.482892,
+              "end_ms": 664.79805
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 574.123852,
+              "end_ms": 664.826124
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 664.844025,
+              "end_ms": 881.342097
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.740357,
+          "end_ms": 571.288119
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 571.311142,
+          "end_ms": 571.714367
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 571.745812,
+          "end_ms": 573.900474
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.739948,
+          "end_ms": 885.903212
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "generation": "early",
+      "total_ms": 1017.695365,
+      "critical_child": 3,
+      "stages": {
+        "capture_ms": 566.5571,
+        "parent_resume_thaw_ms": 16.858916,
+        "child_storage_broker_ms": 116.458293,
+        "child_fc_launch_fd_ms": 57.589826,
+        "child_load_window_ms": 12.282361,
+        "child_resume_vsock_thaw_ms": 118.268353,
+        "child_envd_ready_ms": 126.815442,
+        "other_ms": 2.8650740000000496
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-W9NW8E",
+          "start_ms": 584.509003,
+          "end_ms": 1016.155238,
+          "stages": {
+            "child_storage_broker_ms": 84.988985,
+            "child_fc_launch_fd_ms": 90.426728,
+            "child_load_window_ms": 11.04912,
+            "child_resume_vsock_thaw_ms": 115.882417,
+            "child_envd_ready_ms": 128.46553
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 629.18598,
+              "end_ms": 635.562063
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 635.65801,
+              "end_ms": 643.532774
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 584.509327,
+              "end_ms": 669.498312
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 669.517751,
+              "end_ms": 758.396377
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 758.432547,
+              "end_ms": 766.472052
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 767.068703,
+              "end_ms": 768.616805,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 768.660535,
+              "end_ms": 771.67015,
+              "budget_bytes": 131072,
+              "hint_count": 166,
+              "hint_ns": 141533,
+              "prefault_bytes": 131072,
+              "prefault_ns": 2770430,
+              "restore_ns": 2929603,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 772.243779,
+              "end_ms": 872.792998,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20181384
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "EOFError",
+                  "elapsed_ns": 43299082
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 771.759608,
+              "end_ms": 887.642025
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 584.509003,
+              "end_ms": 887.670444
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 887.689708,
+              "end_ms": 1016.155238
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Pl8GqY",
+          "start_ms": 584.689384,
+          "end_ms": 1012.706918,
+          "stages": {
+            "child_storage_broker_ms": 137.107218,
+            "child_fc_launch_fd_ms": 37.839737,
+            "child_load_window_ms": 11.440021,
+            "child_resume_vsock_thaw_ms": 117.436558,
+            "child_envd_ready_ms": 123.458
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 629.146825,
+              "end_ms": 635.111345
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 635.182019,
+              "end_ms": 643.057758
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 584.689789,
+              "end_ms": 721.797007
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 721.81076,
+              "end_ms": 758.145111
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 758.167028,
+              "end_ms": 766.705718
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 767.232204,
+              "end_ms": 768.73759,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 768.777674,
+              "end_ms": 771.679005,
+              "budget_bytes": 131072,
+              "hint_count": 166,
+              "hint_ns": 144539,
+              "prefault_bytes": 131072,
+              "prefault_ns": 2657391,
+              "restore_ns": 2819058,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 772.195954,
+              "end_ms": 881.853195,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20196250
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 79741585
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 771.78402,
+              "end_ms": 889.220578
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 584.689384,
+              "end_ms": 889.23587
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 889.248918,
+              "end_ms": 1012.706918
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-cGO9u7",
+          "start_ms": 584.744259,
+          "end_ms": 1016.930764,
+          "stages": {
+            "child_storage_broker_ms": 116.458293,
+            "child_fc_launch_fd_ms": 57.589826,
+            "child_load_window_ms": 12.282361,
+            "child_resume_vsock_thaw_ms": 118.268353,
+            "child_envd_ready_ms": 126.815442
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 629.148269,
+              "end_ms": 635.967941
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 636.038762,
+              "end_ms": 643.9082
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 584.74447,
+              "end_ms": 701.202763
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 701.219229,
+              "end_ms": 758.26194
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 758.270697,
+              "end_ms": 768.051638
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 768.592323,
+              "end_ms": 769.139438,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 769.17995,
+              "end_ms": 771.68137,
+              "budget_bytes": 131072,
+              "hint_count": 166,
+              "hint_ns": 142733,
+              "prefault_bytes": 131072,
+              "prefault_ns": 2261668,
+              "restore_ns": 2422180,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 772.346982,
+              "end_ms": 881.7541,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20220626
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 79486240
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 771.81442,
+              "end_ms": 890.082773
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 584.744259,
+              "end_ms": 890.096368
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 890.115322,
+              "end_ms": 1016.930764
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.859149,
+          "end_ms": 567.416249
+        },
+        {
+          "event": "broker_vsock_connect",
+          "start_ms": 568.029513,
+          "end_ms": 581.399343,
+          "attempts": 2,
+          "policy": "fast",
+          "failures": [
+            {
+              "attempt": 1,
+              "stage": "status",
+              "error": "EOFError",
+              "elapsed_ns": 10292811
+            }
+          ]
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 567.451078,
+          "end_ms": 584.309994
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 584.324576,
+          "end_ms": 584.463059
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.858683,
+          "end_ms": 1016.9654
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "generation": "late",
+      "total_ms": 653.31904,
+      "critical_child": 2,
+      "stages": {
+        "capture_ms": 293.722511,
+        "parent_resume_thaw_ms": 10.490181,
+        "child_storage_broker_ms": 84.660053,
+        "child_fc_launch_fd_ms": 12.608743,
+        "child_load_window_ms": 8.717123,
+        "child_resume_vsock_thaw_ms": 110.486562,
+        "child_envd_ready_ms": 129.455596,
+        "other_ms": 3.178270999999995
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-o1KaTs",
+          "start_ms": 305.135989,
+          "end_ms": 652.040733,
+          "stages": {
+            "child_storage_broker_ms": 84.504245,
+            "child_fc_launch_fd_ms": 12.961167,
+            "child_load_window_ms": 8.44749,
+            "child_resume_vsock_thaw_ms": 111.848916,
+            "child_envd_ready_ms": 127.615018
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 350.089742,
+              "end_ms": 356.257289
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 356.333533,
+              "end_ms": 363.988179
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 305.137536,
+              "end_ms": 389.641781
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 389.664181,
+              "end_ms": 401.678619
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 401.686353,
+              "end_ms": 409.678564
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 410.953085,
+              "end_ms": 411.899814,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 411.950441,
+              "end_ms": 412.40572,
+              "budget_bytes": 131072,
+              "hint_count": 245,
+              "hint_ns": 198950,
+              "prefault_bytes": 131072,
+              "prefault_ns": 81186,
+              "restore_ns": 314617,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 413.052144,
+              "end_ms": 515.736771,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20369246
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 72607996
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 412.538752,
+              "end_ms": 524.387668
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 305.135989,
+              "end_ms": 524.409114
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 524.425715,
+              "end_ms": 652.040733
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-jsPu23",
+          "start_ms": 305.21352,
+          "end_ms": 652.73377,
+          "stages": {
+            "child_storage_broker_ms": 84.660053,
+            "child_fc_launch_fd_ms": 12.608743,
+            "child_load_window_ms": 8.717123,
+            "child_resume_vsock_thaw_ms": 110.486562,
+            "child_envd_ready_ms": 129.455596
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 349.937011,
+              "end_ms": 355.743108
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 355.819004,
+              "end_ms": 363.990732
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 305.21384,
+              "end_ms": 389.873893
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 389.886088,
+              "end_ms": 401.500483
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 401.516003,
+              "end_ms": 409.770084
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 411.1056,
+              "end_ms": 412.099948,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 412.139858,
+              "end_ms": 412.6029,
+              "budget_bytes": 131072,
+              "hint_count": 245,
+              "hint_ns": 200510,
+              "prefault_bytes": 131072,
+              "prefault_ns": 74784,
+              "restore_ns": 322597,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 413.321844,
+              "end_ms": 509.582273,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20358595
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "EOFError",
+                  "elapsed_ns": 34555354
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 412.742289,
+              "end_ms": 523.228851
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 305.21352,
+              "end_ms": 523.256179
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 523.278174,
+              "end_ms": 652.73377
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DFk0gb",
+          "start_ms": 305.28708,
+          "end_ms": 651.577207,
+          "stages": {
+            "child_storage_broker_ms": 84.753653,
+            "child_fc_launch_fd_ms": 12.992209,
+            "child_load_window_ms": 8.333595,
+            "child_resume_vsock_thaw_ms": 112.483592,
+            "child_envd_ready_ms": 127.000736
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 350.006106,
+              "end_ms": 355.742855
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 355.815326,
+              "end_ms": 363.535565
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 305.28744,
+              "end_ms": 390.041093
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 390.055071,
+              "end_ms": 401.60398
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 401.612793,
+              "end_ms": 409.537372
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 410.081931,
+              "end_ms": 411.525231,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 411.569616,
+              "end_ms": 411.978632,
+              "budget_bytes": 131072,
+              "hint_count": 245,
+              "hint_ns": 221186,
+              "prefault_bytes": 131072,
+              "prefault_ns": 75473,
+              "restore_ns": 334655,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 412.519267,
+              "end_ms": 516.078509,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20339377
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 73239432
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 412.066339,
+              "end_ms": 524.549931
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 305.28708,
+              "end_ms": 524.564588
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 524.576471,
+              "end_ms": 651.577207
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.65448,
+          "end_ms": 294.376991
+        },
+        {
+          "event": "broker_vsock_connect",
+          "start_ms": 295.01861,
+          "end_ms": 302.094453,
+          "attempts": 2,
+          "policy": "fast",
+          "failures": [
+            {
+              "attempt": 1,
+              "stage": "status",
+              "error": "EOFError",
+              "elapsed_ns": 3934098
+            }
+          ]
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 294.405375,
+          "end_ms": 304.895556
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 304.935392,
+          "end_ms": 305.0886
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.654086,
+          "end_ms": 652.767629
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "generation": "early",
+      "total_ms": 1185.697142,
+      "critical_child": 1,
+      "stages": {
+        "capture_ms": 755.861277,
+        "parent_resume_thaw_ms": 17.266747,
+        "child_storage_broker_ms": 84.898562,
+        "child_fc_launch_fd_ms": 86.058773,
+        "child_load_window_ms": 10.205489,
+        "child_resume_vsock_thaw_ms": 111.537823,
+        "child_envd_ready_ms": 117.311332,
+        "other_ms": 2.5571390000000065
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-3864Kn",
+          "start_ms": 774.178378,
+          "end_ms": 1185.025831,
+          "stages": {
+            "child_storage_broker_ms": 84.898562,
+            "child_fc_launch_fd_ms": 86.058773,
+            "child_load_window_ms": 10.205489,
+            "child_resume_vsock_thaw_ms": 111.537823,
+            "child_envd_ready_ms": 117.311332
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 819.040995,
+              "end_ms": 825.17727
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 825.246816,
+              "end_ms": 833.041532
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 774.178722,
+              "end_ms": 859.077284
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 859.096683,
+              "end_ms": 944.610831
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 944.630013,
+              "end_ms": 951.667867
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 952.256559,
+              "end_ms": 952.801184,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 952.841228,
+              "end_ms": 956.008863,
+              "budget_bytes": 131072,
+              "hint_count": 167,
+              "hint_ns": 160167,
+              "prefault_bytes": 131072,
+              "prefault_ns": 2897785,
+              "restore_ns": 3084382,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 957.362839,
+              "end_ms": 1060.703402,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20182327
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 73075688
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 956.125358,
+              "end_ms": 1067.663181
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 774.178378,
+              "end_ms": 1067.696631
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 1067.714499,
+              "end_ms": 1185.025831
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-TkV2L8",
+          "start_ms": 774.257862,
+          "end_ms": 1183.132494,
+          "stages": {
+            "child_storage_broker_ms": 108.221931,
+            "child_fc_launch_fd_ms": 62.85474,
+            "child_load_window_ms": 10.051543,
+            "child_resume_vsock_thaw_ms": 106.327961,
+            "child_envd_ready_ms": 120.597015
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 818.837835,
+              "end_ms": 824.709138
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 824.783781,
+              "end_ms": 832.617042
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 774.258212,
+              "end_ms": 882.480143
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 882.492184,
+              "end_ms": 944.740624
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 944.757751,
+              "end_ms": 951.903547
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 952.458989,
+              "end_ms": 953.065289,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 953.105051,
+              "end_ms": 956.010798,
+              "budget_bytes": 131072,
+              "hint_count": 167,
+              "hint_ns": 159838,
+              "prefault_bytes": 131072,
+              "prefault_ns": 2636486,
+              "restore_ns": 2820394,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 957.379954,
+              "end_ms": 1049.479977,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20193724
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "EOFError",
+                  "elapsed_ns": 36540391
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 956.161292,
+              "end_ms": 1062.489253
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 774.257862,
+              "end_ms": 1062.516671
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 1062.535479,
+              "end_ms": 1183.132494
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-VVgBDW",
+          "start_ms": 774.315102,
+          "end_ms": 1184.007347,
+          "stages": {
+            "child_storage_broker_ms": 127.532051,
+            "child_fc_launch_fd_ms": 43.530834,
+            "child_load_window_ms": 10.04465,
+            "child_resume_vsock_thaw_ms": 112.144007,
+            "child_envd_ready_ms": 115.6507
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 818.868966,
+              "end_ms": 825.175754
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 825.247585,
+              "end_ms": 833.441275
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 774.315276,
+              "end_ms": 901.847327
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 901.863024,
+              "end_ms": 944.834613
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 944.842751,
+              "end_ms": 951.799481
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 952.302914,
+              "end_ms": 952.862159,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 952.910669,
+              "end_ms": 955.998589,
+              "budget_bytes": 131072,
+              "hint_count": 167,
+              "hint_ns": 149608,
+              "prefault_bytes": 131072,
+              "prefault_ns": 2833452,
+              "restore_ns": 3001186,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 957.344324,
+              "end_ms": 1060.548739,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20195889
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 73041933
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 956.179364,
+              "end_ms": 1068.323371
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 774.315102,
+              "end_ms": 1068.336605
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 1068.356647,
+              "end_ms": 1184.007347
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.842206,
+          "end_ms": 756.703483
+        },
+        {
+          "event": "broker_vsock_connect",
+          "start_ms": 767.09661,
+          "end_ms": 771.074101,
+          "attempts": 2,
+          "policy": "fast",
+          "failures": [
+            {
+              "attempt": 1,
+              "stage": "status",
+              "error": "EOFError",
+              "elapsed_ns": 857145
+            }
+          ]
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 756.728149,
+          "end_ms": 773.994896
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 774.008611,
+          "end_ms": 774.13511
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.841573,
+          "end_ms": 1185.066006
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "generation": "late",
+      "total_ms": 661.917284,
+      "critical_child": 1,
+      "stages": {
+        "capture_ms": 298.543592,
+        "parent_resume_thaw_ms": 10.716988,
+        "child_storage_broker_ms": 85.514164,
+        "child_fc_launch_fd_ms": 22.238561,
+        "child_load_window_ms": 8.591802,
+        "child_resume_vsock_thaw_ms": 107.253366,
+        "child_envd_ready_ms": 125.862313,
+        "other_ms": 3.1964980000000196
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-KyVRsJ",
+          "start_ms": 310.142496,
+          "end_ms": 661.243909,
+          "stages": {
+            "child_storage_broker_ms": 85.514164,
+            "child_fc_launch_fd_ms": 22.238561,
+            "child_load_window_ms": 8.591802,
+            "child_resume_vsock_thaw_ms": 107.253366,
+            "child_envd_ready_ms": 125.862313
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 354.811945,
+              "end_ms": 361.00474
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 361.08167,
+              "end_ms": 368.762818
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 310.142954,
+              "end_ms": 395.657118
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 395.679673,
+              "end_ms": 416.990978
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 417.011368,
+              "end_ms": 425.211868
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 426.653898,
+              "end_ms": 427.581154,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 427.619974,
+              "end_ms": 428.011276,
+              "budget_bytes": 131072,
+              "hint_count": 249,
+              "hint_ns": 204448,
+              "prefault_bytes": 131072,
+              "prefault_ns": 71034,
+              "restore_ns": 311712,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 428.596132,
+              "end_ms": 525.86174,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20354454
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 67444280
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 428.092973,
+              "end_ms": 535.346339
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 310.142496,
+              "end_ms": 535.360238
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 535.381596,
+              "end_ms": 661.243909
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-R2YISW",
+          "start_ms": 310.218157,
+          "end_ms": 660.764338,
+          "stages": {
+            "child_storage_broker_ms": 85.667632,
+            "child_fc_launch_fd_ms": 23.282481,
+            "child_load_window_ms": 7.447559,
+            "child_resume_vsock_thaw_ms": 108.320374,
+            "child_envd_ready_ms": 125.011688
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 354.754418,
+              "end_ms": 361.001933
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 361.072936,
+              "end_ms": 368.782615
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 310.218521,
+              "end_ms": 395.886153
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 395.899132,
+              "end_ms": 417.104685
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 417.114401,
+              "end_ms": 424.086913
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 424.728378,
+              "end_ms": 426.805306,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 426.853338,
+              "end_ms": 427.328385,
+              "budget_bytes": 131072,
+              "hint_count": 249,
+              "hint_ns": 225727,
+              "prefault_bytes": 131072,
+              "prefault_ns": 119834,
+              "restore_ns": 380306,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 427.787193,
+              "end_ms": 519.678644,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20314776
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "EOFError",
+                  "elapsed_ns": 30930597
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 427.411502,
+              "end_ms": 535.731876
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 310.218157,
+              "end_ms": 535.741779
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 535.75265,
+              "end_ms": 660.764338
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-0CDbkU",
+          "start_ms": 310.270634,
+          "end_ms": 660.859941,
+          "stages": {
+            "child_storage_broker_ms": 85.789846,
+            "child_fc_launch_fd_ms": 22.854228,
+            "child_load_window_ms": 8.250065,
+            "child_resume_vsock_thaw_ms": 107.288999,
+            "child_envd_ready_ms": 125.727815
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 354.696099,
+              "end_ms": 360.570553
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 360.647387,
+              "end_ms": 368.332461
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 310.27083,
+              "end_ms": 396.060676
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 396.073208,
+              "end_ms": 417.183243
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 417.192198,
+              "end_ms": 424.983469
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 425.465523,
+              "end_ms": 427.209716,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 427.249389,
+              "end_ms": 427.708183,
+              "budget_bytes": 131072,
+              "hint_count": 249,
+              "hint_ns": 223905,
+              "prefault_bytes": 131072,
+              "prefault_ns": 124619,
+              "restore_ns": 384674,
+              "window_count": 0,
+              "window_map_ns": 0
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 428.239021,
+              "end_ms": 525.91047,
+              "attempts": 3,
+              "policy": "fast",
+              "failures": [
+                {
+                  "attempt": 1,
+                  "stage": "handshake",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 20384160
+                },
+                {
+                  "attempt": 2,
+                  "stage": "status",
+                  "error": "TimeoutError",
+                  "elapsed_ns": 67759817
+                }
+              ]
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 427.790643,
+              "end_ms": 535.079642
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 310.270634,
+              "end_ms": 535.105591
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 535.132126,
+              "end_ms": 660.859941
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.668524,
+          "end_ms": 299.212116
+        },
+        {
+          "event": "broker_vsock_connect",
+          "start_ms": 299.763753,
+          "end_ms": 306.275364,
+          "attempts": 2,
+          "policy": "fast",
+          "failures": [
+            {
+              "attempt": 1,
+              "stage": "status",
+              "error": "EOFError",
+              "elapsed_ns": 3463248
+            }
+          ]
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 299.241271,
+          "end_ms": 309.958259
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 309.972929,
+          "end_ms": 310.096972
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.668198,
+          "end_ms": 661.262855
+        }
+      ]
+    },
+    {
+      "mode": "overlaybd",
+      "round": 2,
+      "generation": "early",
+      "total_ms": 824.439743,
+      "critical_child": 3,
+      "stages": {
+        "capture_ms": 444.673403,
+        "parent_resume_thaw_ms": 0.367443,
+        "child_storage_broker_ms": 74.39284,
+        "child_fc_launch_fd_ms": 89.337806,
+        "child_load_window_ms": 6.791941,
+        "child_resume_vsock_thaw_ms": 0.463092,
+        "child_envd_ready_ms": 193.224621,
+        "other_ms": 15.188596999999959
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-WaBAAj",
+          "start_ms": 458.997688,
+          "end_ms": 822.717872,
+          "stages": {
+            "child_storage_broker_ms": 100.796331,
+            "child_fc_launch_fd_ms": 62.883836,
+            "child_load_window_ms": 7.141752,
+            "child_resume_vsock_thaw_ms": 0.470049,
+            "child_envd_ready_ms": 192.075135
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 458.998152,
+              "end_ms": 559.794483
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 559.817641,
+              "end_ms": 622.701477
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 622.72334,
+              "end_ms": 629.865092
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 630.154597,
+              "end_ms": 630.624646
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 458.997688,
+              "end_ms": 630.633136
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 630.642737,
+              "end_ms": 822.717872
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-vhecRt",
+          "start_ms": 459.094288,
+          "end_ms": 822.283012,
+          "stages": {
+            "child_storage_broker_ms": 124.970976,
+            "child_fc_launch_fd_ms": 38.734394,
+            "child_load_window_ms": 6.720722,
+            "child_resume_vsock_thaw_ms": 0.308104,
+            "child_envd_ready_ms": 191.943142
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 459.094659,
+              "end_ms": 584.065635
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 584.085656,
+              "end_ms": 622.82005
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 622.829326,
+              "end_ms": 629.550048
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 629.982662,
+              "end_ms": 630.290766
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 459.094288,
+              "end_ms": 630.315312
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 630.33987,
+              "end_ms": 822.283012
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-UoKoaa",
+          "start_ms": 459.165777,
+          "end_ms": 823.775015,
+          "stages": {
+            "child_storage_broker_ms": 74.39284,
+            "child_fc_launch_fd_ms": 89.337806,
+            "child_load_window_ms": 6.791941,
+            "child_resume_vsock_thaw_ms": 0.463092,
+            "child_envd_ready_ms": 193.224621
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 459.166116,
+              "end_ms": 533.558956
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 533.575896,
+              "end_ms": 622.913702
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 622.923198,
+              "end_ms": 629.715139
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 630.059685,
+              "end_ms": 630.522777
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 459.165777,
+              "end_ms": 630.536455
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 630.550394,
+              "end_ms": 823.775015
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.81656,
+          "end_ms": 445.489963
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 445.511002,
+          "end_ms": 445.878445
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 445.904041,
+          "end_ms": 458.915388
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.816145,
+          "end_ms": 823.796703
+        }
+      ]
+    },
+    {
+      "mode": "overlaybd",
+      "round": 2,
+      "generation": "late",
+      "total_ms": 749.224838,
+      "critical_child": 1,
+      "stages": {
+        "capture_ms": 511.407747,
+        "parent_resume_thaw_ms": 0.378415,
+        "child_storage_broker_ms": 21.420425,
+        "child_fc_launch_fd_ms": 14.264033,
+        "child_load_window_ms": 6.741887,
+        "child_resume_vsock_thaw_ms": 0.349108,
+        "child_envd_ready_ms": 192.672632,
+        "other_ms": 1.990590999999995
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-PsMk4v",
+          "start_ms": 512.801276,
+          "end_ms": 748.620777,
+          "stages": {
+            "child_storage_broker_ms": 21.420425,
+            "child_fc_launch_fd_ms": 14.264033,
+            "child_load_window_ms": 6.741887,
+            "child_resume_vsock_thaw_ms": 0.349108,
+            "child_envd_ready_ms": 192.672632
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 512.801662,
+              "end_ms": 534.222087
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 534.240955,
+              "end_ms": 548.504988
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 548.511737,
+              "end_ms": 555.253624
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 555.576527,
+              "end_ms": 555.925635
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 512.801276,
+              "end_ms": 555.938261
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 555.948145,
+              "end_ms": 748.620777
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-gs6hJs",
+          "start_ms": 512.88012,
+          "end_ms": 748.159619,
+          "stages": {
+            "child_storage_broker_ms": 21.584868,
+            "child_fc_launch_fd_ms": 13.840008,
+            "child_load_window_ms": 6.600171,
+            "child_resume_vsock_thaw_ms": 0.267793,
+            "child_envd_ready_ms": 192.545879
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 512.880476,
+              "end_ms": 534.465344
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 534.480812,
+              "end_ms": 548.32082
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 548.341889,
+              "end_ms": 554.94206
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 555.317598,
+              "end_ms": 555.585391
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 512.88012,
+              "end_ms": 555.5969
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 555.61374,
+              "end_ms": 748.159619
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-FmxZT9",
+          "start_ms": 512.952633,
+          "end_ms": 748.290418,
+          "stages": {
+            "child_storage_broker_ms": 21.714272,
+            "child_fc_launch_fd_ms": 13.757796,
+            "child_load_window_ms": 6.671473,
+            "child_resume_vsock_thaw_ms": 0.31785,
+            "child_envd_ready_ms": 192.476519
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 512.953133,
+              "end_ms": 534.667405
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 534.67796,
+              "end_ms": 548.435756
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 548.443983,
+              "end_ms": 555.115456
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 555.467376,
+              "end_ms": 555.785226
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 512.952633,
+              "end_ms": 555.798902
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 555.813899,
+              "end_ms": 748.290418
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.765358,
+          "end_ms": 512.173105
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 512.198096,
+          "end_ms": 512.576511
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 512.609405,
+          "end_ms": 512.755145
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.765051,
+          "end_ms": 748.664548
+        }
+      ]
+    }
+  ]
+}

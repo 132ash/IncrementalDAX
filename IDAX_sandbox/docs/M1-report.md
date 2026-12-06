@@ -1,5 +1,7 @@
 # IDAX 移植到 AgentENV / Firecracker：Milestone 1 反馈报告
 
+本文保留 M1 当时的实测结论。当前版本已完成 [M1.5 fork 优化](../improvements/M1.5_fork/experiment/report.md)；旧结果另存于 [M1 基线目录](../improvements/M1.5_fork/experiment/results/m1-baseline/)，`results/` 保存最新回归。
+
 实验日期：2026-12-06，北京时间。P0–P4 已通过，新增源码、集成补丁、脚本、文档和实验结果均在 `IDAX_sandbox/`；原 `idaxfs/`、`baselines/AgentENV/` 工作树未被本次移植覆盖。
 
 **主要结果：**四个子沙箱共享新增 32 MiB 文件的全部 8192 个宿主页，快照独立恢复、二次快照、暂停恢复和三个失败边界均通过。Xarray 四沙箱任务中，IDAX 的物理 PFN 并集采样最大值中位数降低 **37.4%**，文件缓存并集降低 **67.6%**，cgroup 峰值降低 **33.5%**。代价是三子沙箱 fork 就绪明显变慢：early/late 为基线的 **2.66× / 3.41×**。工具 CPU 基本不变；不能将本轮结果描述为全面提速。
@@ -20,7 +22,7 @@
 | 物理 Host | `6.19.9+`，实测未实现 `KVM_IDAX_SOURCE` |
 | tools / Rust | `0.1.0-idax.5` / `1.94.0` |
 
-物理宿主机没有该 KVM 扩展，故使用 QEMU 启动一台带补丁的专用宿主机，**所有被测沙箱仍是 Firecracker**。P1/P2/P3 的 source-hints 均在该环境实际启用，未拿 unpatched 开发模式代替正式验收。完整版本记录见 [versions.json](../results/versions.json)；初始工作树记录中的 Firecracker 分支头与最终选定的 v1 提交有所不同，最终测试以这里列出的固定提交为准。
+物理宿主机没有该 KVM 扩展，故使用 QEMU 启动一台带补丁的专用宿主机，**所有被测沙箱仍是 Firecracker**。P1/P2/P3 的 source-hints 均在该环境实际启用，未拿 unpatched 开发模式代替正式验收。完整版本记录见 [versions.json](../improvements/M1.5_fork/experiment/results/m1-baseline/versions.json)；初始工作树记录中的 Firecracker 分支头与最终选定的 v1 提交有所不同，最终测试以这里列出的固定提交为准。
 
 ### 捕获和显式 ZERO
 
@@ -32,7 +34,7 @@
 
 ### Repository 与来源寿命
 
-本机 repository 发布/解析保留 native 根、正文、radix 节点和旧 token 引用的 binding。恢复分支为这些来源建立自己的 hardlink，保持 device/inode；RuntimeArtifactSet 对所有引用来源持有 FD 租约。父沙箱删除后，子沙箱和保留快照仍可使用来源。发布代码不走 OverlayBD 的 copy fallback；分支 hardlink 路径实测跨文件系统返回 **EXDEV**，没有复制或发布产物，见 [source-identity.json](../results/source-identity.json)。
+本机 repository 发布/解析保留 native 根、正文、radix 节点和旧 token 引用的 binding。恢复分支为这些来源建立自己的 hardlink，保持 device/inode；RuntimeArtifactSet 对所有引用来源持有 FD 租约。父沙箱删除后，子沙箱和保留快照仍可使用来源。发布代码不走 OverlayBD 的 copy fallback；分支 hardlink 路径实测跨文件系统返回 **EXDEV**，没有复制或发布产物，见 [source-identity.json](../improvements/M1.5_fork/experiment/results/m1-baseline/source-identity.json)。
 
 主要代码位置见[架构与源码索引](architecture.md)：Firecracker 在 `src/firecracker/`，guest 适配/helper 在 `src/guest-platform.inc`、`src/guest-helper/`，native 复用/基础镜像物化在 `src/storage/`，AgentENV/repository 在 `src/agentenv/idax.rs` 和 `scripts/apply-agentenv.py`、`scripts/agentenv_p3.py`，每沙箱控制器在 `scripts/broker.py`。未移植 sidecar、direct-PFN、singleflight，也未扩展 pool、DAMON、跨节点或附加盘。
 
@@ -52,7 +54,7 @@
 | 清理 | PASS；验收创建的 FC/native/broker 进程、ublk 和 native 来源 FD 无残留 |
 | Git 内容检查 | PASS；`check_git_contents.py --all-history` 检查 54 个现有提交、0 违规；新增未提交交付文件另行检查不超过 1 MiB |
 
-P3 摘要见 [p3-lab.json](../results/p3-lab.json)。完整文件偏移→guest PTE/GPA→VMM HVA→host PFN 坐标保存在 [evidence/](../results/evidence/index.json)，四个子分支各有 8192 行 CSV；不是用 read 的匿名副本 PFN、RSS 或 KSM 推测共享。大体积逐页 JSON、串口日志等原件保留在摘要指向的 `results/runs/`。
+P3 摘要见 [p3-lab.json](../improvements/M1.5_fork/experiment/results/m1-baseline/p3-lab.json)。完整文件偏移→guest PTE/GPA→VMM HVA→host PFN 坐标保存在 [evidence/](../improvements/M1.5_fork/experiment/results/m1-baseline/evidence/index.json)，四个子分支各有 8192 行 CSV；不是用 read 的匿名副本 PFN、RSS 或 KSM 推测共享。大体积逐页 JSON、串口日志等原件保留在摘要指向的 `results/runs/`。
 
 ## 3. 真实任务公平对照
 
@@ -60,7 +62,7 @@ Xarray #6992，基线 `45c0a114e2b7b27b83c9618bc05b36afac82183c`，复用仓库�
 
 统一条件：物理核 cpufreq min=max **2 GHz**，KSM=off；Firecracker/ublk pool=off，DAMON=off，GC=off；同一 6.19.9 kernel/VMM/tools，virtio-MMIO、2 vCPU/2 GiB 每沙箱；dirty tracking/reporting=on，压缩=off；正文 O_DIRECT，metadata buffered，两侧使用 volatile-cache/FLUSH 持久写语义。实际存储进程正文 FD 的 O_DIRECT flags 在全部观测点通过核对。native 的跨队列 FLUSH/FUA 排空及重新打开恢复测试也通过。
 
-基础镜像先分别准备一次，冷启动计时不含下载/转换；每组前清空专用 L1 宿主机缓存。顺序严格为 R1 OverlayBD→IDAX、R2 IDAX→OverlayBD。实验后原 CPU/KSM 设置已恢复，见 [benchmark-host.json](../results/benchmark-host.json)。
+基础镜像先分别准备一次，冷启动计时不含下载/转换；每组前清空专用 L1 宿主机缓存。顺序严格为 R1 OverlayBD→IDAX、R2 IDAX→OverlayBD。实验后原 CPU/KSM 设置已恢复，见 [benchmark-host.json](../improvements/M1.5_fork/experiment/results/m1-baseline/benchmark-host.json)。
 
 | 指标 | OverlayBD R1 / R2 / 中位数 | IDAX R1 / R2 / 中位数 | 中位数变化 |
 | --- | ---: | ---: | ---: |
@@ -81,11 +83,11 @@ Xarray #6992，基线 `45c0a114e2b7b27b83c9618bc05b36afac82183c`，复用仓库�
 
 IDAX 中途 snapshot 的 freeze 为 31.49/20.07 ms，seal/root 为 7.96/8.46 ms。交接是新增成本，save 成本降低；两侧准备步骤不同，因此不把接近零的基线准备时间换算成夸大的百分比。
 
-![阶段内存观测](../results/memory-stages.svg)
+![阶段内存观测](../improvements/M1.5_fork/experiment/results/m1-baseline/memory-stages.svg)
 
 这里的 PFN 属于 **Firecracker 所在 L1 宿主机**，覆盖该组服务进程及相关驻留 backing，按 PFN 去重，不是物理机整机 RSS，也不包含宿主全部 slab/EPT。五个阶段的最大值不等于全程峰值；连续 cgroup peak 单列。文件缓存包括普通 guest 文件页和 host 来源正文，重叠页只计一次。fork 时间包含捕获、父恢复和三个子 VM 全部就绪，不是单个 VM 的纯 restore。测量实现、边界和缓存条件见[测量口径](measurement.md)。
 
-机器可读结果为 [comparison.json](../results/comparison.json)、[p4-lab.json](../results/p4-lab.json)；原始四组日志及每条工具输出位于 `results/runs/lab-20261206-082134/results/runs/p4-20261206-082152/`。仅两个样本，不作显著性推断；冷启动两轮排序并不一致，不能据中位数宣称稳定启动加速。
+机器可读结果为 [comparison.json](../improvements/M1.5_fork/experiment/results/m1-baseline/comparison.json)、[p4-lab.json](../improvements/M1.5_fork/experiment/results/m1-baseline/p4-lab.json)；原始四组日志及每条工具输出位于 `results/runs/lab-20261206-082134/results/runs/p4-20261206-082152/`。仅两个样本，不作显著性推断；冷启动两轮排序并不一致，不能据中位数宣称稳定启动加速。
 
 ## 4. Agent 产出和清理
 
@@ -101,7 +103,7 @@ IDAX 中途 snapshot 的 freeze 为 31.49/20.07 ms，seal/root 为 7.96/8.46 ms�
 | late_2 | `late_2_finish/006`：25 passed |
 | late_3 | `late_3_finish/004`：4 passed |
 
-因此 P4 PASS 表示沙箱生命周期、数据和受控轨迹一致性通过，**不表示所有 Agent 候选都解决了 Xarray 问题**。可直接查看 [task-output/](../results/task-output/)、[pytest 摘要](../results/task-tests.json)、[任务记录](../results/workload.json)，完整 stdout/stderr 保留在每分支 `results.tar`。
+因此 P4 PASS 表示沙箱生命周期、数据和受控轨迹一致性通过，**不表示所有 Agent 候选都解决了 Xarray 问题**。可直接查看 [task-output/](../results/task-output/)、[pytest 摘要](../improvements/M1.5_fork/experiment/results/m1-baseline/task-tests.json)、[任务记录](../improvements/M1.5_fork/experiment/results/m1-baseline/workload.json)，完整 stdout/stderr 保留在每分支 `results.tar`。
 
 每组删除所有 VM 后，FC/native/broker 进程、ublk 和服务 native FD 差集为空；停止服务后专用 cgroup 的进程列表为空，再删除 cgroup。外层实验 VM 自动关机，临时 scratch/qcow2 删除，CPU/KSM 配置恢复。运行跨度是受控多阶段任务回放，不外推为数小时在线 Agent 会话的稳定性证明。
 

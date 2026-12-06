@@ -29,3 +29,11 @@ R1 顺序为 OverlayBD→IDAX，R2 为 IDAX→OverlayBD。每组前仅在专用 
 各分支最终 `git diff --binary` 在四组之间直接字节比较，全部工具退出状态也逐段逐步比较。调查阶段允许原轨迹中的失败命令；一致回放不等于宣称 Agent 的所有候选修复都通过测试。具体 pytest 摘要另存 `results/task-tests.json`，原始 stdout/stderr 在各分支 `results.tar` 中。
 
 这里只有一个真实仓库任务、每种模式两个样本，不能给出统计显著性或推广到所有 Agent 任务。P1/P3 的完整逐页证明回答共享机制是否生效；P4 回答这个受控任务中的成本与效果。
+
+## M1.5 fork 时间线
+
+Rust `clock_gettime(CLOCK_MONOTONIC)` 与 Python `time.monotonic_ns()` 使用同一 L1 宿主机时钟。父 capture、父 resume/thaw 与三个子分支的 storage、VMM launch、load_snapshot、FD 登记、restore-ready、resume/thaw、envd ready 均保留起止区间。broker 内部还记录 clone/native init、重连尝试的失败阶段与异常类型；VMM 的 restore-ready 返回 hint、VMA 映射和同步 EPT 预填的独立时间、数量及字节预算。
+
+阶段合计使用最后就绪子分支的区间，三子并发耗时不相加；内部子区间不重复计入。为了对应计划六阶段，表中将 VMM launch 与 FD 登记相加，将 load_snapshot 与 restore-ready 相加；真实执行次序是 launch → load → FD → restore-ready → resume/thaw → envd，时间线图保留该次序。API/调度间隙单列余量。计时 JSONL 写入 L1 专用实验盘，实验结束后才复制到外部目录。
+
+观测版、重连 A/B、预填预算 A/B 均使用完整同一轨迹；正式结果仍取两轮交替四组。旧 M1 缺少细分区间，不能将新的阶段数字反填成旧样本的精确分解。M1 原摘要另存于 `improvements/M1.5_fork/experiment/results/m1-baseline/`。

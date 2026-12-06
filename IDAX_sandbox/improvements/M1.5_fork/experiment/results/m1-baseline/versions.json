@@ -1,0 +1,13 @@
+{
+  "agentenv_commit": "29360d3d8bbecaef69ace0d0077cb59b94fb0f15",
+  "firecracker_commit": "90288c397d6d3fa576f9d367d997bdeebf835f10",
+  "linux_commit": "4a2b0ed2ac7abe9743e1559d212075a0ebac96b3",
+  "guest_release": "6.19.9-idax-firecracker-dirty",
+  "host_release": "6.19.9-idax-firecracker-host-dirty",
+  "tools_version": "0.1.0-idax.5",
+  "rust": "1.94.0",
+  "input_worktrees": "Current IDAX and AgentENV local modifications are preserved; see baseline.json",
+  "body_io": "O_DIRECT (ioEngine=2); metadata buffered",
+  "native_runtime": "One native process per sandbox; shared radix/body inodes",
+  "public_api": "SandboxBackend methods, aenv CLI and HTTP unchanged"
+}

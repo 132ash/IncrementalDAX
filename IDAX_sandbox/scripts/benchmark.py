@@ -7,11 +7,17 @@ import signal
 import subprocess
 import sys
 import time
+import argparse
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
 def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir',type=Path,default=ROOT/'results')
+    parser.add_argument('--test-script',default='')
+    args=parser.parse_args()
+    args.output_dir.mkdir(parents=True,exist_ok=True)
     assert os.geteuid()==0,'run with sudo'
     cpus=list(range(16,48,2)) # sixteen physical cores on socket 0
     policies=set()
@@ -23,7 +29,7 @@ def main():
     saved={str(p):{name:(p/name).read_text().strip() for name in ('scaling_min_freq','scaling_max_freq','scaling_governor')} for p in policies}
     ksm=Path('/sys/kernel/mm/ksm/run');prior_ksm=ksm.read_text()
     record=dict(cpus=cpus,requested_khz=2000000,policies=saved,ksm_before=prior_ksm.strip(),ksm_during=0)
-    record_path=ROOT/'results/benchmark-host.json';record_path.write_text(json.dumps(record,indent=2)+'\n')
+    record_path=args.output_dir/'benchmark-host.json';record_path.write_text(json.dumps(record,indent=2)+'\n')
     def terminate(*_):raise SystemExit(130)
     signal.signal(signal.SIGTERM,terminate)
     try:
@@ -33,7 +39,8 @@ def main():
         ksm.write_text('0')
         record['configured']={str(p):{key:(p/key).read_text().strip() for key in ('scaling_min_freq','scaling_max_freq','scaling_cur_freq')} for p in policies}
         record_path.write_text(json.dumps(record,indent=2)+'\n')
-        subprocess.run([sys.executable,str(ROOT/'scripts/lab.py'),'--phase','p4'],check=True,
+        subprocess.run([sys.executable,str(ROOT/'scripts/lab.py'),'--phase','p4',
+            '--output-dir',str(args.output_dir),'--test-script',args.test_script],check=True,
             env=dict(os.environ,IDAX_LAB_CPUSET=','.join(map(str,cpus))))
     finally:
         for policy,values in saved.items():

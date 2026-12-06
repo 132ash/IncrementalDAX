@@ -6,12 +6,16 @@ import re
 import shutil
 import statistics
 import tarfile
+import argparse
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
 def main():
-    pointer=json.loads((ROOT/'results/p4-lab.json').read_text())
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--results-dir',type=Path,default=ROOT/'results')
+    results=parser.parse_args().results_dir
+    pointer=json.loads((results/'p4-lab.json').read_text())
     run=ROOT/pointer['run'];full=json.loads((run/'result.json').read_text())
     assert full['passed'] and len(full['runs'])==4,'P4 has not completed'
     compact={k:v for k,v in pointer.items() if k!='runs'};compact['runs']=[]
@@ -44,12 +48,12 @@ def main():
             re.findall(r'\b\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b',row['summary']))
     assert len(groups)==4 and all(value==groups[('overlaybd',1)] for value in groups.values()),'pytest counts differ'
     compact['pytest_count_vectors_equal']=True
-    output=ROOT/'results/task-output';output.mkdir(exist_ok=True)
+    output=results/'task-output';output.mkdir(exist_ok=True)
     for patch in (run/'r1-overlaybd').glob('*/patch.diff'):
         shutil.copyfile(patch,output/(patch.parent.name+'.diff'))
     compact['raw_run']=str(run.relative_to(ROOT))
-    (ROOT/'results/p4-lab.json').write_text(json.dumps(compact,indent=2)+'\n')
-    (ROOT/'results/task-tests.json').write_text(json.dumps(tests,indent=2)+'\n')
+    (results/'p4-lab.json').write_text(json.dumps(compact,indent=2)+'\n')
+    (results/'task-tests.json').write_text(json.dumps(tests,indent=2)+'\n')
 
     def metric(name):
         return lambda r:r[name]
@@ -76,8 +80,8 @@ def main():
         display=[' / '.join(f'{n:.2f}' for n in [*samples[k],med[k]]) for k in ('overlaybd','idax')]
         lines.append(f'| {name} | {display[0]} | {display[1]} | '+(f'{delta:+.1f}%' if delta is not None else '—')+' |')
         summary.append(dict(metric=name,samples=samples,medians=med,change_percent=delta))
-    (ROOT/'results/comparison.json').write_text(json.dumps(summary,indent=2)+'\n')
-    (ROOT/'results/comparison.md').write_text('\n'.join(lines)+'\n')
+    (results/'comparison.json').write_text(json.dumps(summary,indent=2)+'\n')
+    (results/'comparison.md').write_text('\n'.join(lines)+'\n')
     print('\n'.join(lines))
 
     import matplotlib
@@ -91,7 +95,7 @@ def main():
                 linestyle='-' if row['round']==1 else '--',marker='o',label=f"{row['mode']} R{row['round']}")
         ax.set_title(title);ax.set_ylabel('MiB');ax.set_xticks(range(5),['prefix','early fork','early done','late fork','late done'],rotation=25)
         ax.set_ylim(bottom=0);ax.grid(alpha=.2);ax.legend(fontsize=8)
-    fig.savefig(ROOT/'results/memory-stages.svg')
+    fig.savefig(results/'memory-stages.svg')
     fig.savefig(ROOT/'build/memory-stages.png',dpi=120)
 
 
