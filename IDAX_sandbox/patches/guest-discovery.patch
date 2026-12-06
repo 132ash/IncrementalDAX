@@ -1,0 +1,149 @@
+--- a/drivers/block/idax/page_map.c
++++ b/drivers/block/idax/page_map.c
+@@ -141,7 +141,7 @@
+     map->pgmap.owner = d;
+     if (expedited_memmap)
+         rcu_expedite_gp();
+-    address = memremap_pages(&map->pgmap, dev_to_node(&d->pci->dev));
++    address = memremap_pages(&map->pgmap, dev_to_node(d->dev));
+     if (expedited_memmap)
+         rcu_unexpedite_gp();
+     if (IS_ERR(address)) {
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -197,7 +197,7 @@
+     if (d->native_retire_queue) return 0;
+     queue = alloc_ordered_workqueue("idax-native-retire", WQ_MEM_RECLAIM);
+     if (!queue) return -ENOMEM;
+-    ret = devm_add_action_or_reset(&d->pci->dev, destroy_native_retire_queue, queue);
++    ret = devm_add_action_or_reset(d->dev, destroy_native_retire_queue, queue);
+     if (ret) return ret;
+     d->native_retire_queue = queue;
+     return 0;
+@@ -674,7 +674,7 @@
+     mutex_lock(&d->native_map_lock);
+     if (source_policy_known(s->binding, offset, (u64)pages << PAGE_SHIFT)) goto out;
+     if (!d->native_requests) {
+-        d->native_requests = dmam_alloc_coherent(&d->pci->dev, 2 * IDAX_MAP_BYTES,
++        d->native_requests = dmam_alloc_coherent(d->dev, 2 * IDAX_MAP_BYTES,
+             &d->native_requests_dma, GFP_KERNEL);
+         if (!d->native_requests) goto out;
+         memset(d->native_requests, 0, 2 * IDAX_MAP_BYTES);
+@@ -774,7 +774,7 @@
+ retry:
+     mutex_lock(&d->native_map_lock);
+     if (!d->native_requests) {
+-        d->native_requests = dmam_alloc_coherent(&d->pci->dev, 2 * IDAX_MAP_BYTES,
++        d->native_requests = dmam_alloc_coherent(d->dev, 2 * IDAX_MAP_BYTES,
+             &d->native_requests_dma, GFP_KERNEL);
+         if (!d->native_requests) { ret = -ENOMEM; goto out; }
+         memset(d->native_requests, 0, 2 * IDAX_MAP_BYTES);
+--- a/drivers/block/idax/view.h
++++ b/drivers/block/idax/view.h
+@@ -57,6 +57,7 @@
+ };
+ struct idax_device {
+     struct pci_dev *pci;
++    struct device *dev;
+     void __iomem *control;
+     void *address;
+     u64 physical, capacity;
+--- a/drivers/block/idax/native_reclaim.inc
++++ b/drivers/block/idax/native_reclaim.inc
+@@ -78,7 +78,7 @@
+     r->capacity = 256;
+     r->held = kvmalloc_array(r->capacity, sizeof(*r->held), GFP_KERNEL);
+     if (r->held)
+-        r->wire = dma_alloc_coherent(&d->pci->dev, IDAX_RECLAIM_BYTES,
++        r->wire = dma_alloc_coherent(d->dev, IDAX_RECLAIM_BYTES,
+                                      &r->dma, GFP_KERNEL);
+     if (r->wire) lru_add_drain_all();
+     if (!r->wire) {
+@@ -103,6 +103,6 @@
+ {
+     reclaim_drain(r);
+     if (r->wire)
+-        dma_free_coherent(&r->dev->pci->dev, IDAX_RECLAIM_BYTES, r->wire, r->dma);
++        dma_free_coherent(r->dev->dev, IDAX_RECLAIM_BYTES, r->wire, r->dma);
+     kvfree(r->held);
+ }
+--- a/drivers/block/idax/idax.c
++++ b/drivers/block/idax/idax.c
+@@ -635,7 +635,7 @@
+     ret = -EINVAL;
+     if (end != v->length)
+         goto undo;
+-    v->disk = blk_alloc_disk(&lim, dev_to_node(&d->pci->dev));
++    v->disk = blk_alloc_disk(&lim, dev_to_node(d->dev));
+     if (IS_ERR(v->disk)) {
+         ret = PTR_ERR(v->disk);
+         goto undo;
+@@ -659,7 +659,7 @@
+     ret = dax_add_host(v->dax, v->disk);
+     if (ret)
+         goto put_dax;
+-    ret = device_add_disk(&d->pci->dev, v->disk, NULL);
++    ret = device_add_disk(d->dev, v->disk, NULL);
+     if (ret)
+         goto remove_host;
+     d->views[id] = v;
+@@ -1145,6 +1145,7 @@
+         goto release_regions;
+     }
+     d->pci = pci;
++    d->dev = &pci->dev;
+     pci_set_master(pci);
+     atomic64_set(&d->pool_acquired, 0);
+     atomic64_set(&d->pool_scanned, 0);
+@@ -1231,3 +1232,5 @@
+ };
+ builtin_pci_driver(idax_driver);
+ MODULE_LICENSE("GPL");
++
++#include "guest-platform.inc"
+--- a/drivers/block/idax/native_window.inc
++++ b/drivers/block/idax/native_window.inc
+@@ -5,7 +5,7 @@
+ {
+     lockdep_assert_held(&d->window_lock);
+     if (!d->window_request)
+-        d->window_request = dma_alloc_coherent(&d->pci->dev, IDAX_MAP_BYTES,
++        d->window_request = dma_alloc_coherent(d->dev, IDAX_MAP_BYTES,
+             &d->window_request_dma, GFP_KERNEL);
+     return d->window_request ? 0 : -ENOMEM;
+ }
+@@ -36,7 +36,7 @@
+     int ret = 0;
+     mutex_lock(&d->window_lock);
+     if (!d->window_pool) {
+-        d->window_pool = gen_pool_create(PAGE_SHIFT, dev_to_node(&d->pci->dev));
++        d->window_pool = gen_pool_create(PAGE_SHIFT, dev_to_node(d->dev));
+         if (!d->window_pool) { ret = -ENOMEM; goto out; }
+     }
+     ret = window_dma(d);
+@@ -45,7 +45,7 @@
+     if (!offset && d->window_reserved < IDAX_WINDOW_BYTES) {
+         u64 more = min_t(u64, ALIGN(length, SZ_2M), IDAX_WINDOW_BYTES - d->window_reserved);
+         ret = gen_pool_add(d->window_pool, d->capacity - IDAX_WINDOW_BYTES + d->window_reserved,
+-                           more, dev_to_node(&d->pci->dev));
++                           more, dev_to_node(d->dev));
+         if (ret) goto out;
+         d->window_reserved += more;
+         offset = gen_pool_alloc(d->window_pool, length);
+@@ -93,14 +93,14 @@
+     /* Registered at probe, before the retire queue's managed teardown. */
+     WARN_ON(d->window_bytes);
+     if (d->window_request)
+-        dma_free_coherent(&d->pci->dev, IDAX_MAP_BYTES, d->window_request, d->window_request_dma);
++        dma_free_coherent(d->dev, IDAX_MAP_BYTES, d->window_request, d->window_request_dma);
+     if (d->window_pool) gen_pool_destroy(d->window_pool);
+ }
+ 
+ int idax_native_windows_init(struct idax_device *d)
+ {
+     mutex_init(&d->window_lock);
+-    return devm_add_action_or_reset(&d->pci->dev, windows_destroy, d);
++    return devm_add_action_or_reset(d->dev, windows_destroy, d);
+ }
+ 
+ static int source_get_pages(struct native_source *s)

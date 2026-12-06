@@ -1,0 +1,27 @@
+{
+  "phase": "P2",
+  "passed": true,
+  "steps": [
+    {
+      "start": "01a24a7d-4ace-7bd2-a7c0-ec174fa92bcb",
+      "base_shared_pages": 1218,
+      "source_hints": true
+    },
+    {
+      "start": "01a24a7d-5882-7533-adca-8eca474785be",
+      "base_shared_pages": 1218,
+      "source_hints": true
+    },
+    {
+      "upload_exec_download_bytes": 1048576,
+      "direct_byte_compare": true
+    }
+  ],
+  "core_lifecycle_passed": true,
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": []
+  },
+  "run": "results/runs/lab-20261206-083354/results",
+  "host": "owned nested KVM host with IDAX source mapping"
+}

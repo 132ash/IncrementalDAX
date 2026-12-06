@@ -1,0 +1,9 @@
+--- a/storage/overlaybd/src/image/image_file.rs
++++ b/storage/overlaybd/src/image/image_file.rs
+@@ -3128,3 +3128,6 @@
+         assert_eq!(got.as_ref(), &payload[512..1536]);
+     }
+ }
++
++#[path = "materialize.rs"]
++mod materialize;

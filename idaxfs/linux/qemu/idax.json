@@ -1,5 +1,21 @@
 # Experimental A9 control plane. QMP and passed descriptors are host privileged.
 ##
+# @IdaxWindowPolicy:
+# @eager: Prepare compact EPT spans synchronously at installation.
+# Since: 8.2
+##
+{ 'struct': 'IdaxWindowPolicy', 'data': { 'eager': 'bool' } }
+##
+# @x-idax-window-policy:
+# Change preparation policy for future compact window installations.
+# The controller restores the previous policy after checkpoint handoff.
+# @eager: Enable synchronous EPT preparation.
+# Returns: The policy before this command.
+# Since: 8.2
+##
+{ 'command': 'x-idax-window-policy', 'data': { 'eager': 'bool' },
+  'returns': 'IdaxWindowPolicy' }
+##
 # @IdaxMapRange:
 # @index: Binding record.
 # @generation: Expected generation.
@@ -80,6 +96,7 @@
 # @source-fdname: Optional consumed, size-sealed shared state for this restore group.
 # @source-only: Prepare the source in the owning VM; do not create EPT entries.
 #     In this mode bytes and ranges count visited source requests; calls is zero.
+#     Restore-group state is optional, including during checkpoint handoff.
 # Returns: Completed bytes, ranges, calls and elapsed time.
 # Since: 8.2
 ##

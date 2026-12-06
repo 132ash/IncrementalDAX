@@ -143,7 +143,10 @@ static int window_install(IDaxState *s, const NativeWindow *request, bool restor
     }
     if (!restored && r->length > 4096) {
         window_prepare(s, r, true);
-        window_prefault(s, r);
+        /* Source identity and retained bounds are already published. With
+         * eager population disabled, the normal KVM fault path installs EPT
+         * on demand; no readiness bit bypasses MMU notifier validation. */
+        if (s->window_eager_prefault) window_prefault(s, r);
     }
     return 0;
 }
@@ -196,6 +199,14 @@ static void window_command(IDaxState *s, uint64_t dma)
     uint64_t words[8];
     NativeWindow request;
     int ret = EINVAL;
+    uint64_t started = 0, io_before = 0, pf_before = 0;
+    struct rusage usage_before, usage_after;
+    if (s->prefault_profile) {
+        started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+        io_before = s->readahead_ns;
+        pf_before = s->window_prefault_ns;
+        getrusage(RUSAGE_THREAD, &usage_before);
+    }
     if ((dma & 7) || pci_dma_read(&s->parent, dma, words, sizeof(words))) return;
     for (unsigned n = 0; n < 8; n++) words[n] = le64_to_cpu(words[n]);
     request = (NativeWindow){ .offset = words[5], .length = words[4],
@@ -207,6 +218,23 @@ static void window_command(IDaxState *s, uint64_t dma)
     if (words[0] == IDAX_WINDOW_PREPARE) ret = window_prepare(s, &request, false);
     words[7] = cpu_to_le64(ret);
     pci_dma_write(&s->parent, dma + 7 * sizeof(uint64_t), &words[7], sizeof(uint64_t));
+    if (s->prefault_profile) {
+        uint64_t elapsed = qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - started;
+        getrusage(RUSAGE_THREAD, &usage_after);
+        fprintf(stderr, "IDAX_WINDOW {\"start_ns\":%" PRIu64 ",\"ns\":%" PRIu64
+                ",\"pid\":%d,\"tid\":%d,\"op\":%" PRIu64
+                ",\"index\":%" PRIu64 ",\"generation\":%" PRIu64
+                ",\"base\":%" PRIu64 ",\"source\":%" PRIu64
+                ",\"offset\":%" PRIu64 ",\"length\":%" PRIu64
+                ",\"token\":%" PRIu64 ",\"readahead_ns\":%" PRIu64
+                ",\"prefault_ns\":%" PRIu64 ",\"major\":%ld,\"inblock\":%ld,\"error\":%d}\n",
+                started, elapsed, getpid(), qemu_get_thread_id(), words[0],
+                request.index, request.generation, s->parent.io_regions[2].addr,
+                request.source, request.offset, request.length, request.token,
+                s->readahead_ns - io_before, s->window_prefault_ns - pf_before,
+                usage_after.ru_majflt - usage_before.ru_majflt,
+                usage_after.ru_inblock - usage_before.ru_inblock, ret);
+    }
 }
 
 static gboolean window_save_one(gpointer key, gpointer value, gpointer opaque)

@@ -1,0 +1,362 @@
+//! Internal native runtime. SandboxBackend and the external HTTP/CLI stay intact.
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::Write,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::{Mutex, OnceLock},
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::UnixStream,
+    process::{Child, Command},
+    time::{sleep, timeout, Duration, Instant},
+};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Config {
+    pub broker: PathBuf,
+    pub native: PathBuf,
+    pub cache: PathBuf,
+    pub require_kvm_source: bool,
+}
+impl Config {
+    pub fn from_app(config: &crate::cfg::AppConfig) -> Result<Option<Self>> {
+        match config.firecracker.storage_mode.as_str() {
+            "overlaybd" => Ok(None),
+            "idax" => {
+                ensure!(
+                    !config.pool.firecracker.enabled && !config.pool.block.enabled,
+                    "M1 IDAX requires both pools disabled"
+                );
+                ensure!(
+                    !config
+                        .firecracker
+                        .boot_args
+                        .as_deref()
+                        .unwrap_or("")
+                        .contains("damon_reclaim.enabled=Y"),
+                    "M1 requires DAMON disabled"
+                );
+                Ok(Some(Self {
+                    broker: config
+                        .firecracker
+                        .idax_broker
+                        .clone()
+                        .context("idax_broker required")?,
+                    native: config
+                        .firecracker
+                        .idax_native
+                        .clone()
+                        .context("idax_native required")?,
+                    cache: config
+                        .firecracker
+                        .idax_cache
+                        .clone()
+                        .context("idax_cache required")?,
+                    require_kvm_source: config.firecracker.idax_require_kvm_source,
+                }))
+            }
+            _ => anyhow::bail!("unknown firecracker.storage_mode"),
+        }
+    }
+}
+
+pub struct Runtime {
+    pub device: PathBuf,
+    pub size: u64,
+    work: PathBuf,
+    child: Child,
+}
+impl Runtime {
+    pub async fn start(
+        config: &Config,
+        work: &Path,
+        image: &Path,
+        global: &Path,
+        size: Option<u64>,
+        restore: Option<&Path>,
+    ) -> Result<Self> {
+        let bytes = match size {
+            Some(n) => n,
+            None => {
+                let output = Command::new(&config.native)
+                    .arg("size")
+                    .arg(global)
+                    .arg(image)
+                    .output()
+                    .await?;
+                ensure!(
+                    output.status.success(),
+                    "native image size: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                std::str::from_utf8(&output.stdout)?.trim().parse()?
+            }
+        };
+        let path = work.join("idax-config.json");
+        tokio::fs::write(
+            &path,
+            serde_json::to_vec(
+                &json!({"work":work,"image":image,"global":global,"size":bytes,
+            "native":config.native,"cache":config.cache,"restore":restore}),
+            )?,
+        )
+        .await?;
+        let log = std::fs::File::create(work.join("idax-broker.log"))?;
+        let mut command = Command::new("python3");
+        command
+            .arg(&config.broker)
+            .arg(&path)
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log);
+        let child = crate::privileges::spawn_tokio_command_scoped(command, &[], || Ok(())).await?;
+        let mut runtime = Self {
+            device: PathBuf::new(),
+            size: bytes,
+            work: work.to_owned(),
+            child,
+        };
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            if let Some(status) = runtime.child.try_wait()? {
+                anyhow::bail!(
+                    "IDAX broker exited {status}; see {}",
+                    work.join("idax-broker.log").display()
+                );
+            }
+            if let Ok(bytes) = tokio::fs::read(work.join("idax-ready.json")).await {
+                let ready: Value = serde_json::from_slice(&bytes)?;
+                runtime.device = PathBuf::from(ready["device"].as_str().context("native device")?);
+                return Ok(runtime);
+            }
+            ensure!(Instant::now() < deadline, "native broker startup timeout");
+            sleep(Duration::from_millis(20)).await;
+        }
+    }
+    pub async fn call(&self, request: Value) -> Result<Value> {
+        timeout(Duration::from_secs(120), async {
+            let mut stream = UnixStream::connect(self.work.join("idax-broker.sock")).await?;
+            let mut data = serde_json::to_vec(&request)?;
+            data.push(b'\n');
+            stream.write_all(&data).await?;
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line).await?;
+            let result: Value = serde_json::from_str(&line)?;
+            ensure!(result.get("error").is_none(), "IDAX controller: {result}");
+            Ok(result)
+        })
+        .await
+        .context("IDAX controller timeout; capture must be invalidated")?
+    }
+    pub async fn stop(mut self) -> Result<()> {
+        let result = self.call(json!({"op":"stop"})).await;
+        if result.is_err() {
+            if let Some(pid) = self.child.id() {
+                unsafe {
+                    libc::kill(pid as i32, libc::SIGTERM);
+                }
+            }
+        }
+        timeout(Duration::from_secs(10), self.child.wait())
+            .await
+            .context("IDAX cleanup timeout")??;
+        result.map(|_| ())
+    }
+}
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        if let Some(pid) = self.child.id() {
+            unsafe {
+                libc::kill(pid as i32, libc::SIGTERM);
+            }
+        }
+    }
+}
+
+fn read_json(path: &Path) -> Result<Value> {
+    serde_json::from_slice(
+        &std::fs::read(path).with_context(|| format!("read IDAX metadata {}", path.display()))?,
+    )
+    .context("IDAX metadata JSON")
+}
+fn json_path(value: &Value, key: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(value[key].as_str().with_context(|| format!("IDAX {key}"))?);
+    ensure!(
+        path.is_absolute(),
+        "IDAX metadata requires absolute local paths"
+    );
+    Ok(path)
+}
+fn source_file(row: &Value) -> Result<File> {
+    let path = json_path(row, "path")?;
+    let file = File::open(&path)?;
+    let st = file.metadata()?;
+    ensure!(
+        st.is_file() && st.permissions().mode() & 0o222 == 0,
+        "IDAX source must be immutable: {}",
+        path.display()
+    );
+    let size = row["file_size"]
+        .as_u64()
+        .or_else(|| row["bytes"].as_u64())
+        .context("IDAX source size")?;
+    ensure!(
+        st.len() == size,
+        "IDAX source size mismatch: {}",
+        path.display()
+    );
+    if let Some(dev) = row["device"].as_u64() {
+        ensure!(
+            st.dev() == dev && Some(st.ino()) == row["inode"].as_u64(),
+            "IDAX source inode changed: {}",
+            path.display()
+        );
+    }
+    Ok(file)
+}
+fn root_files(root: &Path) -> Result<Vec<File>> {
+    let value = read_json(root)?;
+    let mut files = vec![File::open(root)?];
+    ensure!(value["version"] == 1, "unsupported native radix format");
+    for kind in ["sources", "nodes"] {
+        for row in value[kind]
+            .as_array()
+            .context("native root sources/nodes")?
+            .iter()
+            .filter(|r| !r.is_null())
+        {
+            files.push(source_file(row)?);
+        }
+    }
+    Ok(files)
+}
+
+/// Validate every body/index and every older source still referenced by an IDAX
+/// device token. This is inode/length validation, with no content-hash gate.
+pub(crate) fn validate_bundle(metadata: &Path) -> Result<PathBuf> {
+    let value = read_json(metadata)?;
+    ensure!(value["version"] == 1, "unsupported IDAX snapshot format");
+    let _root = root_files(&json_path(&value, "root")?)?;
+    for row in value["bindings"].as_array().context("IDAX bindings")? {
+        source_file(row)?;
+    }
+    let image = json_path(&value, "image")?;
+    ensure!(
+        json_path(&read_json(&image)?, "nativeIndex")? == json_path(&value, "root")?,
+        "IDAX image/root mismatch"
+    );
+    Ok(image)
+}
+
+fn durable_json(path: &Path, value: &Value) -> Result<()> {
+    let pending = path.with_extension("pending");
+    let mut file = File::create(&pending)?;
+    file.write_all(&serde_json::to_vec(value)?)?;
+    file.sync_all()?;
+    std::fs::rename(pending, path)?;
+    File::open(path.parent().context("JSON parent")?)?.sync_all()?;
+    Ok(())
+}
+
+/// Repository publication must preserve every immutable inode. EXDEV is fatal;
+/// neither the native body nor radix nodes use the old copy fallback.
+pub(crate) fn publish_bundle(metadata: &Path, destination: &Path) -> Result<PathBuf> {
+    validate_bundle(metadata)?;
+    let mut value = read_json(metadata)?;
+    let mut root = read_json(&json_path(&value, "root")?)?;
+    std::fs::create_dir_all(destination)?;
+    let mut links = BTreeMap::new();
+    for row in value["bindings"].as_array_mut().context("IDAX bindings")? {
+        let source = json_path(row, "path")?;
+        let file = source_file(row)?;
+        let st = file.metadata()?;
+        let target = destination.join(format!("source-{}-{}", st.dev(), st.ino()));
+        if target.exists() {
+            let existing = target.metadata()?;
+            ensure!(
+                existing.dev() == st.dev() && existing.ino() == st.ino(),
+                "IDAX destination identity collision"
+            );
+        } else {
+            std::fs::hard_link(&source, &target).with_context(|| {
+                format!(
+                    "IDAX requires same-filesystem hardlink: {} -> {}",
+                    source.display(),
+                    target.display()
+                )
+            })?;
+        }
+        row["path"] = json!(target);
+        links.insert(source, target);
+    }
+    for kind in ["sources", "nodes"] {
+        for row in root[kind]
+            .as_array_mut()
+            .context("native sources/nodes")?
+            .iter_mut()
+            .filter(|r| !r.is_null())
+        {
+            row["path"] = json!(links
+                .get(&json_path(row, "path")?)
+                .context("unbound native source")?);
+        }
+    }
+    let root_path = destination.join("root.json");
+    let image = destination.join("image.json");
+    let output = destination.join("idax.json");
+    value["root"] = json!(root_path);
+    value["image"] = json!(image);
+    durable_json(&root_path, &root)?;
+    durable_json(
+        &image,
+        &json!({"lowers":[],"upper":{},"nativeIndex":root_path,"idaxMetadata":output}),
+    )?;
+    durable_json(&output, &value)?;
+    validate_bundle(&output)?;
+    Ok(output)
+}
+
+type NativeLeases = BTreeMap<String, Vec<File>>;
+static NATIVE_LEASES: OnceLock<Mutex<NativeLeases>> = OnceLock::new();
+
+/// RuntimeArtifactSet reaches native roots through its image configs. Keep all
+/// body/index FDs plus older bindings alive for the same owner as the RAM lease.
+pub(crate) fn pin_native(owner: &str, configs: &[PathBuf]) -> Result<()> {
+    let mut files = Vec::new();
+    for path in configs {
+        let image = read_json(path)?;
+        if image.get("nativeIndex").is_some() {
+            files.extend(root_files(&json_path(&image, "nativeIndex")?)?);
+            if image.get("idaxMetadata").is_some() {
+                let metadata = json_path(&image, "idaxMetadata")?;
+                validate_bundle(&metadata)?;
+                let bundle = read_json(&metadata)?;
+                files.push(File::open(metadata)?);
+                for row in bundle["bindings"].as_array().context("IDAX bindings")? {
+                    files.push(source_file(row)?);
+                }
+            }
+        }
+    }
+    let mut leases = NATIVE_LEASES.get_or_init(Default::default).lock().unwrap();
+    if files.is_empty() {
+        leases.remove(owner);
+    } else {
+        leases.insert(owner.into(), files);
+    }
+    Ok(())
+}
+pub(crate) fn release_native(owner: &str) {
+    NATIVE_LEASES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .remove(owner);
+}

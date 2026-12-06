@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Owned outer VM only supplies the patched host; all tested guests use FC."""
+import json
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import re
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+
+
+def run(*args, **kwargs):
+    return subprocess.run(list(map(str,args)), check=True, **kwargs)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--phase',choices=['p0','p1','p2','p3','p4'],default='p1')
+    args=parser.parse_args()
+    stamp = time.strftime('%Y%m%d-%H%M%S',time.gmtime())
+    output = ROOT / 'results/runs' / ('lab-'+stamp)
+    output.mkdir(parents=True)
+    work = ROOT / 'runtime' / ('lab-'+stamp)
+    work.mkdir()
+    initrd = work / 'initramfs'
+    for directory in ('bin','dev','proc','sys','newroot'):
+        (initrd / directory).mkdir(parents=True)
+    shutil.copy2('/usr/bin/busybox',initrd / 'bin/busybox')
+    for name in ('sh','mount','mkdir','sleep','switch_root','poweroff'):
+        (initrd / 'bin' / name).symlink_to('busybox')
+    (initrd/'init').write_text('''#!/bin/sh
+export PATH=/bin
+mount -t devtmpfs devtmpfs /dev
+mount -t ext4 /dev/vda /newroot
+mkdir -p /newroot/host /newroot/out /newroot/mnt
+mount -t 9p -o trans=virtio,version=9p2000.L,ro host /newroot/host
+mount -t 9p -o trans=virtio,version=9p2000.L out /newroot/out
+exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE
+'''.replace('PHASE',args.phase))
+    (initrd/'init').chmod(0o755)
+    entries=['.']+[str(p.relative_to(initrd)) for p in sorted(initrd.rglob('*'))]
+    with (work/'initrd.cpio').open('wb') as stream:
+        run('cpio','-o','-H','newc','--quiet',cwd=initrd,input=('\n'.join(entries)+'\n').encode(),stdout=stream)
+    run('qemu-img','create','-q','-f','qcow2','-F','raw','-b',REPO/'idaxfs/runtime/images/guest-root.ext4',work/'root.qcow2')
+    with (work/'scratch.ext4').open('wb') as stream:
+        stream.truncate((64 if args.phase=='p4' else 8)<<30)
+    run('mkfs.ext4','-q','-F',work/'scratch.ext4')
+    kernel=ROOT/'build/kernel-host/arch/x86/boot/bzImage'
+    package=ROOT/'build/lab-package'
+    (package/'lib').mkdir(parents=True,exist_ok=True)
+    (package/'bin').mkdir(exist_ok=True)
+    binaries=[ROOT/'build/cargo/release'/name for name in ('server','aenv','uvm-ublk-daemon','idax-native')]
+    binaries.append(Path('/usr/sbin/xtables-legacy-multi'))
+    for name in ('curl','jq','sudo','umoci','zstd'):
+        binary=Path(shutil.which(name))
+        shutil.copy2(binary,package/'bin'/name)
+        binaries.append(binary)
+    for binary in binaries:
+        libraries=subprocess.run(['ldd',str(binary)],capture_output=True,text=True).stdout
+        for name in re.findall(r'(?:=>\s+|^\s*)(/\S+)',libraries,re.M):
+            source=Path(name)
+            if source.is_file():shutil.copyfile(source,package/'lib'/source.name)
+    shutil.copy2('/usr/sbin/xtables-legacy-multi',package/'bin/xtables-legacy-multi')
+    shutil.copytree('/usr/lib/x86_64-linux-gnu/xtables',package/'xtables',dirs_exist_ok=True)
+    if args.phase!='p1':
+        (ROOT/'runtime/aenv/image-cache').mkdir(parents=True,exist_ok=True)
+        run('sudo','-n','cp','-a',ROOT/'runtime/aenv/image-cache',package)
+        run('sudo','-n','chmod','-R','a+rX',package/'image-cache')
+    cpus=16 if args.phase=='p4' else 8
+    ram=24576 if args.phase=='p4' else 8192
+    (output/'environment.json').write_text(json.dumps({'outer_host':os.uname().release,
+        'lab_kernel':str(kernel),'lab_kernel_bytes':kernel.stat().st_size,'lab_kernel_mtime_ns':kernel.stat().st_mtime_ns,
+        'tested_vmm':'Firecracker','cpus':cpus,'ram_mib':ram},indent=2)+'\n')
+    process=None
+    try:
+        with (output/'host.log').open('wb') as stream:
+            cpu_set={int(n) for n in os.environ.get('IDAX_LAB_CPUSET','').split(',') if n}
+            process=subprocess.Popen(['/usr/bin/qemu-system-x86_64','-machine','q35,accel=kvm,mem-merge=off',
+                '-cpu','host','-m',str(ram),'-smp',str(cpus),'-kernel',str(kernel),'-initrd',str(work/'initrd.cpio'),
+                '-append','console=ttyS0 panic=-1 nokaslr quiet','-nographic','-no-reboot','-nodefaults','-serial','stdio','-monitor','none',
+                '-drive',f'file={work}/root.qcow2,format=qcow2,if=virtio',
+                '-drive',f'file={work}/scratch.ext4,format=raw,if=virtio,cache=none',
+                '-fsdev',f'local,id=host,path={ROOT},security_model=none,readonly=on',
+                '-device','virtio-9p-pci,fsdev=host,mount_tag=host',
+                '-fsdev',f'local,id=out,path={output},security_model=none',
+                '-device','virtio-9p-pci,fsdev=out,mount_tag=out',
+                '-netdev','user,id=net0','-device','virtio-net-pci,netdev=net0'],stdout=stream,stderr=subprocess.STDOUT,
+                preexec_fn=(lambda:os.sched_setaffinity(0,cpu_set)) if cpu_set else None)
+            process.wait(timeout=7200 if args.phase=='p4' else 600)
+        report=json.loads((output/f'results/{args.phase}.json').read_text())
+        report['run']=str(output.relative_to(ROOT))+'/'+report.get('run','results')
+        report['host']='owned nested KVM host with IDAX source mapping'
+        (ROOT/f'results/{args.phase}-lab.json').write_text(json.dumps(report,indent=2)+'\n')
+        print(json.dumps(report,indent=2))
+        assert report['passed'], args.phase+' acceptance failed'
+    finally:
+        if process and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill();process.wait()
+        shutil.rmtree(work)
+
+
+if __name__=='__main__':
+    main()

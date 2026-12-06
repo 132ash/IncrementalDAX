@@ -1,0 +1,4 @@
+# Patch context and matplotlib SVG paths contain intentional whitespace.
+*.patch -whitespace
+*.diff -whitespace
+*.svg -whitespace

@@ -40,14 +40,14 @@ IDAX 采用“**guest 内核负责缓存与访问判定、QEMU/KVM 负责安全�
 
 各组件的清晰职责如下：
 
-| 层级 | 组件 | 核心职责 | 不负责什么 |
-| :--- | :--- | :--- | :--- |
-| **文件系统层** | Guest `ext4` | 目录树、路径解析、inode 生命周期、逻辑块分配、权限与日志恢复 | 不感知跨 VM 物理页共享 |
-| **客户机缓存层** | Linux 普通页缓存 + IDAX Guest 驱动 | 普通私有/脏 folio 维护；按需查询块索引、安装共享范围、写时私有化、驻留页交接与空闲页报告 | 不直接持有宿主机文件路径或跨 VM 协调 |
-| **设备模拟层** | IDAX QEMU 设备 | 管理只读来源 FD、维护设备地址窗口（aperture）与 `binding`/`generation` 绑定代次、接收预映射提示 | 不参与文件语义解析 |
-| **虚拟化内存层** | Host KVM 扩展 | 响应来源区域缺页、将宿主只读页映射到 guest 只读 EPT、执行预读提示与大页映射策略 | 不做持久化与块分配 |
-| **数据存储层** | IDAX Native 存储服务（Rust） | 每沙箱一个实例；管理私有 OverlayBD 写层、执行 `FLUSH`/`FUA` 持久化屏障、原位封层并发布共享 radix 索引 | 不直接操作 guest 页表 |
-| **编排控制层** | Python 控制器 | 管理多沙箱调度、触发 checkpoint 与分支恢复、执行有界垃圾回收（`BlockGC`） | 不介入高频文件读写热路径 |
+| 层级 | 组件 | 核心职责 |
+| :--- | :--- | :--- |
+| **文件系统层** | Guest `ext4` | 目录树、路径解析、inode 生命周期、逻辑块分配、权限与日志恢复 |
+| **客户机缓存层** | Linux 普通页缓存 + IDAX Guest 驱动 | 普通 folio 维护、按需查询块索引、共享范围安装、写时私有化、驻留页交接与空闲页报告 |
+| **设备模拟层** | IDAX QEMU 设备 | 只读来源 FD、设备窗口与 binding/generation 管理，来源预读、窗口预填和策略切换 |
+| **虚拟化内存层** | Host KVM 扩展 | 来源区域缺页、只读 EPT、已有邻页预映射与大页映射策略 |
+| **数据存储层** | IDAX Native 存储服务（Rust） | 每沙箱私有写层、FLUSH/FUA 屏障、原位封层与共享 radix 索引发布 |
+| **编排控制层** | Python 控制器 | 沙箱调度、交接期策略、保存与恢复、来源退休和 BlockGC |
 
 > **命名说明**：仓库中 Rust crate 与 QEMU 设备名称仍沿用 `incremental-dax`，文档中统一简称为 **IDAX**。
 
@@ -76,6 +76,8 @@ IDAX 采用“**guest 内核负责缓存与访问判定、QEMU/KVM 负责安全�
 1. **共享只读路径（IDAX 路径）**：用于读取基础镜像或已封存 checkpoint 中的未修改块。数据无需经过 `virtio-blk` / `ublk` 拷贝进 guest 私有 RAM，而是通过短期 read 窗口或紧凑 mmap 窗口直接访问宿主机共享只读页。
 2. **私有读写路径（标准块路径）**：用于承接新写入、被修改的共享页以及小于 4 KiB 或不满足共享条件的边界文件。数据先写入普通 4 KiB folio，再经由 `ext4 → virtio-blk → ublk → IDAX native 存储服务` 落盘到当前沙箱私有的 OverlayBD upper 层（正文开启 `O_DIRECT`）。
 
+控制器按生命周期安排映射准备：正常运行由 QEMU 同步预填新紧凑窗口；checkpoint 交接期间并行预读来源，暂缓父 VM 的整段来源与窗口 EPT 预填；子分支恢复则完成记录热范围的准备。`x-idax-window-policy` 返回切换前的策略，控制器在交接成功或异常退出时恢复该值。当前开关和阶段时序见[原生 Checkpoint](NATIVE-CHECKPOINT.md)。
+
 ## 4. 实验与运行环境拓扑
 
 IDAX 的完整实验环境采用**两层嵌套虚拟化**架构，以确保物理内存统计与资源隔离的可复现性：
@@ -92,7 +94,8 @@ IDAX 的完整实验环境采用**两层嵌套虚拟化**架构，以确保物�
 | :--- | :--- | :--- |
 | **Guest 内核驱动** | `native_cache.c`、`native_block.inc`、`native_ranges.inc` | 混合页缓存管理、块索引查询、共享范围安装与写时拆分 |
 | **Guest 窗口与目录** | `native_catalog.inc`、`native_window.inc`、`native_short_read.inc` | 根描述与来源绑定管理、紧凑 mmap 窗口、小文件短期 read 窗口 |
-| **Guest 页交接** | `page_map.c`、`idax_hints.h` | 64 页批次写保护与 TLB 同步、洁净页交接与热范围提示定义 |
-| **QEMU / KVM** | `idax.c`、`native_hints.inc` | QEMU IDAX 设备模拟、只读来源 FD 管理、恢复时有界 EPT 预映射提示 |
-| **Rust 存储服务** | `native.rs`、`native_sources.rs`、`native_snapshot.rs`、`shared_index.rs` | OverlayBD 写层、只读来源管理、原位封层与 4 KiB radix 共享索引 |
-| **Python 控制器** | `native_block.py`、`native_block_gc.py`、`native_memory.py`、`rl_rollout.py` | `block-root` 控制接口、有界 `BlockGC`、PFN 内存统计与 RL rollout 编排 |
+| **Guest 页交接与回收** | [page_map.c](../../idaxfs/linux/idax/page_map.c)、[native_reclaim.inc](../../idaxfs/linux/idax/native_reclaim.inc) | 64 页批次交接、写保护与回收 |
+| **QEMU 窗口与恢复** | [idax.c](../../idaxfs/linux/qemu/idax.c)、[native_window.inc](../../idaxfs/linux/qemu/native_window.inc)、[native_hints.inc](../../idaxfs/linux/qemu/native_hints.inc) | 来源 FD、窗口映射与策略、恢复提示 |
+| **Host KVM** | [kvm-source-mapping.patch](../../idaxfs/linux/host-kvm/kvm-source-mapping.patch)、[idax_hints.h](../../idaxfs/linux/host-kvm/idax_hints.h) | 来源登记、提示保留、缺页邻页映射 |
+| **Rust 存储服务** | [native.rs](../../idaxfs/src/bin/support/native.rs)、[native_sources.rs](../../idaxfs/src/bin/support/native_sources.rs)、[index_store.rs](../../idaxfs/src/index_store.rs) | 私有写层、只读来源、原位封层与 radix 索引 |
+| **Python 控制器** | [native_catalog.py](../../idaxfs/linux/qemu/native_catalog.py)、[native_block_gc.py](../../idaxfs/linux/qemu/native_block_gc.py)、[native_memory.py](../../idaxfs/linux/qemu/native_memory.py) | 当前集合交接、策略生命周期、BlockGC 与 VM 状态保存恢复 |

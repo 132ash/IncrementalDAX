@@ -39,9 +39,24 @@ def excluded(path):
         return "detailed motivation measurement"
     if path.startswith(("incremental-dax/", "motivation/")):
         return "obsolete repository layout"
+    if path.startswith("IDAX_sandbox/"):
+        rel = path[len("IDAX_sandbox/"):]
+        if any(part in {"build", "target", "vendor", "runtime"} for part in parts[1:-1]):
+            return "generated sandbox tree"
+        if any(parts[i:i+2] == ["results", "runs"] for i in range(len(parts)-1)):
+            return "raw sandbox experiment"
+        if rel.endswith(SUFFIXES + (".bin", ".elf", ".a", ".so")) or ".tar." in rel or ".so." in parts[-1]:
+            return "sandbox binary artifact, archive or diagnostic log"
+        if parts[-1] in {"vmlinux", "bzImage"}:
+            return "sandbox kernel binary"
+        return None
     if not path.startswith(PREFIX):
         return None
     rel = path[len(PREFIX):]
+    # Versioned execution plans and their review reports are documentation.
+    # Raw measurements and build artifacts under improvement remain excluded.
+    if rel.startswith(('improvement/IDAX-next/', 'improvement/round3/')) and rel.endswith('.md') and rel.count('/') == 2:
+        return None
     if rel.startswith(GENERATED):
         return "generated output or historical experiment"
     if "__pycache__" in rel.split("/") or rel.endswith(SUFFIXES) or ".tar." in rel:
@@ -65,11 +80,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rev", default="HEAD")
     parser.add_argument("--all-history", action="store_true")
+    parser.add_argument("--index", action="store_true", help="check the staged tree before creating a commit")
     args = parser.parse_args()
+    if args.index and (args.all_history or args.rev != "HEAD"):
+        parser.error("--index cannot be combined with --all-history or --rev")
     rev = git("rev-parse", "--verify", args.rev + "^{commit}").decode().strip()
-    commits = git("rev-list", rev).decode().splitlines() if args.all_history else [rev]
+    commits = [] if args.index else git("rev-list", rev).decode().splitlines() if args.all_history else [rev]
     blobs = {}
     failures = set()
+    if args.index:
+        for row in git("ls-files", "--stage", "-z").split(b"\0"):
+            if not row:
+                continue
+            metadata, raw_path = row.split(b"\t", 1)
+            mode, oid, stage = metadata.decode().split()
+            path = raw_path.decode()
+            reason = excluded(path)
+            if reason:
+                failures.add((path, reason))
+            if stage != "0":
+                failures.add((path, "unresolved merge stage"))
+            if mode != "160000":
+                blobs.setdefault(oid, set()).add(path)
     for commit in commits:
         for row in git("ls-tree", "-r", "-z", commit).split(b"\0"):
             if not row:
@@ -96,6 +128,7 @@ def main():
                 failures.update((path, "blob exceeds 1 MiB") for path in blobs[oid])
     print(json.dumps({
         "revision": rev, "commits_checked": len(commits),
+        "index_checked": args.index,
         "unique_blobs": len(blobs), "unique_blob_bytes": sum(sizes.values()),
         "largest_blob_bytes": max(sizes.values(), default=0),
         "violations": len(failures),

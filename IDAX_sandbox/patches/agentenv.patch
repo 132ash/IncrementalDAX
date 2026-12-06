@@ -1,0 +1,566 @@
+--- a/src/cfg.rs
++++ b/src/cfg.rs
+@@ -161,6 +161,13 @@
+ 
+ #[derive(Debug, Clone, Config)]
+ pub struct FirecrackerConfig {
++    #[config(default = "overlaybd")]
++    pub storage_mode: String,
++    pub idax_broker: Option<PathBuf>,
++    pub idax_native: Option<PathBuf>,
++    pub idax_cache: Option<PathBuf>,
++    #[config(default = true)]
++    pub idax_require_kvm_source: bool,
+     pub binary_path: Option<PathBuf>,
+     pub boot_args: Option<String>,
+     /// Whether cold VMs expose free-page reporting through virtio-balloon.
+@@ -429,6 +436,9 @@
+ 
+ #[derive(Debug, Config, Clone)]
+ pub struct UblkOverlaybdTomlConfig {
++    /// Use aligned O_DIRECT body I/O; metadata remains buffered.
++    #[config(default = false)]
++    pub body_direct_io: bool,
+     #[config(default = "$AENV_HOME/overlaybd/overlaybd-global.json")]
+     pub global_config_path: PathBuf,
+     #[config(default = false)]
+--- a/src/setup/deps.rs
++++ b/src/setup/deps.rs
+@@ -692,7 +692,7 @@
+         },
+         "credentialFilePath": credential_file_path,
+         "credentialConfig": credential_config,
+-        "ioEngine": 0,
++        "ioEngine": if app_config.ublk.overlaybd.body_direct_io {2} else {0},
+         "download": download,
+         "p2pConfig": p2p_config,
+         "enableAudit": false,
+--- a/src/sandbox/firecracker/mod.rs
++++ b/src/sandbox/firecracker/mod.rs
+@@ -5,6 +5,7 @@
+ //! global [`ConfigManager`][crate::cfg::ConfigManager].
+ 
+ mod config;
++pub(crate) mod idax;
+ mod connector;
+ mod factory;
+ mod instance;
+--- a/src/sandbox/firecracker/config.rs
++++ b/src/sandbox/firecracker/config.rs
+@@ -109,6 +109,10 @@
+ 
+ #[derive(Clone, Debug, Serialize, Deserialize)]
+ pub struct FirecrackerCommonConfig {
++    #[serde(default)]
++    pub idax: Option<super::idax::Config>,
++    #[serde(default)]
++    pub idax_metadata: Option<PathBuf>,
+     pub firecracker_binary: PathBuf,
+     /// Immutable release version of the complete tools drive.
+     #[serde(default)]
+@@ -182,6 +186,8 @@
+         runtime_policy: FirecrackerRuntimePolicy,
+     ) -> Self {
+         Self {
++            idax: None,
++            idax_metadata: None,
+             firecracker_binary,
+             tools_drive_version,
+             firecracker_work_base_dir: None,
+@@ -218,6 +224,7 @@
+         let tools_drive_version = config.resolved_tools_version().to_string();
+ 
+         let mut common = Self::new(firecracker_binary, tools_drive_version, runtime_policy);
++        common.idax = super::idax::Config::from_app(config)?;
+         common.envd_version = config.envd.version.clone();
+         common.disk_rate_limit = config.machine.disk_rate_limit.clone();
+         common.track_dirty_pages = config.memory_snapshot.track_dirty_pages;
+@@ -480,6 +487,9 @@
+         let mut base_common =
+             FirecrackerCommonConfig::from_global_config().context("load sandbox common config")?;
+         let manifest = snapshot.manifest();
++        anyhow::ensure!(base_common.idax.is_some()==manifest.idax_metadata.is_some(),
++            "snapshot storage mode differs from this node's firecracker.storage_mode");
++        base_common.idax_metadata=manifest.idax_metadata.clone();
+ 
+         let app_config = ConfigManager::global_config();
+         let snapshot_mode = snapshot.committed().virtualization_mode;
+--- a/src/sandbox/firecracker/manifest.rs
++++ b/src/sandbox/firecracker/manifest.rs
+@@ -17,6 +17,8 @@
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(rename_all = "camelCase")]
+ pub struct FirecrackerSnapshotManifest {
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub idax_metadata: Option<PathBuf>,
+     /// Schema/version marker for persisted manifest format.
+     pub version: u32,
+     pub vm_state: FirecrackerVmStateArtifacts,
+@@ -79,6 +81,7 @@
+         attached_drives: &[ExtraDrive],
+     ) -> Result<Self> {
+         Self {
++            idax_metadata: None,
+             version: MANIFEST_FORMAT_VERSION,
+             vm_state: FirecrackerVmStateArtifacts {
+                 path: vm_state_path.into(),
+--- a/src/sandbox/firecracker/instance.rs
++++ b/src/sandbox/firecracker/instance.rs
+@@ -37,6 +37,7 @@
+     socket_path: PathBuf,
+     stderr_path: Option<PathBuf>,
+     process: Option<Child>,
++    idax: Option<bool>,
+ }
+ 
+ impl FirecrackerInstance {
+@@ -48,7 +49,15 @@
+             socket_path,
+             stderr_path: None,
+             process: None,
+-        }
++            idax: None,
++        }
++    }
++
++    pub fn enable_idax(&mut self, require_source: bool) { self.idax=Some(require_source); }
++
++    pub async fn configure_idax_vsock(&self) -> Result<()> {
++        self.client.request_no_content(Method::PUT,"/vsock",Some(&serde_json::json!({
++            "guest_cid":3,"uds_path":"idax.vsock"}))).await
+     }
+ 
+     pub fn pid(&self) -> Result<Pid> {
+@@ -98,6 +107,11 @@
+ 
+         let mut cmd = Command::new(&firecracker_binary);
+         cmd.process_group(0);
++        cmd.env_remove("IDAX_CONTROL_SOCKET").env_remove("IDAX_REQUIRE_KVM_SOURCE");
++        if let Some(require_source) = self.idax {
++            cmd.env("IDAX_CONTROL_SOCKET", self.work_dir.join("idax.sock"));
++            if require_source { cmd.env("IDAX_REQUIRE_KVM_SOURCE","1"); }
++        }
+ 
+         cmd.arg("--api-sock")
+             .arg(&self.socket_path)
+--- a/src/sandbox/firecracker/sandbox.rs
++++ b/src/sandbox/firecracker/sandbox.rs
+@@ -183,6 +183,8 @@
+     current_custom_extension_params: Option<CustomExtensionParams>,
+     envd_instance: Option<EnvdInstance>,
+     rootfs_runtime: Option<OverlaybdRuntimeHandle>,
++    idax_runtime: Option<super::idax::Runtime>,
++    idax_capture: Option<serde_json::Value>,
+     mem_ublk_device: Option<SharedMemDevice>,
+     /// image.json path the memory device was opened with. Used as the device
+     /// key to release held background downloads once envd is ready.
+@@ -529,6 +531,10 @@
+         operation: &'static str,
+         error: anyhow::Error,
+     ) -> SandboxCaptureResult<T> {
++        if self.idax_runtime.is_some() {
++            let stop=self.stop().await;
++            return Err(SandboxCaptureError::terminal(anyhow::anyhow!("IDAX {operation} invalidated; VM stopped: {error:#}; cleanup={stop:?}")));
++        }
+         let capture_error = SandboxCaptureError::from(error);
+         if capture_error.is_terminal() {
+             return Err(capture_error);
+@@ -954,6 +960,8 @@
+         &mut self,
+         snapshot_dir: &Path,
+     ) -> Result<(FirecrackerSnapshotConfig, FirecrackerSnapshotManifest)> {
++        let capture_started=std::time::Instant::now();
++        let mut pause_ns=0u64;
+         debug!(snapshot_dir = %snapshot_dir.display(), "pausing sandbox");
+         if self.has_writable_persistent_volumes() {
+             let envd = self
+@@ -962,13 +970,34 @@
+                 .context("cannot flush writable volumes because envd is not running")?;
+             Self::sync_writable_volume_filesystems(envd).await?;
+         }
+-        self.fc_instance.pause().await?;
++        tokio::fs::create_dir_all(snapshot_dir).await?;
++        self.idax_capture=None;
++        let preparation=async {
++            if let Some(idax)=&self.idax_runtime {
++                self.idax_capture=Some(idax.call(serde_json::json!({"op":"capture","destination":snapshot_dir})).await?);
++            }
++            let pause_started=std::time::Instant::now();
++            let result=self.fc_instance.pause().await;
++            pause_ns=pause_started.elapsed().as_nanos() as u64;
++            result
++        }.await;
++        if let Err(error)=preparation {
++            Self::cleanup_failed_snapshot_dir(snapshot_dir).await;
++            return Err(error);
++        }
+ 
+         tokio::fs::create_dir_all(snapshot_dir)
+             .await
+             .with_context(|| format!("create snapshot dir {}", snapshot_dir.display()))?;
+ 
++        let prepared_ns=capture_started.elapsed().as_nanos() as u64;
+         let snapshot_result = self.snapshot_to_dir(snapshot_dir).await;
++        if snapshot_result.is_ok() {
++            tokio::fs::write(snapshot_dir.join("capture-timing.json"),serde_json::to_vec(&serde_json::json!({
++                "prepare_pause_ns":prepared_ns,"pause_ns":pause_ns,"prepare_ns":prepared_ns-pause_ns,
++                "save_ns":capture_started.elapsed().as_nanos() as u64-prepared_ns,
++                "capture_ns":capture_started.elapsed().as_nanos() as u64,"gc_enabled":false,"idax":self.idax_capture}))?).await?;
++        }
+         match snapshot_result {
+             Ok(snapshot) => Ok(snapshot),
+             Err(err) => {
+@@ -1028,7 +1057,9 @@
+             runtime_upper_mode: overlaybd::config::UpperMode::LogStructured,
+         };
+ 
+-        let (base_rootfs_path, rootfs_virtual_size) = if self.uses_overlaybd_ublk() {
++        let (base_rootfs_path, rootfs_virtual_size) = if let Some(capture)=&self.idax_capture {
++            (PathBuf::from(capture["image"].as_str().context("captured IDAX root")?),self.snapshot_rootfs_virtual_size()?)
++        } else if self.uses_overlaybd_ublk() {
+             let overlaybd_source = self
+                 .launch
+                 .common()
+@@ -1078,6 +1109,9 @@
+             .cloned()
+             .collect::<Vec<_>>();
+         let mut snapshot_common = self.launch.common().clone();
++        if let Some(capture)=&self.idax_capture {
++            snapshot_common.idax_metadata=Some(PathBuf::from(capture["metadata"].as_str().context("captured IDAX metadata")?));
++        }
+         snapshot_common.network_policy = self.current_network_policy.clone();
+         snapshot_common.custom_extension_params = self.current_custom_extension_params.clone();
+         snapshot_common.extra_drives = snapshot_extra_drives.clone();
+@@ -1113,6 +1147,7 @@
+             &manifest_extra_drives,
+         )
+         .context("build firecracker snapshot manifest")?;
++        manifest.idax_metadata=snapshot_common.idax_metadata.clone();
+         manifest.volume_drive_slots = snapshot_common.volume_drive_slots;
+         manifest.physical_extra_drive_count = manifest_extra_drives.len();
+ 
+@@ -1147,6 +1182,9 @@
+         // `vm_state.bin` now represents this paused VM state. Any later
+         // error aborts this direct snapshot attempt and is propagated to
+         // the lifecycle caller for recovery.
++        if self.idax_runtime.is_some() && tokio::fs::read_to_string(self.work_dir.path().join("idax-fault")).await.ok().as_deref()==Some("ram") {
++            anyhow::bail!("injected RAM export failure after device/KVM state save");
++        }
+         let dirty_ranges = self.fc_instance.get_dirty_memory_ranges().await?;
+         convert_dirty_memory_to_overlaybd(
+             firecracker_pid,
+@@ -1163,7 +1201,9 @@
+     /// Use this when you want to keep the same sandbox instance.
+     pub async fn resume(&self) -> Result<()> {
+         debug!("resuming paused sandbox in-place");
+-        self.fc_instance.resume().await
++        self.fc_instance.resume().await?;
++        if let Some(idax)=&self.idax_runtime { idax.call(serde_json::json!({"op":"thaw"})).await?; }
++        Ok(())
+     }
+ 
+     /// Resume a new sandbox instance from snapshot config.
+@@ -1186,6 +1226,8 @@
+         self.fc_instance
+             .stop(self.runtime_policy.socket_timeout)
+             .await?;
++
++        if let Some(idax)=self.idax_runtime.take() { idax.stop().await?; }
+ 
+         // Clear envd instance
+         if let Some(envd) = self.envd_instance.as_ref() {
+@@ -1476,7 +1518,8 @@
+     fn build(id: SandboxId, launch: LaunchMode) -> Result<Self> {
+         let work_dir =
+             create_firecracker_work_dir(launch.common().firecracker_work_base_dir.as_deref())?;
+-        let fc_instance = FirecrackerInstance::new(work_dir.path().to_path_buf());
++        let mut fc_instance = FirecrackerInstance::new(work_dir.path().to_path_buf());
++        if let Some(idax) = &launch.common().idax { fc_instance.enable_idax(idax.require_kvm_source); }
+         let runtime_policy = launch.common().runtime_policy;
+         let current_network_policy = launch.common().network_policy.clone();
+         let current_custom_extension_params = launch.common().custom_extension_params.clone();
+@@ -1497,6 +1540,8 @@
+             current_custom_extension_params,
+             envd_instance: None,
+             rootfs_runtime: None,
++            idax_runtime: None,
++            idax_capture: None,
+             mem_ublk_device: None,
+             mem_snapshot_image_config_path: None,
+             rootfs_image_config_path: None,
+@@ -1520,6 +1565,16 @@
+         // relative path inside the work directory.
+         self.link_tools_drive(&config.common, work_dir)?;
+ 
++        if let Some(idax) = &config.common.idax {
++            let source=config.common.rootfs_image_config.as_ref().context("IDAX image config")?;
++            anyhow::ensure!(!source.read_only,"M1 requires a writable native upper");
++            let runtime=super::idax::Runtime::start(idax,work_dir,&source.image_config_path,
++                &global_config.ublk.overlaybd.global_config_path,config.common.rootfs_virtual_size,None).await?;
++            std::os::unix::fs::symlink(&runtime.device,work_dir.join(USER_ROOTFS_DRIVE_PATH))?;
++            self.current_rootfs_virtual_size=Some(runtime.size);
++            self.rootfs_image_config_path=Some(work_dir.join("native/image.json"));
++            self.idax_runtime=Some(runtime);
++        } else {
+         // ── User image: overlaybd via ublk, writable, per-sandbox ──
+         let user_image_symlink = work_dir.join(USER_ROOTFS_DRIVE_PATH);
+         let global_cfg_path = global_config.ublk.overlaybd.global_config_path.clone();
+@@ -1565,6 +1620,8 @@
+         });
+         self.current_rootfs_virtual_size = Some(runtime_device.actual_virtual_size);
+ 
++        }
++
+         // ── Boot args: init=/init (tools drive has init baked in) ──
+         let mut boot_args = config.boot_args.clone();
+         // Tools drive contains /init; ensure boot args include init=/init.
+@@ -1683,7 +1740,9 @@
+             .await?;
+         self.configure_microvm(&config, boot_args.as_deref(), &extra_drive_attachments)
+             .await?;
++        if self.idax_runtime.is_some() { self.fc_instance.configure_idax_vsock().await?; }
+         self.fc_instance.start().await?;
++        if let Some(idax)=&self.idax_runtime { idax.call(serde_json::json!({"op":"fresh"})).await?; }
+         debug!("fresh sandbox started");
+         Ok(())
+     }
+@@ -1752,8 +1811,15 @@
+         // ── Tools drive: symlink rootfs.ext4 → tools drive (read-only, from snapshot config) ──
+         self.link_tools_drive(&config.common, fc_cwd)?;
+ 
+-        // ── User image: restore overlaybd via ublk ──
+-        if config.common.ublk_config.is_some() {
++        // ── User image: restore native upper or OverlayBD ──
++        if let Some(idax)=&config.common.idax {
++            let metadata=config.common.idax_metadata.as_deref().context("IDAX snapshot metadata missing")?;
++            let runtime=super::idax::Runtime::start(idax,fc_cwd,&rootfs_image_config.image_config_path,
++                &global_config.ublk.overlaybd.global_config_path,Some(rootfs_virtual_size),Some(metadata)).await?;
++            std::os::unix::fs::symlink(&runtime.device,fc_cwd.join(USER_ROOTFS_DRIVE_PATH))?;
++            self.rootfs_image_config_path=Some(fc_cwd.join("native/image.json"));
++            self.idax_runtime=Some(runtime);
++        } else if config.common.ublk_config.is_some() {
+             let user_image_symlink = fc_cwd.join(USER_ROOTFS_DRIVE_PATH);
+             let global_cfg_path = global_config.ublk.overlaybd.global_config_path.clone();
+             let runtime_dir = fc_cwd.join("overlaybd");
+@@ -1969,7 +2035,9 @@
+             .await
+             .context("reconcile disk rate limiter on snapshot resume")?;
+ 
++        if let Some(idax)=&self.idax_runtime { idax.call(serde_json::json!({"op":"restore-ready"})).await?; }
+         self.fc_instance.resume().await?;
++        if let Some(idax)=&self.idax_runtime { idax.call(serde_json::json!({"op":"thaw"})).await?; }
+ 
+         debug!("sandbox restored from snapshot config");
+         Ok(())
+--- a/src/sandbox/mod.rs
++++ b/src/sandbox/mod.rs
+@@ -4,6 +4,7 @@
+ mod envd;
+ mod extra_drive;
+ mod firecracker;
++pub(crate) use firecracker::idax;
+ #[cfg(test)]
+ pub(crate) mod mock;
+ mod network;
+--- a/src/snapshot/repository/backends/posixfs/artifacts.rs
++++ b/src/snapshot/repository/backends/posixfs/artifacts.rs
+@@ -58,6 +58,14 @@
+         manifest: &FirecrackerSnapshotManifest,
+     ) -> RepositoryResult<CollectedBuiltArtifacts> {
+         let committed_layout = self.committed_layout(snapshot_id);
++        let mut manifest = manifest.clone();
++        if let Some(metadata)=manifest.idax_metadata.as_ref() {
++            let output=crate::sandbox::idax::publish_bundle(metadata,&committed_layout.snapshot_dir().join("idax"))
++                .map_err(|e|RepositoryError::backend("publish IDAX inode-preserving bundle",e))?;
++            manifest.rootfs.image_config_path=crate::sandbox::idax::validate_bundle(&output)
++                .map_err(|e|RepositoryError::backend("validate published IDAX bundle",e))?;
++            manifest.idax_metadata=Some(output);
++        }
+ 
+         self.copy_local_artifact(
+             committed_layout.path(SNAPSHOT_ARTIFACT_LAYOUT.vm_state),
+@@ -65,7 +73,7 @@
+         )?;
+         self.persist_firecracker_manifest(
+             committed_layout.path(SNAPSHOT_ARTIFACT_LAYOUT.firecracker_manifest),
+-            manifest,
++            &manifest,
+         )?;
+         let memory_layers = self.derive_memory_layers(&manifest.memory.image_config_path)?;
+ 
+@@ -94,7 +102,8 @@
+             })
+             .collect::<RepositoryResult<Vec<_>>>()?;
+ 
+-        let rootfs_layers = self.derive_rootfs_layers(&manifest.rootfs.image_config_path, false)?;
++        let rootfs_layers = if manifest.idax_metadata.is_some() {Vec::new()}
++            else {self.derive_rootfs_layers(&manifest.rootfs.image_config_path, false)?};
+ 
+         Ok(CollectedBuiltArtifacts {
+             rootfs_layers,
+--- a/src/snapshot/repository/backends/posixfs/runtime.rs
++++ b/src/snapshot/repository/backends/posixfs/runtime.rs
+@@ -74,7 +74,10 @@
+             .await?;
+         let rootfs_label = format!("snapshot '{}'", snapshot.id);
+         let rootfs_cache_key = runtime_image_cache_key(&snapshot.id, "rootfs/image.json");
+-        let rootfs_image_config_path = self
++        let rootfs_image_config_path = if let Some(metadata)=committed_manifest.idax_metadata.as_ref() {
++            crate::sandbox::idax::validate_bundle(metadata)
++                .map_err(|e|RepositoryError::backend("resolve IDAX native bundle",e))?
++        } else { self
+             .materialize_and_pin(
+                 &committed.rootfs_layers,
+                 &self
+@@ -89,7 +92,7 @@
+                 },
+                 &mut handles,
+             )
+-            .await?;
++            .await? };
+         let attached_drives = self
+             .resolve_attached_drives(&snapshot_id, committed, &mut handles)
+             .await?;
+--- a/src/image/cache/service.rs
++++ b/src/image/cache/service.rs
+@@ -377,6 +377,7 @@
+     }
+ 
+     async fn release_hold(&self, owner: &ImageCacheHoldOwner) -> Result<()> {
++        crate::sandbox::idax::release_native(&owner.to_string());
+         self.metadata_store().await?.release_hold(owner).await
+     }
+ 
+@@ -474,6 +475,8 @@
+         owner: ImageCacheHoldOwner,
+         config_paths: impl IntoIterator<Item = PathBuf>,
+     ) -> Result<()> {
++        let config_paths:Vec<_>=config_paths.into_iter().collect();
++        crate::sandbox::idax::pin_native(&owner.to_string(),&config_paths)?;
+         let refs = self
+             .commit_store_hard_commits_from_config_paths(
+                 config_paths,
+--- a/src/sandbox/backend.rs
++++ b/src/sandbox/backend.rs
+@@ -100,6 +100,8 @@
+ /// how to protect the concrete local artifacts.
+ #[derive(Clone, Debug, Default, PartialEq, Eq)]
+ pub struct RuntimeArtifactSet {
++    // Native configs transitively hold every radix node/body and saved IDAX
++    // binding through the same RuntimeArtifactSet owner in image/cache/service.
+     overlaybd_image_config_paths: Vec<PathBuf>,
+ }
+ 
+--- a/thirdparty/firecracker-client/src/models/dirty_memory_range.rs
++++ b/thirdparty/firecracker-client/src/models/dirty_memory_range.rs
+@@ -13,6 +13,10 @@
+ /// DirtyMemoryRange : Describes a contiguous dirty memory range in Firecracker host memory and its destination offset in the contiguous snapshot image layout.
+ #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+ pub struct DirtyMemoryRange {
++    #[serde(default)]
++    pub zeroed: bool,
++    #[serde(default)]
++    pub discarded: bool,
+     /// Base host virtual address of the dirty range.
+     #[serde(rename = "base_host_virt_addr")]
+     pub base_host_virt_addr: i64,
+@@ -28,6 +32,7 @@
+     /// Describes a contiguous dirty memory range in Firecracker host memory and its destination offset in the contiguous snapshot image layout.
+     pub fn new(base_host_virt_addr: i64, image_offset: i64, length: i64) -> DirtyMemoryRange {
+         DirtyMemoryRange {
++            zeroed: false, discarded: false,
+             base_host_virt_addr,
+             image_offset,
+             length,
+--- a/thirdparty/firecracker-client/src/models/dirty_memory_ranges.rs
++++ b/thirdparty/firecracker-client/src/models/dirty_memory_ranges.rs
+@@ -14,6 +14,8 @@
+ /// DirtyMemoryRanges : Dirty memory ranges for a VM, using the same contiguous memory image layout as snapshot files.
+ #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+ pub struct DirtyMemoryRanges {
++    #[serde(default)]
++    pub skipped_zero_pages: u64,
+     /// Page size used to interpret dirty bits.
+     #[serde(rename = "page_size")]
+     pub page_size: i32,
+@@ -32,6 +34,7 @@
+         ranges: Vec<models::DirtyMemoryRange>,
+     ) -> DirtyMemoryRanges {
+         DirtyMemoryRanges {
++            skipped_zero_pages: 0,
+             page_size,
+             memory_size,
+             ranges,
+--- a/src/sandbox/firecracker/overlaybd_snapshot.rs
++++ b/src/sandbox/firecracker/overlaybd_snapshot.rs
+@@ -761,7 +761,7 @@
+                 image_offset / OVERLAYBD_ALIGNMENT,
+                 sector_count as u32,
+                 base_host_virt_addr / OVERLAYBD_ALIGNMENT,
+-                false,
++                range.zeroed,
+                 0,
+             ));
+             let bytes = sector_count * OVERLAYBD_ALIGNMENT;
+@@ -818,6 +818,10 @@
+     )
+     .await
+     .context("compact dirty memory ranges as overlaybd layer")?;
++    let zero_pages:u64=dirty_ranges.ranges.iter().filter(|r|r.zeroed).map(|r|r.length as u64/4096).sum();
++    tokio::fs::write(output_dir.join("ram-export.json"),serde_json::to_vec(&serde_json::json!({
++        "zero_pages":zero_pages,"skipped_zero_pages":dirty_ranges.skipped_zero_pages,
++        "memory_size":memory_size,"ranges":dirty_ranges.ranges}))?).await?;
+ 
+     Ok((data_path, memory_size))
+ }
+@@ -836,9 +840,11 @@
+     fn dirty_ranges_to_segment_mappings_splits_large_ranges() {
+         let first_chunk = Segment::MAX_LENGTH as i64 * OVERLAYBD_ALIGNMENT as i64;
+         let dirty_ranges = DirtyMemoryRanges {
++            skipped_zero_pages: 0,
+             page_size: 4096,
+             memory_size: first_chunk + OVERLAYBD_ALIGNMENT as i64,
+             ranges: vec![DirtyMemoryRange {
++                zeroed: false, discarded: false,
+                 base_host_virt_addr: 0x1000_0000,
+                 image_offset: 0,
+                 length: first_chunk + OVERLAYBD_ALIGNMENT as i64,
+@@ -864,6 +870,7 @@
+     #[test]
+     fn dirty_ranges_to_segment_mappings_rejects_non_4k_page_size() {
+         let dirty_ranges = DirtyMemoryRanges {
++            skipped_zero_pages: 0,
+             page_size: 2048,
+             memory_size: FIRECRACKER_DIRTY_PAGE_SIZE as i64,
+             ranges: Vec::new(),
+@@ -880,9 +887,11 @@
+     #[test]
+     fn dirty_ranges_to_segment_mappings_rejects_non_page_aligned_range() {
+         let dirty_ranges = DirtyMemoryRanges {
++            skipped_zero_pages: 0,
+             page_size: FIRECRACKER_DIRTY_PAGE_SIZE as i32,
+             memory_size: FIRECRACKER_DIRTY_PAGE_SIZE as i64,
+             ranges: vec![DirtyMemoryRange {
++                zeroed: false, discarded: false,
+                 base_host_virt_addr: 0x1000_0000,
+                 image_offset: 0,
+                 length: OVERLAYBD_ALIGNMENT as i64,
+@@ -900,15 +909,18 @@
+     #[test]
+     fn dirty_ranges_to_segment_mappings_rejects_overlaps() {
+         let dirty_ranges = DirtyMemoryRanges {
++            skipped_zero_pages: 0,
+             page_size: FIRECRACKER_DIRTY_PAGE_SIZE as i32,
+             memory_size: (FIRECRACKER_DIRTY_PAGE_SIZE * 3) as i64,
+             ranges: vec![
+                 DirtyMemoryRange {
++                    zeroed: false, discarded: false,
+                     base_host_virt_addr: 0x1000_0000,
+                     image_offset: 0,
+                     length: (FIRECRACKER_DIRTY_PAGE_SIZE * 2) as i64,
+                 },
+                 DirtyMemoryRange {
++                    zeroed: false, discarded: false,
+                     base_host_virt_addr: 0x2000_0000,
+                     image_offset: FIRECRACKER_DIRTY_PAGE_SIZE as i64,
+                     length: FIRECRACKER_DIRTY_PAGE_SIZE as i64,

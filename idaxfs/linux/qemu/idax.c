@@ -67,6 +67,7 @@ typedef struct IDaxState {
     uint64_t migration_capacity;
     NativeBindingState saved[IDAX_MAX_BINDINGS];
     bool compact_windows, prefault_profile;
+    bool window_eager_prefault;
     bool retained_hints, retained_hints_checked;
     bool restore_hints, saved_hints_enabled, hints_restored;
     bool hint_prefault;
@@ -140,6 +141,14 @@ static int register_source(IDaxState *s, uint64_t index)
     if (!ret) {
         s->source_prefetch = 1; b->prefetch_registered = true;
         if (s->source_adaptive) ret = kvm_idax_source_policy(index, b->generation, true);
+        if (s->prefault_profile)
+            fprintf(stderr, "IDAX_SOURCE {\"start_ns\":%" PRIu64
+                    ",\"pid\":%d,\"index\":%" PRIu64 ",\"generation\":%" PRIu64
+                    ",\"base\":%" PRIu64 ",\"offset\":%" PRIu64
+                    ",\"length\":%" PRIu64 ",\"file_offset\":%" PRIu64 "}\n",
+                    qemu_clock_get_ns(QEMU_CLOCK_REALTIME), getpid(), index,
+                    b->generation, s->parent.io_regions[2].addr, b->offset,
+                    b->length, b->file_offset);
     }
     return ret;
 }
@@ -563,11 +572,10 @@ static void prefault_batch_cpu(CPUState *cpu, run_on_cpu_data data)
         batch->error = prefault_source_lock(batch->source, F_UNLCK);
         if (batch->error) goto complete;
     }
-    if (!batch->source && !batch->source_only) {
-        /* Every byte in this validated batch will be populated below. Issue
-         * its bounded file reads first so short ranges do not each begin a
-         * separate synchronous I/O wait in KVM. Binding references remain
-         * held until all preparation and EPT work has completed. */
+    if (!batch->source) {
+        /* Standalone handoff prepares the same immutable backing even when
+         * parent EPT population is deferred. Issue bounded reads before any
+         * KVM work; binding references cover both source-only and full mode. */
         for (row = batch->ranges; row; row = row->next) {
             IdaxMapRange *r = row->value;
             tick = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
@@ -811,6 +819,19 @@ invalid:
 
 static void mapping_barrier(CPUState *cpu, run_on_cpu_data data) { }
 
+IdaxWindowPolicy *qmp_x_idax_window_policy(bool eager, Error **errp)
+{
+    IDaxState *s = device(errp);
+    IdaxWindowPolicy *previous;
+    if (!s) return NULL;
+    /* QMP and window installation serialize on BQL. This changes only future
+     * installations; existing aliases and their invalidation are unchanged. */
+    previous = g_new0(IdaxWindowPolicy, 1);
+    previous->eager = s->window_eager_prefault;
+    s->window_eager_prefault = eager;
+    return previous;
+}
+
 IdaxMappingStats *qmp_x_idax_query_mapping(Error **errp)
 {
     IDaxState *s = device(errp);
@@ -966,10 +987,9 @@ IdaxMapResult *qmp_x_idax_prefault_data(const char *fdname,
         source.fd = monitor_get_fd(monitor_cur(), source_fdname, errp);
         if (source.fd < 0) goto out;
     }
-    if (has_source_only && source_only && !source_fdname) {
-        error_setg(errp, "source-only preparation requires restore-group state");
-        goto out;
-    }
+    /* A checkpoint may warm immutable backing without creating parent EPT
+     * entries. Restore-group state is optional deduplication, not authority:
+     * idax_prefault validates every binding, generation and source range. */
     seals = fcntl(fd, F_GET_SEALS);
     if (seals < 0 || (seals & required_seals) != required_seals ||
         fstat(fd, &st) || !S_ISREG(st.st_mode) ||
@@ -1818,6 +1838,7 @@ static Property properties[] = {
     DEFINE_PROP_BOOL("external-sources", IDaxState, external_sources, false),
     DEFINE_PROP_BOOL("compact-windows", IDaxState, compact_windows, false),
     DEFINE_PROP_BOOL("prefault-profile", IDaxState, prefault_profile, false),
+    DEFINE_PROP_BOOL("window-eager-prefault", IDaxState, window_eager_prefault, true),
     DEFINE_PROP_BOOL("retained-hints", IDaxState, retained_hints, false),
     DEFINE_PROP_BOOL("restore-hints", IDaxState, restore_hints, false),
     DEFINE_PROP_BOOL("hint-prefault", IDaxState, hint_prefault, false),

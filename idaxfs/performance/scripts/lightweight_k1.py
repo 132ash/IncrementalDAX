@@ -13,6 +13,9 @@ def run(session,diagnostic=False):
         row['repeat']=guest('repeat')
         if diagnostic:row['before']=guest('census')
         started=time.perf_counter_ns()
+        if diagnostic:
+            session.call('profile',enabled=True,handoff_trace=True)
+            session.guest.catalog_diagnostic=True
         try:
             with session.catalog.frozen():
                 row['checkpoint']=session.checkpoint([],generation,fanout=True,hold_frozen=True)
@@ -20,7 +23,11 @@ def run(session,diagnostic=False):
                 row['hot_ns']=time.perf_counter_ns()-begin
                 row['hot']=dict(ranges=len(hot),bytes=sum(e['length'] for e in hot),
                                 metrics=session.catalog.last_hot_metrics)
-        finally:session.call('thaw-if-frozen')
+        finally:
+            session.call('thaw-if-frozen')
+            if diagnostic:
+                row['function_profile']=session.call('profile',enabled=False)
+                session.guest.catalog_diagnostic=False
         row['complete_ns']=time.perf_counter_ns()-started
         row['verify']=guest('verify',pending=pending,byte=80+generation)
         if diagnostic:row['after']=guest('census')

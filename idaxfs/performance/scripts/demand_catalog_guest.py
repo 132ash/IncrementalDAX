@@ -270,13 +270,21 @@ def command(root, req):
         with Batch(root) as batch:
             request=Ranges(batch.rootfd,len(values),C.addressof(values),req.get('ino',0),
                 req.get('page',0),mode,req.get('epoch',0),0)
+            tick=time.perf_counter_ns()
             fcntl.ioctl(batch.control,0xc0384935,request,True)
+            ioctl_ns=time.perf_counter_ns()-tick
         data=C.string_at(C.addressof(values),request.count*C.sizeof(Range))
         metadata=json.dumps(dict(ino=request.ino,page=request.page,
             epoch=request.epoch,visited=request.visited,range_ioctls=1,handle_opens=0,
-            ranges=request.count,elapsed_ns=time.perf_counter_ns()-started),separators=(',',':')).encode()
+            ranges=request.count,ioctl_ns=ioctl_ns,elapsed_ns=time.perf_counter_ns()-started),separators=(',',':')).encode()
         return struct.pack('<8sII',b'IDAXQRY1',len(metadata),len(data))+metadata+data
     if op=='range-handoff':
+        profiling=req.get('checkpoint_diagnostic',False)
+        if profiling:
+            from native_checkpoint_guest import handoff_profile
+            from native_e2_guest import memmap
+            before=handoff_profile()
+            registration=memmap()
         rows=req['files'];arrays=[];data=(Record*len(rows))()
         if not 0<len(rows)<=256 or sum(len(r['extents']) for r in rows)>4096:
             raise ValueError('range handoff batch bound')
@@ -286,8 +294,14 @@ def command(root, req):
             data[n]=Record(row['ino'],row['generation'],row['size'],C.addressof(ext),len(ext))
         with Batch(root) as batch:
             request=Request(batch.rootfd,len(rows),C.addressof(data),0,req['epoch'])
+            tick=time.perf_counter_ns()
             fcntl.ioctl(batch.control,0xc0204936,request,True)
+            ioctl_ns=time.perf_counter_ns()-tick
         return dict(rows=[dict(installed=request.cursor)],range_ioctls=1,handle_opens=0,
+            ioctl_ns=ioctl_ns,
+            kernel_profile={k:v-before[k] for k,v in handoff_profile().items()} if profiling else {},
+            registration={k:v-registration[k] for k,v in memmap().items()
+                if k in ('registrations','registration_ns')} if profiling else {},
             elapsed_ns=time.perf_counter_ns()-started)
     if op=='publish' and 'eligibility' in req:
         command(root,dict(operation='catalog-eligibility',**req['eligibility']))

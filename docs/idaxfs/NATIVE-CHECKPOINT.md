@@ -27,7 +27,19 @@ IDAX 的原生 Checkpoint 将**存储层封层、索引增量发布、客户机�
 3. **安全保留边界**：交接过程严格跳过存在 **DMA pin**、`mlock`、额外内核引用计数的页面，并保留 `MAP_PRIVATE` 产生的匿名私有副本，确保不影响正在进行的 I/O 或进程私有内存语义。
 4. **空闲页报告（Free Page Reporting）**：在交接释放出大量 guest 私有页的同时，同步推进空闲页报告（`order=9`，最多 **16 轮**），将这些不再使用的 guest RAM 归还给宿主机，避免“共享页和旧 guest 私有页同时占内存”的膨胀现象。
 
-与此同时，宿主机侧的来源预读与 EPT 准备工作可以与 guest 侧的页交接**并行执行**，进一步压缩保存前处理的墙钟时间。
+交接期间，宿主来源准备与 guest 页交接**并行执行**。当前实现按三个阶段安排 EPT 建立：
+
+| 阶段 | 来源与窗口处理 | 配置与接口 |
+| :--- | :--- | :--- |
+| **交接期间** | 校验封存范围、保持来源引用并提交预读；父 VM 的整段来源与新紧凑窗口 EPT 留待后续访问建立 | `handoff_source_only=true`、`handoff_lazy_windows=true` |
+| **正常运行** | 新紧凑窗口先准备来源，长度大于 4 KiB 时同步预填 EPT；来源缺页沿已有邻页映射路径处理 | `window_eager_prefault=true` |
+| **子分支恢复** | 校验恢复范围、重建来源关联并完成热点范围 EPT 准备 | sealed `memfd`、restore hints |
+
+`NativeCatalog.handoff()` 先调用 `x-idax-window-policy(eager=false)`，等待交接和来源 worker 完成后，在 `finally` 中恢复 QMP 返回的原策略。成功返回与异常退出都执行恢复。来源准备使用封存范围 FD，完整检查 binding、generation、只读属性和范围边界，来源引用覆盖整个准备过程。
+
+Round 2 引入独立的来源准备，Round 3 将新窗口的同步预填推迟到交接之后。Xarray/BPO 七条轨迹的两次交接合计由 **98.083 ms** 降至 **26.394 ms**，完整 checkpoint 由 **139.806 ms** 降至 **102.853 ms**。两次策略切换计入交接时间；K1 小型交接的新增控制成本为 **0.35–0.79 ms**。
+
+控制器的 `checkpoint_ns` 覆盖内部暂停、来源退休、BlockGC 与控制处理。当前 Xarray/BPO 的内部暂停中位数为 **67.975 ms**，后续 BlockGC 为 **33.762 ms**。BlockGC 执行可达性检查、删除候选文件并同步相关目录；完整保存 `save_ns` 还包含 RAM/device 和根盘持久保存。各阶段数据见[性能评估](PERFORMANCE.md)。
 
 ## 3. 第三阶段：快速恢复（Restore Ready）
 
@@ -38,7 +50,7 @@ IDAX 的原生 Checkpoint 将**存储层封层、索引增量发布、客户机�
 3. **有界 EPT 预映射（Restore Ready Hints）**：利用 checkpoint 时记录的热点共享范围，通过封存（sealed）`memfd` 向 QEMU/KVM 传递有界二进制提示批次，提前为热点只读来源准备好 EPT 映射。为了防止预映射本身拖慢恢复，单次提示预映射设置明确上限为 **`2 MiB`**。
 4. **恢复执行**：发送 `cont` 恢复 vCPU 运行，并对 `ext4` 执行 `thaw` 解冻。
 
-得益于驻留页交接后 guest RAM 快照体积变小、叠加有界 EPT 预映射，IDAX 在全部 12 个分支场景中将单 child 平均 restore 时延降低了 **13.5% – 35.9%**。
+当前 Xarray/BPO 七条轨迹的平均 restore 为 **389.661 ms**，同期 OverlayBD 为 **535.205 ms**；完整快照保存合计为 **803.845 / 874.568 ms**。2026-12-02 完整矩阵中的 12 个分支场景，平均 restore 降幅为 **13.5% – 35.9%**。
 
 ## 4. 当前恢复约束
 

@@ -44,6 +44,7 @@ def main():
     # The host's two small tools and their runtime libraries are supplied in the
     # owned lab package. Existing guest system binaries keep their own paths.
     if (package/'offline').exists():shutil.copytree(package/'offline',root/'build/checkpoint-offline')
+    if (package/'perf').exists():shutil.copytree(package/'perf',root/'build/round2-perf')
     shutil.copytree(package/'lib','/mnt/lab/lib')
     shutil.copytree(package/'seabios','/usr/share/seabios',dirs_exist_ok=True)
     shutil.copytree(package/'qemu','/usr/share/qemu',dirs_exist_ok=True)

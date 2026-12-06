@@ -259,14 +259,15 @@ def sample(work, output, raw, packed, system, pair, args, session_type):
         unmounted = time.perf_counter_ns()
         diagnostic=getattr(args,'checkpoint_diagnostic',False) and s.catalog is not None
         if diagnostic:
-            s.call('profile',enabled=True);s.guest.catalog_diagnostic=True
+            s.call('profile',enabled=True,handoff_trace=True);s.guest.catalog_diagnostic=True
         with s.catalog.frozen() if s.catalog else nullcontext():
             cp = s.checkpoint([], len(snapshots)+1, fanout=True, hold_frozen=True)
             sealed = time.perf_counter_ns()
             hot = s.catalog.hot() if s.catalog else None
             hot_done=time.perf_counter_ns()
         if diagnostic:
-            s.call('profile',enabled=False);s.guest.catalog_diagnostic=False
+            cp['function_profile']=s.call('profile',enabled=False)
+            s.guest.catalog_diagnostic=False
         disk = directory/'disk.json'
         durable(disk, json.loads(Path(cp['snapshot']).read_text()))
         disk_done=time.perf_counter_ns()
@@ -444,6 +445,7 @@ def sample(work, output, raw, packed, system, pair, args, session_type):
         mark('restored-'+snap['name'])
         return [s for s,_ in children]
 
+    window_profile = None
     try:
         result['cold_body'] = cold_fixture(packed)
         result['cold_manifest'] = cold_file(args.prepared) if system == 'native' else None
@@ -454,12 +456,32 @@ def sample(work, output, raw, packed, system, pair, args, session_type):
         if system == 'native' and not BLOCK_INDEX_ENABLED:
             prepared = PreparedCatalog(args.prepared, policy(args), raw.stat().st_size)
         result['manifest_load_ns']=time.perf_counter_ns()-result['start_ns']
+        if getattr(args, 'cpu_profile', False) or getattr(args, 'checkpoint_diagnostic', False):
+            from window_profile import WindowProfile
+            window_profile = WindowProfile(output/(label+'-window-profile'))
         if strategy == 'grpo':
             with ThreadPoolExecutor(max_workers=len(selected_roles)) as pool:
                 roots = list(pool.map(lambda row:create(*row), enumerate(selected_roles)))
             mark('roots-ready')
-            with ThreadPoolExecutor(max_workers=len(selected_roles)) as pool:
-                list(pool.map(lambda row:execute(row[0], paths[row[1]], row[1]), zip(roots, selected_roles)))
+            profiling = getattr(args, 'cpu_profile', False)
+            if profiling:
+                from cpu_profile import CPUProfile
+                with ThreadPoolExecutor(max_workers=len(roots)) as pool:
+                    list(pool.map(lambda s:s.call('cpu-profile',enabled=True,
+                        hardware_counters=getattr(args,'cpu_counters',False)),roots))
+                host_profile = CPUProfile(output/(label+'-host-perf'), host=True,
+                    pids=[row['pid'] for row in processes(roots)],
+                    hardware_counters=getattr(args,'cpu_counters',False))
+            try:
+                with ThreadPoolExecutor(max_workers=len(selected_roles)) as pool:
+                    list(pool.map(lambda row:execute(row[0], paths[row[1]], row[1]), zip(roots, selected_roles)))
+            finally:
+                if profiling:
+                    save(output/(label+'-host-profile.json'),host_profile.close())
+                    with ThreadPoolExecutor(max_workers=len(roots)) as pool:
+                        profiles=list(pool.map(lambda s:s.call('cpu-profile',enabled=False),roots))
+                    for s, profile in zip(roots,profiles):
+                        save(output/(label+'-'+s.role+'-guest-profile.json'),profile)
             leaves.update(zip(selected_roles, roots))
         else:
             parent = create(0, 'backbone')
@@ -497,6 +519,26 @@ def sample(work, output, raw, packed, system, pair, args, session_type):
                 walk(parent, selected_roles, 0)
         result['end_ns'] = time.perf_counter_ns()
         mark('execution-complete')
+        if window_profile is not None:
+            profile, window_profile = window_profile, None
+            save(output/(label+'-window-profile.json'), profile.close())
+        if getattr(args,'read_reuse_probe',False):
+            from cpu_profile import kvm_counters
+            s=sessions[0]
+            files=[r['file'] for r in json.loads(args.manifest.read_text())['files']
+                if 4096<=r['size']<=65536 and r['file'].startswith(
+                    'testbed/sphinx/' if task=='sphinx-7590' else 'testbed/xarray/core/')
+                and r['file'].endswith('.py')][:64]
+            probe=dict(open=s.call('read-reuse-probe',action='open',files=files),files=files)
+            try:
+                if system=='native':s.guest.vm.qmp.execute('x-idax-drop-mappings')
+                for name,repetitions in [('cold_ept',1),('warm',256)]:
+                    before=kvm_counters()
+                    value=s.call('read-reuse-probe',action='read',repetitions=repetitions)
+                    after=kvm_counters()
+                    probe[name]=dict(guest=value,kvm={k:v-before[k] for k,v in after.items() if k in before})
+            finally:s.call('read-reuse-probe',action='close')
+            save(output/(label+'-read-reuse.json'),probe)
         assert len(actions) == result['expected']['actions']
         assert len(segment_rows) == result['expected']['segments']
         assert len(snapshots) == result['expected']['saves']
@@ -581,6 +623,9 @@ def sample(work, output, raw, packed, system, pair, args, session_type):
         save(output/f'{label}-failure.json', dict(error=repr(error), partial=result))
         raise
     finally:
+        if window_profile is not None:
+            profile, window_profile = window_profile, None
+            save(output/(label+'-window-profile.json'), profile.close())
         if cache:
             cache.close()
         shutil.copyfile(work/'trend.jsonl', output/f'{label}-trend.jsonl')

@@ -35,8 +35,13 @@ python3 idaxfs/scripts/check_git_contents.py --all-history
 - **构建与运行产物**：`build/`、`target/`、`runtime/`、`results/`、第三方 vendor 源码、实验归档包、VM 磁盘镜像以及逐点原始 TSV 日志；
 - **配置与敏感凭证**：`.aws/`、`.env` 以及任何包含密钥或私密路径的本地配置文件。
 
+`idaxfs/improvement/IDAX-next/` 和 `idaxfs/improvement/round3/` 的直接子级 Markdown 计划和反馈报告属于可审查文档，允许入库；这些目录中的原始测量、二进制和其他生成内容仍被排除。文档同样受 1 MiB 上限约束。
+
+性能汇总以 `series` 区分实现和测量批次。`summary.csv` 保存各批次的中位数与范围，`coverage.csv` 记录实际覆盖，`contract.json` 关联实现快照、配置和原始路径。逐次表格及核对记录（包括 `current-samples.csv`、`current-audit.json`）保存在本地。
+
 ## 4. 历史清理规范
 
 如果大文件或禁止入库的数据不慎进入提交历史：
-1. **不能**仅靠新增一个 `git rm` 提交或将其写入 `.gitignore` 来规避——文件对象仍会残留在历史记录中并触发 `check_git_contents.py --all-history` 失败；
-2. 必须在一个**独立的发布副本**中执行 Git 历史重写清理，确认检查通过后再推送发布分支。
+1. 定位包含目标文件对象的全部提交，确定待清理历史范围；
+2. 在一个**独立的发布副本**中执行 Git 历史重写清理，并用 `check_git_contents.py --all-history` 核对；
+3. 确认检查通过后再推送发布分支。

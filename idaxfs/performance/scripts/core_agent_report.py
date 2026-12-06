@@ -92,6 +92,7 @@ def io_delta(before, after):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=FORMAL)
+    parser.add_argument('--round3-root', type=Path, default=ROOT/'results/idax-round3')
     args = parser.parse_args()
     paths = retained()+measured(args.root/'normal', 'normal')+measured(args.root/'io', 'io_trace')
     tables = {name:[] for name in ['samples', 'tools', 'checkpoints', 'restores', 'memory', 'page-cache', 'cache-boundaries', 'file-io', 'backend-io']}
@@ -360,6 +361,8 @@ def main():
     print(json.dumps(dict(samples=len(paths),tools=len(tables['tools']),cuts=len(tables['checkpoints']),
                           restored_sandboxes=len(tables['restores']),normal_pairs=audit['same_environment_pairs'],
                           completed_cases=sum(x['status']=='complete' for x in coverage))))
+    from core_agent_current import update
+    update(args.round3_root)
 
 
 if __name__ == '__main__':

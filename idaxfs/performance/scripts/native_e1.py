@@ -202,6 +202,7 @@ class Guest:
                     *(['-global', 'incremental-dax.external-sources=on'] if external_sources else []),
                     *(['-global', 'incremental-dax.compact-windows=on'] if compact_windows else []),
                     *(['-global', 'incremental-dax.prefault-profile=on'] if self.lightweight_features.get('prefault_profile') else []),
+                    *(['-global', 'incremental-dax.window-eager-prefault=off'] if self.lightweight_features.get('window_eager_prefault') is False else []),
                     *(['-global', 'incremental-dax.retained-hints=on'] if self.lightweight_features.get('retained_hints') else []),
                     *(['-global', 'incremental-dax.restore-hints=on'] if self.lightweight_features.get('restore_hints') else []),
                     *(['-global', 'incremental-dax.hint-prefault=on'] if self.lightweight_features.get('hint_prefault') else []),
@@ -253,7 +254,7 @@ class Guest:
             raise
 
     def call(self, operation, **kwargs):
-        if operation=='catalog-handoff' and getattr(self,'catalog_diagnostic',False):
+        if operation in ('catalog-handoff','catalog-range-handoff') and getattr(self,'catalog_diagnostic',False):
             kwargs['checkpoint_diagnostic']=True
         started=time.perf_counter_ns()
         before=self.channel.metrics.copy()

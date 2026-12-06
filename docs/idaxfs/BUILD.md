@@ -84,6 +84,18 @@ bash linux/env/build-kernel.sh kcsan
 在运行 18 场景端到端性能测试或微基准前，使用以下脚本准备并校验工作负载输入镜像：
 
 ```bash
-python3 performance/scripts/sparse_agent_prepare.py
-python3 performance/scripts/core_agent_prepare.py --verify-only
+/usr/bin/python3 performance/scripts/sparse_agent_prepare.py
+/usr/bin/python3 performance/scripts/core_agent_prepare.py --verify-only
 ```
+
+`core_agent_prepare.py` 核对 `build/agent-performance/reference` 与其测量副本，并校验 guest 页结构偏移；这组副本对应 2026-12-02 完整矩阵。当前实现的已测快照为 `build/idax-round3/scoped`，运行时用 `--implementation` 显式选择，见[实验指南](../../idaxfs/performance/TESTING.md)。
+
+完成当前源码构建后，可将本地实现固定到一个新目录：
+
+```bash
+/usr/bin/python3 -c "import sys; from pathlib import Path; sys.path.insert(0, 'performance/scripts'); from experiment_support import freeze; freeze(Path('build/current-idax'))"
+```
+
+快照逐字节复制代码、内核、QEMU 与后端，写入 `inventory.json`。目录名按每次构建选择，实验命令通过 `--implementation build/current-idax` 使用它。
+
+当前默认启用 `handoff_source_only`、`handoff_lazy_windows` 和 `window_eager_prefault`，逐请求诊断 `prefault_profile` 关闭。交接策略接口由当前 QEMU 与 Python 控制器共同提供，更新后运行前面的完整构建和[策略恢复测试](TESTING.md)。

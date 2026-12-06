@@ -20,14 +20,14 @@
 
 | 子目录 / 文件 | 说明 |
 | :--- | :--- |
-| [moti.md](moti.md) | 详细阐述有状态 Agent 沙箱的负载特征与内存/I/O 瓶颈。 |
-| [COW和DAX对比.md](COW和DAX对比.md) | 对比宿主机 CoW 内存映像与 DAX 直接映射在共享粒度、缺页成本与写隔离上的差异。 |
-| [baselines/](baselines/README.md) | 记录基线系统 `AgentENV`（[agentenv.md](baselines/agentenv.md)）与 `TrEnv-X`（[trenvx.md](baselines/trenvx.md)）的架构与适配修改。 |
-| [workload/](workload/README.md) | 介绍固定工作负载（`prettier-14400`、`prettier-6604`、`sphinx-7590`、`xarray-6992`）的来源与读写特征。 |
-| [evaluation/](evaluation/README.md) | 系统评估方案，包括基线选择（`BASELINES.md`）、实验矩阵（`EXPERIMENTS.md`）、测量方法（`METHODOLOGY.md`）与工作负载定义（`WORKLOADS.md`）。 |
-| [deployment/](deployment/README.md) | 基线系统与在线 Agent（如 Claude Code + DeepSeek）的部署及实验复现记录。 |
-| [literature/](literature/README.md) | 相关文献调研笔记（见 `2026-10-28-incremental-dax-survey.md`）。 |
-| [agentenv-incremental-dax/](agentenv-incremental-dax/README.md) | 历史入口页，现已统一指向 [docs/idaxfs/](../idaxfs/README.md)。 |
+| [动机实验总览](../../moti/README.md) | 固定工作负载、基线系统与复现入口。 |
+| [单应用实验](../../moti/experiments/exp1-single-app-smoke/README.md) | Prettier 单任务在 AgentENV 与 TrEnv-X 上的执行。 |
+| [多轮实验](../../moti/experiments/exp2-multi-rounds/README.md) | 连续工具轮、状态保存与文件访问。 |
+| [RL 分叉实验](../../moti/experiments/exp3-RL-fork/README.md) | Prettier、Sphinx、Xarray 的主干与分支轨迹。 |
+| [基线 AgentENV](../../moti/experiments/exp3-RL-fork/systems/agentenv/README.md) | AgentENV 分支实验与持久化配置。 |
+| [基线 TrEnv-X](../../moti/experiments/exp3-RL-fork/systems/trenvx/README.md) | TrEnv-X 分支实验与运行入口。 |
+| [结果目录](../../moti/results/README.md) | 动机实验的结果组织与证据位置。 |
+| [IDAX 性能评估](../idaxfs/PERFORMANCE.md) | 当前实现、完整场景矩阵与机制结果。 |
 
 ## 关联实验代码与结果
 

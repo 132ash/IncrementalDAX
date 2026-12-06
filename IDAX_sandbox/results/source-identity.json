@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "same_inode": true,
+  "parent_removed_child_bytes_equal": true,
+  "cross_filesystem": "EXDEV",
+  "copied_sources": 0
+}

@@ -1,0 +1,584 @@
+--- a/src/vmm/src/devices/mod.rs
++++ b/src/vmm/src/devices/mod.rs
+@@ -12,6 +12,8 @@
+ use std::io;
+ 
+ pub mod acpi;
++#[cfg(target_arch = "x86_64")]
++pub mod idax;
+ pub mod legacy;
+ pub mod pci;
+ pub mod pseudo;
+--- a/src/vmm/src/device_manager/mod.rs
++++ b/src/vmm/src/device_manager/mod.rs
+@@ -92,6 +92,8 @@
+ #[derive(Debug)]
+ /// A manager of all peripheral devices of Firecracker
+ pub struct DeviceManager {
++    #[cfg(target_arch = "x86_64")]
++    pub idax: Option<Arc<Mutex<crate::devices::idax::Idax>>>,
+     /// MMIO devices
+     pub mmio_devices: MMIODeviceManager,
+     #[cfg(target_arch = "x86_64")]
+@@ -176,6 +178,8 @@
+             legacy_devices,
+             acpi_devices: ACPIDeviceManager::default(),
+             pci_devices: PciDevices::new(),
++            #[cfg(target_arch = "x86_64")]
++            idax: None,
+         })
+     }
+ 
+@@ -398,6 +402,8 @@
+ #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+ /// State of devices in the system
+ pub struct DevicesState {
++    #[cfg(target_arch = "x86_64")]
++    pub idax: Option<crate::devices::idax::State>,
+     /// MMIO devices state
+     pub mmio_state: persist::DeviceStates,
+     /// ACPI devices state
+@@ -452,6 +458,8 @@
+             mmio_state: self.mmio_devices.save(),
+             acpi_state: self.acpi_devices.save(),
+             pci_state: self.pci_devices.save(),
++            #[cfg(target_arch = "x86_64")]
++            idax: self.idax.as_ref().map(|d| d.lock().unwrap().save()),
+         }
+     }
+ 
+@@ -497,6 +505,8 @@
+             legacy_devices,
+             acpi_devices,
+             pci_devices,
++            #[cfg(target_arch = "x86_64")]
++            idax: None,
+         };
+ 
+         // Restore serial.
+@@ -582,6 +592,8 @@
+             legacy_devices,
+             acpi_devices,
+             pci_devices,
++            #[cfg(target_arch = "x86_64")]
++            idax: None,
+         }
+     }
+ 
+--- a/src/vmm/src/builder.rs
++++ b/src/vmm/src/builder.rs
+@@ -60,6 +60,8 @@
+ /// Errors associated with starting the instance.
+ #[derive(Debug, thiserror::Error, displaydoc::Display)]
+ pub enum StartMicrovmError {
++    /// IDAX device: {0}
++    Idax(#[from] std::io::Error),
+     /// Unable to attach block device to Vmm: {0}
+     AttachBlockDevice(io::Error),
+     /// Could not attach device: {0}
+@@ -199,6 +201,16 @@
+ 
+     let vm = Arc::new(vm);
+ 
++    #[cfg(target_arch = "x86_64")]
++    {
++        use std::os::fd::AsRawFd;
++        let fds: Vec<_> = vcpus.iter().map(|v| v.kvm_vcpu.fd.as_raw_fd()).collect();
++        device_manager.idax = crate::devices::idax::Idax::attach(&vm, event_manager, &fds, None)?;
++        if let Some(device) = &device_manager.idax {
++            boot_cmdline.insert_str(&device.lock().unwrap().boot_args())?;
++        }
++    }
++
+     let entry_point = load_kernel(&boot_config.kernel_file, vm.guest_memory())?;
+     let initrd = InitrdConfig::from_config(boot_config, vm.guest_memory())?;
+ 
+@@ -517,6 +529,14 @@
+     let mut device_manager =
+         DeviceManager::restore(device_ctor_args, &microvm_state.device_states)?;
+ 
++    #[cfg(target_arch = "x86_64")]
++    {
++        use std::os::fd::AsRawFd;
++        let fds: Vec<_> = vcpus.iter().map(|v| v.kvm_vcpu.fd.as_raw_fd()).collect();
++        device_manager.idax = crate::devices::idax::Idax::attach(
++            &vm, event_manager, &fds, microvm_state.device_states.idax.as_ref())
++            .map_err(StartMicrovmError::Idax)?;
++    }
+     let mut vmm = Vmm {
+         instance_info: instance_info.clone(),
+         machine_config: vm_resources.machine_config.clone(),
+--- a/src/vmm/src/lib.rs
++++ b/src/vmm/src/lib.rs
+@@ -217,6 +217,8 @@
+ /// have permissions to open the KVM fd).
+ #[derive(Debug, thiserror::Error, displaydoc::Display)]
+ pub enum VmmError {
++    /// IDAX device: {0}
++    Idax(std::io::Error),
+     #[cfg(target_arch = "aarch64")]
+     /// Invalid command line error.
+     Cmdline,
+@@ -502,6 +504,10 @@
+ 
+     /// Sends a resume command to the vCPUs.
+     pub fn resume_vm(&mut self) -> Result<(), VmmError> {
++        #[cfg(target_arch = "x86_64")]
++        if let Some(device) = &self.device_manager.idax {
++            device.lock().unwrap().resume().map_err(VmmError::Idax)?;
++        }
+         self.device_manager.kick_virtio_devices();
+ 
+         // Send the events.
+@@ -542,6 +548,10 @@
+             return Err(VmmError::VcpuMessage);
+         }
+ 
++        #[cfg(target_arch = "x86_64")]
++        if let Some(device) = &self.device_manager.idax {
++            device.lock().unwrap().pause();
++        }
+         self.instance_info.state = VmState::Paused;
+         Ok(())
+     }
+--- a/src/vmm/src/vstate/memory.rs
++++ b/src/vmm/src/vstate/memory.rs
+@@ -32,6 +32,12 @@
+ /// A contiguous dirty memory range in the snapshot memory image layout.
+ #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+ pub struct DirtyMemoryRange {
++    /// Explicit zero override, distinct from an omitted parent-inheriting page.
++    #[serde(default)]
++    pub zeroed: bool,
++    /// Diagnostic provenance only; never sufficient to select ZERO.
++    #[serde(default)]
++    pub discarded: bool,
+     /// Base host virtual address where this dirty range currently resides.
+     pub base_host_virt_addr: u64,
+     /// Offset in the contiguous memory snapshot image.
+@@ -43,6 +49,9 @@
+ /// Dirty memory ranges for a VM, using the same contiguous layout as memory snapshots.
+ #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+ pub struct DirtyMemoryRanges {
++    /// Discard candidates saved normally because zero was not proven safe.
++    #[serde(default)]
++    pub skipped_zero_pages: u64,
+     /// Page size used when interpreting dirty bits.
+     pub page_size: usize,
+     /// Total size of the contiguous memory snapshot image.
+@@ -122,11 +131,15 @@
+     pub slot_size: usize,
+     /// a bitvec indicating whether slot `i` is plugged into KVM (1) or not (0)
+     pub plugged: Mutex<BitVec>,
++    /// Successful anonymous discard candidates, checked again after pause.
++    discarded: Mutex<BitVec>,
+ }
+ 
+ /// A guest memory slot, which is a slice of a guest memory region
+ #[derive(Debug)]
+ pub struct GuestMemorySlot<'a> {
++    discarded: &'a Mutex<BitVec>,
++    region_page_offset: usize,
+     /// KVM memory slot number
+     pub(crate) slot: u32,
+     /// Start guest address of the slot
+@@ -153,63 +166,58 @@
+ }
+ 
+ impl<'a> GuestMemorySlot<'a> {
+-    /// Appends dirty ranges for this slot, coalescing adjacent dirty pages.
++    /// Export on the paused device-event-loop barrier only. Discard history is
++    /// a candidate set, never proof: dirty or resident/swapped candidates are
++    /// saved normally. An absent, unswapped PTE in the anonymous replacement
++    /// created by discard_range is the final zero state.
+     pub(crate) fn append_dirty_ranges(
+         &self,
+         ranges: &mut Vec<DirtyMemoryRange>,
+         kvm_bitmap: &[u64],
+         page_size: usize,
+         image_offset: u64,
++        skipped_zero_pages: &mut u64,
+     ) -> Result<(), MemoryError> {
+-        let firecracker_bitmap = self.slice.bitmap();
+-        let base_host_virt_addr = self.slice.ptr_guard().as_ptr() as u64;
+-        let mut dirty_range_start = None;
+-
+-        let expected_bitmap_array_len = (self.slice.len() / page_size).div_ceil(64);
+-        if kvm_bitmap.len() > expected_bitmap_array_len {
++        use std::os::unix::fs::FileExt;
++        let pages = self.slice.len() / page_size;
++        if kvm_bitmap.len() > pages.div_ceil(64) {
+             return Err(MemoryError::DirtyBitmapTooLarge);
+-        } else if kvm_bitmap.len() < expected_bitmap_array_len {
++        }
++        if kvm_bitmap.len() < pages.div_ceil(64) {
+             return Err(MemoryError::DirtyBitmapTooSmall);
+         }
+-
+-        for (i, v) in kvm_bitmap.iter().enumerate() {
+-            for j in 0..64 {
+-                let page_offset = ((i * 64) + j) * page_size;
+-
+-                // We process 64 pages at a time, however the number of pages
+-                // in the slot might not be a multiple of 64. We need to break
+-                // once we go past the last page that is actually part of the
+-                // region.
+-                if page_offset >= self.slice.len() {
+-                    // Ensure there are no more dirty bits after this point.
+-                    if (v >> j) != 0 {
+-                        return Err(MemoryError::DirtyBitmapTooLarge);
+-                    }
+-                    break;
+-                }
+-
+-                let is_kvm_page_dirty = ((v >> j) & 1u64) != 0u64;
+-                let is_firecracker_page_dirty = firecracker_bitmap.dirty_at(page_offset);
+-                if is_kvm_page_dirty || is_firecracker_page_dirty {
+-                    dirty_range_start.get_or_insert(page_offset);
+-                } else if let Some(start) = dirty_range_start.take() {
+-                    ranges.push(DirtyMemoryRange {
+-                        base_host_virt_addr: base_host_virt_addr + start as u64,
+-                        image_offset: image_offset + start as u64,
+-                        length: (page_offset - start) as u64,
+-                    });
++        if pages % 64 != 0 && kvm_bitmap.last().copied().unwrap_or(0) >> (pages % 64) != 0 {
++            return Err(MemoryError::DirtyBitmapTooLarge);
++        }
++        let base = self.slice.ptr_guard().as_ptr() as u64;
++        let candidates = self.discarded.lock().unwrap();
++        // Reading pagemap does not populate the PTE (unlike reading memory).
++        // In particular, !mincore is insufficient: a swapped private page may
++        // contain nonzero data. Any pagemap error disables the zero shortcut.
++        let mut ptes = vec![0u8; pages * 8];
++        let have_ptes = page_size == 4096 && File::open("/proc/self/pagemap")
++            .and_then(|f| f.read_exact_at(&mut ptes, base / page_size as u64 * 8)).is_ok();
++        for page in 0..pages {
++            let offset = page * page_size;
++            let candidate = page_size == 4096 && candidates[self.region_page_offset + page];
++            let dirty = kvm_bitmap[page / 64] & (1 << (page % 64)) != 0
++                || self.slice.bitmap().dirty_at(offset);
++            let pte = u64::from_ne_bytes(ptes[page * 8..page * 8 + 8].try_into().unwrap());
++            let zeroed = candidate && !dirty && have_ptes && pte & (3u64 << 62) == 0;
++            if candidate && !zeroed { *skipped_zero_pages += 1; }
++            if !candidate && !dirty { continue; } // HOLE: inherit the parent.
++            let hva = base + offset as u64;
++            let destination = image_offset + offset as u64;
++            if let Some(last) = ranges.last_mut() {
++                if last.zeroed == zeroed && last.discarded == candidate && last.image_offset + last.length == destination
++                    && last.base_host_virt_addr + last.length == hva {
++                    last.length += page_size as u64;
++                    continue;
+                 }
+             }
+-        }
+-
+-        if let Some(start) = dirty_range_start {
+-            ranges.push(DirtyMemoryRange {
+-                base_host_virt_addr: base_host_virt_addr + start as u64,
+-                image_offset: image_offset + start as u64,
+-                length: (self.slice.len() - start) as u64,
+-            });
+-        }
+-
++            ranges.push(DirtyMemoryRange { base_host_virt_addr: hva,
++                image_offset: destination, length: page_size as u64, zeroed, discarded: candidate });
++        }
+         Ok(())
+     }
+ 
+@@ -320,6 +328,7 @@
+     pub(crate) fn dram_from_mmap_region(region: GuestRegionMmap, slot: u32) -> Self {
+         let slot_size = u64_to_usize(region.len());
+         GuestRegionMmapExt {
++            discarded: Mutex::new(BitVec::repeat(false, region.len() as usize / 4096)),
+             inner: region,
+             region_type: GuestRegionType::Dram,
+             slot_from: slot,
+@@ -337,6 +346,7 @@
+         let slot_cnt = (u64_to_usize(region.len())) / slot_size;
+ 
+         GuestRegionMmapExt {
++            discarded: Mutex::new(BitVec::repeat(false, region.len() as usize / 4096)),
+             inner: region,
+             region_type: GuestRegionType::Hotpluggable,
+             slot_from,
+@@ -356,6 +366,7 @@
+             .ok_or(MemoryError::Unaligned)?;
+ 
+         Ok(GuestRegionMmapExt {
++            discarded: Mutex::new(BitVec::repeat(false, region.len() as usize / 4096)),
+             inner: region,
+             slot_size,
+             region_type: state.region_type,
+@@ -374,6 +385,8 @@
+         let offset = ((slot - self.slot_from) as u64) * (self.slot_size as u64);
+ 
+         GuestMemorySlot {
++            discarded: &self.discarded,
++            region_page_offset: offset as usize / 4096,
+             slot,
+             guest_addr: self.start_addr().unchecked_add(offset),
+             slice: self
+@@ -470,7 +483,8 @@
+     ) -> Result<(), GuestMemoryError> {
+         let phys_address = self.get_host_address(caddr)?;
+ 
+-        match (self.inner.file_offset(), self.inner.flags()) {
++        let anonymous = self.inner.file_offset().is_none() || self.inner.flags() & libc::MAP_PRIVATE != 0;
++        let result = match (self.inner.file_offset(), self.inner.flags()) {
+             // If and only if we are resuming from a snapshot file, we have a file and it's mapped
+             // private
+             (Some(_), flags) if flags & libc::MAP_PRIVATE != 0 => {
+@@ -518,7 +532,12 @@
+                     Ok(())
+                 }
+             }
+-        }
++        };
++        if result.is_ok() && anonymous && caddr.raw_value() % 4096 == 0 && len % 4096 == 0 {
++            let first = caddr.raw_value() as usize / 4096;
++            self.discarded.lock().unwrap()[first..first + len / 4096].fill(true);
++        }
++        result
+     }
+ }
+ 
+@@ -838,18 +857,20 @@
+     ) -> Result<DirtyMemoryRanges, MemoryError> {
+         let mut ranges = Vec::new();
+         let mut image_offset = 0u64;
++        let mut skipped_zero_pages = 0;
+ 
+         for (mem_slot, plugged) in self.iter().flat_map(|region| region.slots()) {
+             if plugged {
+                 let kvm_bitmap = dirty_bitmap
+                     .get(&mem_slot.slot)
+                     .ok_or(MemoryError::DirtyBitmapNotFound(mem_slot.slot))?;
+-                mem_slot.append_dirty_ranges(&mut ranges, kvm_bitmap, page_size, image_offset)?;
++                mem_slot.append_dirty_ranges(&mut ranges, kvm_bitmap, page_size, image_offset, &mut skipped_zero_pages)?;
+             }
+             image_offset += mem_slot.slice.len() as u64;
+         }
+ 
+         Ok(DirtyMemoryRanges {
++            skipped_zero_pages,
+             page_size,
+             memory_size: image_offset,
+             ranges,
+@@ -1482,6 +1503,25 @@
+     }
+ 
+     #[test]
++    fn test_discarded_zero_and_untracked_reuse() {
++        let page_size = get_page_size().unwrap();
++        let mem = into_region_ext(anonymous([(GuestAddress(0), page_size * 3)].into_iter(), true, HugePageConfig::None).unwrap());
++        mem.discard_range(GuestAddress(0), page_size * 3).unwrap();
++        let address = mem.get_host_address(GuestAddress(page_size as u64)).unwrap();
++        unsafe { std::ptr::write_volatile(address, 91); }
++        mem.write_slice(&[73], GuestAddress((page_size * 2) as u64)).unwrap();
++        let dirty = HashMap::from([(0, vec![0])]);
++        let ranges = mem.dirty_memory_ranges(&dirty, page_size).unwrap();
++        assert_eq!(ranges.ranges.len(), 2);
++        assert!(ranges.ranges[0].zeroed);
++        assert_eq!(ranges.ranges[0].length, page_size as u64);
++        assert!(!ranges.ranges[1].zeroed);
++        assert_eq!(ranges.ranges[1].image_offset, page_size as u64);
++        assert_eq!(ranges.ranges[1].length, (page_size * 2) as u64);
++        assert_eq!(ranges.skipped_zero_pages, 2);
++    }
++
++    #[test]
+     fn test_store_dirty_bitmap() {
+         let page_size = get_page_size().unwrap();
+ 
+--- a/src/vmm/src/rpc_interface.rs
++++ b/src/vmm/src/rpc_interface.rs
+@@ -954,6 +954,9 @@
+     /// internal bitmap before this method returns.
+     fn get_dirty_memory_ranges(&self) -> Result<VmmData, VmmActionError> {
+         let locked_vmm = self.vmm.lock().expect("Poisoned lock");
++        if locked_vmm.instance_info.state != crate::vmm_config::instance_info::VmState::Paused {
++            return Err(VmmActionError::NotSupported("RAM export requires the paused device barrier".into()));
++        }
+         let ranges = locked_vmm.vm.get_dirty_memory_ranges_preserve()?;
+         Ok(VmmData::DirtyMemoryRanges(ranges))
+     }
+--- a/src/vmm/src/arch/x86_64/msr.rs
++++ b/src/vmm/src/arch/x86_64/msr.rs
+@@ -217,6 +217,9 @@
+     MSR_RANGE!(MSR_CONFIG_TDP_CONTROL),
+     MSR_RANGE!(MSR_TURBO_ACTIVATION_RATIO),
+     MSR_RANGE!(MSR_IA32_TSC_DEADLINE),
++    // XSTATE supervisor mask and dynamically disabled user components.
++    MSR_RANGE!(0x0000_0da0), // IA32_XSS
++    MSR_RANGE!(0x0000_01c4, 2), // IA32_XFD, IA32_XFD_ERR
+     MSR_RANGE!(APIC_BASE_MSR, APIC_MSR_INDEXES),
+     MSR_RANGE!(MSR_KVM_WALL_CLOCK_NEW),
+     MSR_RANGE!(MSR_KVM_SYSTEM_TIME_NEW),
+--- a/resources/seccomp/x86_64-unknown-linux-musl.json
++++ b/resources/seccomp/x86_64-unknown-linux-musl.json
+@@ -496,6 +496,82 @@
+             {
+                 "syscall": "mprotect",
+                 "comment": "Used by memory hotplug to protect access to underlying host memory"
++            },
++            {
++                "syscall": "mmap",
++                "comment": "IDAX immutable FD inside reserved aperture",
++                "args": [
++                    {
++                        "index": 2,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 1
++                    },
++                    {
++                        "index": 3,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 18
++                    }
++                ]
++            },
++            {
++                "syscall": "ioctl",
++                "comment": "IDAX source registry / bounded prefault",
++                "args": [
++                    {
++                        "index": 1,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 1076408033
++                    }
++                ]
++            },
++            {
++                "syscall": "ioctl",
++                "comment": "IDAX source registry / bounded prefault",
++                "args": [
++                    {
++                        "index": 1,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 3225464533
++                    }
++                ]
++            },
++            {
++                "syscall": "pread64",
++                "comment": "Paused final-state pagemap inspection for explicit ZERO export"
++            },
++            {
++                "syscall": "fcntl",
++                "comment": "IDAX verify received FD access mode",
++                "args": [
++                    {
++                        "index": 1,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 3
++                    }
++                ]
++            },
++            {
++                "syscall": "mmap",
++                "comment": "IDAX retired source placeholder",
++                "args": [
++                    {
++                        "index": 2,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 1
++                    },
++                    {
++                        "index": 3,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 50
++                    }
++                ]
+             }
+         ]
+     },
+@@ -568,8 +644,8 @@
+                 "comment": "sigaltstack is used by Rust stdlib to remove alternative signal stack during thread teardown."
+             },
+             {
+-              "syscall": "getrandom",
+-              "comment": "getrandom is used by `HttpServer` to reinialize `HashMap` after moving to the API thread"
++                "syscall": "getrandom",
++                "comment": "getrandom is used by `HttpServer` to reinialize `HashMap` after moving to the API thread"
+             },
+             {
+                 "syscall": "accept4",
+@@ -1218,6 +1294,70 @@
+                         "comment": "KVM_IRQFD"
+                     }
+                 ]
++            },
++            {
++                "syscall": "mmap",
++                "comment": "IDAX immutable FD inside reserved aperture",
++                "args": [
++                    {
++                        "index": 2,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 1
++                    },
++                    {
++                        "index": 3,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 18
++                    }
++                ]
++            },
++            {
++                "syscall": "ioctl",
++                "comment": "IDAX source registry / bounded prefault",
++                "args": [
++                    {
++                        "index": 1,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 1076408033
++                    }
++                ]
++            },
++            {
++                "syscall": "ioctl",
++                "comment": "IDAX source registry / bounded prefault",
++                "args": [
++                    {
++                        "index": 1,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 3225464533
++                    }
++                ]
++            },
++            {
++                "syscall": "madvise",
++                "comment": "IDAX read-only source mapping policy"
++            },
++            {
++                "syscall": "mmap",
++                "comment": "IDAX unmap through MMU notifier",
++                "args": [
++                    {
++                        "index": 2,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 1
++                    },
++                    {
++                        "index": 3,
++                        "type": "dword",
++                        "op": "eq",
++                        "val": 50
++                    }
++                ]
+             }
+         ]
+     }

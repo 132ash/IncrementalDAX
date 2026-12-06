@@ -15,6 +15,7 @@ sys.path[:0] = [os.environ.get('IDAX_GUEST_SCRIPTS','/host/performance/scripts')
 from control_channel import guest_channel
 from native_e2_guest import install, layout, memmap, status, retired_memmap, ranges, dump_ranges
 import checkpoint_guest_metrics
+from lightweight_diagnostics_guest import checkpoint_functions
 
 ROOT = Path('/mnt/native-checkpoint')
 SOURCE = 'repo/src/language-js/needs-parens.js'
@@ -110,8 +111,10 @@ def main():
     native_files = set()
     pin = None
     profiling = False
+    handoff_tracing = False
     mapping_commands = None
     agent_commands = None
+    cpu_profile = None
     while True:
         req = channel.receive('COMMAND')
         op = req['operation']
@@ -122,7 +125,18 @@ def main():
                 raise ValueError('catalog payload bound')
             req['payload']=channel.receive('CATALOG',max_binary_bytes=MAX_WIRE)
             if len(req['payload'])!=req['binary_bytes']:raise ValueError('catalog payload length')
-        if op.startswith('trajectory-'):
+        if op == 'read-reuse-probe':
+            from read_reuse_probe import command
+            result = command(ROOT, req)
+        elif op == 'cpu-profile':
+            if req['enabled']:
+                from cpu_profile import CPUProfile
+                cpu_profile = CPUProfile('/run/idax-cpu-profile',hardware_counters=req.get('hardware_counters',False))
+                result = dict(started=True)
+            else:
+                result = cpu_profile.close()
+                cpu_profile = None
+        elif op.startswith('trajectory-'):
             import checkpoint_workload_guest
             result = (checkpoint_workload_guest.verify(ROOT,req['step']) if op=='trajectory-verify'
                 else checkpoint_workload_guest.command(ROOT,req,native))
@@ -179,7 +193,10 @@ def main():
         elif op == 'profile':
             profiling = req['enabled']
             Path('/sys/module/native_cache/parameters/profile').write_text('Y' if profiling else 'N')
+            if profiling:handoff_tracing=req.get('handoff_trace',False)
             result = dict(enabled=profiling)
+            if handoff_tracing:result['functions']=checkpoint_functions(profiling)
+            if not profiling:handoff_tracing=False
         elif op == 'trace-freeze':
             tracing = Path('/sys/kernel/debug/tracing')
             (tracing/'tracing_on').write_text('0')

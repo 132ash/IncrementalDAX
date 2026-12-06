@@ -1,0 +1,27 @@
+{
+  "phase": "P1",
+  "passed": true,
+  "run": "results/runs/lab-20261206-071544/results/runs/p1-20261206-071559",
+  "ksm": 0,
+  "vms": [
+    {
+      "pid": 138,
+      "source_hints": true,
+      "memslots": 1
+    },
+    {
+      "pid": 145,
+      "source_hints": true,
+      "memslots": 1
+    }
+  ],
+  "shared_pages": 256,
+  "shared_bytes": 1048576,
+  "write_isolation": true,
+  "core_shared_path_passed": true,
+  "cleanup": {
+    "created_vmm_alive": false,
+    "ksm_restored": true
+  },
+  "host": "owned nested KVM host with IDAX source mapping"
+}

@@ -4,12 +4,18 @@
 
 ## 输入与配置
 
-三个任务 × 三种策略 × 4 / 7 条 rollout，共 18 个场景。每个场景执行 **OverlayBD→IDAX、IDAX→OverlayBD** 两对正常测量；另做一对详细 I/O 回放。每次执行一个场景，场景内部按策略并发。
+当前实现的最新 Canary 为七条轨迹的 Sphinx/GRPO、Xarray/GRPO、Xarray/BPO。当前实现和 Round 2 对照各 12 个正常样本，每个场景执行 **OverlayBD→IDAX、IDAX→OverlayBD** 两对测量。每次执行一个场景，场景内部按策略并发。
+
+完整矩阵对应 2026-12-02 实现，覆盖三个任务 × 三种策略 × 4 / 7 条轨迹，共 18 个场景；每场景另有一对详细 I/O 回放。数据中的 `series` 分别为 `round3-current`、`round3-baseline` 和 `matrix-20261202`。
 
 | 项目 | 配置 |
 | --- | --- |
-| IDAX | 共享块索引与紧凑窗口实现，`min_native_bytes=0`；测量副本 `build/agent-performance/idax` |
-| IDAX 生产实现来源 | `build/agent-performance/reference`；内核、QEMU、后端与来源逐字节一致 |
+| IDAX 当前快照 | `build/idax-round3/scoped`，`min_native_bytes=0` |
+| 优化前对照 | `build/idax-round3/baseline`，Round 2 行为 |
+| 完整矩阵快照 | `build/agent-performance/idax`；对应来源 `build/agent-performance/reference` |
+| 交接策略 | `handoff_source_only=true`、`handoff_lazy_windows=true` |
+| 运行时窗口 | `window_eager_prefault=true` |
+| 正常样本诊断 | `prefault_profile=false`，正常命令使用 rusage 记录 CPU |
 | OverlayBD | `build/agentenv-durable-target/release/uvm-ublk-daemon` |
 | 任务 | `prettier-6604`、`sphinx-7590`、`xarray-6992` |
 | 策略 | `grpo`、`bpo`、`tvcache-parallel` |
@@ -35,7 +41,10 @@
 | 任务墙钟 | 从创建首个沙箱前到全部工具完成，包含启动、checkpoint、restore 和调度 |
 | 工具 CPU | guest 命令进程树的 user + system；正常样本采集 |
 | 沙箱总 CPU | VM、后端和控制器所属 host cgroup 的累计 core·s |
-| 保存前处理（checkpoint） | 真实分叉点的冻结/写回、后端持久封层；IDAX 还包含来源目录更新、驻留文件页共享交接与映射准备 |
+| 保存前处理（checkpoint） | 控制器 `checkpoint_ns`：冻结/写回、持久封层、来源更新、页交接、来源退休和后续 BlockGC |
+| 内部 checkpoint 暂停 | `checkpoint.pause_ns`：冻结、封层、页交接及暂停阶段控制处理；K1/K3 使用此边界 |
+| 交接 handover | `handoff.fanout.elapsed_ns`；包含两次窗口策略切换、当前集合查询、并行来源准备和页交接 |
+| BlockGC | 可达性检查、候选 unlink 和相关目录 fsync；计入控制器 checkpoint |
 | 完整快照保存 | 从卸载 host 导出开始，到 RAM/device、根盘和元数据持久保存完成；包含保存前处理，结束点在父沙箱恢复执行之前 |
 | restore ready | 从开始创建子沙箱后端到 RAM/device 恢复、来源关联及 thaw 完成 |
 | restore 区间并集 | 所有恢复组的起止区间取并集，并发重叠只计一次 |
@@ -60,30 +69,60 @@ GRPO 没有分叉 checkpoint 和 restore，这两项记为“不适用”。rest
 
 输入磁盘为 `build/sparse-agent-lab-fixtures.ext4`，其 packed 正文保存在磁盘内；`build/sparse-agent-fixtures/*/base.ext4` 由只读导出提供。离线输入位于 `build/agent-performance/offline/`。构建与首次准备见[构建指南](../../docs/idaxfs/BUILD.md)。
 
-在 `idaxfs/` 下执行：
+在 `idaxfs/` 下复现当前 Canary，输出使用新目录：
 
 ```bash
-/usr/bin/python3 performance/scripts/core_agent_prepare.py
+/usr/bin/python3 performance/scripts/core_agent_suite.py \
+  --output results/reproduce-round3/xarray \
+  --implementation build/idax-round3/scoped \
+  --counts 7 --tasks xarray-6992 --strategies bpo grpo --pairs 2
 
 /usr/bin/python3 performance/scripts/core_agent_suite.py \
-  --output results/performance/20261202-agent-comparison/normal \
+  --output results/reproduce-round3/sphinx \
+  --implementation build/idax-round3/scoped \
+  --counts 7 --tasks sphinx-7590 --strategies grpo --pairs 2
+```
+
+将 `--implementation` 改为 `build/idax-round3/baseline`、选择另一组输出目录，可复现 Round 2 行为。新构建使用[构建指南](../../docs/idaxfs/BUILD.md)中的 `experiment_support.freeze()` 固定到新目录，再显式传入该路径。
+
+完整矩阵的历史测量副本与运行范围如下：
+
+```bash
+/usr/bin/python3 performance/scripts/core_agent_prepare.py --verify-only
+
+/usr/bin/python3 performance/scripts/core_agent_suite.py \
+  --output results/reproduce-matrix/normal \
   --implementation build/agent-performance/idax --counts 4 7 --pairs 2
 
 /usr/bin/python3 performance/scripts/core_agent_suite.py \
-  --output results/performance/20261202-agent-comparison/io \
+  --output results/reproduce-matrix/io \
   --implementation build/agent-performance/idax --counts 4 7 --pairs 1 --io-trace
+```
 
-/usr/bin/python3 performance/scripts/core_agent_report.py
+复算仓库中已发布批次：
+
+```bash
+/usr/bin/python3 performance/scripts/core_agent_report.py \
+  --root results/performance/20261202-agent-comparison \
+  --round3-root results/idax-round3
 /usr/bin/python3 performance/scripts/core_agent_plot.py
 /usr/bin/python3 performance/scripts/core_agent_document.py
 ```
 
 `--tasks`、`--strategies` 可选择场景，`--resume` 跳过成功记录。失败记录保留，重跑使用新目录。完整参数、顺序、CPU 设置、开始结束时间和退出码保存在 suite 与 CPU JSON 中。
 
-原 OverlayBD 七条基线保留 9 个场景，原 IDAX 保留 3 个场景各两次。新旧绝对值分别保留；正式比值使用当前相同环境的配对样本。新 OverlayBD 测量同时用于校准旧基线的频率和 L1 内核差异。
+`core_agent_report.py` 从完整矩阵和 Round 3 原始记录重建数据；`core_agent_current.py` 可单独刷新 Round 3。汇总键包含 `series`，图表按批次分面，结果文档先列当前实现，再列完整矩阵。完整矩阵另保留 9 个历史 OverlayBD 样本与 6 个历史 IDAX 样本用于环境校准。
+
+## 独立诊断
+
+`--cpu-profile` 用 guest `cpu-clock`、Host `cycles:H` 与调用栈定位热点；`--cpu-counters` 增加硬件事件，`--checkpoint-diagnostic` 记录交接分项。详细来源/窗口日志由 `prefault_profile=true` 控制。跨组件事件使用 `CLOCK_MONOTONIC`，页数统计读取实际 present EPT 叶项。
+
+正常 Canary 记录耗时、rusage 和 PFN；诊断轮次记录函数、事件及等待路径。各类原始结果保存在独立目录，参数与用途见[脚本说明](scripts/README.md)。
 
 ## 验收
 
 每个样本核对路径、动作、叶子、创建 VM、checkpoint 和 restore 数量；检查冷来源、O_DIRECT、资源配额、清理和无 OOM。每对样本逐条比较命令和终态文件字节。管道退出码差异保留在 audit 中，结合实际输出与终态产物判断。
 
-数据以 sample_id 关联；样本表保存 raw_path。`coverage.csv` 列出 18 个场景的双方正常次数、详细 I/O 次数和各项状态。
+完整矩阵明细以 `sample_id` 关联；当前明细以 `series`、场景、系统和 `raw_path` 关联。`coverage.csv` 列出各批次的双方正常次数、详细 I/O 次数和各项状态；Round 3 的详细 syscall I/O 标记为 `not_collected`。
+
+当前与 Round 2 对照合计 24 个样本、168 组终态文件字节检查通过。性能脚本单测 141 项、普通单测 68 项、Rust 后端 29 项和四阶段 guest KASAN 记录见[测试体系](../../docs/idaxfs/TESTING.md)。

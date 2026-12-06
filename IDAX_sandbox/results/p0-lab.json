@@ -1,0 +1,22 @@
+{
+  "phase": "P0",
+  "passed": true,
+  "steps": [
+    {
+      "start_exec": "6.19.9-idax-firecracker-dirty\np0-nonzero",
+      "sandbox": "01a24a6d-532f-7c42-8f9d-d70f6b4da8c4"
+    },
+    {
+      "snapshot": "Created snapshot 01a24a6d-5cdc-71f2-846f-959befab0ec6"
+    },
+    {
+      "fork_exec": "01a24a6d-5dc3-71f2-a1bd-656a2ff5d5cf"
+    },
+    {
+      "stop": "all created sandboxes deleted"
+    }
+  ],
+  "finished_unix": 1796545012.1468854,
+  "run": "results/runs/lab-20261206-081628/results",
+  "host": "owned nested KVM host with IDAX source mapping"
+}
