@@ -1,0 +1,14 @@
+diff --git a/src/language-js/needs-parens.js b/src/language-js/needs-parens.js
+index 014c16da..77d27c12 100644
+--- a/src/language-js/needs-parens.js
++++ b/src/language-js/needs-parens.js
+@@ -411,7 +411,8 @@ function needsParens(path, options) {
+       // Delegate to inner TSParenthesizedType
+       if (
+         node.typeAnnotation.type === "TSParenthesizedType" &&
+-        parent.type !== "TSArrayType"
++        parent.type !== "TSArrayType" &&
++        parent.type !== "TSIndexedAccessType"
+       ) {
+         return false;
+       }

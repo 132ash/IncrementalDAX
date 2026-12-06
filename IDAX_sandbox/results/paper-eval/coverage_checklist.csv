@@ -1,0 +1,18 @@
+question,requirement,status,evidence,boundary
+EQ1,三仓库、每侧三轮、4 并发七分支,已测,experiment_checklist.csv,三个冻结任务；不外推所有仓库
+EQ1,PFN/文件缓存/cgroup peak/内存积分,已测,paper_eval_summary.csv; memory_stages.csv,PFN 为阶段采样最大值；积分包含测量开销
+EQ1,start/snapshot 分解/early 与 late fork/工具墙钟与 CPU,已测,paper_eval_report.md#2-e1三仓库端到端结果,early fork 未获加速；工具 CPU 不等于全宿主 CPU
+EQ1,补丁、退出向量与 pytest/Jest 一致性,已测,run_checklist.csv; task-output/,比较两侧同分支；不代表全部候选修复通过测试
+EQ2,1/4/7 并发内存、fork 与工具执行开销,已测,paper_eval_summary.csv; scaling.csv,各 VM 执行同一主干余下工作；N=1 无 fork
+EQ2,相邻并发点边际物理内存,已测,scaling.csv,ΔPFN/ΔVM；两轮中位数
+EQ2,实测最大单机沙箱密度,未测,paper_eval_report.md#3-e2并发扩展性,本计划的 1/4/7 点不是饱和实验；仅报告同并发内存比
+EQ3,6 代、每代 32 MiB、off/on 各两轮,已测,paper_eval_summary.csv,snapshot 是 fork 内部 capture；GC 是 image-cache collector
+EQ3,每代磁盘/PFN、capture 开销、首末代完整共享,已测,paper_eval_summary.csv; evidence/e3/,文件按 inode 去重计 st_blocks；16 MiB 热点的每一页验证
+EQ3,最终 GC 积压及销毁残留,部分覆盖,e3/generations/results/p4-lab.json,零可回收候选只涵盖 image-cache；off 的最终 drain 在计时外
+EQ3,native 历史来源回收与长期空间有界,未覆盖,paper_eval_report.md#4-e3多代演化与-gc,需接入 native roots/FD pins/快照保留释放生命周期后补跑；六代结果不能证明长期无泄漏
+EQ4,zeroed RAM 导出 on/off,已测,e4/ablations/results/p4-lab.json,off 按普通 RAM 导出零覆盖；比较实际增量文件和恢复 PFN
+EQ4,跳过交接 vs 完整增量共享,已测,evidence/e4/; paper_eval_summary.csv,人工 32 MiB 新文件；普通 RAM 仍有 PFN 共享；首访计时含 probe RPC
+EQ4,M1.5 重连/预填、Round 2/3,复用历史证据,../../improvements/M1.5_fork/experiment/report.md; ../../../idaxfs/improvement/round3/idax_round3_optimization_report.md,不合并本批样本；Round 3 对应 73.09%
+EQ4,Round 1 查询旁路,复用历史结论,../../../idaxfs/improvement/IDAX-next/idax_root_cause_and_optimization_plan.md,所引为历史归因总结，不是新增测量
+EQ4,Round 4 Single-Flight −99%,无可引用证据,../../../docs/sandbox/idax_firecracker_agentenv_m1_plan.md,本工作树无对应数据，且 M1 明确未移植；不用于当前收益
+验收,统一控制变量、清理、文件大小、Git 历史检查,PASS,validation.json; cleanup.json,SHA/产物哈希不作为门禁；失败预跑整批独立保留

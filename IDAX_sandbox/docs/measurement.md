@@ -1,5 +1,7 @@
 # P4 测量口径
 
+本文件描述 M1/M1.5 的历史 Xarray P4。新增三仓库及 E2–E4 的口径、轮次和复现入口见 [paper-eval](../results/paper-eval/README.md)；原始数据与结论不跨实验混合。
+
 任务是仓库已有 Xarray #6992 的冻结 DeepSeek 工具轨迹，基线提交为 `45c0a114e2b7b27b83c9618bc05b36afac82183c`。主干先完成两段只读调查，再 fork 三条 early 分支；主干完成修复和验证后创建 repository snapshot，再 fork 三条 late 分支。共七条分支路径、最多四个沙箱并发，每组执行 104 条冻结命令。没有调用在线模型、额外安装软件包或扫描工作负载文件来制造缓存共享。
 
 ## 时间

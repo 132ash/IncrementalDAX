@@ -259,8 +259,10 @@ class Broker:
         rooted=time.monotonic_ns()
         command(self.device,dict(op='eager',enabled=False))
         installed=0;ino=page=0
+        handoff_mode=os.environ.get('IDAX_CAPTURE_HANDOFF','on')
+        if handoff_mode not in ('on','off'):raise ValueError('IDAX_CAPTURE_HANDOFF must be on or off')
         try:
-            while ino!=(1<<64)-1:
+            while handoff_mode=='on' and ino!=(1<<64)-1:
                 result=self.guest.call('ranges',tx=self.tx,ino=ino,page=page)
                 groups={}
                 for row in result['rows']:
@@ -301,7 +303,8 @@ class Broker:
         metadata=dict(version=1,root=str(root_path),bindings=bindings,tx=self.tx,
             image=str(image),image_bytes=self.config['size'],sealed=sealed,
             reuse_probe=reuse_result,
-            metrics=dict(freeze_ns=frozen-started,seal_root_ns=rooted-frozen,handoff_ns=handed-rooted,installed_pages=installed))
+            metrics=dict(freeze_ns=frozen-started,seal_root_ns=rooted-frozen,handoff_ns=handed-rooted,installed_pages=installed,
+                handoff_enabled=handoff_mode=='on'))
         atomic(bundle/'idax.json',metadata)
         self.captured=metadata
         return dict(metadata=str(bundle/'idax.json'),image=str(image),**metadata['metrics'])

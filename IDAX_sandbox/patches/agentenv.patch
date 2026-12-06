@@ -105,6 +105,14 @@
              version: MANIFEST_FORMAT_VERSION,
              vm_state: FirecrackerVmStateArtifacts {
                  path: vm_state_path.into(),
+@@ -208,6 +211,7 @@
+         assert_eq!(known_json["virtualSize"], serde_json::json!(4096));
+ 
+         let manifest = FirecrackerSnapshotManifest {
++            idax_metadata: None,
+             version: MANIFEST_FORMAT_VERSION,
+             vm_state: FirecrackerVmStateArtifacts {
+                 path: PathBuf::from("vm_state.bin"),
 --- a/src/sandbox/firecracker/instance.rs
 +++ b/src/sandbox/firecracker/instance.rs
 @@ -37,6 +37,7 @@
@@ -517,6 +525,32 @@
          let refs = self
              .commit_store_hard_commits_from_config_paths(
                  config_paths,
+@@ -550,7 +553,25 @@
+             false
+         };
+         let live_refs = self.live_refs_from_running(running).await?;
++        let gc_started=std::time::Instant::now();
+         let report = self.run_gc(live_refs, !reconciled).await?;
++        if let Ok(path)=std::env::var("IDAX_GC_TRACE") {
++            use std::io::Write;
++            let mut reasons=std::collections::BTreeMap::<&str,usize>::new();
++            for blocked in &report.blocked {
++                let key=match &blocked.reason {
++                    ImageCacheGcBlockedReason::RootedByConfig{..}=>"rooted",
++                    ImageCacheGcBlockedReason::Held{..}=>"held",
++                    ImageCacheGcBlockedReason::LiveRuntime{..}=>"live_runtime",
++                    ImageCacheGcBlockedReason::Unverifiable(_)=>"unverifiable",
++                    ImageCacheGcBlockedReason::DeleteFailed(_)=>"delete_failed",
++                };
++                *reasons.entry(key).or_default()+=1;
++            }
++            let mut file=std::fs::OpenOptions::new().create(true).append(true).open(path)?;
++            writeln!(file,"{}",serde_json::json!({"gc_ns":gc_started.elapsed().as_nanos() as u64,
++                "collected":report.collected,"freed_bytes":report.freed_bytes,"retained_reasons":reasons}))?;
++        }
+         Ok(ImageCacheGcSummary::from_report(&report))
+     }
+ 
 --- a/src/sandbox/backend.rs
 +++ b/src/sandbox/backend.rs
 @@ -100,6 +100,8 @@
@@ -575,22 +609,26 @@
                  sector_count as u32,
                  base_host_virt_addr / OVERLAYBD_ALIGNMENT,
 -                false,
-+                range.zeroed,
++                range.zeroed && std::env::var("IDAX_RAM_ZEROED").as_deref()!=Ok("off"),
                  0,
              ));
              let bytes = sector_count * OVERLAYBD_ALIGNMENT;
-@@ -818,6 +818,10 @@
+@@ -818,6 +818,14 @@
      )
      .await
      .context("compact dirty memory ranges as overlaybd layer")?;
-+    let zero_pages:u64=dirty_ranges.ranges.iter().filter(|r|r.zeroed).map(|r|r.length as u64/4096).sum();
++    let zeroed_mode=std::env::var("IDAX_RAM_ZEROED").unwrap_or_else(|_|"on".into());
++    anyhow::ensure!(zeroed_mode=="on" || zeroed_mode=="off", "IDAX_RAM_ZEROED must be on or off");
++    let detected_zero_pages:u64=dirty_ranges.ranges.iter().filter(|r|r.zeroed).map(|r|r.length as u64/4096).sum();
++    let zero_pages=if zeroed_mode=="off" {0} else {detected_zero_pages};
 +    tokio::fs::write(output_dir.join("ram-export.json"),serde_json::to_vec(&serde_json::json!({
-+        "zero_pages":zero_pages,"skipped_zero_pages":dirty_ranges.skipped_zero_pages,
++        "zero_pages":zero_pages,"detected_zero_pages":detected_zero_pages,"zeroed_enabled":zeroed_mode=="on",
++        "skipped_zero_pages":dirty_ranges.skipped_zero_pages,
 +        "memory_size":memory_size,"ranges":dirty_ranges.ranges}))?).await?;
  
      Ok((data_path, memory_size))
  }
-@@ -836,9 +840,11 @@
+@@ -836,9 +844,11 @@
      fn dirty_ranges_to_segment_mappings_splits_large_ranges() {
          let first_chunk = Segment::MAX_LENGTH as i64 * OVERLAYBD_ALIGNMENT as i64;
          let dirty_ranges = DirtyMemoryRanges {
@@ -602,7 +640,7 @@
                  base_host_virt_addr: 0x1000_0000,
                  image_offset: 0,
                  length: first_chunk + OVERLAYBD_ALIGNMENT as i64,
-@@ -864,6 +870,7 @@
+@@ -864,6 +874,7 @@
      #[test]
      fn dirty_ranges_to_segment_mappings_rejects_non_4k_page_size() {
          let dirty_ranges = DirtyMemoryRanges {
@@ -610,7 +648,7 @@
              page_size: 2048,
              memory_size: FIRECRACKER_DIRTY_PAGE_SIZE as i64,
              ranges: Vec::new(),
-@@ -880,9 +887,11 @@
+@@ -880,9 +891,11 @@
      #[test]
      fn dirty_ranges_to_segment_mappings_rejects_non_page_aligned_range() {
          let dirty_ranges = DirtyMemoryRanges {
@@ -622,7 +660,7 @@
                  base_host_virt_addr: 0x1000_0000,
                  image_offset: 0,
                  length: OVERLAYBD_ALIGNMENT as i64,
-@@ -900,15 +909,18 @@
+@@ -900,15 +913,18 @@
      #[test]
      fn dirty_ranges_to_segment_mappings_rejects_overlaps() {
          let dirty_ranges = DirtyMemoryRanges {

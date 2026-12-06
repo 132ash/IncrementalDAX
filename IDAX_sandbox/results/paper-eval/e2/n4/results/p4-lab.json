@@ -1,0 +1,1648 @@
+{
+  "phase": "E2",
+  "task": "xarray-6992",
+  "identity": {
+    "task": "xarray-6992",
+    "image": "localhost:15000/idax/xarray-6992:fixture",
+    "base_commit": "45c0a114e2b7b27b83c9618bc05b36afac82183c",
+    "fixture": "idaxfs/build/sparse-agent-fixtures/xarray-6992/base.ext4",
+    "device": 64512,
+    "inode": 52343555,
+    "size": 6442450944,
+    "mtime_ns": 1795424444585776815,
+    "trajectory": "moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork",
+    "segment_action_counts": {
+      "backbone_finish": 6,
+      "core_patch": 9,
+      "core_verify": 7,
+      "early_1_finish": 7,
+      "early_1_inspect": 5,
+      "early_2_finish": 7,
+      "early_2_inspect": 5,
+      "early_3_finish": 7,
+      "early_3_inspect": 5,
+      "late_1_finish": 6,
+      "late_1_inspect": 5,
+      "late_2_finish": 6,
+      "late_2_inspect": 5,
+      "late_3_finish": 6,
+      "late_3_inspect": 5,
+      "read_repo": 6,
+      "trace_index_state": 7
+    },
+    "environment": [
+      "PATH=/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+      "PIP_NO_CACHE_DIR=0",
+      "TZ=Etc/UTC"
+    ],
+    "validation": "direct bytes and exit vectors; no digest gate"
+  },
+  "passed": true,
+  "replay_policy": "Frozen commands; head drains remaining pipe input; pipefail and all exit codes retained",
+  "run": "results/paper-eval/e2/n4/results/runs/lab-20261206-123147/results/runs/e2-xarray-6992-20261206-123206",
+  "concurrent_sandboxes": 4,
+  "equivalence": {
+    "all_branch_patches_byte_equal": true,
+    "tool_exit_codes_equal": true,
+    "test_counts_equal": true,
+    "branches": [
+      "backbone",
+      "worker_1",
+      "worker_2",
+      "worker_3"
+    ],
+    "test_outcomes": {
+      "backbone/backbone/backbone_finish/006.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "129",
+            "passed"
+          ],
+          [
+            "695",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/backbone_finish/005.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "3",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/backbone_finish/002.stdout": {
+        "counts": [
+          [
+            "2",
+            "failed"
+          ],
+          [
+            "2",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/core_verify/006.stdout": {
+        "counts": [
+          [
+            "5",
+            "passed"
+          ],
+          [
+            "368",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/core_patch/006.stdout": {
+        "counts": [
+          [
+            "105",
+            "passed"
+          ],
+          [
+            "718",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/core_patch/005.stdout": {
+        "counts": [
+          [
+            "2",
+            "passed"
+          ],
+          [
+            "371",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_1/worker_1/backbone_finish/006.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "129",
+            "passed"
+          ],
+          [
+            "695",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_1/worker_1/backbone_finish/005.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "3",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_1/worker_1/backbone_finish/002.stdout": {
+        "counts": [
+          [
+            "2",
+            "failed"
+          ],
+          [
+            "2",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_1/worker_1/core_verify/006.stdout": {
+        "counts": [
+          [
+            "5",
+            "passed"
+          ],
+          [
+            "368",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_1/worker_1/core_patch/006.stdout": {
+        "counts": [
+          [
+            "105",
+            "passed"
+          ],
+          [
+            "718",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_1/worker_1/core_patch/005.stdout": {
+        "counts": [
+          [
+            "2",
+            "passed"
+          ],
+          [
+            "371",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_2/worker_2/backbone_finish/006.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "129",
+            "passed"
+          ],
+          [
+            "695",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_2/worker_2/backbone_finish/005.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "3",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_2/worker_2/backbone_finish/002.stdout": {
+        "counts": [
+          [
+            "2",
+            "failed"
+          ],
+          [
+            "2",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_2/worker_2/core_verify/006.stdout": {
+        "counts": [
+          [
+            "5",
+            "passed"
+          ],
+          [
+            "368",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_2/worker_2/core_patch/006.stdout": {
+        "counts": [
+          [
+            "105",
+            "passed"
+          ],
+          [
+            "718",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_2/worker_2/core_patch/005.stdout": {
+        "counts": [
+          [
+            "2",
+            "passed"
+          ],
+          [
+            "371",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_3/worker_3/backbone_finish/006.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "129",
+            "passed"
+          ],
+          [
+            "695",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_3/worker_3/backbone_finish/005.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "3",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_3/worker_3/backbone_finish/002.stdout": {
+        "counts": [
+          [
+            "2",
+            "failed"
+          ],
+          [
+            "2",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_3/worker_3/core_verify/006.stdout": {
+        "counts": [
+          [
+            "5",
+            "passed"
+          ],
+          [
+            "368",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_3/worker_3/core_patch/006.stdout": {
+        "counts": [
+          [
+            "105",
+            "passed"
+          ],
+          [
+            "718",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "worker_3/worker_3/core_patch/005.stdout": {
+        "counts": [
+          [
+            "2",
+            "passed"
+          ],
+          [
+            "371",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      }
+    }
+  },
+  "host": "owned nested KVM host with IDAX source mapping",
+  "runs": [
+    {
+      "mode": "overlaybd",
+      "round": 1,
+      "fork_ns": [
+        863550590
+      ],
+      "fork_intervals": [
+        {
+          "generation": "scale",
+          "start_ns": 108746600921,
+          "end_ns": 109610151511,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-JavhHt",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-gnTMBQ",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-JyPzej",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DY7Zcn"
+          ]
+        }
+      ],
+      "passed": true,
+      "concurrent_sandboxes": 4,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 3696454465,
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 434200,
+          "pause_ns": 342759,
+          "prepare_ns": 91441,
+          "save_ns": 456298780,
+          "capture_ns": 456733820,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b58-169c-7e93-ad54-0ba189b29fac/01a24b58-704b-7200-bf82-912d1f61f6f5/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 311133,
+            "detected_zero_pages": 311133,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 51363,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 844124160,
+          "ram_layer_allocated_bytes": 844128256,
+          "operation": "scale-fork"
+        }
+      ],
+      "cgroup_memory_integral_gib_s": 273.42003993892666,
+      "memory_integral_duration_s": 91.817554991,
+      "memory_integral_samples": 1831,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "tool_wall_seconds": 243.396571824,
+      "tool_cpu_seconds": 243.057869,
+      "tool_command_count": 101,
+      "cgroup_memory_peak_bytes": 4570808320,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 3503939584,
+      "file_cache_union_bytes": 1135710208,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-123206/r1-overlaybd",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 915709952,
+          "file_cache_union_bytes": 474263552,
+          "regular_guest_cache_bytes": 474251264,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1302192128,
+          "cgroup_memory_current_bytes": 1302183936,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 108746290077,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 1956995072,
+          "file_cache_union_bytes": 493182976,
+          "regular_guest_cache_bytes": 493150208,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 16384,
+          "cgroup_memory_peak_bytes": 2600955904,
+          "cgroup_memory_current_bytes": 2600624128,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 115279922884,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 3503939584,
+          "file_cache_union_bytes": 1135710208,
+          "regular_guest_cache_bytes": 1135677440,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 110592,
+          "cgroup_memory_peak_bytes": 4570808320,
+          "cgroup_memory_current_bytes": 4526731264,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 177331396988,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "fork_ns": [
+        1066929503
+      ],
+      "fork_intervals": [
+        {
+          "generation": "scale",
+          "start_ns": 198115810666,
+          "end_ns": 199182740169,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-y6F40N",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-eVqQxR",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dEfcOF",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-q8WeAh"
+          ]
+        }
+      ],
+      "passed": true,
+      "concurrent_sandboxes": 4,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2671166817,
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 382187658,
+          "pause_ns": 352910,
+          "prepare_ns": 381834748,
+          "save_ns": 225250104,
+          "capture_ns": 607438373,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b59-883b-73f1-8ac7-d480e60b90b7/01a24b59-cd65-7dc1-9fe0-a7685640a777/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b59-883b-73f1-8ac7-d480e60b90b7/01a24b59-cd65-7dc1-9fe0-a7685640a777/idax/image.json",
+            "freeze_ns": 143209924,
+            "seal_root_ns": 8383728,
+            "handoff_ns": 222711228,
+            "installed_pages": 11252,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b59-883b-73f1-8ac7-d480e60b90b7/01a24b59-cd65-7dc1-9fe0-a7685640a777/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 415488,
+            "detected_zero_pages": 415488,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 6912,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 418668544,
+          "ram_layer_allocated_bytes": 418672640,
+          "operation": "scale-fork"
+        }
+      ],
+      "cgroup_memory_integral_gib_s": 198.92350003934553,
+      "memory_integral_duration_s": 85.386325969,
+      "memory_integral_samples": 1703,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "tool_wall_seconds": 240.113646884,
+      "tool_cpu_seconds": 246.333787,
+      "tool_command_count": 101,
+      "cgroup_memory_peak_bytes": 3390418944,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 2461257728,
+      "file_cache_union_bytes": 365875200,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-123206/r1-idax",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 671916032,
+          "file_cache_union_bytes": 240877568,
+          "regular_guest_cache_bytes": 70709248,
+          "source_body_cache_bytes": 170168320,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1078005760,
+          "cgroup_memory_current_bytes": 1073008640,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 198115760461,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 1348452352,
+          "file_cache_union_bytes": 207343616,
+          "regular_guest_cache_bytes": 35094528,
+          "source_body_cache_bytes": 172249088,
+          "source_index_cache_bytes": 4706304,
+          "cgroup_memory_peak_bytes": 1932017664,
+          "cgroup_memory_current_bytes": 1930944512,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 204085882357,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 2461257728,
+          "file_cache_union_bytes": 365875200,
+          "regular_guest_cache_bytes": 90820608,
+          "source_body_cache_bytes": 275054592,
+          "source_index_cache_bytes": 4722688,
+          "cgroup_memory_peak_bytes": 3390418944,
+          "cgroup_memory_current_bytes": 3342753792,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 265722464326,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "fork_ns": [
+        1391270282
+      ],
+      "fork_intervals": [
+        {
+          "generation": "scale",
+          "start_ns": 287262755195,
+          "end_ns": 288654025477,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-RFjiH2",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-PbJoDO",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-u4Psok",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2tnoiQ"
+          ]
+        }
+      ],
+      "passed": true,
+      "concurrent_sandboxes": 4,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2646546686,
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 642392093,
+          "pause_ns": 331011,
+          "prepare_ns": 642061082,
+          "save_ns": 267577100,
+          "capture_ns": 909969798,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b5a-e179-7420-b709-8a644b6447a6/01a24b5b-29a0-73b3-bdbb-4fcd45ae7885/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b5a-e179-7420-b709-8a644b6447a6/01a24b5b-29a0-73b3-bdbb-4fcd45ae7885/idax/image.json",
+            "freeze_ns": 134559825,
+            "seal_root_ns": 8664902,
+            "handoff_ns": 486163396,
+            "installed_pages": 11252,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b5a-e179-7420-b709-8a644b6447a6/01a24b5b-29a0-73b3-bdbb-4fcd45ae7885/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 390971,
+            "detected_zero_pages": 390971,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 19653,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 508481536,
+          "ram_layer_allocated_bytes": 508485632,
+          "operation": "scale-fork"
+        }
+      ],
+      "cgroup_memory_integral_gib_s": 201.88569034092274,
+      "memory_integral_duration_s": 86.024790876,
+      "memory_integral_samples": 1716,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "tool_wall_seconds": 239.842618105,
+      "tool_cpu_seconds": 245.518857,
+      "tool_command_count": 101,
+      "cgroup_memory_peak_bytes": 3330146304,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 2479030272,
+      "file_cache_union_bytes": 365850624,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-123206/r2-idax",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 767057920,
+          "file_cache_union_bytes": 240840704,
+          "regular_guest_cache_bytes": 70709248,
+          "source_body_cache_bytes": 170131456,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1168142336,
+          "cgroup_memory_current_bytes": 1167814656,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 287262699561,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 1467174912,
+          "file_cache_union_bytes": 206635008,
+          "regular_guest_cache_bytes": 34422784,
+          "source_body_cache_bytes": 172212224,
+          "source_index_cache_bytes": 4710400,
+          "cgroup_memory_peak_bytes": 2080641024,
+          "cgroup_memory_current_bytes": 2080325632,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 293689591678,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 2479030272,
+          "file_cache_union_bytes": 365850624,
+          "regular_guest_cache_bytes": 90832896,
+          "source_body_cache_bytes": 275017728,
+          "source_index_cache_bytes": 4726784,
+          "cgroup_memory_peak_bytes": 3330146304,
+          "cgroup_memory_current_bytes": 3325349888,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 354743091533,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "overlaybd",
+      "round": 2,
+      "fork_ns": [
+        926870557
+      ],
+      "fork_intervals": [
+        {
+          "generation": "scale",
+          "start_ns": 374702800733,
+          "end_ns": 375629671290,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-7SYAOl",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-PGBLPt",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-aceaTq",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-SWKAo1"
+          ]
+        }
+      ],
+      "passed": true,
+      "concurrent_sandboxes": 4,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2487728716,
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 376475,
+          "pause_ns": 283370,
+          "prepare_ns": 93105,
+          "save_ns": 470828163,
+          "capture_ns": 471205309,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b5c-3db5-7f61-9ebb-82b1bb33e9b8/01a24b5c-7f30-71b1-8361-edae0d5fd723/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 322048,
+            "detected_zero_pages": 322048,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 4096,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 800022528,
+          "ram_layer_allocated_bytes": 800026624,
+          "operation": "scale-fork"
+        }
+      ],
+      "cgroup_memory_integral_gib_s": 273.24073962304396,
+      "memory_integral_duration_s": 86.477292109,
+      "memory_integral_samples": 1724,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "tool_wall_seconds": 242.333770057,
+      "tool_cpu_seconds": 246.267306,
+      "tool_command_count": 101,
+      "cgroup_memory_peak_bytes": 4529717248,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 3481948160,
+      "file_cache_union_bytes": 1137115136,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-123206/r2-overlaybd",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 867500032,
+          "file_cache_union_bytes": 474263552,
+          "regular_guest_cache_bytes": 474251264,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1258319872,
+          "cgroup_memory_current_bytes": 1254371328,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 374702736316,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 1907490816,
+          "file_cache_union_bytes": 493895680,
+          "regular_guest_cache_bytes": 493862912,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 16384,
+          "cgroup_memory_peak_bytes": 2569244672,
+          "cgroup_memory_current_bytes": 2566590464,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 381389764635,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 3481948160,
+          "file_cache_union_bytes": 1137115136,
+          "regular_guest_cache_bytes": 1137082368,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 106496,
+          "cgroup_memory_peak_bytes": 4529717248,
+          "cgroup_memory_current_bytes": 4495155200,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 444342857293,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_1",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_2",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "worker_3",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

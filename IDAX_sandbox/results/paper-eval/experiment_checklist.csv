@@ -1,0 +1,9 @@
+experiment,cell,status,runs,entrypoint,evidence
+E1,xarray,PASS,6,IDAX_sandbox/scripts/paper_eval/e1_xarray.py,e1/xarray/results/p4-lab.json
+E1,sphinx,PASS,6,IDAX_sandbox/scripts/paper_eval/e1_sphinx.py,e1/sphinx/results/p4-lab.json
+E1,prettier,PASS,6,IDAX_sandbox/scripts/paper_eval/e1_prettier.py,e1/prettier/results/p4-lab.json
+E2,n1,PASS,4,IDAX_sandbox/scripts/paper_eval/e2_n1.py,e2/n1/results/p4-lab.json
+E2,n4,PASS,4,IDAX_sandbox/scripts/paper_eval/e2_n4.py,e2/n4/results/p4-lab.json
+E2,n7,PASS,4,IDAX_sandbox/scripts/paper_eval/e2_n7.py,e2/n7/results/p4-lab.json
+E3,generations,PASS,4,IDAX_sandbox/scripts/paper_eval/e3.py,e3/generations/results/p4-lab.json
+E4,ablations,PASS,6,IDAX_sandbox/scripts/paper_eval/e4.py,e4/ablations/results/p4-lab.json

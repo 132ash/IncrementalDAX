@@ -1,0 +1,739 @@
+{
+  "phase": "E2",
+  "task": "xarray-6992",
+  "identity": {
+    "task": "xarray-6992",
+    "image": "localhost:15000/idax/xarray-6992:fixture",
+    "base_commit": "45c0a114e2b7b27b83c9618bc05b36afac82183c",
+    "fixture": "idaxfs/build/sparse-agent-fixtures/xarray-6992/base.ext4",
+    "device": 64512,
+    "inode": 52343555,
+    "size": 6442450944,
+    "mtime_ns": 1795424444585776815,
+    "trajectory": "moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork",
+    "segment_action_counts": {
+      "backbone_finish": 6,
+      "core_patch": 9,
+      "core_verify": 7,
+      "early_1_finish": 7,
+      "early_1_inspect": 5,
+      "early_2_finish": 7,
+      "early_2_inspect": 5,
+      "early_3_finish": 7,
+      "early_3_inspect": 5,
+      "late_1_finish": 6,
+      "late_1_inspect": 5,
+      "late_2_finish": 6,
+      "late_2_inspect": 5,
+      "late_3_finish": 6,
+      "late_3_inspect": 5,
+      "read_repo": 6,
+      "trace_index_state": 7
+    },
+    "environment": [
+      "PATH=/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+      "PIP_NO_CACHE_DIR=0",
+      "TZ=Etc/UTC"
+    ],
+    "validation": "direct bytes and exit vectors; no digest gate"
+  },
+  "passed": true,
+  "replay_policy": "Frozen commands; head drains remaining pipe input; pipefail and all exit codes retained",
+  "run": "results/paper-eval/e2/n1/results/runs/lab-20261206-122524/results/runs/e2-xarray-6992-20261206-122543",
+  "concurrent_sandboxes": 1,
+  "equivalence": {
+    "all_branch_patches_byte_equal": true,
+    "tool_exit_codes_equal": true,
+    "test_counts_equal": true,
+    "branches": [
+      "backbone"
+    ],
+    "test_outcomes": {
+      "backbone/backbone/backbone_finish/006.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "129",
+            "passed"
+          ],
+          [
+            "695",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/backbone_finish/005.stdout": {
+        "counts": [
+          [
+            "1",
+            "failed"
+          ],
+          [
+            "3",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/backbone_finish/002.stdout": {
+        "counts": [
+          [
+            "2",
+            "failed"
+          ],
+          [
+            "2",
+            "passed"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/core_verify/006.stdout": {
+        "counts": [
+          [
+            "5",
+            "passed"
+          ],
+          [
+            "368",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/core_patch/006.stdout": {
+        "counts": [
+          [
+            "105",
+            "passed"
+          ],
+          [
+            "718",
+            "deselected"
+          ],
+          [
+            "2",
+            "warnings"
+          ]
+        ],
+        "jest": []
+      },
+      "backbone/backbone/core_patch/005.stdout": {
+        "counts": [
+          [
+            "2",
+            "passed"
+          ],
+          [
+            "371",
+            "deselected"
+          ]
+        ],
+        "jest": []
+      }
+    }
+  },
+  "host": "owned nested KVM host with IDAX source mapping",
+  "runs": [
+    {
+      "mode": "overlaybd",
+      "round": 1,
+      "fork_ns": [],
+      "fork_intervals": [],
+      "passed": true,
+      "concurrent_sandboxes": 1,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 3694173139,
+      "cgroup_memory_integral_gib_s": 89.88027186815232,
+      "memory_integral_duration_s": 77.384334701,
+      "memory_integral_samples": 1543,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "capture_timings": [],
+      "tool_wall_seconds": 68.083325702,
+      "tool_cpu_seconds": 64.473772,
+      "tool_command_count": 35,
+      "cgroup_memory_peak_bytes": 1468403712,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1078648832,
+      "file_cache_union_bytes": 582729728,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-122543/r1-overlaybd",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 855539712,
+          "file_cache_union_bytes": 474263552,
+          "regular_guest_cache_bytes": 474251264,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1242083328,
+          "cgroup_memory_current_bytes": 1242025984,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 106389230097,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 855760896,
+          "file_cache_union_bytes": 474574848,
+          "regular_guest_cache_bytes": 474562560,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1242546176,
+          "cgroup_memory_current_bytes": 1242529792,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 107341619638,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 1078648832,
+          "file_cache_union_bytes": 582729728,
+          "regular_guest_cache_bytes": 582717440,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 24576,
+          "cgroup_memory_peak_bytes": 1468403712,
+          "cgroup_memory_current_bytes": 1465483264,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 161136579988,
+          "sandbox_count": 1
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "fork_ns": [],
+      "fork_intervals": [],
+      "passed": true,
+      "concurrent_sandboxes": 1,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2670440633,
+      "cgroup_memory_integral_gib_s": 75.21299778583669,
+      "memory_integral_duration_s": 71.757268953,
+      "memory_integral_samples": 1432,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "capture_timings": [],
+      "tool_wall_seconds": 64.872381189,
+      "tool_cpu_seconds": 65.618881,
+      "tool_command_count": 35,
+      "cgroup_memory_peak_bytes": 1276522496,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 862769152,
+      "file_cache_union_bytes": 313229312,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-122543/r1-idax",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 689864704,
+          "file_cache_union_bytes": 240914432,
+          "regular_guest_cache_bytes": 70705152,
+          "source_body_cache_bytes": 170209280,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1106268160,
+          "cgroup_memory_current_bytes": 1090494464,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 179985586096,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 693309440,
+          "file_cache_union_bytes": 241053696,
+          "regular_guest_cache_bytes": 70844416,
+          "source_body_cache_bytes": 170209280,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1106268160,
+          "cgroup_memory_current_bytes": 1093783552,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 180918456123,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 862769152,
+          "file_cache_union_bytes": 313229312,
+          "regular_guest_cache_bytes": 82358272,
+          "source_body_cache_bytes": 230871040,
+          "source_index_cache_bytes": 4059136,
+          "cgroup_memory_peak_bytes": 1276522496,
+          "cgroup_memory_current_bytes": 1265451008,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 234227387191,
+          "sandbox_count": 1
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "fork_ns": [],
+      "fork_intervals": [],
+      "passed": true,
+      "concurrent_sandboxes": 1,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2665434413,
+      "cgroup_memory_integral_gib_s": 75.86531446864562,
+      "memory_integral_duration_s": 72.036716519,
+      "memory_integral_samples": 1438,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "capture_timings": [],
+      "tool_wall_seconds": 65.175611471,
+      "tool_cpu_seconds": 66.108496,
+      "tool_command_count": 35,
+      "cgroup_memory_peak_bytes": 1283170304,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 850837504,
+      "file_cache_union_bytes": 313782272,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-122543/r2-idax",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 699318272,
+          "file_cache_union_bytes": 241479680,
+          "regular_guest_cache_bytes": 72970240,
+          "source_body_cache_bytes": 168509440,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1101938688,
+          "cgroup_memory_current_bytes": 1100627968,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 253013718588,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 699576320,
+          "file_cache_union_bytes": 241594368,
+          "regular_guest_cache_bytes": 73084928,
+          "source_body_cache_bytes": 168509440,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1101938688,
+          "cgroup_memory_current_bytes": 1100357632,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 253927841598,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 850837504,
+          "file_cache_union_bytes": 313782272,
+          "regular_guest_cache_bytes": 84611072,
+          "source_body_cache_bytes": 229171200,
+          "source_index_cache_bytes": 4059136,
+          "cgroup_memory_peak_bytes": 1283170304,
+          "cgroup_memory_current_bytes": 1253126144,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 307645030423,
+          "sandbox_count": 1
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "overlaybd",
+      "round": 2,
+      "fork_ns": [],
+      "fork_intervals": [],
+      "passed": true,
+      "concurrent_sandboxes": 1,
+      "vsock_reconnect": "fast",
+      "restore_prefault_budget_bytes": 131072,
+      "start_ns": 2471558463,
+      "cgroup_memory_integral_gib_s": 88.75820280532395,
+      "memory_integral_duration_s": 71.586456365,
+      "memory_integral_samples": 1428,
+      "memory_integral_interval_ms": 50,
+      "memory_integral_scope": "start call through final task observation; includes trace upload, PFN sampling and early-branch retirement; excludes final downloads/cleanup",
+      "capture_timings": [],
+      "tool_wall_seconds": 64.824908776,
+      "tool_cpu_seconds": 64.626864,
+      "tool_command_count": 35,
+      "cgroup_memory_peak_bytes": 1515823104,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1095204864,
+      "file_cache_union_bytes": 582729728,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e2-xarray-6992-20261206-122543/r2-overlaybd",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 920584192,
+          "file_cache_union_bytes": 474259456,
+          "regular_guest_cache_bytes": 474247168,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1306886144,
+          "cgroup_memory_current_bytes": 1306886144,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix",
+          "monotonic_ns": 326095642334,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 923959296,
+          "file_cache_union_bytes": 474570752,
+          "regular_guest_cache_bytes": 474558464,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1310547968,
+          "cgroup_memory_current_bytes": 1310228480,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 327057644582,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 1095204864,
+          "file_cache_union_bytes": 582729728,
+          "regular_guest_cache_bytes": 582717440,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 24576,
+          "cgroup_memory_peak_bytes": 1515823104,
+          "cgroup_memory_current_bytes": 1482694656,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "tasks-complete",
+          "monotonic_ns": 380621485115,
+          "sandbox_count": 1
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "backbone_finish",
+          "codes": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

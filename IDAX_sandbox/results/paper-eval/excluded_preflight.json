@@ -1,0 +1,19 @@
+{
+  "status": "excluded-entire-batch",
+  "raw_run": "results/paper-eval/e1/xarray/results/runs/lab-20261206-114114/results/runs/e1-xarray-6992-20261206-114132",
+  "runs": 6,
+  "reason": "Frozen read-only cat | head probe had SIGPIPE timing race under pipefail; strict exit-code vector check correctly failed. No samples selectively retained.",
+  "action": "backbone/trace_index_state/002",
+  "stdout_bytes": 955,
+  "stdout_and_stderr_directly_byte_equal": true,
+  "raw_exit_codes": [
+    141,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "resolution": "Paper-only BASH_ENV head drains remaining pipe input, retaining pipefail, actual exit codes and unchanged command manifests. Entire 3-round matrix rerun.",
+  "metrics": "excluded_preflight.csv"
+}

@@ -4,6 +4,10 @@ import re
 
 def install(edit, edits):
     base='src/sandbox/firecracker/'
+    edit(base+'manifest.rs','''        let manifest = FirecrackerSnapshotManifest {
+''','''        let manifest = FirecrackerSnapshotManifest {
+            idax_metadata: None,
+''')
     edit(base+'sandbox.rs','''        debug!(snapshot_dir = %snapshot_dir.display(), "pausing sandbox");''','''        let capture_started=std::time::Instant::now();
         let mut pause_ns=0u64;
         debug!(snapshot_dir = %snapshot_dir.display(), "pausing sandbox");''')
@@ -57,6 +61,27 @@ def install(edit, edits):
         let attached_drives = self
             .resolve_attached_drives''')
     name='src/image/cache/service.rs'
+    edit(name,'''        let report = self.run_gc(live_refs, !reconciled).await?;
+        Ok(ImageCacheGcSummary::from_report(&report))''','''        let gc_started=std::time::Instant::now();
+        let report = self.run_gc(live_refs, !reconciled).await?;
+        if let Ok(path)=std::env::var("IDAX_GC_TRACE") {
+            use std::io::Write;
+            let mut reasons=std::collections::BTreeMap::<&str,usize>::new();
+            for blocked in &report.blocked {
+                let key=match &blocked.reason {
+                    ImageCacheGcBlockedReason::RootedByConfig{..}=>"rooted",
+                    ImageCacheGcBlockedReason::Held{..}=>"held",
+                    ImageCacheGcBlockedReason::LiveRuntime{..}=>"live_runtime",
+                    ImageCacheGcBlockedReason::Unverifiable(_)=>"unverifiable",
+                    ImageCacheGcBlockedReason::DeleteFailed(_)=>"delete_failed",
+                };
+                *reasons.entry(key).or_default()+=1;
+            }
+            let mut file=std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+            writeln!(file,"{}",serde_json::json!({"gc_ns":gc_started.elapsed().as_nanos() as u64,
+                "collected":report.collected,"freed_bytes":report.freed_bytes,"retained_reasons":reasons}))?;
+        }
+        Ok(ImageCacheGcSummary::from_report(&report))''')
     edit(name,'''    async fn release_hold(&self, owner: &ImageCacheHoldOwner) -> Result<()> {
         self.metadata_store()''','''    async fn release_hold(&self, owner: &ImageCacheHoldOwner) -> Result<()> {
         crate::sandbox::idax::release_native(&owner.to_string());
@@ -94,14 +119,18 @@ def install(edit, edits):
     edit(name,'''                base_host_virt_addr / OVERLAYBD_ALIGNMENT,
                 false,
                 0,''','''                base_host_virt_addr / OVERLAYBD_ALIGNMENT,
-                range.zeroed,
+                range.zeroed && std::env::var("IDAX_RAM_ZEROED").as_deref()!=Ok("off"),
                 0,''')
     edit(name,'''    .context("compact dirty memory ranges as overlaybd layer")?;
 
     Ok((data_path, memory_size))''','''    .context("compact dirty memory ranges as overlaybd layer")?;
-    let zero_pages:u64=dirty_ranges.ranges.iter().filter(|r|r.zeroed).map(|r|r.length as u64/4096).sum();
+    let zeroed_mode=std::env::var("IDAX_RAM_ZEROED").unwrap_or_else(|_|"on".into());
+    anyhow::ensure!(zeroed_mode=="on" || zeroed_mode=="off", "IDAX_RAM_ZEROED must be on or off");
+    let detected_zero_pages:u64=dirty_ranges.ranges.iter().filter(|r|r.zeroed).map(|r|r.length as u64/4096).sum();
+    let zero_pages=if zeroed_mode=="off" {0} else {detected_zero_pages};
     tokio::fs::write(output_dir.join("ram-export.json"),serde_json::to_vec(&serde_json::json!({
-        "zero_pages":zero_pages,"skipped_zero_pages":dirty_ranges.skipped_zero_pages,
+        "zero_pages":zero_pages,"detected_zero_pages":detected_zero_pages,"zeroed_enabled":zeroed_mode=="on",
+        "skipped_zero_pages":dirty_ranges.skipped_zero_pages,
         "memory_size":memory_size,"ranges":dirty_ranges.ranges}))?).await?;
 
     Ok((data_path, memory_size))''')

@@ -2,3 +2,6 @@
 *.patch -whitespace
 *.diff -whitespace
 *.svg -whitespace
+
+# Python CSV exports use CRLF record separators; preserve the evidence bytes.
+results/paper-eval/**/*.csv whitespace=cr-at-eol

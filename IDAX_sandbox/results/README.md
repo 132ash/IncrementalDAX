@@ -1,6 +1,10 @@
 # 实验结果索引
 
-本目录现为 **M1.5 最新结果**；P3/P4、对照图表、逐页 P3 证据和验证/清理记录已替换。完整结论见 [M1.5 报告](../improvements/M1.5_fork/experiment/report.md)，观测版、两个 A/B 和正式实验各自保存在[独立目录](../improvements/M1.5_fork/experiment/README.md)，[M1 原始摘要](../improvements/M1.5_fork/experiment/results/m1-baseline/)另存。
+论文补跑集中在 [paper-eval/](paper-eval/README.md)：[E1–E4 完整清单](paper-eval/experiment_checklist.csv)、[评估报告](paper-eval/paper_eval_report.md)、[原始轮次汇总 CSV](paper-eval/paper_eval_summary.csv)。包含三仓库主矩阵、1/4/7 并发、多代 GC 和两项 Firecracker 消融；每个配置保留独立原始 run 指针。以下根目录文件继续保存 M1.5 的历史验收，避免混用不同实验口径。
+
+E3 当前仅覆盖镜像缓存 GC，Firecracker 尚未接入 native BlockGC；执行通过不代表活链空间收敛。其余边界和缺少原始数据的历史消融见[逐项覆盖与缺口](paper-eval/coverage_checklist.csv)。
+
+本目录根部为 **M1.5 结果归档**；P3/P4、对照图表、逐页 P3 证据和验证/清理记录对应 M1.5。完整结论见 [M1.5 报告](../improvements/M1.5_fork/experiment/report.md)，观测版、两个 A/B 和正式实验各自保存在[独立目录](../improvements/M1.5_fork/experiment/README.md)，[M1 原始摘要](../improvements/M1.5_fork/experiment/results/m1-baseline/)另存。
 
 - `p0-lab.json`–`p4-lab.json`：各阶段最新正式验收，包含原始 run 位置。P4 同时保存四组独立样本、capture 分解、清理结果。
 - `comparison.md`、`comparison.json`、`memory-stages.svg`：两轮原始值、中位数和五阶段内存观测，由 `scripts/summarize.py` 生成。
