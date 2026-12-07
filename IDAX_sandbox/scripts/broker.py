@@ -21,6 +21,29 @@ from control import Guest, command
 from fork_timing import span
 
 
+class Preparation:
+    """One bounded worker; avoid importing a general executor in every broker."""
+    def __init__(self, function, hints):
+        import threading
+        self.value=None;self.error=None
+        def run():
+            try:self.value=function(hints)
+            except BaseException as error:self.error=error
+        self.thread=threading.Thread(target=run,name='idax-prepare')
+        self.thread.start()
+
+    def result(self):
+        self.thread.join()
+        if self.error is not None:raise self.error
+        return self.value
+
+
+def enabled(name, default='on'):
+    value=os.environ.get(name,default)
+    if value not in ('on','off'):raise ValueError(name+' must be on or off')
+    return value=='on'
+
+
 def atomic(path, value):
     pending=path.with_suffix('.pending')
     with pending.open('w') as stream:
@@ -29,6 +52,32 @@ def atomic(path, value):
     fd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
     try:os.fsync(fd)
     finally:os.close(fd)
+
+
+def publish_json(entries):
+    """Publish an unpublished bundle; the last entry is its commit marker.
+
+    All files reach stable storage before any rename. Readers only discover
+    the bundle through idax.json and the outer capture transaction. A failed
+    publication never returns a usable bundle to AgentENV.
+    """
+    if not enabled('IDAX_BUNDLE_BATCH_SYNC'):
+        for path,value in entries:atomic(path,value)
+        return
+    parents={path.parent for path,_ in entries}
+    if len(parents)!=1:raise ValueError('bundle entries must share a directory')
+    pending=[]
+    try:
+        for path,value in entries:
+            temporary=path.with_suffix('.pending');pending.append(temporary)
+            with temporary.open('w') as stream:
+                json.dump(value,stream);stream.flush();os.fsync(stream.fileno())
+        for temporary,(path,_) in zip(pending,entries):temporary.replace(path)
+        fd=os.open(next(iter(parents)),os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
+    finally:
+        for temporary in pending:temporary.unlink(missing_ok=True)
 
 
 def identity(path):
@@ -51,10 +100,11 @@ def clone_bundle(metadata,destination):
     for kind in ('sources','nodes'):
         for source in root[kind]:
             if source:source['path']=links[source['path']]
-    saved['root']=str(destination/'root.json');atomic(Path(saved['root']),root)
+    saved['root']=str(destination/'root.json')
     saved['image']=str(destination/'image.json')
-    atomic(Path(saved['image']),dict(lowers=[],upper={},nativeIndex=saved['root'],idaxMetadata=str(destination/'idax.json')))
-    atomic(destination/'idax.json',saved)
+    publish_json([(Path(saved['root']),root),
+        (Path(saved['image']),dict(lowers=[],upper={},nativeIndex=saved['root'],idaxMetadata=str(destination/'idax.json'))),
+        (destination/'idax.json',saved)])
     return saved
 
 
@@ -112,6 +162,7 @@ class Broker:
         self.config=config;self.work=Path(config['work']);self.native_dir=self.work/'native'
         self.child=None;self.guest=None;self.tx=None;self.bindings=[];self.last_root=None;self.root_payload=None
         self.captured=None;self.terminal=False
+        self.binding_generations={}
         self.device=self.work/'idax.sock';self.vsock=self.work/'idax.vsock'
         self.saved=None
         if config.get('restore'):
@@ -119,18 +170,27 @@ class Broker:
                 self.saved=clone_bundle(config['restore'],self.work/'idax-restored')
             self.last_root=Path(self.saved['root'])
             self.bindings=self.saved['bindings']
+            self.binding_generations={int(k):v for k,v in self.saved.get('binding_generations',{}).items()}
+            for b in self.bindings:self.binding_generations[b['index']]=b['generation']
         else:self.last_root=cached_base(config)
         with span(self.work, 'broker_native_init'):
             subprocess.run([config['native'],'native-init-hybrid',str(self.native_dir),str(config['size']),'--block-root',str(self.last_root)],check=True)
         self.log=(self.work/'native.log').open('wb')
-        self.child=subprocess.Popen([config['native'],'native-serve',str(self.native_dir),'1'],stdout=self.log,stderr=subprocess.STDOUT)
+        queues=int(os.environ.get('IDAX_NATIVE_QUEUES','1'))
+        if not 1<=queues<=16:raise ValueError('IDAX_NATIVE_QUEUES must be 1..=16')
+        serve_started=time.monotonic_ns()
+        self.child=subprocess.Popen([config['native'],'native-serve',str(self.native_dir),str(queues)],stdout=self.log,stderr=subprocess.STDOUT)
         deadline=time.monotonic()+30
+        fast_poll=enabled('IDAX_BROKER_READY_POLL');delay=.001 if fast_poll else .02
         while not (self.native_dir/'ublk.json').is_file():
             if self.child.poll() is not None:raise RuntimeError('native process exited; see native.log')
             if time.monotonic()>deadline:raise TimeoutError('native ublk startup')
-            time.sleep(.02)
+            time.sleep(delay)
+            if fast_poll:delay=min(delay*2,.008)
         self.ublk=json.loads((self.native_dir/'ublk.json').read_text())
         self.device_identity=identity(self.ublk['device'])[:2]
+        with span(self.work,'broker_native_ready') as timing:
+            timing.update(native_ready_ns=time.monotonic_ns()-serve_started,queues=queues,fast_poll=fast_poll)
 
     def call_native(self,op,**args):
         return native_call(self.native_dir/'control.sock',op,**args)
@@ -141,12 +201,47 @@ class Broker:
             if (binding['device'],binding['inode'])==key:
                 if binding['file_size']!=stat.st_size:raise RuntimeError('immutable source changed size')
                 return binding
-        offset=max((row['offset']+row['length'] for row in self.bindings),default=0)
-        req=dict(op='bind',index=len(self.bindings),generation=1,offset=offset,length=stat.st_size,file_offset=0)
+        used={row['index'] for row in self.bindings}
+        index=next((n for n in range(1024) if n not in used),None)
+        if index is None:raise RuntimeError('IDAX binding slots exhausted')
+        offset=0
+        for row in sorted(self.bindings,key=lambda r:r['offset']):
+            if offset+stat.st_size<=row['offset']:break
+            offset=max(offset,row['offset']+row['length'])
+        generation=self.binding_generations.get(index,0)+1
+        req=dict(op='bind',index=index,generation=generation,offset=offset,length=stat.st_size,file_offset=0)
+        # SCM_RIGHTS shares this open file description with the VMM. The
+        # shared lease remains held after our descriptor is closed.
+        fcntl.flock(fd,fcntl.LOCK_SH|fcntl.LOCK_NB)
         binding=command(self.device,req,fd)
         binding['path']=str(path)
         self.bindings.append(binding)
+        self.binding_generations[index]=generation
         return binding
+
+    def retire_bindings(self):
+        metrics=dict(retired_bindings_released=0,pinned_retired_bindings=[])
+        if not enabled('IDAX_RETIRED_BINDINGS'):return metrics
+        root=json.loads(self.last_root.read_text())
+        active={tuple(identity(row['path'])[:2]) for kind in ('sources','nodes') for row in root[kind] if row}
+        retired=[b for b in self.bindings if (b['device'],b['inode']) not in active]
+        if not retired:return metrics
+        states=command(self.device,dict(op='query',bindings_only=True))['bindings']
+        states={b['index']:b for b in states if b}
+        keep=[]
+        for b in self.bindings:
+            current=states[b['index']]
+            if current['generation']!=b['generation']:raise RuntimeError('binding generation changed')
+            b['refs']=current['refs']
+            if (b['device'],b['inode']) in active:keep.append(b);continue
+            if current['refs']:
+                metrics['pinned_retired_bindings'].append(dict(index=b['index'],generation=b['generation'],
+                    refs=current['refs'],file_size=b['file_size'],device=b['device'],inode=b['inode']))
+                keep.append(b);continue
+            command(self.device,dict(op='release',index=b['index'],generation=b['generation']))
+            metrics['retired_bindings_released']+=1
+        self.bindings=keep
+        return metrics
 
     def root(self):
         sources=[];mutable=[];cursor=mutable_cursor=0
@@ -215,6 +310,7 @@ class Broker:
         with span(self.work, 'child_bind_sources', sources=len(self.bindings)):
             for binding in self.bindings:
                 with open(binding['path'],'rb') as stream:
+                    fcntl.flock(stream.fileno(),fcntl.LOCK_SH|fcntl.LOCK_NB)
                     command(self.device,dict(binding,op='bind'),stream.fileno())
         with span(self.work, 'child_restore_windows') as timing:
             # Keep all VMA/hint metadata, but only prepare a small portion of
@@ -232,7 +328,18 @@ class Broker:
         if self.guest:self.guest.close();self.guest=None
         self.connect(reconnect=True)
         tx=self.tx or (self.saved and self.saved['tx'])
-        status=self.guest.call('status')
+        deadline=time.monotonic()+30
+        while True:
+            try:
+                status=self.guest.call('status')
+                break
+            except (OSError,EOFError):
+                # A queued save-time transport reset can arrive after the
+                # connect handshake's first status response. Retry only this
+                # read-only check; transaction revalidation/thaw stay explicit.
+                self.guest.close();self.guest=None
+                if time.monotonic()>=deadline:raise
+                self.connect(reconnect=True)
         if status['frozen']:
             # A restored VSOCK connection has been reset by Firecracker. The
             # guest invalidates that disconnected transaction before this new
@@ -240,51 +347,122 @@ class Broker:
             self.guest.call('restore-transaction',tx=tx,root_generation=json.loads(self.last_root.read_text())['generation'])
             self.guest.call('thaw',tx=tx,consistent=True)
         self.tx=None
-        return dict(ready=True)
+        return dict(ready=True,**self.retire_bindings(),live_bindings=self.bindings)
 
     def capture(self,destination):
+        connect_started=time.monotonic_ns()
         self.connect();self.tx=str(uuid.uuid4());self.captured=None
+        detail=dict(pre_freeze_connect_ns=time.monotonic_ns()-connect_started)
         destination=Path(destination);destination.mkdir(parents=True,exist_ok=True)
+        observing=bool(os.environ.get('IDAX_FORK_TIMELINE'))
+        if observing:detail['native_before_freeze']=self.call_native('metrics')[0]
         started=time.monotonic_ns()
-        self.guest.call('freeze',tx=self.tx)
+        detail.update(self.guest.call('freeze',tx=self.tx,pre_sync=enabled('IDAX_PRE_FREEZE_SYNC','off')))
         frozen=time.monotonic_ns()
+        if observing:detail['native_after_freeze']=self.call_native('metrics')[0]
         # Any error from this point is terminal: no partially sealed capture is
         # published and the lifecycle owner stops the VM before releasing I/O.
         self.fault('seal')
-        sealed,files=self.call_native('checkpoint')
+        tick=time.monotonic_ns();sealed,files=self.call_native('checkpoint')
         for fd in files:os.close(fd)
-        root=self.root()
-        self.guest.call('root',tx=self.tx,**root)
+        detail['native_checkpoint_ns']=time.monotonic_ns()-tick
+        tick=time.monotonic_ns();root=self.root()
+        detail['broker_root_ns']=time.monotonic_ns()-tick
+        tick=time.monotonic_ns();self.guest.call('root',tx=self.tx,**root)
+        detail['guest_root_ns']=time.monotonic_ns()-tick
         self.fault('root')
         rooted=time.monotonic_ns()
         command(self.device,dict(op='eager',enabled=False))
         installed=0;ino=page=0
-        handoff_mode=os.environ.get('IDAX_CAPTURE_HANDOFF','on')
-        if handoff_mode not in ('on','off'):raise ValueError('IDAX_CAPTURE_HANDOFF must be on or off')
+        handoff=enabled('IDAX_CAPTURE_HANDOFF');batch=enabled('IDAX_HANDOFF_BATCH')
+        detail.update(ranges_vsock_ns=0,ranges_calls=0,range_rows=0,ranges_ioctl_ns=0,
+            prepare_source_rpc_ns=0,prepare_source_calls=0,source_ioctl_ns=0,hints_update_ns=0,
+            source_ioctl_count=0,guest_handoff_ns=0,guest_handoff_ioctl_ns=0,handoff_calls=0,
+            handoff_batch=batch)
+        def prepare(hints):
+            measured=dict(prepare_source_rpc_ns=0,prepare_source_calls=0,source_ioctl_ns=0,
+                hints_update_ns=0,source_ioctl_count=0)
+            requests=([dict(op='prepare-source-batch',hints=hints[i:i+1024]) for i in range(0,len(hints),1024)]
+                if batch else [dict(op='prepare-source',**h) for h in hints])
+            for request in requests:
+                tick=time.monotonic_ns();reply=command(self.device,request)
+                measured['prepare_source_rpc_ns']+=time.monotonic_ns()-tick
+                measured['prepare_source_calls']+=1
+                for key,field in (('source_ioctl_ns','ioctl_ns'),('hints_update_ns','hints_update_ns'),('source_ioctl_count','ioctl_count')):
+                    measured[key]+=reply.get(field,0)
+            return measured
+        pending=None
+        def finish_prepare():
+            nonlocal pending
+            if pending is not None:
+                measured=pending.result();pending=None
+                for key,value in measured.items():detail[key]+=value
         try:
-            while handoff_mode=='on' and ino!=(1<<64)-1:
-                result=self.guest.call('ranges',tx=self.tx,ino=ino,page=page)
-                groups={}
+            while handoff and ino!=(1<<64)-1:
+                tick=time.monotonic_ns()
+                result=self.guest.call('ranges',tx=self.tx,ino=ino,page=page,limit=1024 if batch else 256)
+                detail['ranges_vsock_ns']+=time.monotonic_ns()-tick
+                detail['ranges_calls']+=1;detail['range_rows']+=len(result['rows'])
+                detail['ranges_ioctl_ns']+=result.get('ioctl_ns',0)
+                groups={};hints=[]
                 for row in result['rows']:
                     key=(row['ino'],row['generation'],row['size'])
                     groups.setdefault(key,[]).append(row['extent'])
                     extent=row['extent']
                     for delta in range(0,extent['length'],16<<20):
-                        command(self.device,dict(op='prepare-source',index=extent['binding'],generation=extent['generation'],
+                        hints.append(dict(index=extent['binding'],generation=extent['generation'],
                             offset=extent['offset']+delta,length=min(16<<20,extent['length']-delta)))
                 rows=[dict(ino=k[0],generation=k[1],size=k[2],extents=v) for k,v in groups.items()]
+                finish_prepare()  # Bound outstanding work to one ranges batch.
+                if hints:
+                    if batch:pending=Preparation(prepare,hints)
+                    else:
+                        for key,value in prepare(hints).items():detail[key]+=value
                 if rows:
-                    installed+=self.guest.call('handoff',tx=self.tx,rows=rows,epoch=result['epoch'])['installed']
+                    tick=time.monotonic_ns()
+                    reply=self.guest.call('handoff',tx=self.tx,rows=rows,epoch=result['epoch'])
+                    installed+=reply['installed'];detail['handoff_calls']+=1
+                    detail['guest_handoff_ns']+=time.monotonic_ns()-tick
+                    detail['guest_handoff_ioctl_ns']+=reply.get('ioctl_ns',0)
                 if (ino,page)==(result['ino'],result['page']):raise RuntimeError('range cursor stalled')
                 ino,page=result['ino'],result['page']
-        finally:command(self.device,dict(op='eager',enabled=True))
+        finally:
+            # Never enable eager mappings before preparation is joined. A
+            # worker error invalidates the capture just like a guest error.
+            try:finish_prepare()
+            finally:
+                command(self.device,dict(op='eager',enabled=True))
         handed=time.monotonic_ns()
+        detail.update(self.retire_bindings())
+        if detail['pinned_retired_bindings'] and enabled('IDAX_BINDING_DRAIN'):
+            tick=time.monotonic_ns()
+            detail.update(drain_visited=0,drain_evicted_pages=0,drain_skipped_pinned=0,
+                drain_skipped_dirty=0,drain_catalogs=0,drain_ioctl_ns=0,drain_passes=0,drain_skipped_mlocked_mappings=0)
+            # Alias PTEs can keep a previously visited entry busy until their
+            # own unmap. A bounded second pass handles that case; true pins
+            # retain their binding and are reported, never forcibly released.
+            for _ in range(3):
+                cursor=0;detail['drain_passes']+=1
+                while cursor!=(1<<64)-1:
+                    reply=self.guest.call('drain-retired',tx=self.tx,cursor=cursor)
+                    for key in ('drain_visited','drain_evicted_pages','drain_skipped_pinned',
+                                'drain_skipped_dirty','drain_catalogs','drain_ioctl_ns','drain_skipped_mlocked_mappings'):
+                        detail[key]+=reply.get(key,0)
+                    if reply['cursor']==cursor:raise RuntimeError('drain cursor stalled')
+                    cursor=reply['cursor']
+                retired=self.retire_bindings()
+                detail['retired_bindings_released']+=retired['retired_bindings_released']
+                detail['pinned_retired_bindings']=retired['pinned_retired_bindings']
+                if not retired['pinned_retired_bindings']:break
+            detail['drain_ns']=time.monotonic_ns()-tick
         reuse=None
         if (self.work/'idax-capture-probe').exists():
             reuse=json.loads((self.work/'idax-capture-probe').read_text())
-            self.guest.call('prepare-reuse',tx=self.tx,bytes=64<<20)
-        self.guest.call('report-free',tx=self.tx)
+            self.guest.call('prepare-reuse',tx=self.tx,bytes=64<<20,warm_allocations=3)
+        tick=time.monotonic_ns();detail.update(self.guest.call('report-free',tx=self.tx))
+        detail['report_free_ns']=time.monotonic_ns()-tick
         reuse_result=self.guest.call('reuse',tx=self.tx,bytes=reuse['bytes']) if reuse else None
+        publish_started=time.monotonic_ns()
         bundle=destination/'idax';bundle.mkdir()
         links={};bindings=[]
         for b in self.bindings:
@@ -298,16 +476,20 @@ class Broker:
         for kind in ('sources','nodes'):
             for source in root_value[kind]:
                 if source:source['path']=links[source['path']]
-        root_path=bundle/'root.json';atomic(root_path,root_value)
-        image=bundle/'image.json';atomic(image,dict(lowers=[],upper={},nativeIndex=str(root_path),idaxMetadata=str(bundle/'idax.json')))
+        root_path=bundle/'root.json';image=bundle/'image.json'
         metadata=dict(version=1,root=str(root_path),bindings=bindings,tx=self.tx,
+            binding_generations=self.binding_generations,
             image=str(image),image_bytes=self.config['size'],sealed=sealed,
             reuse_probe=reuse_result,
             metrics=dict(freeze_ns=frozen-started,seal_root_ns=rooted-frozen,handoff_ns=handed-rooted,installed_pages=installed,
-                handoff_enabled=handoff_mode=='on'))
-        atomic(bundle/'idax.json',metadata)
+                handoff_enabled=handoff,**detail))
+        publish_json([(root_path,root_value),
+            (image,dict(lowers=[],upper={},nativeIndex=str(root_path),idaxMetadata=str(bundle/'idax.json'))),
+            (bundle/'idax.json',metadata)])
+        metadata['metrics']['bundle_publish_ns']=time.monotonic_ns()-publish_started
+        metadata['metrics']['bundle_fsync_count']=4 if enabled('IDAX_BUNDLE_BATCH_SYNC') else 6
         self.captured=metadata
-        return dict(metadata=str(bundle/'idax.json'),image=str(image),**metadata['metrics'])
+        return dict(metadata=str(bundle/'idax.json'),image=str(image),live_bindings=self.bindings,**metadata['metrics'])
 
     def fault(self,point):
         marker=self.work/'idax-fault'

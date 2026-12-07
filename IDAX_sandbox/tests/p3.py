@@ -49,6 +49,9 @@ def main():
         assert ram['memory_size']<=512<<20
         saved_ranges=[r for r in ram['ranges'] if r['discarded'] and not r['zeroed']]
         reused=[p for p in metadata['reuse_probe']['pages'] if any(r['image_offset']<=p['gpa']<r['image_offset']+r['length'] for r in saved_ranges)]
+        # Keep the complete evidence even when the allocator did not exercise
+        # reuse; an unexercised race is a failed gate, never a safety pass.
+        (output/'reuse-diagnostic.json').write_text(json.dumps({'probe':metadata['reuse_probe'],'ram':ram,'reused_pages':len(reused)})+'\n')
         assert reused,'test did not actually reuse any reported/discarded PFN'
         for directory in runtimes:
             checked=command(directory/'idax-broker.sock',{'op':'verify-reuse'})
@@ -107,7 +110,19 @@ def main():
         report['lifecycle_passed']=True
         report['passed']=not args.smoke and CONFIG['firecracker']['idax_require_kvm_source']
     except Exception as error:
-        report['error']=str(error);raise
+        report['error']=str(error)
+        debug=output/'failure-debug';debug.mkdir(exist_ok=True)
+        for path in WORK.rglob('*'):
+            if path.is_file() and path.name in ('idax-broker.log','native.log','idax.json','capture-timing.json'):
+                target=debug/path.relative_to(WORK);target.parent.mkdir(parents=True,exist_ok=True)
+                try:shutil.copyfile(path,target)
+                except OSError:pass
+        for path in (ROOT/'runtime/aenv').rglob('*.log'):
+            if path.is_file():
+                target=debug/path.relative_to(ROOT/'runtime/aenv');target.parent.mkdir(parents=True,exist_ok=True)
+                try:shutil.copyfile(path,target)
+                except OSError:pass
+        raise
     finally:
         for sid in owned:
             try:cli('delete',sid)

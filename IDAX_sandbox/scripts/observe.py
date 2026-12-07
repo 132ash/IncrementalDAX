@@ -81,6 +81,10 @@ def backing_files(configs):
         path=Path(path);st=path.stat();paths.setdefault((st.st_dev,st.st_ino),(path,kind))
     for config in configs:
         config=Path(config)
+        # Restore inputs become stale after checkpoint; current native roots
+        # enumerate the live aliases and must still fail if a source is missing.
+        if config.parent.name=='idax-restored' and (config.parent.parent/'native/image.json').is_file():
+            continue
         def resolved(path):
             value=Path(path)
             return value if value.is_absolute() else (config.parent/value).resolve()

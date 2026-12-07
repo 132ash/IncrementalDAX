@@ -1,3 +1,26 @@
+--- a/drivers/block/idax/native_block.inc
++++ b/drivers/block/idax/native_block.inc
+@@ -222,6 +222,8 @@
+     return ret;
+ }
+ 
++static int block_drain_retired(struct native_catalog *, struct idax_block_request *, u64 [8]);
++
+ long idax_native_block_ioctl(struct idax_device *d, void __user *arg)
+ {
+     struct idax_block_request a;
+@@ -240,6 +242,11 @@
+     if (!c || c->dev != d) { ret = -ENODEV; goto put; }
+     if (a.operation != 4 && file_inode(file)->i_sb->s_writers.frozen != SB_FREEZE_COMPLETE) {
+         ret = -EBUSY; goto put;
++    }
++    if (a.operation == 6) {
++        ret = block_drain_retired(c, &a, values);
++        if (!ret && copy_to_user(u64_to_user_ptr(a.rows), values, sizeof(values))) ret = -EFAULT;
++        goto put;
+     }
+     /* User buffers may fault on this filesystem. Copy the bounded batches
+      * before taking catalog/device locks, and return statistics after unlock. */
 --- a/drivers/block/idax/page_map.c
 +++ b/drivers/block/idax/page_map.c
 @@ -141,7 +141,7 @@
@@ -38,6 +61,14 @@
              &d->native_requests_dma, GFP_KERNEL);
          if (!d->native_requests) { ret = -ENOMEM; goto out; }
          memset(d->native_requests, 0, 2 * IDAX_MAP_BYTES);
+@@ -1642,6 +1642,7 @@
+ #include "native_block.inc"
+ 
+ #include "native_ranges.inc"
++#include "native_drain.inc"
+ 
+ #include "native_short_read.inc"
+ 
 --- a/drivers/block/idax/view.h
 +++ b/drivers/block/idax/view.h
 @@ -57,6 +57,7 @@

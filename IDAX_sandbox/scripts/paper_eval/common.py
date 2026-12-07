@@ -127,7 +127,7 @@ def capture_after(record, before, operation):
     return captures[0]
 
 
-def run_graph(mode, round_number, output, graph, scaling=None):
+def run_graph(mode, round_number, output, graph, scaling=None, snapshot_before_late=True, prefix_check=None):
     cgroup = Path('/sys/fs/cgroup') / f'idax-paper-{mode}-{round_number}'
     cgroup.mkdir()
     os.environ['IDAX_FORK_TIMELINE'] = str(output / 'fork-timeline.jsonl')
@@ -145,6 +145,7 @@ def run_graph(mode, round_number, output, graph, scaling=None):
         p4.install_trace(parent)
         for name in graph['backbone'][:2]:
             record['actions'].append(p4.segment(parent, name, 'backbone'))
+        if prefix_check is not None:prefix_check(record,parent,output)
         record['observations'].append(observe([parent], cgroup, output, 'prefix'))
         if scaling is not None:
             children = []
@@ -174,7 +175,7 @@ def run_graph(mode, round_number, output, graph, scaling=None):
                 p4.collect(instance, output, 'backbone' if index == 0 else f'worker_{index}')
         else:
             for generation in ('early', 'late'):
-                if generation == 'late':
+                if generation == 'late' and snapshot_before_late:
                     captures_before = {r['path'] for r in snapshot_artifacts()}
                     started = time.monotonic_ns()
                     record['snapshot'] = p4.cli('snapshot', 'create', parent['sid']).splitlines()[0].split()[-1]

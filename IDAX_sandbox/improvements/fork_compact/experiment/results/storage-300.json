@@ -1,0 +1,3130 @@
+{
+  "passed": true,
+  "generations": 300,
+  "compactions": 24,
+  "source_budget": 24,
+  "node_budget": 24,
+  "direct_io": true,
+  "rows": [
+    {
+      "generation": 1,
+      "sources": 2,
+      "nodes": 1,
+      "disk_bytes": 81920,
+      "gc_removed_bytes": 4392,
+      "compaction": null
+    },
+    {
+      "generation": 2,
+      "sources": 3,
+      "nodes": 1,
+      "disk_bytes": 126976,
+      "gc_removed_bytes": 21435,
+      "compaction": null
+    },
+    {
+      "generation": 3,
+      "sources": 4,
+      "nodes": 1,
+      "disk_bytes": 172032,
+      "gc_removed_bytes": 21603,
+      "compaction": null
+    },
+    {
+      "generation": 4,
+      "sources": 5,
+      "nodes": 1,
+      "disk_bytes": 217088,
+      "gc_removed_bytes": 21756,
+      "compaction": null
+    },
+    {
+      "generation": 5,
+      "sources": 6,
+      "nodes": 1,
+      "disk_bytes": 262144,
+      "gc_removed_bytes": 21923,
+      "compaction": null
+    },
+    {
+      "generation": 6,
+      "sources": 7,
+      "nodes": 1,
+      "disk_bytes": 307200,
+      "gc_removed_bytes": 22076,
+      "compaction": null
+    },
+    {
+      "generation": 7,
+      "sources": 8,
+      "nodes": 1,
+      "disk_bytes": 352256,
+      "gc_removed_bytes": 22243,
+      "compaction": null
+    },
+    {
+      "generation": 8,
+      "sources": 9,
+      "nodes": 1,
+      "disk_bytes": 397312,
+      "gc_removed_bytes": 22396,
+      "compaction": null
+    },
+    {
+      "generation": 9,
+      "sources": 10,
+      "nodes": 1,
+      "disk_bytes": 442368,
+      "gc_removed_bytes": 22564,
+      "compaction": null
+    },
+    {
+      "generation": 10,
+      "sources": 11,
+      "nodes": 1,
+      "disk_bytes": 487424,
+      "gc_removed_bytes": 22719,
+      "compaction": null
+    },
+    {
+      "generation": 11,
+      "sources": 12,
+      "nodes": 1,
+      "disk_bytes": 532480,
+      "gc_removed_bytes": 22887,
+      "compaction": null
+    },
+    {
+      "generation": 12,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 577536,
+      "gc_removed_bytes": 23041,
+      "compaction": null
+    },
+    {
+      "generation": 13,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 622592,
+      "gc_removed_bytes": 23209,
+      "compaction": null
+    },
+    {
+      "generation": 14,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 667648,
+      "gc_removed_bytes": 23363,
+      "compaction": null
+    },
+    {
+      "generation": 15,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 712704,
+      "gc_removed_bytes": 23531,
+      "compaction": null
+    },
+    {
+      "generation": 16,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 757760,
+      "gc_removed_bytes": 23685,
+      "compaction": null
+    },
+    {
+      "generation": 17,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 802816,
+      "gc_removed_bytes": 23853,
+      "compaction": null
+    },
+    {
+      "generation": 18,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 847872,
+      "gc_removed_bytes": 24007,
+      "compaction": null
+    },
+    {
+      "generation": 19,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 892928,
+      "gc_removed_bytes": 24175,
+      "compaction": null
+    },
+    {
+      "generation": 20,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 937984,
+      "gc_removed_bytes": 24329,
+      "compaction": null
+    },
+    {
+      "generation": 21,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 983040,
+      "gc_removed_bytes": 24497,
+      "compaction": null
+    },
+    {
+      "generation": 22,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1028096,
+      "gc_removed_bytes": 24651,
+      "compaction": null
+    },
+    {
+      "generation": 23,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 565248,
+      "gc_removed_bytes": 614751,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 1897482,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 24,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 598016,
+      "gc_removed_bytes": 35598,
+      "compaction": null
+    },
+    {
+      "generation": 25,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 643072,
+      "gc_removed_bytes": 23304,
+      "compaction": null
+    },
+    {
+      "generation": 26,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 688128,
+      "gc_removed_bytes": 23444,
+      "compaction": null
+    },
+    {
+      "generation": 27,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 733184,
+      "gc_removed_bytes": 23605,
+      "compaction": null
+    },
+    {
+      "generation": 28,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 778240,
+      "gc_removed_bytes": 23752,
+      "compaction": null
+    },
+    {
+      "generation": 29,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 823296,
+      "gc_removed_bytes": 23913,
+      "compaction": null
+    },
+    {
+      "generation": 30,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 868352,
+      "gc_removed_bytes": 24060,
+      "compaction": null
+    },
+    {
+      "generation": 31,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 913408,
+      "gc_removed_bytes": 24221,
+      "compaction": null
+    },
+    {
+      "generation": 32,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 958464,
+      "gc_removed_bytes": 24368,
+      "compaction": null
+    },
+    {
+      "generation": 33,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1003520,
+      "gc_removed_bytes": 24529,
+      "compaction": null
+    },
+    {
+      "generation": 34,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1048576,
+      "gc_removed_bytes": 24676,
+      "compaction": null
+    },
+    {
+      "generation": 35,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 585728,
+      "gc_removed_bytes": 614780,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            3,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            22,
+            23
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 2128443,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 36,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 618496,
+      "gc_removed_bytes": 35602,
+      "compaction": null
+    },
+    {
+      "generation": 37,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 663552,
+      "gc_removed_bytes": 23308,
+      "compaction": null
+    },
+    {
+      "generation": 38,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 708608,
+      "gc_removed_bytes": 23448,
+      "compaction": null
+    },
+    {
+      "generation": 39,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 753664,
+      "gc_removed_bytes": 23609,
+      "compaction": null
+    },
+    {
+      "generation": 40,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 798720,
+      "gc_removed_bytes": 23756,
+      "compaction": null
+    },
+    {
+      "generation": 41,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 843776,
+      "gc_removed_bytes": 23917,
+      "compaction": null
+    },
+    {
+      "generation": 42,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 888832,
+      "gc_removed_bytes": 24064,
+      "compaction": null
+    },
+    {
+      "generation": 43,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 933888,
+      "gc_removed_bytes": 24225,
+      "compaction": null
+    },
+    {
+      "generation": 44,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 978944,
+      "gc_removed_bytes": 24372,
+      "compaction": null
+    },
+    {
+      "generation": 45,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1024000,
+      "gc_removed_bytes": 24533,
+      "compaction": null
+    },
+    {
+      "generation": 46,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1069056,
+      "gc_removed_bytes": 24680,
+      "compaction": null
+    },
+    {
+      "generation": 47,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 606208,
+      "gc_removed_bytes": 614788,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            3,
+            4,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            19,
+            20
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 2008547,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 48,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 638976,
+      "gc_removed_bytes": 35606,
+      "compaction": null
+    },
+    {
+      "generation": 49,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 684032,
+      "gc_removed_bytes": 23312,
+      "compaction": null
+    },
+    {
+      "generation": 50,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 729088,
+      "gc_removed_bytes": 23452,
+      "compaction": null
+    },
+    {
+      "generation": 51,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 774144,
+      "gc_removed_bytes": 23613,
+      "compaction": null
+    },
+    {
+      "generation": 52,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 819200,
+      "gc_removed_bytes": 23760,
+      "compaction": null
+    },
+    {
+      "generation": 53,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 864256,
+      "gc_removed_bytes": 23921,
+      "compaction": null
+    },
+    {
+      "generation": 54,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 909312,
+      "gc_removed_bytes": 24068,
+      "compaction": null
+    },
+    {
+      "generation": 55,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 954368,
+      "gc_removed_bytes": 24229,
+      "compaction": null
+    },
+    {
+      "generation": 56,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 999424,
+      "gc_removed_bytes": 24376,
+      "compaction": null
+    },
+    {
+      "generation": 57,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1044480,
+      "gc_removed_bytes": 24537,
+      "compaction": null
+    },
+    {
+      "generation": 58,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1089536,
+      "gc_removed_bytes": 24684,
+      "compaction": null
+    },
+    {
+      "generation": 59,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 626688,
+      "gc_removed_bytes": 614796,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            18,
+            22
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 2047056,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 60,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 659456,
+      "gc_removed_bytes": 35611,
+      "compaction": null
+    },
+    {
+      "generation": 61,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 704512,
+      "gc_removed_bytes": 23317,
+      "compaction": null
+    },
+    {
+      "generation": 62,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 749568,
+      "gc_removed_bytes": 23457,
+      "compaction": null
+    },
+    {
+      "generation": 63,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 794624,
+      "gc_removed_bytes": 23618,
+      "compaction": null
+    },
+    {
+      "generation": 64,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 839680,
+      "gc_removed_bytes": 23765,
+      "compaction": null
+    },
+    {
+      "generation": 65,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 884736,
+      "gc_removed_bytes": 23926,
+      "compaction": null
+    },
+    {
+      "generation": 66,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 929792,
+      "gc_removed_bytes": 24073,
+      "compaction": null
+    },
+    {
+      "generation": 67,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 974848,
+      "gc_removed_bytes": 24234,
+      "compaction": null
+    },
+    {
+      "generation": 68,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1019904,
+      "gc_removed_bytes": 24381,
+      "compaction": null
+    },
+    {
+      "generation": 69,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1064960,
+      "gc_removed_bytes": 24542,
+      "compaction": null
+    },
+    {
+      "generation": 70,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1110016,
+      "gc_removed_bytes": 24689,
+      "compaction": null
+    },
+    {
+      "generation": 71,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 647168,
+      "gc_removed_bytes": 614806,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            10,
+            11,
+            12,
+            13,
+            16,
+            17,
+            19
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 1889266,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 72,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 679936,
+      "gc_removed_bytes": 35615,
+      "compaction": null
+    },
+    {
+      "generation": 73,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 724992,
+      "gc_removed_bytes": 23321,
+      "compaction": null
+    },
+    {
+      "generation": 74,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 770048,
+      "gc_removed_bytes": 23461,
+      "compaction": null
+    },
+    {
+      "generation": 75,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 815104,
+      "gc_removed_bytes": 23622,
+      "compaction": null
+    },
+    {
+      "generation": 76,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 860160,
+      "gc_removed_bytes": 23769,
+      "compaction": null
+    },
+    {
+      "generation": 77,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 905216,
+      "gc_removed_bytes": 23930,
+      "compaction": null
+    },
+    {
+      "generation": 78,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 950272,
+      "gc_removed_bytes": 24077,
+      "compaction": null
+    },
+    {
+      "generation": 79,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 995328,
+      "gc_removed_bytes": 24238,
+      "compaction": null
+    },
+    {
+      "generation": 80,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1040384,
+      "gc_removed_bytes": 24385,
+      "compaction": null
+    },
+    {
+      "generation": 81,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1085440,
+      "gc_removed_bytes": 24546,
+      "compaction": null
+    },
+    {
+      "generation": 82,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1130496,
+      "gc_removed_bytes": 24693,
+      "compaction": null
+    },
+    {
+      "generation": 83,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 667648,
+      "gc_removed_bytes": 614814,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            10,
+            11,
+            12,
+            14,
+            15,
+            18
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 2293104,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 84,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 700416,
+      "gc_removed_bytes": 35619,
+      "compaction": null
+    },
+    {
+      "generation": 85,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 745472,
+      "gc_removed_bytes": 23325,
+      "compaction": null
+    },
+    {
+      "generation": 86,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 790528,
+      "gc_removed_bytes": 23465,
+      "compaction": null
+    },
+    {
+      "generation": 87,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 835584,
+      "gc_removed_bytes": 23626,
+      "compaction": null
+    },
+    {
+      "generation": 88,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 880640,
+      "gc_removed_bytes": 23773,
+      "compaction": null
+    },
+    {
+      "generation": 89,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 925696,
+      "gc_removed_bytes": 23934,
+      "compaction": null
+    },
+    {
+      "generation": 90,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 970752,
+      "gc_removed_bytes": 24081,
+      "compaction": null
+    },
+    {
+      "generation": 91,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1015808,
+      "gc_removed_bytes": 24242,
+      "compaction": null
+    },
+    {
+      "generation": 92,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1060864,
+      "gc_removed_bytes": 24389,
+      "compaction": null
+    },
+    {
+      "generation": 93,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1105920,
+      "gc_removed_bytes": 24551,
+      "compaction": null
+    },
+    {
+      "generation": 94,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1150976,
+      "gc_removed_bytes": 24700,
+      "compaction": null
+    },
+    {
+      "generation": 95,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 688128,
+      "gc_removed_bytes": 614830,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            16,
+            17
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 1644158,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 96,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 720896,
+      "gc_removed_bytes": 35630,
+      "compaction": null
+    },
+    {
+      "generation": 97,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 765952,
+      "gc_removed_bytes": 23336,
+      "compaction": null
+    },
+    {
+      "generation": 98,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 811008,
+      "gc_removed_bytes": 23477,
+      "compaction": null
+    },
+    {
+      "generation": 99,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 856064,
+      "gc_removed_bytes": 23639,
+      "compaction": null
+    },
+    {
+      "generation": 100,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 901120,
+      "gc_removed_bytes": 23787,
+      "compaction": null
+    },
+    {
+      "generation": 101,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 946176,
+      "gc_removed_bytes": 23949,
+      "compaction": null
+    },
+    {
+      "generation": 102,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 991232,
+      "gc_removed_bytes": 24097,
+      "compaction": null
+    },
+    {
+      "generation": 103,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1036288,
+      "gc_removed_bytes": 24259,
+      "compaction": null
+    },
+    {
+      "generation": 104,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1081344,
+      "gc_removed_bytes": 24407,
+      "compaction": null
+    },
+    {
+      "generation": 105,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1126400,
+      "gc_removed_bytes": 24569,
+      "compaction": null
+    },
+    {
+      "generation": 106,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1175552,
+      "gc_removed_bytes": 24717,
+      "compaction": null
+    },
+    {
+      "generation": 107,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 708608,
+      "gc_removed_bytes": 614864,
+      "compaction": {
+        "plan": {
+          "selected": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            14,
+            15
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 1629584,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 108,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 741376,
+      "gc_removed_bytes": 35634,
+      "compaction": null
+    },
+    {
+      "generation": 109,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 786432,
+      "gc_removed_bytes": 23340,
+      "compaction": null
+    },
+    {
+      "generation": 110,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 831488,
+      "gc_removed_bytes": 23481,
+      "compaction": null
+    },
+    {
+      "generation": 111,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 876544,
+      "gc_removed_bytes": 23643,
+      "compaction": null
+    },
+    {
+      "generation": 112,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 921600,
+      "gc_removed_bytes": 23791,
+      "compaction": null
+    },
+    {
+      "generation": 113,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 966656,
+      "gc_removed_bytes": 23953,
+      "compaction": null
+    },
+    {
+      "generation": 114,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1011712,
+      "gc_removed_bytes": 24101,
+      "compaction": null
+    },
+    {
+      "generation": 115,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1056768,
+      "gc_removed_bytes": 24263,
+      "compaction": null
+    },
+    {
+      "generation": 116,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1101824,
+      "gc_removed_bytes": 24411,
+      "compaction": null
+    },
+    {
+      "generation": 117,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1146880,
+      "gc_removed_bytes": 24573,
+      "compaction": null
+    },
+    {
+      "generation": 118,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1196032,
+      "gc_removed_bytes": 24721,
+      "compaction": null
+    },
+    {
+      "generation": 119,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 729088,
+      "gc_removed_bytes": 614872,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            16
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 53248,
+        "copied_bytes": 53248,
+        "live_bytes": 6656,
+        "zero_bytes": 0,
+        "retired_file_bytes": 585728,
+        "elapsed_ns": 1564193,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 120,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 761856,
+      "gc_removed_bytes": 35678,
+      "compaction": null
+    },
+    {
+      "generation": 121,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 806912,
+      "gc_removed_bytes": 23384,
+      "compaction": null
+    },
+    {
+      "generation": 122,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 851968,
+      "gc_removed_bytes": 23525,
+      "compaction": null
+    },
+    {
+      "generation": 123,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 897024,
+      "gc_removed_bytes": 23687,
+      "compaction": null
+    },
+    {
+      "generation": 124,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 942080,
+      "gc_removed_bytes": 23835,
+      "compaction": null
+    },
+    {
+      "generation": 125,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 987136,
+      "gc_removed_bytes": 23997,
+      "compaction": null
+    },
+    {
+      "generation": 126,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1032192,
+      "gc_removed_bytes": 24145,
+      "compaction": null
+    },
+    {
+      "generation": 127,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1077248,
+      "gc_removed_bytes": 24307,
+      "compaction": null
+    },
+    {
+      "generation": 128,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1122304,
+      "gc_removed_bytes": 24455,
+      "compaction": null
+    },
+    {
+      "generation": 129,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1167360,
+      "gc_removed_bytes": 24617,
+      "compaction": null
+    },
+    {
+      "generation": 130,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1216512,
+      "gc_removed_bytes": 24765,
+      "compaction": null
+    },
+    {
+      "generation": 131,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 778240,
+      "gc_removed_bytes": 635440,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            18
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1666746,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 132,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 811008,
+      "gc_removed_bytes": 35680,
+      "compaction": null
+    },
+    {
+      "generation": 133,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 856064,
+      "gc_removed_bytes": 23385,
+      "compaction": null
+    },
+    {
+      "generation": 134,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 901120,
+      "gc_removed_bytes": 23526,
+      "compaction": null
+    },
+    {
+      "generation": 135,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 946176,
+      "gc_removed_bytes": 23688,
+      "compaction": null
+    },
+    {
+      "generation": 136,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 991232,
+      "gc_removed_bytes": 23836,
+      "compaction": null
+    },
+    {
+      "generation": 137,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1036288,
+      "gc_removed_bytes": 23998,
+      "compaction": null
+    },
+    {
+      "generation": 138,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1081344,
+      "gc_removed_bytes": 24146,
+      "compaction": null
+    },
+    {
+      "generation": 139,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1126400,
+      "gc_removed_bytes": 24308,
+      "compaction": null
+    },
+    {
+      "generation": 140,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1171456,
+      "gc_removed_bytes": 24456,
+      "compaction": null
+    },
+    {
+      "generation": 141,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1216512,
+      "gc_removed_bytes": 24618,
+      "compaction": null
+    },
+    {
+      "generation": 142,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1265664,
+      "gc_removed_bytes": 24766,
+      "compaction": null
+    },
+    {
+      "generation": 143,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 827392,
+      "gc_removed_bytes": 635442,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            17
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1614518,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 144,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 860160,
+      "gc_removed_bytes": 35681,
+      "compaction": null
+    },
+    {
+      "generation": 145,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 905216,
+      "gc_removed_bytes": 23386,
+      "compaction": null
+    },
+    {
+      "generation": 146,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 950272,
+      "gc_removed_bytes": 23527,
+      "compaction": null
+    },
+    {
+      "generation": 147,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 995328,
+      "gc_removed_bytes": 23689,
+      "compaction": null
+    },
+    {
+      "generation": 148,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1040384,
+      "gc_removed_bytes": 23837,
+      "compaction": null
+    },
+    {
+      "generation": 149,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1085440,
+      "gc_removed_bytes": 23999,
+      "compaction": null
+    },
+    {
+      "generation": 150,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1130496,
+      "gc_removed_bytes": 24147,
+      "compaction": null
+    },
+    {
+      "generation": 151,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1175552,
+      "gc_removed_bytes": 24309,
+      "compaction": null
+    },
+    {
+      "generation": 152,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1220608,
+      "gc_removed_bytes": 24457,
+      "compaction": null
+    },
+    {
+      "generation": 153,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1265664,
+      "gc_removed_bytes": 24619,
+      "compaction": null
+    },
+    {
+      "generation": 154,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1314816,
+      "gc_removed_bytes": 24767,
+      "compaction": null
+    },
+    {
+      "generation": 155,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 876544,
+      "gc_removed_bytes": 635444,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            15
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1614886,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 156,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 909312,
+      "gc_removed_bytes": 35682,
+      "compaction": null
+    },
+    {
+      "generation": 157,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 954368,
+      "gc_removed_bytes": 23387,
+      "compaction": null
+    },
+    {
+      "generation": 158,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 999424,
+      "gc_removed_bytes": 23528,
+      "compaction": null
+    },
+    {
+      "generation": 159,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1044480,
+      "gc_removed_bytes": 23690,
+      "compaction": null
+    },
+    {
+      "generation": 160,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1089536,
+      "gc_removed_bytes": 23838,
+      "compaction": null
+    },
+    {
+      "generation": 161,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1134592,
+      "gc_removed_bytes": 24000,
+      "compaction": null
+    },
+    {
+      "generation": 162,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1179648,
+      "gc_removed_bytes": 24148,
+      "compaction": null
+    },
+    {
+      "generation": 163,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1224704,
+      "gc_removed_bytes": 24310,
+      "compaction": null
+    },
+    {
+      "generation": 164,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1269760,
+      "gc_removed_bytes": 24458,
+      "compaction": null
+    },
+    {
+      "generation": 165,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1314816,
+      "gc_removed_bytes": 24620,
+      "compaction": null
+    },
+    {
+      "generation": 166,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1363968,
+      "gc_removed_bytes": 24768,
+      "compaction": null
+    },
+    {
+      "generation": 167,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 925696,
+      "gc_removed_bytes": 635446,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            24
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1718032,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 168,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 958464,
+      "gc_removed_bytes": 35677,
+      "compaction": null
+    },
+    {
+      "generation": 169,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1003520,
+      "gc_removed_bytes": 23382,
+      "compaction": null
+    },
+    {
+      "generation": 170,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1048576,
+      "gc_removed_bytes": 23523,
+      "compaction": null
+    },
+    {
+      "generation": 171,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1093632,
+      "gc_removed_bytes": 23685,
+      "compaction": null
+    },
+    {
+      "generation": 172,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1138688,
+      "gc_removed_bytes": 23833,
+      "compaction": null
+    },
+    {
+      "generation": 173,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1183744,
+      "gc_removed_bytes": 23995,
+      "compaction": null
+    },
+    {
+      "generation": 174,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1228800,
+      "gc_removed_bytes": 24143,
+      "compaction": null
+    },
+    {
+      "generation": 175,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1273856,
+      "gc_removed_bytes": 24305,
+      "compaction": null
+    },
+    {
+      "generation": 176,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1318912,
+      "gc_removed_bytes": 24453,
+      "compaction": null
+    },
+    {
+      "generation": 177,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1363968,
+      "gc_removed_bytes": 24615,
+      "compaction": null
+    },
+    {
+      "generation": 178,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1413120,
+      "gc_removed_bytes": 24763,
+      "compaction": null
+    },
+    {
+      "generation": 179,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 974848,
+      "gc_removed_bytes": 635436,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            21
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1700637,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 180,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1007616,
+      "gc_removed_bytes": 35686,
+      "compaction": null
+    },
+    {
+      "generation": 181,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1052672,
+      "gc_removed_bytes": 23391,
+      "compaction": null
+    },
+    {
+      "generation": 182,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1097728,
+      "gc_removed_bytes": 23532,
+      "compaction": null
+    },
+    {
+      "generation": 183,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1142784,
+      "gc_removed_bytes": 23694,
+      "compaction": null
+    },
+    {
+      "generation": 184,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1187840,
+      "gc_removed_bytes": 23842,
+      "compaction": null
+    },
+    {
+      "generation": 185,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1232896,
+      "gc_removed_bytes": 24004,
+      "compaction": null
+    },
+    {
+      "generation": 186,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1277952,
+      "gc_removed_bytes": 24152,
+      "compaction": null
+    },
+    {
+      "generation": 187,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1323008,
+      "gc_removed_bytes": 24314,
+      "compaction": null
+    },
+    {
+      "generation": 188,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1368064,
+      "gc_removed_bytes": 24462,
+      "compaction": null
+    },
+    {
+      "generation": 189,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1413120,
+      "gc_removed_bytes": 24624,
+      "compaction": null
+    },
+    {
+      "generation": 190,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1462272,
+      "gc_removed_bytes": 24772,
+      "compaction": null
+    },
+    {
+      "generation": 191,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1024000,
+      "gc_removed_bytes": 635454,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            23
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1745411,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 192,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1056768,
+      "gc_removed_bytes": 35688,
+      "compaction": null
+    },
+    {
+      "generation": 193,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1101824,
+      "gc_removed_bytes": 23393,
+      "compaction": null
+    },
+    {
+      "generation": 194,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1146880,
+      "gc_removed_bytes": 23534,
+      "compaction": null
+    },
+    {
+      "generation": 195,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1191936,
+      "gc_removed_bytes": 23696,
+      "compaction": null
+    },
+    {
+      "generation": 196,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1236992,
+      "gc_removed_bytes": 23844,
+      "compaction": null
+    },
+    {
+      "generation": 197,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1282048,
+      "gc_removed_bytes": 24006,
+      "compaction": null
+    },
+    {
+      "generation": 198,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1327104,
+      "gc_removed_bytes": 24154,
+      "compaction": null
+    },
+    {
+      "generation": 199,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1372160,
+      "gc_removed_bytes": 24316,
+      "compaction": null
+    },
+    {
+      "generation": 200,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1417216,
+      "gc_removed_bytes": 24464,
+      "compaction": null
+    },
+    {
+      "generation": 201,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1462272,
+      "gc_removed_bytes": 24626,
+      "compaction": null
+    },
+    {
+      "generation": 202,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1511424,
+      "gc_removed_bytes": 24774,
+      "compaction": null
+    },
+    {
+      "generation": 203,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1073152,
+      "gc_removed_bytes": 635458,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            20
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1709826,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 204,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1105920,
+      "gc_removed_bytes": 35690,
+      "compaction": null
+    },
+    {
+      "generation": 205,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1150976,
+      "gc_removed_bytes": 23395,
+      "compaction": null
+    },
+    {
+      "generation": 206,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1196032,
+      "gc_removed_bytes": 23536,
+      "compaction": null
+    },
+    {
+      "generation": 207,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1241088,
+      "gc_removed_bytes": 23698,
+      "compaction": null
+    },
+    {
+      "generation": 208,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1286144,
+      "gc_removed_bytes": 23846,
+      "compaction": null
+    },
+    {
+      "generation": 209,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1331200,
+      "gc_removed_bytes": 24008,
+      "compaction": null
+    },
+    {
+      "generation": 210,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1376256,
+      "gc_removed_bytes": 24156,
+      "compaction": null
+    },
+    {
+      "generation": 211,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1421312,
+      "gc_removed_bytes": 24318,
+      "compaction": null
+    },
+    {
+      "generation": 212,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1466368,
+      "gc_removed_bytes": 24466,
+      "compaction": null
+    },
+    {
+      "generation": 213,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1511424,
+      "gc_removed_bytes": 24628,
+      "compaction": null
+    },
+    {
+      "generation": 214,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1560576,
+      "gc_removed_bytes": 24776,
+      "compaction": null
+    },
+    {
+      "generation": 215,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1122304,
+      "gc_removed_bytes": 635462,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            22
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1711890,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 216,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1155072,
+      "gc_removed_bytes": 35692,
+      "compaction": null
+    },
+    {
+      "generation": 217,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1200128,
+      "gc_removed_bytes": 23397,
+      "compaction": null
+    },
+    {
+      "generation": 218,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1245184,
+      "gc_removed_bytes": 23538,
+      "compaction": null
+    },
+    {
+      "generation": 219,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1290240,
+      "gc_removed_bytes": 23700,
+      "compaction": null
+    },
+    {
+      "generation": 220,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1335296,
+      "gc_removed_bytes": 23848,
+      "compaction": null
+    },
+    {
+      "generation": 221,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1380352,
+      "gc_removed_bytes": 24010,
+      "compaction": null
+    },
+    {
+      "generation": 222,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1425408,
+      "gc_removed_bytes": 24158,
+      "compaction": null
+    },
+    {
+      "generation": 223,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1470464,
+      "gc_removed_bytes": 24320,
+      "compaction": null
+    },
+    {
+      "generation": 224,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1515520,
+      "gc_removed_bytes": 24468,
+      "compaction": null
+    },
+    {
+      "generation": 225,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1560576,
+      "gc_removed_bytes": 24630,
+      "compaction": null
+    },
+    {
+      "generation": 226,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1609728,
+      "gc_removed_bytes": 24778,
+      "compaction": null
+    },
+    {
+      "generation": 227,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1171456,
+      "gc_removed_bytes": 635466,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            19
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 102400,
+        "copied_bytes": 102400,
+        "live_bytes": 12800,
+        "zero_bytes": 0,
+        "retired_file_bytes": 606208,
+        "elapsed_ns": 1843125,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 228,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1204224,
+      "gc_removed_bytes": 35694,
+      "compaction": null
+    },
+    {
+      "generation": 229,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1249280,
+      "gc_removed_bytes": 23399,
+      "compaction": null
+    },
+    {
+      "generation": 230,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1294336,
+      "gc_removed_bytes": 23540,
+      "compaction": null
+    },
+    {
+      "generation": 231,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1339392,
+      "gc_removed_bytes": 23702,
+      "compaction": null
+    },
+    {
+      "generation": 232,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1384448,
+      "gc_removed_bytes": 23850,
+      "compaction": null
+    },
+    {
+      "generation": 233,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1429504,
+      "gc_removed_bytes": 24012,
+      "compaction": null
+    },
+    {
+      "generation": 234,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1474560,
+      "gc_removed_bytes": 24160,
+      "compaction": null
+    },
+    {
+      "generation": 235,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1519616,
+      "gc_removed_bytes": 24322,
+      "compaction": null
+    },
+    {
+      "generation": 236,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1564672,
+      "gc_removed_bytes": 24470,
+      "compaction": null
+    },
+    {
+      "generation": 237,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1609728,
+      "gc_removed_bytes": 24632,
+      "compaction": null
+    },
+    {
+      "generation": 238,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1658880,
+      "gc_removed_bytes": 24780,
+      "compaction": null
+    },
+    {
+      "generation": 239,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1220608,
+      "gc_removed_bytes": 684622,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            16
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 151552,
+        "copied_bytes": 151552,
+        "live_bytes": 18944,
+        "zero_bytes": 0,
+        "retired_file_bytes": 655360,
+        "elapsed_ns": 1845927,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 240,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1253376,
+      "gc_removed_bytes": 35694,
+      "compaction": null
+    },
+    {
+      "generation": 241,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1298432,
+      "gc_removed_bytes": 23399,
+      "compaction": null
+    },
+    {
+      "generation": 242,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1343488,
+      "gc_removed_bytes": 23540,
+      "compaction": null
+    },
+    {
+      "generation": 243,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1388544,
+      "gc_removed_bytes": 23702,
+      "compaction": null
+    },
+    {
+      "generation": 244,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1433600,
+      "gc_removed_bytes": 23850,
+      "compaction": null
+    },
+    {
+      "generation": 245,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1478656,
+      "gc_removed_bytes": 24012,
+      "compaction": null
+    },
+    {
+      "generation": 246,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1523712,
+      "gc_removed_bytes": 24160,
+      "compaction": null
+    },
+    {
+      "generation": 247,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1568768,
+      "gc_removed_bytes": 24322,
+      "compaction": null
+    },
+    {
+      "generation": 248,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1613824,
+      "gc_removed_bytes": 24470,
+      "compaction": null
+    },
+    {
+      "generation": 249,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1658880,
+      "gc_removed_bytes": 24632,
+      "compaction": null
+    },
+    {
+      "generation": 250,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1708032,
+      "gc_removed_bytes": 24780,
+      "compaction": null
+    },
+    {
+      "generation": 251,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1269760,
+      "gc_removed_bytes": 684622,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            18
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 151552,
+        "copied_bytes": 151552,
+        "live_bytes": 18944,
+        "zero_bytes": 0,
+        "retired_file_bytes": 655360,
+        "elapsed_ns": 1866921,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 252,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1302528,
+      "gc_removed_bytes": 35694,
+      "compaction": null
+    },
+    {
+      "generation": 253,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1347584,
+      "gc_removed_bytes": 23399,
+      "compaction": null
+    },
+    {
+      "generation": 254,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1392640,
+      "gc_removed_bytes": 23540,
+      "compaction": null
+    },
+    {
+      "generation": 255,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1437696,
+      "gc_removed_bytes": 23702,
+      "compaction": null
+    },
+    {
+      "generation": 256,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1482752,
+      "gc_removed_bytes": 23850,
+      "compaction": null
+    },
+    {
+      "generation": 257,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1527808,
+      "gc_removed_bytes": 24012,
+      "compaction": null
+    },
+    {
+      "generation": 258,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1572864,
+      "gc_removed_bytes": 24160,
+      "compaction": null
+    },
+    {
+      "generation": 259,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1617920,
+      "gc_removed_bytes": 24322,
+      "compaction": null
+    },
+    {
+      "generation": 260,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1662976,
+      "gc_removed_bytes": 24470,
+      "compaction": null
+    },
+    {
+      "generation": 261,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1708032,
+      "gc_removed_bytes": 24632,
+      "compaction": null
+    },
+    {
+      "generation": 262,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1757184,
+      "gc_removed_bytes": 24780,
+      "compaction": null
+    },
+    {
+      "generation": 263,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1318912,
+      "gc_removed_bytes": 684622,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            17
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 151552,
+        "copied_bytes": 151552,
+        "live_bytes": 18944,
+        "zero_bytes": 0,
+        "retired_file_bytes": 655360,
+        "elapsed_ns": 1864071,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 264,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1351680,
+      "gc_removed_bytes": 35694,
+      "compaction": null
+    },
+    {
+      "generation": 265,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1396736,
+      "gc_removed_bytes": 23399,
+      "compaction": null
+    },
+    {
+      "generation": 266,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1441792,
+      "gc_removed_bytes": 23540,
+      "compaction": null
+    },
+    {
+      "generation": 267,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1486848,
+      "gc_removed_bytes": 23702,
+      "compaction": null
+    },
+    {
+      "generation": 268,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1531904,
+      "gc_removed_bytes": 23850,
+      "compaction": null
+    },
+    {
+      "generation": 269,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1576960,
+      "gc_removed_bytes": 24012,
+      "compaction": null
+    },
+    {
+      "generation": 270,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1622016,
+      "gc_removed_bytes": 24160,
+      "compaction": null
+    },
+    {
+      "generation": 271,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1667072,
+      "gc_removed_bytes": 24322,
+      "compaction": null
+    },
+    {
+      "generation": 272,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1712128,
+      "gc_removed_bytes": 24470,
+      "compaction": null
+    },
+    {
+      "generation": 273,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1757184,
+      "gc_removed_bytes": 24632,
+      "compaction": null
+    },
+    {
+      "generation": 274,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1806336,
+      "gc_removed_bytes": 24780,
+      "compaction": null
+    },
+    {
+      "generation": 275,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1368064,
+      "gc_removed_bytes": 684622,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            15
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 151552,
+        "copied_bytes": 151552,
+        "live_bytes": 18944,
+        "zero_bytes": 0,
+        "retired_file_bytes": 655360,
+        "elapsed_ns": 1810452,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 276,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1400832,
+      "gc_removed_bytes": 35694,
+      "compaction": null
+    },
+    {
+      "generation": 277,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1445888,
+      "gc_removed_bytes": 23399,
+      "compaction": null
+    },
+    {
+      "generation": 278,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1490944,
+      "gc_removed_bytes": 23540,
+      "compaction": null
+    },
+    {
+      "generation": 279,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1536000,
+      "gc_removed_bytes": 23702,
+      "compaction": null
+    },
+    {
+      "generation": 280,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1581056,
+      "gc_removed_bytes": 23850,
+      "compaction": null
+    },
+    {
+      "generation": 281,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1626112,
+      "gc_removed_bytes": 24012,
+      "compaction": null
+    },
+    {
+      "generation": 282,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1671168,
+      "gc_removed_bytes": 24160,
+      "compaction": null
+    },
+    {
+      "generation": 283,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1716224,
+      "gc_removed_bytes": 24322,
+      "compaction": null
+    },
+    {
+      "generation": 284,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1761280,
+      "gc_removed_bytes": 24470,
+      "compaction": null
+    },
+    {
+      "generation": 285,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1806336,
+      "gc_removed_bytes": 24632,
+      "compaction": null
+    },
+    {
+      "generation": 286,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1855488,
+      "gc_removed_bytes": 24780,
+      "compaction": null
+    },
+    {
+      "generation": 287,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1417216,
+      "gc_removed_bytes": 684622,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            24
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 151552,
+        "copied_bytes": 151552,
+        "live_bytes": 18944,
+        "zero_bytes": 0,
+        "retired_file_bytes": 655360,
+        "elapsed_ns": 1867425,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 288,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1449984,
+      "gc_removed_bytes": 35687,
+      "compaction": null
+    },
+    {
+      "generation": 289,
+      "sources": 14,
+      "nodes": 1,
+      "disk_bytes": 1495040,
+      "gc_removed_bytes": 23392,
+      "compaction": null
+    },
+    {
+      "generation": 290,
+      "sources": 15,
+      "nodes": 1,
+      "disk_bytes": 1540096,
+      "gc_removed_bytes": 23533,
+      "compaction": null
+    },
+    {
+      "generation": 291,
+      "sources": 16,
+      "nodes": 1,
+      "disk_bytes": 1585152,
+      "gc_removed_bytes": 23695,
+      "compaction": null
+    },
+    {
+      "generation": 292,
+      "sources": 17,
+      "nodes": 1,
+      "disk_bytes": 1630208,
+      "gc_removed_bytes": 23843,
+      "compaction": null
+    },
+    {
+      "generation": 293,
+      "sources": 18,
+      "nodes": 1,
+      "disk_bytes": 1675264,
+      "gc_removed_bytes": 24005,
+      "compaction": null
+    },
+    {
+      "generation": 294,
+      "sources": 19,
+      "nodes": 1,
+      "disk_bytes": 1720320,
+      "gc_removed_bytes": 24153,
+      "compaction": null
+    },
+    {
+      "generation": 295,
+      "sources": 20,
+      "nodes": 1,
+      "disk_bytes": 1765376,
+      "gc_removed_bytes": 24315,
+      "compaction": null
+    },
+    {
+      "generation": 296,
+      "sources": 21,
+      "nodes": 1,
+      "disk_bytes": 1810432,
+      "gc_removed_bytes": 24463,
+      "compaction": null
+    },
+    {
+      "generation": 297,
+      "sources": 22,
+      "nodes": 1,
+      "disk_bytes": 1855488,
+      "gc_removed_bytes": 24625,
+      "compaction": null
+    },
+    {
+      "generation": 298,
+      "sources": 23,
+      "nodes": 1,
+      "disk_bytes": 1904640,
+      "gc_removed_bytes": 24773,
+      "compaction": null
+    },
+    {
+      "generation": 299,
+      "sources": 12,
+      "nodes": 2,
+      "disk_bytes": 1466368,
+      "gc_removed_bytes": 684608,
+      "compaction": {
+        "plan": {
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            14,
+            21
+          ],
+          "repack_nodes": false,
+          "reason": "source-budget"
+        },
+        "read_bytes": 151552,
+        "copied_bytes": 151552,
+        "live_bytes": 18944,
+        "zero_bytes": 0,
+        "retired_file_bytes": 655360,
+        "elapsed_ns": 1874541,
+        "sources_before": 24,
+        "sources_after": 12,
+        "nodes_before": 1,
+        "nodes_after": 2
+      }
+    },
+    {
+      "generation": 300,
+      "sources": 13,
+      "nodes": 1,
+      "disk_bytes": 1499136,
+      "gc_removed_bytes": 35694,
+      "compaction": null
+    }
+  ]
+}

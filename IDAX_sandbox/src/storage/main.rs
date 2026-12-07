@@ -3,6 +3,15 @@
 #[path = "../../../idaxfs/src/bin/support/native.rs"]
 mod native;
 
+// Exercise the lifecycle collector without linking the HTTP server test suite.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../agentenv/native_gc.rs"]
+mod native_gc_tests;
+
+#[cfg(test)]
+mod compact_tests;
+
 use anyhow::{ensure, Result};
 use overlaybd::image_service::ImageService;
 use std::path::Path;

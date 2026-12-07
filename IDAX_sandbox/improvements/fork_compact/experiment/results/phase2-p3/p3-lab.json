@@ -1,0 +1,14 @@
+{
+  "phase": "P3",
+  "passed": false,
+  "run": "improvements/fork_compact/experiment/results/phase2-p3/runs/lab-20261207-062327/results/runs/p3-20261207-062346",
+  "steps": [],
+  "fork_ns": 1489620159,
+  "error": "test did not actually reuse any reported/discarded PFN",
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": [],
+    "new_native_server_fds": []
+  },
+  "host": "owned nested KVM host with IDAX source mapping"
+}

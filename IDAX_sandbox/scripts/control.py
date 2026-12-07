@@ -1,6 +1,7 @@
 """Internal FD control and the resident guest helper's persistent connection."""
 import array
 import json
+import os
 import socket
 
 
@@ -36,7 +37,9 @@ class Guest:
             raise
 
     def call(self, op, **args):
-        self.stream.sendall((json.dumps(dict(op=op, **args)) + "\n").encode())
+        batch=os.environ.get('IDAX_GUEST_REPLY_BATCH','on')
+        if batch not in ('on','off'):raise ValueError('IDAX_GUEST_REPLY_BATCH must be on or off')
+        self.stream.sendall((json.dumps(dict(op=op, reply_batch=batch=='on', **args)) + "\n").encode())
         line=self.reader.readline(8 << 20)
         if not line:raise EOFError(f'guest {op}: transport closed')
         result = json.loads(line)

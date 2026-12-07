@@ -1,0 +1,107 @@
+{
+  "passed": true,
+  "date": "2026-12-07",
+  "tools_version": "0.1.0-idax.10",
+  "rust_storage_gc_tests": {
+    "passed": 23,
+    "failed": 0,
+    "names": [
+      "native::tests::flush_has_no_range_and_sector_overflow_is_rejected",
+      "native::tests::native_block_mutable_transfer_is_bounded",
+      "native_gc_tests::tests::bounded_gc_preserves_roots_bindings_snapshots_and_busy_leases",
+      "native_gc_tests::tests::transaction_corruption_and_symlink_fail_closed",
+      "native::tests::native_runs_cover_mixed_boundaries_and_export_the_held_inode",
+      "native::tests::source_lookup_respects_upper_priority_and_retains_sealed_owner",
+      "compact_tests::compact_failure_preserves_root_and_removes_every_new_file",
+      "native::tests::fua_and_flush_drain_other_queues_and_recover",
+      "native::tests::hybrid_fua_and_flush_drain_other_queues_and_recover",
+      "native::tests::native_index_recovers_changed_patterns_and_zero_overrides",
+      "native_gc_tests::tests::concurrent_retired_directory_cleanup_is_idempotent_but_live_loss_is_an_error",
+      "native::tests::hybrid_native_checkpoint_publication_boundary_recovery",
+      "native::tests::hybrid_native_block_index_generations_and_reopen",
+      "native::tests::native_checkpoint_publication_boundary_recovery",
+      "native::tests::native_block_index_generations_and_reopen",
+      "native::tests::hybrid_native_block_index_publication_boundary_recovery",
+      "native::tests::native_block_index_publication_boundary_recovery",
+      "native::tests::native_checkpoint_recovery_and_in_place_isolation",
+      "native::tests::hybrid_native_checkpoint_recovery_and_in_place_isolation",
+      "compact_tests::compact_empty_disk_recycles_zero_and_reads_legacy_roots",
+      "compact_tests::compact_node_budget_preserves_all_body_inodes",
+      "compact_tests::compact_ten_patterns_keep_bytes_prefix_and_old_roots",
+      "compact_tests::compact_native_300_generations_and_bounded_gc"
+    ],
+    "log": "../../../build/fork-compact-cleanup-tests.log"
+  },
+  "python_tests": {
+    "passed": 6,
+    "failed": 0,
+    "log": "../../../build/fork-compact-python-final.log"
+  },
+  "final_300_generations": "results/storage-300-final.json",
+  "source_identity": {
+    "passed": true,
+    "same_inode": true,
+    "parent_removed_child_bytes_equal": true,
+    "cross_filesystem": "EXDEV",
+    "copied_sources": 0
+  },
+  "layout": {
+    "page_bytes": 64,
+    "page_mapping_offset": 24,
+    "mapping_host_offset": 0,
+    "inode_mode_offset": 0,
+    "compiled_against": "results/guest.config",
+    "passed": true
+  },
+  "apply_idempotence": {
+    "passed": true,
+    "files_byte_equal": 35,
+    "scripts": [
+      "apply-storage.py",
+      "apply-agentenv.py",
+      "apply-guest.py"
+    ]
+  },
+  "clippy": {
+    "native_tests_exit_code": 0,
+    "agentenv_server_exit_code": 0,
+    "diagnostics": "Existing storage-util AsyncFd deprecation and upstream storage/native style warnings; no warnings in the added GC/compact code.",
+    "logs": [
+      "../../../build/fork-compact-clippy-cleanup-final.log",
+      "../../../build/fork-compact-server-clippy-cleanup-final.log"
+    ]
+  },
+  "native_gc_rustfmt_exit_code": 0,
+  "git_history": {
+    "revision": "bb6ce1e5635500dfe309e536d84e4ddb332a3a1d",
+    "commits_checked": 57,
+    "index_checked": false,
+    "unique_blobs": 2329,
+    "unique_blob_bytes": 36790118,
+    "largest_blob_bytes": 662927,
+    "violations": 0,
+    "first_violations": []
+  },
+  "host_cleanup": {
+    "passed": true,
+    "frequency_policies_restored": 32,
+    "ksm_restored": "1",
+    "owned_vm_or_server_processes": [],
+    "host_native_fds": [],
+    "registry_state": "exited",
+    "guest_process_device_fd_cgroup_cleanup": "Each final benchmark verifies its own baseline before L1 shutdown; see validation-final.json."
+  },
+  "figures": {
+    "svg_count": 3,
+    "previews_visually_checked": true
+  },
+  "performance_acceptance": "Partial: native space converges, whole PFN does not; Sphinx PFN increase remains; see report.md.",
+  "working_tree_publication": {
+    "scope": "changed and untracked, non-ignored files under IDAX_sandbox",
+    "files_checked": 133,
+    "largest_bytes": 539868,
+    "strict_limit_bytes": 1048576,
+    "violations": []
+  },
+  "diff_check_exit_code": 0
+}

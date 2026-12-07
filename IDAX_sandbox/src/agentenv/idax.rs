@@ -6,6 +6,7 @@ use std::{
     collections::BTreeMap,
     fs::File,
     io::Write,
+    os::fd::AsRawFd,
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Stdio,
@@ -72,6 +73,7 @@ pub struct Runtime {
     pub size: u64,
     work: PathBuf,
     child: Child,
+    gc: super::native_gc::Registration,
 }
 impl Runtime {
     pub async fn start(
@@ -116,14 +118,23 @@ impl Runtime {
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log);
+        let gc = super::native_gc::Registration::new(work)?;
+        let _process_start = super::fork_timing::span(work, "broker_process_start");
         let child = crate::privileges::spawn_tokio_command_scoped(command, &[], || Ok(())).await?;
         let mut runtime = Self {
             device: PathBuf::new(),
             size: bytes,
             work: work.to_owned(),
             child,
+            gc,
         };
         let deadline = Instant::now() + Duration::from_secs(120);
+        let fast_poll = match std::env::var("IDAX_BROKER_READY_POLL").as_deref() {
+            Ok("on") | Err(_) => true,
+            Ok("off") => false,
+            _ => anyhow::bail!("IDAX_BROKER_READY_POLL must be on or off"),
+        };
+        let mut poll_ms = if fast_poll { 1 } else { 20 };
         loop {
             if let Some(status) = runtime.child.try_wait()? {
                 anyhow::bail!(
@@ -134,13 +145,18 @@ impl Runtime {
             if let Ok(bytes) = tokio::fs::read(work.join("idax-ready.json")).await {
                 let ready: Value = serde_json::from_slice(&bytes)?;
                 runtime.device = PathBuf::from(ready["device"].as_str().context("native device")?);
+                runtime.gc.ready()?;
                 return Ok(runtime);
             }
             ensure!(Instant::now() < deadline, "native broker startup timeout");
-            sleep(Duration::from_millis(20)).await;
+            sleep(Duration::from_millis(poll_ms)).await;
+            if fast_poll {
+                poll_ms = (poll_ms * 2).min(8);
+            }
         }
     }
     pub async fn call(&self, request: Value) -> Result<Value> {
+        let _transaction = self.gc.hold();
         timeout(Duration::from_secs(120), async {
             let mut stream = UnixStream::connect(self.work.join("idax-broker.sock")).await?;
             let mut data = serde_json::to_vec(&request)?;
@@ -150,6 +166,10 @@ impl Runtime {
             BufReader::new(stream).read_line(&mut line).await?;
             let result: Value = serde_json::from_str(&line)?;
             ensure!(result.get("error").is_none(), "IDAX controller: {result}");
+            if let Some(bindings) = result.get("live_bindings") {
+                self.gc.bindings(bindings)?;
+                refresh_native(&self.work)?;
+            }
             Ok(result)
         })
         .await
@@ -219,11 +239,23 @@ fn source_file(row: &Value) -> Result<File> {
             path.display()
         );
     }
+    lease(&file)?;
     Ok(file)
 }
+
+fn lease(file: &File) -> Result<()> {
+    ensure!(
+        unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } == 0,
+        "native source lease: {}",
+        std::io::Error::last_os_error()
+    );
+    Ok(())
+}
+
 fn root_files(root: &Path) -> Result<Vec<File>> {
     let value = read_json(root)?;
     let mut files = vec![File::open(root)?];
+    lease(&files[0])?;
     ensure!(value["version"] == 1, "unsupported native radix format");
     for kind in ["sources", "nodes"] {
         for row in value[kind]
@@ -323,12 +355,16 @@ pub(crate) fn publish_bundle(metadata: &Path, destination: &Path) -> Result<Path
     Ok(output)
 }
 
-type NativeLeases = BTreeMap<String, Vec<File>>;
+struct NativeLease {
+    configs: Vec<PathBuf>,
+    _files: Vec<File>,
+}
+type NativeLeases = BTreeMap<String, NativeLease>;
 static NATIVE_LEASES: OnceLock<Mutex<NativeLeases>> = OnceLock::new();
 
 /// RuntimeArtifactSet reaches native roots through its image configs. Keep all
 /// body/index FDs plus older bindings alive for the same owner as the RAM lease.
-pub(crate) fn pin_native(owner: &str, configs: &[PathBuf]) -> Result<()> {
+fn lease_files(configs: &[PathBuf]) -> Result<Vec<File>> {
     let mut files = Vec::new();
     for path in configs {
         let image = read_json(path)?;
@@ -338,18 +374,44 @@ pub(crate) fn pin_native(owner: &str, configs: &[PathBuf]) -> Result<()> {
                 let metadata = json_path(&image, "idaxMetadata")?;
                 validate_bundle(&metadata)?;
                 let bundle = read_json(&metadata)?;
-                files.push(File::open(metadata)?);
+                let file = File::open(metadata)?;
+                lease(&file)?;
+                files.push(file);
                 for row in bundle["bindings"].as_array().context("IDAX bindings")? {
                     files.push(source_file(row)?);
                 }
             }
         }
     }
+    Ok(files)
+}
+
+pub(crate) fn pin_native(owner: &str, configs: &[PathBuf]) -> Result<()> {
+    let files = lease_files(configs)?;
     let mut leases = NATIVE_LEASES.get_or_init(Default::default).lock().unwrap();
     if files.is_empty() {
         leases.remove(owner);
     } else {
-        leases.insert(owner.into(), files);
+        leases.insert(
+            owner.into(),
+            NativeLease {
+                configs: configs.to_vec(),
+                _files: files,
+            },
+        );
+    }
+    Ok(())
+}
+
+fn refresh_native(work: &Path) -> Result<()> {
+    // Immutable snapshot/paused owners retain their original lease. Only
+    // configs inside this live runtime advance to the newly committed root.
+    let mut leases = NATIVE_LEASES.get_or_init(Default::default).lock().unwrap();
+    for lease in leases.values_mut() {
+        if lease.configs.iter().any(|p| p.starts_with(work)) {
+            let files = lease_files(&lease.configs)?;
+            lease._files = files;
+        }
     }
     Ok(())
 }
@@ -359,4 +421,5 @@ pub(crate) fn release_native(owner: &str) {
         .lock()
         .unwrap()
         .remove(owner);
+    super::native_gc::wake();
 }

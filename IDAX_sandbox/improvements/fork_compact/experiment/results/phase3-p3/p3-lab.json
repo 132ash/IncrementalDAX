@@ -1,0 +1,28 @@
+{
+  "phase": "P3",
+  "passed": false,
+  "run": "improvements/fork_compact/experiment/results/phase3-p3/runs/lab-20261207-063424/results/runs/p3-20261207-063441",
+  "steps": [
+    {
+      "report_then_reuse": true,
+      "bytes": 33554432,
+      "proven_reused_pages": 512,
+      "zero_pages": 87032,
+      "skipped_zero_pages": 7176
+    },
+    {
+      "direct_fork": true,
+      "children": 4,
+      "new_source_shared_pages": 8192,
+      "write_isolation": true
+    }
+  ],
+  "fork_ns": 1294771704,
+  "error": "Error: HTTP 500: sandbox 01a24f36-7732-76c1-a8ca-fa499d19cb81 operation Snapshot failed: IDAX controller: {\"error\":\"thaw: guest status: transport closed\",\"terminal\":true}: IDAX controller: {\"error\":\"thaw: guest status: transport closed\",\"terminal\":true}: IDAX controller: {\"error\":\"thaw: guest status: transport closed\",\"terminal\":true}",
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": [],
+    "new_native_server_fds": []
+  },
+  "host": "owned nested KVM host with IDAX source mapping"
+}

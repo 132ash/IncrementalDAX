@@ -7,3 +7,149 @@
 +
 +#[path = "materialize.rs"]
 +mod materialize;
+--- a/storage/overlaybd/src/lsmt/shared_index.rs
++++ b/storage/overlaybd/src/lsmt/shared_index.rs
+@@ -6,6 +6,10 @@
+ use std::{fs::{File, OpenOptions}, io::Write, os::{fd::AsRawFd, unix::fs::{FileExt, PermissionsExt}},
+     path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicU64, Ordering}}};
+ use uuid::Uuid;
++
++#[path = "shared_compact.rs"]
++mod compact;
++pub use compact::{CompactPolicy, CompactPlan, CompactStats, Compacted};
+ 
+ const PAGE: usize = 4096;
+ const FANOUT: usize = 512;
+@@ -73,6 +77,9 @@
+ #[derive(Clone, Debug, Serialize, Deserialize)]
+ pub struct Root {
+     pub version: u32,
++    // Missing in old roots: conservatively preserve the base identity.
++    #[serde(default = "protected_prefix_default")]
++    pub protected_prefix: bool,
+     pub generation: u64,
+     pub image_bytes: u64,
+     pub level: u8,
+@@ -84,10 +91,15 @@
+     pub build: BuildStats,
+ }
+ 
++fn protected_prefix_default() -> bool { true }
++
+ impl Root {
+     pub fn free_source(&self) -> Result<usize> {
+-        let id = self.source_sectors.iter().position(|n| *n == 0)
+-            .unwrap_or(self.sources.len());
++        // Slot zero is the immutable base identity, even after its last live
++        // sector disappears. Empty disks have no base identity to preserve.
++        let prefix = usize::from(self.protected_prefix);
++        let id = self.source_sectors.iter().enumerate().skip(prefix).find(|(_,n)| **n == 0)
++            .map(|(id,_)|id).unwrap_or(self.sources.len().max(prefix));
+         ensure!(id < 256, "shared index source table is full");
+         Ok(id)
+     }
+@@ -182,7 +194,8 @@
+             level += 1;
+             ensure!(level <= 6, "shared index image is too large");
+         }
+-        let empty = Self { root: Root { version: 1, generation: 0, image_bytes, level, entry: 0,
++        let protected_prefix = sources.iter().any(Option::is_some);
++        let empty = Self { root: Root { version: 1, protected_prefix, generation: 0, image_bytes, level, entry: 0,
+             source_sectors: vec![0; sources.len()], sources, nodes: Vec::new(),
+             node_counts: Vec::new(), build: BuildStats::default() }, path: PathBuf::new(),
+             mappings: Vec::new(), lookups: AtomicU64::new(0), visited: AtomicU64::new(0) };
+@@ -459,7 +472,9 @@
+         let mut root = base.root.clone();
+         root.generation = root.generation.checked_add(1).context("index generation overflow")?;
+         root.build = BuildStats::default();
+-        let id = root.nodes.iter().position(Option::is_none).unwrap_or(root.nodes.len());
++        let prefix = usize::from(base.root.generation != 0 && base.root.protected_prefix);
++        let id = root.nodes.iter().enumerate().skip(prefix).find(|(_,n)| n.is_none())
++            .map(|(id,_)|id).unwrap_or(root.nodes.len().max(prefix));
+         ensure!(id < 256, "shared index node table is full");
+         root.nodes.resize(root.nodes.len().max(id + 1), None);
+         root.node_counts.resize(root.nodes.len(), 0);
+--- a/storage/overlaybd/src/lsmt/file/readwrite.rs
++++ b/storage/overlaybd/src/lsmt/file/readwrite.rs
+@@ -132,8 +132,11 @@
+             None => lower_layers.len(),
+         };
+         ensure!(rw_tag < 256, "too many native source slots");
+-        if rw_tag == lower_layers.len() { lower_layers.push(rw_data_file.clone()); }
+-        else { lower_layers[rw_tag] = rw_data_file.clone(); }
++        // A fully overwritten base may still reserve slot zero. Unreachable
++        // holes use an existing handle, as in open_shared; no body is copied.
++        if rw_tag >= lower_layers.len() {
++            lower_layers.resize_with(rw_tag + 1, || rw_data_file.clone());
++        } else { lower_layers[rw_tag] = rw_data_file.clone(); }
+         let mut uuids = vec![Uuid::nil(); lower_layers.len()];
+         let rw_uuid = parse_uuid_field(&header.uuid).unwrap_or_else(Uuid::nil);
+         uuids[rw_tag] = rw_uuid;
+--- a/storage/overlaybd/src/image/native_snapshot.rs
++++ b/storage/overlaybd/src/image/native_snapshot.rs
+@@ -16,6 +16,8 @@
+     pub files_sync_ns: u64,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub block_index: Option<serde_json::Value>,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub compaction: Option<serde_json::Value>,
+ }
+ 
+ fn stage_config(path: &Path, config: &ImageConfig) -> Result<PathBuf> {
+@@ -167,7 +169,7 @@
+         let block_root = if state.config.native_index.is_some() { current.shared_index().await }
+                          else { None };
+         let generation = block_root.as_ref().map(|i| i.root.generation as usize + 1);
+-        let (next, snapshot) = next_config(&state.config, path, self.size_bytes(), generation)?;
++        let (mut next, snapshot) = next_config(&state.config, path, self.size_bytes(), generation)?;
+         boundary("after-upper-create")?;
+         // All six files join one frozen commit group. No configuration rename
+         // is visible until the group and the directory have been synced.
+@@ -179,7 +181,7 @@
+         let seal_ns = start.elapsed().as_nanos() as u64;
+         let start = Instant::now();
+         let sealed_data = Arc::new(LocalFile::builder().write(false).create(false).direct_io(self.direct_io).open(&state.config.upper.data)?);
+-        let lower = if let Some(root_path) = &next.native_index {
++        let mut lower = if let Some(root_path) = &next.native_index {
+             let lower = current.sealed_shared_view(sealed_data,
+                 Path::new(&state.config.upper.data), root_path).await?;
+             let index = lower.shared_index().context("new shared block root")?;
+@@ -188,6 +190,20 @@
+             boundary("after-index-write")?;
+             lower
+         } else { current.sealed_live_view(sealed_data).await? };
++        let mut compacted = None;
++        if let Some(index) = lower.shared_index() {
++            let policy = crate::lsmt::shared_index::CompactPolicy::from_env()?;
++            if let Some(plan) = policy.select(&index.root)? {
++                let destination = path.parent().context("native directory")?
++                    .join(format!("index-{}-compact-{}.json", index.root.generation, Uuid::new_v4()));
++                let result = index.compact_suffix(&destination, plan, &mut boundary).await?;
++                lower = LSMTReadOnlyFile::open_shared(&destination, self.direct_io)?;
++                next.native_index = Some(destination);
++                files.extend(result.files.iter().cloned());
++                compacted = Some(result);
++            }
++        }
++        let compaction = compacted.as_ref().map(|c| serde_json::to_value(&c.stats)).transpose()?;
+         let block_index = lower.shared_index().map(|i| serde_json::json!({
+             "generation":i.root.generation,"depth":i.root.level,
+             "sources":i.root.sources.iter().flatten().count(),
+@@ -203,6 +219,9 @@
+         upper.set_index_group_commit(current.get_index_group_commit_size())?;
+         let restacked = stack_files(&upper, &lower, false).await?;
+         boundary("after-restack")?;
++        // From this boundary onward image.json may already point at the new
++        // files after an injected failure. Recovery, then GC, owns those files.
++        if let Some(result) = &mut compacted { result.persist(); }
+         let files_sync_ns = publish_generation(path, &next, &snapshot,
+             &files.iter().map(PathBuf::as_path).collect::<Vec<_>>(), &mut boundary)?;
+         let result = NativeSnapshot {
+@@ -215,6 +234,7 @@
+             publish_ns: start.elapsed().as_nanos() as u64,
+             files_sync_ns,
+             block_index,
++            compaction,
+         };
+         state.config = next;
+         state.base = ImageFileBase::ReadWrite(restacked);

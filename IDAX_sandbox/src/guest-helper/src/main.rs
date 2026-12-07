@@ -8,6 +8,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::os::unix::net::UnixStream;
+use std::time::Instant;
 
 #[repr(C)]
 #[derive(Default, Clone, Copy)]
@@ -220,10 +221,37 @@ impl Helper {
                     self.check(&r)?;
                     return Ok(json!({"frozen":true}));
                 }
+                let meminfo = std::fs::read_to_string("/proc/meminfo")?;
+                let kb = |key: &str| -> u64 {
+                    meminfo
+                        .lines()
+                        .find_map(|line| {
+                            line.strip_prefix(key)?
+                                .split_whitespace()
+                                .next()?
+                                .parse()
+                                .ok()
+                        })
+                        .unwrap_or(0)
+                };
+                let sync_started = Instant::now();
+                if r["pre_sync"].as_bool() == Some(true) {
+                    ensure!(
+                        unsafe { libc::syncfs(self.root.as_raw_fd()) } == 0,
+                        "pre-freeze syncfs: {}",
+                        std::io::Error::last_os_error()
+                    );
+                }
+                let sync_ns = sync_started.elapsed().as_nanos() as u64;
+                let started = Instant::now();
                 ioctl(self.root.as_raw_fd(), 0xc0045877, &mut 0i32)?;
                 self.frozen = true;
                 self.valid = true;
                 self.transaction = Some(tx.into());
+                return Ok(
+                    json!({"frozen":true,"freeze_ioctl_ns":started.elapsed().as_nanos() as u64,
+                    "pre_sync_ns":sync_ns,"dirty_kb":kb("Dirty:"),"writeback_kb":kb("Writeback:")}),
+                );
             }
             "invalidate" => {
                 ensure!(
@@ -258,15 +286,23 @@ impl Helper {
             }
             "report-free" => {
                 self.check(&r)?;
+                let started = Instant::now();
                 self.reporting
                     .as_mut()
                     .context("page reporting unavailable")?
                     .write_all_at(b"1", 0)
                     .context("checkpoint free-page report")?;
+                return Ok(json!({"report_free_ioctl_ns":started.elapsed().as_nanos() as u64}));
             }
             "prepare-reuse" => {
                 self.check(&r)?;
-                drop(Anonymous::allocate(number(&r, "bytes")? as usize)?);
+                let count = r["warm_allocations"].as_u64().unwrap_or(1);
+                ensure!((1..=3).contains(&count), "reuse warm allocation bound");
+                let mut warm = Vec::new();
+                for _ in 0..count {
+                    warm.push(Anonymous::allocate(number(&r, "bytes")? as usize)?);
+                }
+                drop(warm);
             }
             "reuse" => {
                 self.check(&r)?;
@@ -279,6 +315,28 @@ impl Helper {
                     .as_ref()
                     .context("no anonymous reuse probe")?
                     .verify();
+            }
+            "drain-retired" => {
+                self.check(&r)?;
+                let mut values = [0u64; 8];
+                let mut block = Block {
+                    fd: self.root.as_raw_fd(),
+                    operation: 6,
+                    generation: self
+                        .root_generation
+                        .context("drain requires committed root")?,
+                    entry: r["cursor"].as_u64().unwrap_or(0),
+                    rows: values.as_mut_ptr() as u64,
+                    count: values.len() as u64,
+                    ..Default::default()
+                };
+                ioctl(self.control.as_raw_fd(), 0xc0504939, &mut block)?;
+                return Ok(
+                    json!({"drain_visited":values[0],"drain_evicted_pages":values[1],
+                    "drain_skipped_pinned":values[2],"drain_skipped_dirty":values[3],
+                    "drain_catalogs":values[4],"cursor":values[5],"drain_ioctl_ns":values[6],
+                    "drain_skipped_mlocked_mappings":values[7]}),
+                );
             }
             "root" => {
                 self.check(&r)?;
@@ -364,7 +422,9 @@ impl Helper {
             }
             "ranges" => {
                 self.check(&r)?;
-                let mut rows = vec![Range::default(); 256];
+                let limit = r["limit"].as_u64().unwrap_or(256);
+                ensure!((1..=1024).contains(&limit), "ranges batch bound");
+                let mut rows = vec![Range::default(); limit as usize];
                 let mut req = Ranges {
                     fd: self.root.as_raw_fd(),
                     count: rows.len() as u32,
@@ -374,16 +434,19 @@ impl Helper {
                     mode: 1,
                     ..Default::default()
                 };
+                let started = Instant::now();
                 ioctl(self.control.as_raw_fd(), 0xc0384935, &mut req)?;
+                let ioctl_ns = started.elapsed().as_nanos() as u64;
+                ensure!(req.count as usize <= rows.len(), "ranges response bound");
                 let data:Vec<_>=rows[..req.count as usize].iter().map(|row|json!({"ino":row.ino,"generation":row.generation,"size":row.size,"extent":extent_json(row.extent)})).collect();
                 return Ok(
-                    json!({"rows":data,"ino":req.ino,"page":req.page,"epoch":req.epoch,"visited":req.visited}),
+                    json!({"rows":data,"ino":req.ino,"page":req.page,"epoch":req.epoch,"visited":req.visited,"ioctl_ns":ioctl_ns}),
                 );
             }
             "handoff" => {
                 self.check(&r)?;
                 let rows = r["rows"].as_array().context("rows")?;
-                ensure!(rows.len() <= 256, "handoff batch bound");
+                ensure!(rows.len() <= 1024, "handoff batch bound");
                 let extents: Vec<Vec<Extent>> = rows
                     .iter()
                     .map(|row| {
@@ -412,15 +475,22 @@ impl Helper {
                         })
                     })
                     .collect::<Result<_>>()?;
-                let mut req = Request {
-                    fd: self.root.as_raw_fd(),
-                    count: data.len() as u32,
-                    rows: data.as_ptr() as u64,
-                    cursor: 0,
-                    flags: number(&r, "epoch")?,
-                };
-                ioctl(self.control.as_raw_fd(), 0xc0204936, &mut req)?;
-                return Ok(json!({"installed":req.cursor}));
+                let started = Instant::now();
+                let mut installed = 0u64;
+                for chunk in data.chunks(256) {
+                    let mut req = Request {
+                        fd: self.root.as_raw_fd(),
+                        count: chunk.len() as u32,
+                        rows: chunk.as_ptr() as u64,
+                        cursor: 0,
+                        flags: number(&r, "epoch")?,
+                    };
+                    ioctl(self.control.as_raw_fd(), 0xc0204936, &mut req)?;
+                    installed += req.cursor;
+                }
+                return Ok(
+                    json!({"installed":installed,"ioctl_ns":started.elapsed().as_nanos() as u64}),
+                );
             }
             "mmap" => {
                 ensure!(!self.frozen, "probe requires a running filesystem");
@@ -492,6 +562,75 @@ impl Helper {
         Ok(json!({"ok":true,"tx":self.transaction,"frozen":self.frozen}))
     }
 }
+fn write_reply(writer: &mut impl Write, reply: &Value, batch: bool) -> Result<()> {
+    if batch {
+        let mut bytes = serde_json::to_vec(reply)?;
+        ensure!(bytes.len() < 8 << 20, "reply exceeds protocol bound");
+        bytes.push(b'\n');
+        writer.write_all(&bytes)?;
+    } else {
+        // Kept only for independent transport A/B. Value's Display formatter
+        // can turn every JSON token into a separate VSOCK write/VM exit.
+        writeln!(writer, "{}", reply)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod reply_tests {
+    use super::*;
+
+    #[test]
+    fn serialization_preserves_wire_bytes_and_handles_short_writes() {
+        struct Sink {
+            bytes: Vec<u8>,
+            calls: usize,
+            limit: usize,
+        }
+        impl Write for Sink {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.calls += 1;
+                let n = bytes.len().min(self.limit);
+                self.bytes.extend_from_slice(&bytes[..n]);
+                Ok(n)
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let reply = json!({"rows":(0..1024).map(|n|json!({"ino":n,
+            "generation":u64::MAX,"path":"quote\" newline\n 中文"})).collect::<Vec<_>>()});
+        let mut old = Sink {
+            bytes: Vec::new(),
+            calls: 0,
+            limit: usize::MAX,
+        };
+        let mut new = Sink {
+            bytes: Vec::new(),
+            calls: 0,
+            limit: usize::MAX,
+        };
+        let mut short = Sink {
+            bytes: Vec::new(),
+            calls: 0,
+            limit: 37,
+        };
+        write_reply(&mut old, &reply, false).unwrap();
+        write_reply(&mut new, &reply, true).unwrap();
+        write_reply(&mut short, &reply, true).unwrap();
+        assert_eq!(old.bytes, new.bytes);
+        assert_eq!(short.bytes, new.bytes);
+        assert!(old.calls > 10000);
+        assert_eq!(new.calls, 1);
+        println!(
+            "1024 rows: legacy writes={}, batched writes={}, bytes={}",
+            old.calls,
+            new.calls,
+            new.bytes.len()
+        );
+    }
+}
+
 fn main() -> Result<()> {
     let mut helper = Helper::new()?;
     let fd = unsafe { libc::socket(libc::AF_VSOCK, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
@@ -538,9 +677,13 @@ fn main() -> Result<()> {
             if line.len() > 4 << 20 {
                 break;
             }
-            let result = serde_json::from_str(&line)
-                .context("request JSON")
-                .and_then(|r| helper.command(r));
+            let request = serde_json::from_str::<Value>(&line).context("request JSON");
+            let batch = request
+                .as_ref()
+                .ok()
+                .and_then(|r| r["reply_batch"].as_bool())
+                .unwrap_or(true);
+            let result = request.and_then(|r| helper.command(r));
             let reply = match result {
                 Ok(v) => v,
                 Err(e) => {
@@ -550,7 +693,7 @@ fn main() -> Result<()> {
                     json!({"error":format!("{e:#}"),"invalidated":helper.frozen})
                 }
             };
-            if writeln!(stream, "{}", reply).is_err() {
+            if write_reply(&mut stream, &reply, batch).is_err() {
                 break;
             }
         }

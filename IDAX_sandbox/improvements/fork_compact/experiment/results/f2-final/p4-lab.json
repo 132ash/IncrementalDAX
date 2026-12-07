@@ -1,0 +1,6200 @@
+{
+  "phase": "F2",
+  "passed": true,
+  "run": "improvements/fork_compact/experiment/results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322",
+  "runs": [
+    {
+      "mode": "idax",
+      "round": 1,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "actions": [],
+      "fork_ns": [
+        569973696,
+        554696162,
+        620850310,
+        609702210,
+        575216858,
+        654725060,
+        613054381,
+        661051245,
+        575056957,
+        615647594,
+        638622799,
+        605080270
+      ],
+      "passed": true,
+      "variant": "off",
+      "generation_count": 12,
+      "generations": [
+        {
+          "generation": 1,
+          "fork_ns": 569973696,
+          "capture_ns": 159827832,
+          "prepare_ns": 50088484,
+          "save_ns": 109430865,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 2,
+          "live_nodes": 2,
+          "source_sectors": [
+            8069080,
+            66312
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032
+          ],
+          "native_disk": {
+            "allocated_bytes": 34234368,
+            "logical_bytes": 34200254,
+            "unique_inodes": 14,
+            "hardlinks": 16
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4363001856,
+            "cache_allocated_bytes": 4152102912,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8515162112,
+            "unique_inodes": 70
+          },
+          "ready_pfn_bytes": 722837504,
+          "retired_pfn_bytes": 451473408,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932739
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g1-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 2,
+          "fork_ns": 554696162,
+          "capture_ns": 123484383,
+          "prepare_ns": 55073516,
+          "save_ns": 68085840,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 3,
+          "live_nodes": 3,
+          "source_sectors": [
+            8068824,
+            33424,
+            65992
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288
+          ],
+          "native_disk": {
+            "allocated_bytes": 68255744,
+            "logical_bytes": 68212905,
+            "unique_inodes": 19,
+            "hardlinks": 25
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4495527936,
+            "cache_allocated_bytes": 4152102912,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8647688192,
+            "unique_inodes": 80
+          },
+          "ready_pfn_bytes": 809086976,
+          "retired_pfn_bytes": 556343296,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932823
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g2-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 3,
+          "fork_ns": 620850310,
+          "capture_ns": 105949685,
+          "prepare_ns": 39741154,
+          "save_ns": 65919650,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 4,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068824,
+            656,
+            33144,
+            65696
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640
+          ],
+          "native_disk": {
+            "allocated_bytes": 102023168,
+            "logical_bytes": 101968680,
+            "unique_inodes": 24,
+            "hardlinks": 36
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4624306176,
+            "cache_allocated_bytes": 4152102912,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8776466432,
+            "unique_inodes": 90
+          },
+          "ready_pfn_bytes": 918999040,
+          "retired_pfn_bytes": 674324480,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932834
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g3-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 4,
+          "fork_ns": 609702210,
+          "capture_ns": 110208142,
+          "prepare_ns": 42160720,
+          "save_ns": 67723863,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 5,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 135856128,
+            "logical_bytes": 135791270,
+            "unique_inodes": 29,
+            "hardlinks": 49
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4754739200,
+            "cache_allocated_bytes": 4152102912,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8906899456,
+            "unique_inodes": 100
+          },
+          "ready_pfn_bytes": 1038045184,
+          "retired_pfn_bytes": 806072320,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932843
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g4-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 5,
+          "fork_ns": 575216858,
+          "capture_ns": 111378398,
+          "prepare_ns": 41599404,
+          "save_ns": 69454771,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 6,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            32872,
+            65696
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640
+          ],
+          "native_disk": {
+            "allocated_bytes": 169619456,
+            "logical_bytes": 169544348,
+            "unique_inodes": 34,
+            "hardlinks": 62
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4885307392,
+            "cache_allocated_bytes": 4152102912,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9037467648,
+            "unique_inodes": 110
+          },
+          "ready_pfn_bytes": 1171513344,
+          "retired_pfn_bytes": 925888512,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932876
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g5-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 6,
+          "fork_ns": 654725060,
+          "capture_ns": 111412183,
+          "prepare_ns": 42469312,
+          "save_ns": 68630566,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 7,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            88,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 203444224,
+            "logical_bytes": 203359489,
+            "unique_inodes": 39,
+            "hardlinks": 76
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5014605824,
+            "cache_allocated_bytes": 4152102912,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9166766080,
+            "unique_inodes": 120
+          },
+          "ready_pfn_bytes": 1278525440,
+          "retired_pfn_bytes": 1018671104,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932905
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g6-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 7,
+          "fork_ns": 613054381,
+          "capture_ns": 102843346,
+          "prepare_ns": 39111625,
+          "save_ns": 63414682,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 8,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            88,
+            80,
+            32856,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640,
+            33660928,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 237182976,
+            "logical_bytes": 237094363,
+            "unique_inodes": 44,
+            "hardlinks": 93
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5135167488,
+            "cache_allocated_bytes": 4152102912,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9287327744,
+            "unique_inodes": 130
+          },
+          "ready_pfn_bytes": 1365671936,
+          "retired_pfn_bytes": 1140822016,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932949
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g7-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 8,
+          "fork_ns": 661051245,
+          "capture_ns": 111767267,
+          "prepare_ns": 48568048,
+          "save_ns": 62857547,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 9,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            88,
+            80,
+            88,
+            32848,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640,
+            33660928,
+            33656832,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 271093760,
+            "logical_bytes": 271000473,
+            "unique_inodes": 49,
+            "hardlinks": 108
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5254598656,
+            "cache_allocated_bytes": 4152107008,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9406763008,
+            "unique_inodes": 140
+          },
+          "ready_pfn_bytes": 1460871168,
+          "retired_pfn_bytes": 1238208512,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932981
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g8-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 9,
+          "fork_ns": 575056957,
+          "capture_ns": 108641310,
+          "prepare_ns": 44688067,
+          "save_ns": 63580720,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 10,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            88,
+            80,
+            88,
+            80,
+            32848,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640,
+            33660928,
+            33656832,
+            33665024,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 304930816,
+            "logical_bytes": 304830782,
+            "unique_inodes": 54,
+            "hardlinks": 127
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5373775872,
+            "cache_allocated_bytes": 4152107008,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9525940224,
+            "unique_inodes": 150
+          },
+          "ready_pfn_bytes": 1581568000,
+          "retired_pfn_bytes": 1337507840,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933019
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g9-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 10,
+          "fork_ns": 615647594,
+          "capture_ns": 109318395,
+          "prepare_ns": 44295662,
+          "save_ns": 64675724,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 11,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            88,
+            80,
+            88,
+            80,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640,
+            33660928,
+            33656832,
+            33665024,
+            33660928,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 338726912,
+            "logical_bytes": 338612129,
+            "unique_inodes": 59,
+            "hardlinks": 146
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5496254464,
+            "cache_allocated_bytes": 4152107008,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9648418816,
+            "unique_inodes": 160
+          },
+          "ready_pfn_bytes": 1672224768,
+          "retired_pfn_bytes": 1437360128,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933053
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g10-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 11,
+          "fork_ns": 638622799,
+          "capture_ns": 125750173,
+          "prepare_ns": 66090805,
+          "save_ns": 59289600,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 12,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            88,
+            80,
+            88,
+            80,
+            80,
+            80,
+            32856,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640,
+            33660928,
+            33656832,
+            33665024,
+            33660928,
+            33665024,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 372572160,
+            "logical_bytes": 372447363,
+            "unique_inodes": 64,
+            "hardlinks": 166
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5605621760,
+            "cache_allocated_bytes": 4152107008,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9757786112,
+            "unique_inodes": 170
+          },
+          "ready_pfn_bytes": 1788227584,
+          "retired_pfn_bytes": 1547870208,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933077
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g11-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 12,
+          "fork_ns": 605080270,
+          "capture_ns": 109509256,
+          "prepare_ns": 41251352,
+          "save_ns": 67901797,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 13,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            88,
+            80,
+            80,
+            80,
+            80,
+            80,
+            88,
+            32848,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33648640,
+            33660928,
+            33648640,
+            33660928,
+            33656832,
+            33665024,
+            33660928,
+            33665024,
+            33660928,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 406360064,
+            "logical_bytes": 406220680,
+            "unique_inodes": 69,
+            "hardlinks": 185
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5733810176,
+            "cache_allocated_bytes": 4152107008,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9885974528,
+            "unique_inodes": 180
+          },
+          "ready_pfn_bytes": 1893269504,
+          "retired_pfn_bytes": 1653112832,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933119
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g12-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        }
+      ],
+      "slot_budget": 24,
+      "gc_budget": 64,
+      "gc_interval_ms": 1000,
+      "quiet_interval_seconds": 3,
+      "write_semantics": "in-place overwrite of hot and alternating slots; retain one new 16 KiB file per generation",
+      "start_ns": 3510529925,
+      "base_source_inodes": [
+        [
+          64784,
+          3932734
+        ],
+        [
+          64784,
+          3932737
+        ]
+      ],
+      "tool_wall_seconds": 0.0,
+      "tool_cpu_seconds": 0,
+      "tool_command_count": 0,
+      "cgroup_memory_peak_bytes": 2546176000,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1893269504,
+      "file_cache_union_bytes": 233455616,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152107008,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288010240,
+        "unique_inodes": 43
+      },
+      "gc_passes": [],
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "final_drain_outside_measurement": {
+        "idle_passes": [
+          {
+            "gc_ns": 1637924,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1470010,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ],
+        "passes": [
+          {
+            "gc_ns": 1993502,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1637924,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1470010,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ]
+      },
+      "final_gc_unreclaimed_candidates": 0,
+      "disk_after_gc": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152139776,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288043008,
+        "unique_inodes": 45
+      },
+      "detail_field_counts": {
+        "observations": 24,
+        "capture_timings": 12,
+        "fork_intervals": 12
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "actions": [],
+      "fork_ns": [
+        577202073,
+        511768997,
+        574512420,
+        659183343,
+        597832325,
+        635042092,
+        640320249,
+        769762584,
+        584089783,
+        640485649,
+        642245396,
+        650613624
+      ],
+      "passed": true,
+      "variant": "gc",
+      "generation_count": 12,
+      "generations": [
+        {
+          "generation": 1,
+          "fork_ns": 577202073,
+          "capture_ns": 156359729,
+          "prepare_ns": 47652909,
+          "save_ns": 108341099,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 2,
+          "live_nodes": 2,
+          "source_sectors": [
+            8069080,
+            66312
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032
+          ],
+          "native_disk": {
+            "allocated_bytes": 34230272,
+            "logical_bytes": 34200250,
+            "unique_inodes": 14,
+            "hardlinks": 16
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4357066752,
+            "cache_allocated_bytes": 4152180736,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8509304832,
+            "unique_inodes": 74
+          },
+          "ready_pfn_bytes": 699256832,
+          "retired_pfn_bytes": 438218752,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932783
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g1-hot-*.csv"
+          },
+          "gc_removed_bytes": 7555,
+          "gc_reclaimed_bytes": 12288,
+          "gc_passes": 22,
+          "gc_step_median_ns": 168393.5,
+          "gc_step_max_ns": 869676,
+          "gc_live_root_hits": 469,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 2,
+          "fork_ns": 511768997,
+          "capture_ns": 106321444,
+          "prepare_ns": 47706586,
+          "save_ns": 58301989,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 3,
+          "live_nodes": 3,
+          "source_sectors": [
+            8068824,
+            33424,
+            65992
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288
+          ],
+          "native_disk": {
+            "allocated_bytes": 68214784,
+            "logical_bytes": 68182862,
+            "unique_inodes": 16,
+            "hardlinks": 22
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4469944320,
+            "cache_allocated_bytes": 4152180736,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8622182400,
+            "unique_inodes": 81
+          },
+          "ready_pfn_bytes": 761143296,
+          "retired_pfn_bytes": 551907328,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932851
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g2-hot-*.csv"
+          },
+          "gc_removed_bytes": 24499,
+          "gc_reclaimed_bytes": 40960,
+          "gc_passes": 44,
+          "gc_step_median_ns": 290007.5,
+          "gc_step_max_ns": 1487411,
+          "gc_live_root_hits": 485,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 3,
+          "fork_ns": 574512420,
+          "capture_ns": 118153210,
+          "prepare_ns": 53080039,
+          "save_ns": 64728204,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 4,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068824,
+            656,
+            33144,
+            65704
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 102113280,
+            "logical_bytes": 102079422,
+            "unique_inodes": 18,
+            "hardlinks": 30
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4592910336,
+            "cache_allocated_bytes": 4152180736,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8745148416,
+            "unique_inodes": 88
+          },
+          "ready_pfn_bytes": 879087616,
+          "retired_pfn_bytes": 644947968,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932858
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g3-hot-*.csv"
+          },
+          "gc_removed_bytes": 45213,
+          "gc_reclaimed_bytes": 77824,
+          "gc_passes": 65,
+          "gc_step_median_ns": 374119,
+          "gc_step_max_ns": 1606634,
+          "gc_live_root_hits": 360,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 4,
+          "fork_ns": 659183343,
+          "capture_ns": 109712782,
+          "prepare_ns": 39630329,
+          "save_ns": 69719296,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 5,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            32856,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 135872512,
+            "logical_bytes": 135836750,
+            "unique_inodes": 20,
+            "hardlinks": 40
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4724215808,
+            "cache_allocated_bytes": 4152180736,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8876453888,
+            "unique_inodes": 95
+          },
+          "ready_pfn_bytes": 1018884096,
+          "retired_pfn_bytes": 758644736,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932881
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g4-hot-*.csv"
+          },
+          "gc_removed_bytes": 59903,
+          "gc_reclaimed_bytes": 106496,
+          "gc_passes": 85,
+          "gc_step_median_ns": 459008.0,
+          "gc_step_max_ns": 1748676,
+          "gc_live_root_hits": 289,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 5,
+          "fork_ns": 597832325,
+          "capture_ns": 114480532,
+          "prepare_ns": 44354737,
+          "save_ns": 69741016,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 6,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            32848,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 169476096,
+            "logical_bytes": 169437352,
+            "unique_inodes": 21,
+            "hardlinks": 48
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4857696256,
+            "cache_allocated_bytes": 4152180736,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9009934336,
+            "unique_inodes": 101
+          },
+          "ready_pfn_bytes": 1124122624,
+          "retired_pfn_bytes": 892407808,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932939
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g5-hot-*.csv"
+          },
+          "gc_removed_bytes": 776121,
+          "gc_reclaimed_bytes": 368640,
+          "gc_passes": 106,
+          "gc_step_median_ns": 504696,
+          "gc_step_max_ns": 1572683,
+          "gc_live_root_hits": 259,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 6,
+          "fork_ns": 635042092,
+          "capture_ns": 110173756,
+          "prepare_ns": 41739694,
+          "save_ns": 68122091,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 7,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 203239424,
+            "logical_bytes": 203202832,
+            "unique_inodes": 23,
+            "hardlinks": 61
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4987695104,
+            "cache_allocated_bytes": 4152180736,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9139933184,
+            "unique_inodes": 108
+          },
+          "ready_pfn_bytes": 1253380096,
+          "retired_pfn_bytes": 990167040,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932980
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g6-hot-*.csv"
+          },
+          "gc_removed_bytes": 792560,
+          "gc_reclaimed_bytes": 397312,
+          "gc_passes": 125,
+          "gc_step_median_ns": 573446,
+          "gc_step_max_ns": 1266761,
+          "gc_live_root_hits": 200,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 7,
+          "fork_ns": 640320249,
+          "capture_ns": 102815456,
+          "prepare_ns": 45849626,
+          "save_ns": 56612236,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 8,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            80,
+            80,
+            32856,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832,
+            33660928,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 236855296,
+            "logical_bytes": 236819852,
+            "unique_inodes": 24,
+            "hardlinks": 72
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5094436864,
+            "cache_allocated_bytes": 4152180736,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9246674944,
+            "unique_inodes": 114
+          },
+          "ready_pfn_bytes": 1318653952,
+          "retired_pfn_bytes": 1084596224,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933034
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g7-hot-*.csv"
+          },
+          "gc_removed_bytes": 1366971,
+          "gc_reclaimed_bytes": 614400,
+          "gc_passes": 145,
+          "gc_step_median_ns": 639077.5,
+          "gc_step_max_ns": 1310365,
+          "gc_live_root_hits": 185,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 8,
+          "fork_ns": 769762584,
+          "capture_ns": 108988130,
+          "prepare_ns": 41650453,
+          "save_ns": 66969782,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 9,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            80,
+            80,
+            88,
+            32856,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832,
+            33660928,
+            33665024,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 270491648,
+            "logical_bytes": 270452162,
+            "unique_inodes": 24,
+            "hardlinks": 78
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5221396480,
+            "cache_allocated_bytes": 4152184832,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9373638656,
+            "unique_inodes": 119
+          },
+          "ready_pfn_bytes": 1453387776,
+          "retired_pfn_bytes": 1216462848,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933064
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g8-hot-*.csv"
+          },
+          "gc_removed_bytes": 2143012,
+          "gc_reclaimed_bytes": 835584,
+          "gc_passes": 164,
+          "gc_step_median_ns": 717459,
+          "gc_step_max_ns": 1431825,
+          "gc_live_root_hits": 154,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 9,
+          "fork_ns": 584089783,
+          "capture_ns": 116208499,
+          "prepare_ns": 46755380,
+          "save_ns": 69113310,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 10,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            80,
+            80,
+            88,
+            88,
+            32848,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832,
+            33660928,
+            33665024,
+            33656832,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 304259072,
+            "logical_bytes": 304217634,
+            "unique_inodes": 26,
+            "hardlinks": 94
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5352906752,
+            "cache_allocated_bytes": 4152184832,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9505148928,
+            "unique_inodes": 126
+          },
+          "ready_pfn_bytes": 1566158848,
+          "retired_pfn_bytes": 1330876416,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933118
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g9-hot-*.csv"
+          },
+          "gc_removed_bytes": 2161353,
+          "gc_reclaimed_bytes": 864256,
+          "gc_passes": 185,
+          "gc_step_median_ns": 637867,
+          "gc_step_max_ns": 1566107,
+          "gc_live_root_hits": 153,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 10,
+          "fork_ns": 640485649,
+          "capture_ns": 115918984,
+          "prepare_ns": 46964219,
+          "save_ns": 68573605,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 11,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            80,
+            80,
+            88,
+            88,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832,
+            33660928,
+            33665024,
+            33656832,
+            33656832,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 337772544,
+            "logical_bytes": 337731146,
+            "unique_inodes": 26,
+            "hardlinks": 103
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5481209856,
+            "cache_allocated_bytes": 4152184832,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9633452032,
+            "unique_inodes": 131
+          },
+          "ready_pfn_bytes": 1663418368,
+          "retired_pfn_bytes": 1422114816,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933155
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g10-hot-*.csv"
+          },
+          "gc_removed_bytes": 3230270,
+          "gc_reclaimed_bytes": 1204224,
+          "gc_passes": 206,
+          "gc_step_median_ns": 679755,
+          "gc_step_max_ns": 1504651,
+          "gc_live_root_hits": 141,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 11,
+          "fork_ns": 642245396,
+          "capture_ns": 107272077,
+          "prepare_ns": 39244981,
+          "save_ns": 67682117,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 12,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            80,
+            80,
+            80,
+            88,
+            80,
+            80,
+            32856,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832,
+            33660928,
+            33665024,
+            33656832,
+            33656832,
+            33665024,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 371359744,
+            "logical_bytes": 371311240,
+            "unique_inodes": 27,
+            "hardlinks": 118
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5606719488,
+            "cache_allocated_bytes": 4152184832,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9758961664,
+            "unique_inodes": 137
+          },
+          "ready_pfn_bytes": 1779687424,
+          "retired_pfn_bytes": 1537359872,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933209
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g11-hot-*.csv"
+          },
+          "gc_removed_bytes": 3552903,
+          "gc_reclaimed_bytes": 1388544,
+          "gc_passes": 228,
+          "gc_step_median_ns": 716195.5,
+          "gc_step_max_ns": 1566162,
+          "gc_live_root_hits": 145,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 12,
+          "fork_ns": 650613624,
+          "capture_ns": 115487511,
+          "prepare_ns": 44966903,
+          "save_ns": 70155118,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 13,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            88,
+            80,
+            80,
+            80,
+            88,
+            80,
+            80,
+            88,
+            32856,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33660928,
+            33656832,
+            33656832,
+            33660928,
+            33665024,
+            33656832,
+            33656832,
+            33665024,
+            33660928,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 405049344,
+            "logical_bytes": 405001954,
+            "unique_inodes": 28,
+            "hardlinks": 132
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5738262528,
+            "cache_allocated_bytes": 4152184832,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9890504704,
+            "unique_inodes": 143
+          },
+          "ready_pfn_bytes": 1918717952,
+          "retired_pfn_bytes": 1664036864,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933254
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g12-hot-*.csv"
+          },
+          "gc_removed_bytes": 3999023,
+          "gc_reclaimed_bytes": 1531904,
+          "gc_passes": 250,
+          "gc_step_median_ns": 737965.5,
+          "gc_step_max_ns": 1637655,
+          "gc_live_root_hits": 139,
+          "gc_binding_hits": 0
+        }
+      ],
+      "slot_budget": 24,
+      "gc_budget": 64,
+      "gc_interval_ms": 1000,
+      "quiet_interval_seconds": 3,
+      "write_semantics": "in-place overwrite of hot and alternating slots; retain one new 16 KiB file per generation",
+      "start_ns": 2596194423,
+      "base_source_inodes": [
+        [
+          64784,
+          3932734
+        ],
+        [
+          64784,
+          3932737
+        ]
+      ],
+      "tool_wall_seconds": 0.0,
+      "tool_cpu_seconds": 0,
+      "tool_command_count": 0,
+      "cgroup_memory_peak_bytes": 2566688768,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1918717952,
+      "file_cache_union_bytes": 234127360,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152184832,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288088064,
+        "unique_inodes": 47
+      },
+      "gc_passes": [],
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "final_drain_outside_measurement": {
+        "idle_passes": [
+          {
+            "gc_ns": 1508759,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1547826,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ],
+        "passes": [
+          {
+            "gc_ns": 1938988,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1508759,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1547826,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ]
+      },
+      "final_gc_unreclaimed_candidates": 0,
+      "disk_after_gc": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152217600,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288120832,
+        "unique_inodes": 49
+      },
+      "detail_field_counts": {
+        "observations": 24,
+        "capture_timings": 12,
+        "fork_intervals": 12
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "actions": [],
+      "fork_ns": [
+        614096463,
+        570341918,
+        609407435,
+        614661454,
+        582721692,
+        648362434,
+        658720796,
+        631821762,
+        618294595,
+        614498328,
+        686415917,
+        625310655
+      ],
+      "passed": true,
+      "variant": "compact",
+      "generation_count": 12,
+      "generations": [
+        {
+          "generation": 1,
+          "fork_ns": 614096463,
+          "capture_ns": 164518809,
+          "prepare_ns": 61544280,
+          "save_ns": 102612178,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 2,
+          "live_nodes": 2,
+          "source_sectors": [
+            8069080,
+            66312
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032
+          ],
+          "native_disk": {
+            "allocated_bytes": 34230272,
+            "logical_bytes": 34200254,
+            "unique_inodes": 14,
+            "hardlinks": 16
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4345589760,
+            "cache_allocated_bytes": 4152246272,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8497893376,
+            "unique_inodes": 74
+          },
+          "ready_pfn_bytes": 674996224,
+          "retired_pfn_bytes": 440713216,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932791
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g1-hot-*.csv"
+          },
+          "gc_removed_bytes": 7555,
+          "gc_reclaimed_bytes": 12288,
+          "gc_passes": 23,
+          "gc_step_median_ns": 180402,
+          "gc_step_max_ns": 881163,
+          "gc_live_root_hits": 496,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 2,
+          "fork_ns": 570341918,
+          "capture_ns": 119600876,
+          "prepare_ns": 47444153,
+          "save_ns": 71834961,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 3,
+          "live_nodes": 3,
+          "source_sectors": [
+            8068824,
+            33424,
+            65992
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288
+          ],
+          "native_disk": {
+            "allocated_bytes": 68194304,
+            "logical_bytes": 68162380,
+            "unique_inodes": 16,
+            "hardlinks": 22
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4486324224,
+            "cache_allocated_bytes": 4152246272,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8638627840,
+            "unique_inodes": 81
+          },
+          "ready_pfn_bytes": 776728576,
+          "retired_pfn_bytes": 547811328,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932910
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g2-hot-*.csv"
+          },
+          "gc_removed_bytes": 25061,
+          "gc_reclaimed_bytes": 40960,
+          "gc_passes": 44,
+          "gc_step_median_ns": 281375,
+          "gc_step_max_ns": 1392375,
+          "gc_live_root_hits": 482,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 3,
+          "fork_ns": 609407435,
+          "capture_ns": 119596453,
+          "prepare_ns": 63931204,
+          "save_ns": 55331968,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 335872,
+            "copied_bytes": 335872,
+            "live_bytes": 335872,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33964032,
+            "elapsed_ns": 13623249,
+            "sources_before": 4,
+            "sources_after": 4,
+            "nodes_before": 4,
+            "nodes_after": 4
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 96,
+            "drain_evicted_pages": 5,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 531815,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1438159
+          },
+          "live_sources": 4,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068824,
+            0,
+            33128,
+            65720,
+            656
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33804288,
+            33665024,
+            348160
+          ],
+          "native_disk": {
+            "allocated_bytes": 68382720,
+            "logical_bytes": 68345910,
+            "unique_inodes": 18,
+            "hardlinks": 26
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4558278656,
+            "cache_allocated_bytes": 4152246272,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8710582272,
+            "unique_inodes": 88
+          },
+          "ready_pfn_bytes": 871735296,
+          "retired_pfn_bytes": 636051456,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932914
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g3-hot-*.csv"
+          },
+          "gc_removed_bytes": 102573736,
+          "gc_reclaimed_bytes": 34254848,
+          "gc_passes": 64,
+          "gc_step_median_ns": 397262.5,
+          "gc_step_max_ns": 2490989,
+          "gc_live_root_hits": 336,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 4,
+          "fork_ns": 614661454,
+          "capture_ns": 132560724,
+          "prepare_ns": 69112259,
+          "save_ns": 63116657,
+          "compaction": {
+            "plan": {
+              "selected": [
+                2
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 184320,
+            "copied_bytes": 184320,
+            "live_bytes": 184320,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33804288,
+            "elapsed_ns": 11689886,
+            "sources_before": 5,
+            "sources_after": 5,
+            "nodes_before": 5,
+            "nodes_after": 5
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 871273,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1862297
+          },
+          "live_sources": 5,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            65704,
+            0,
+            32872,
+            656,
+            360
+          ],
+          "source_bytes": [
+            4131758080,
+            33656832,
+            0,
+            33665024,
+            348160,
+            196608
+          ],
+          "native_disk": {
+            "allocated_bytes": 68509696,
+            "logical_bytes": 68471002,
+            "unique_inodes": 20,
+            "hardlinks": 32
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4644868096,
+            "cache_allocated_bytes": 4152246272,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8797171712,
+            "unique_inodes": 95
+          },
+          "ready_pfn_bytes": 976293888,
+          "retired_pfn_bytes": 712654848,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932979
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g4-hot-*.csv"
+          },
+          "gc_removed_bytes": 204476255,
+          "gc_reclaimed_bytes": 68251648,
+          "gc_passes": 83,
+          "gc_step_median_ns": 440627,
+          "gc_step_max_ns": 2445807,
+          "gc_live_root_hits": 274,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 5,
+          "fork_ns": 582721692,
+          "capture_ns": 116865565,
+          "prepare_ns": 54839400,
+          "save_ns": 61688665,
+          "compaction": {
+            "plan": {
+              "selected": [
+                3
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 53248,
+            "copied_bytes": 53248,
+            "live_bytes": 53248,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33665024,
+            "elapsed_ns": 11336991,
+            "sources_before": 6,
+            "sources_after": 6,
+            "nodes_before": 6,
+            "nodes_after": 6
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 817525,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1783522
+          },
+          "live_sources": 6,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            32856,
+            65696,
+            0,
+            656,
+            360,
+            104
+          ],
+          "source_bytes": [
+            4131758080,
+            33656832,
+            33648640,
+            0,
+            348160,
+            196608,
+            65536
+          ],
+          "native_disk": {
+            "allocated_bytes": 68538368,
+            "logical_bytes": 68501780,
+            "unique_inodes": 22,
+            "hardlinks": 40
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4729470976,
+            "cache_allocated_bytes": 4152246272,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8881774592,
+            "unique_inodes": 102
+          },
+          "ready_pfn_bytes": 1041895424,
+          "retired_pfn_bytes": 819609600,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933058
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g5-hot-*.csv"
+          },
+          "gc_removed_bytes": 305946004,
+          "gc_reclaimed_bytes": 102105088,
+          "gc_passes": 104,
+          "gc_step_median_ns": 527345,
+          "gc_step_max_ns": 2024651,
+          "gc_live_root_hits": 267,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 6,
+          "fork_ns": 648362434,
+          "capture_ns": 133315817,
+          "prepare_ns": 69459710,
+          "save_ns": 63473976,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 45056,
+            "copied_bytes": 45056,
+            "live_bytes": 45056,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33656832,
+            "elapsed_ns": 11710517,
+            "sources_before": 7,
+            "sources_after": 7,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 887874,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1854420
+          },
+          "live_sources": 7,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            0,
+            32848,
+            65712,
+            656,
+            360,
+            104,
+            88
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33648640,
+            33665024,
+            348160,
+            196608,
+            65536,
+            57344
+          ],
+          "native_disk": {
+            "allocated_bytes": 68722688,
+            "logical_bytes": 68692370,
+            "unique_inodes": 24,
+            "hardlinks": 50
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4815822848,
+            "cache_allocated_bytes": 4152246272,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8968126464,
+            "unique_inodes": 109
+          },
+          "ready_pfn_bytes": 1145573376,
+          "retired_pfn_bytes": 900726784,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933103
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g6-hot-*.csv"
+          },
+          "gc_removed_bytes": 407448533,
+          "gc_reclaimed_bytes": 135974912,
+          "gc_passes": 125,
+          "gc_step_median_ns": 578280,
+          "gc_step_max_ns": 2073914,
+          "gc_live_root_hits": 234,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 7,
+          "fork_ns": 658720796,
+          "capture_ns": 140995586,
+          "prepare_ns": 77833480,
+          "save_ns": 62803275,
+          "compaction": {
+            "plan": {
+              "selected": [
+                2
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 40960,
+            "copied_bytes": 40960,
+            "live_bytes": 40960,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33648640,
+            "elapsed_ns": 10866559,
+            "sources_before": 8,
+            "sources_after": 8,
+            "nodes_before": 7,
+            "nodes_after": 8
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 609661,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1603211
+          },
+          "live_sources": 8,
+          "live_nodes": 8,
+          "source_sectors": [
+            8068824,
+            65704,
+            0,
+            32864,
+            656,
+            360,
+            104,
+            88,
+            80
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            0,
+            33665024,
+            348160,
+            196608,
+            65536,
+            57344,
+            53248
+          ],
+          "native_disk": {
+            "allocated_bytes": 68886528,
+            "logical_bytes": 68854282,
+            "unique_inodes": 26,
+            "hardlinks": 62
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4899430400,
+            "cache_allocated_bytes": 4152246272,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9051734016,
+            "unique_inodes": 116
+          },
+          "ready_pfn_bytes": 1242214400,
+          "retired_pfn_bytes": 997380096,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933182
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g7-hot-*.csv"
+          },
+          "gc_removed_bytes": 508730865,
+          "gc_reclaimed_bytes": 169771008,
+          "gc_passes": 145,
+          "gc_step_median_ns": 623172.0,
+          "gc_step_max_ns": 2120998,
+          "gc_live_root_hits": 194,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 8,
+          "fork_ns": 631821762,
+          "capture_ns": 145061226,
+          "prepare_ns": 75318190,
+          "save_ns": 69416054,
+          "compaction": {
+            "plan": {
+              "selected": [
+                3
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 49152,
+            "copied_bytes": 49152,
+            "live_bytes": 49152,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33665024,
+            "elapsed_ns": 11046708,
+            "sources_before": 9,
+            "sources_after": 9,
+            "nodes_before": 7,
+            "nodes_after": 8
+          },
+          "drain": {
+            "retired_bindings_released": 3,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 595003,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1715604
+          },
+          "live_sources": 9,
+          "live_nodes": 8,
+          "source_sectors": [
+            8068824,
+            32856,
+            65696,
+            0,
+            656,
+            360,
+            104,
+            88,
+            80,
+            96
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            33652736,
+            0,
+            348160,
+            196608,
+            65536,
+            57344,
+            53248,
+            61440
+          ],
+          "native_disk": {
+            "allocated_bytes": 68833280,
+            "logical_bytes": 68802178,
+            "unique_inodes": 27,
+            "hardlinks": 73
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4997087232,
+            "cache_allocated_bytes": 4152250368,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9149394944,
+            "unique_inodes": 122
+          },
+          "ready_pfn_bytes": 1345368064,
+          "retired_pfn_bytes": 1080451072,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933257
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g8-hot-*.csv"
+          },
+          "gc_removed_bytes": 610580053,
+          "gc_reclaimed_bytes": 203763712,
+          "gc_passes": 163,
+          "gc_step_median_ns": 699059.0,
+          "gc_step_max_ns": 2287326,
+          "gc_live_root_hits": 157,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 9,
+          "fork_ns": 618294595,
+          "capture_ns": 121599242,
+          "prepare_ns": 57427216,
+          "save_ns": 63834438,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 45056,
+            "copied_bytes": 45056,
+            "live_bytes": 45056,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33660928,
+            "elapsed_ns": 11000033,
+            "sources_before": 10,
+            "sources_after": 10,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 4,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 510906,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1560206
+          },
+          "live_sources": 10,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            0,
+            32848,
+            65704,
+            656,
+            360,
+            104,
+            88,
+            80,
+            96,
+            88
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33652736,
+            33656832,
+            348160,
+            196608,
+            65536,
+            57344,
+            53248,
+            61440,
+            57344
+          ],
+          "native_disk": {
+            "allocated_bytes": 68718592,
+            "logical_bytes": 68687462,
+            "unique_inodes": 27,
+            "hardlinks": 82
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5082664960,
+            "cache_allocated_bytes": 4152250368,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9234972672,
+            "unique_inodes": 127
+          },
+          "ready_pfn_bytes": 1416564736,
+          "retired_pfn_bytes": 1173110784,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933302
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g9-hot-*.csv"
+          },
+          "gc_removed_bytes": 712463950,
+          "gc_reclaimed_bytes": 237817856,
+          "gc_passes": 184,
+          "gc_step_median_ns": 746338,
+          "gc_step_max_ns": 2150916,
+          "gc_live_root_hits": 163,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 10,
+          "fork_ns": 614498328,
+          "capture_ns": 127349336,
+          "prepare_ns": 61786668,
+          "save_ns": 65191221,
+          "compaction": {
+            "plan": {
+              "selected": [
+                2
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 40960,
+            "copied_bytes": 40960,
+            "live_bytes": 40960,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33652736,
+            "elapsed_ns": 11243558,
+            "sources_before": 11,
+            "sources_after": 11,
+            "nodes_before": 7,
+            "nodes_after": 8
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 622749,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1765279
+          },
+          "live_sources": 11,
+          "live_nodes": 8,
+          "source_sectors": [
+            8068824,
+            65704,
+            0,
+            32856,
+            656,
+            360,
+            104,
+            88,
+            80,
+            96,
+            88,
+            80
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            0,
+            33656832,
+            348160,
+            196608,
+            65536,
+            57344,
+            53248,
+            61440,
+            57344,
+            53248
+          ],
+          "native_disk": {
+            "allocated_bytes": 68976640,
+            "logical_bytes": 68939464,
+            "unique_inodes": 29,
+            "hardlinks": 98
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5171531776,
+            "cache_allocated_bytes": 4152250368,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9323839488,
+            "unique_inodes": 134
+          },
+          "ready_pfn_bytes": 1509703680,
+          "retired_pfn_bytes": 1261899776,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933342
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g10-hot-*.csv"
+          },
+          "gc_removed_bytes": 813495189,
+          "gc_reclaimed_bytes": 271540224,
+          "gc_passes": 204,
+          "gc_step_median_ns": 794921.5,
+          "gc_step_max_ns": 2073563,
+          "gc_live_root_hits": 145,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 11,
+          "fork_ns": 686415917,
+          "capture_ns": 140295778,
+          "prepare_ns": 75037816,
+          "save_ns": 64902294,
+          "compaction": {
+            "plan": {
+              "selected": [
+                3
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 45056,
+            "copied_bytes": 45056,
+            "live_bytes": 45056,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33656832,
+            "elapsed_ns": 11079479,
+            "sources_before": 12,
+            "sources_after": 12,
+            "nodes_before": 7,
+            "nodes_after": 8
+          },
+          "drain": {
+            "retired_bindings_released": 3,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 700562,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1767506
+          },
+          "live_sources": 12,
+          "live_nodes": 8,
+          "source_sectors": [
+            8068824,
+            32856,
+            65712,
+            0,
+            656,
+            360,
+            104,
+            88,
+            80,
+            88,
+            88,
+            80,
+            88
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            33660928,
+            0,
+            348160,
+            196608,
+            65536,
+            57344,
+            53248,
+            61440,
+            57344,
+            53248,
+            57344
+          ],
+          "native_disk": {
+            "allocated_bytes": 69021696,
+            "logical_bytes": 68977450,
+            "unique_inodes": 30,
+            "hardlinks": 112
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5256658944,
+            "cache_allocated_bytes": 4152250368,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9408966656,
+            "unique_inodes": 140
+          },
+          "ready_pfn_bytes": 1594732544,
+          "retired_pfn_bytes": 1336594432,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933392
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g11-hot-*.csv"
+          },
+          "gc_removed_bytes": 915040234,
+          "gc_reclaimed_bytes": 305430528,
+          "gc_passes": 226,
+          "gc_step_median_ns": 763258.5,
+          "gc_step_max_ns": 2168485,
+          "gc_live_root_hits": 148,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 12,
+          "fork_ns": 625310655,
+          "capture_ns": 134314298,
+          "prepare_ns": 65298977,
+          "save_ns": 68679574,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 45056,
+            "copied_bytes": 45056,
+            "live_bytes": 45056,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33660928,
+            "elapsed_ns": 10167125,
+            "sources_before": 13,
+            "sources_after": 13,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 4,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 734684,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1821829
+          },
+          "live_sources": 13,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            0,
+            32864,
+            65696,
+            656,
+            360,
+            104,
+            88,
+            80,
+            88,
+            88,
+            80,
+            88,
+            88
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33660928,
+            33648640,
+            348160,
+            196608,
+            65536,
+            57344,
+            53248,
+            61440,
+            57344,
+            53248,
+            57344,
+            57344
+          ],
+          "native_disk": {
+            "allocated_bytes": 68784128,
+            "logical_bytes": 68743954,
+            "unique_inodes": 30,
+            "hardlinks": 124
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5352382464,
+            "cache_allocated_bytes": 4152250368,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9504690176,
+            "unique_inodes": 145
+          },
+          "ready_pfn_bytes": 1693364224,
+          "retired_pfn_bytes": 1434247168,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933434
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g12-hot-*.csv"
+          },
+          "gc_removed_bytes": 1016942599,
+          "gc_reclaimed_bytes": 339488768,
+          "gc_passes": 246,
+          "gc_step_median_ns": 1251774.0,
+          "gc_step_max_ns": 2590750,
+          "gc_live_root_hits": 112,
+          "gc_binding_hits": 0
+        }
+      ],
+      "slot_budget": 24,
+      "gc_budget": 64,
+      "gc_interval_ms": 1000,
+      "quiet_interval_seconds": 3,
+      "write_semantics": "in-place overwrite of hot and alternating slots; retain one new 16 KiB file per generation",
+      "start_ns": 2648295348,
+      "base_source_inodes": [
+        [
+          64784,
+          3932734
+        ],
+        [
+          64784,
+          3932737
+        ]
+      ],
+      "tool_wall_seconds": 0.0,
+      "tool_cpu_seconds": 0,
+      "tool_command_count": 0,
+      "cgroup_memory_peak_bytes": 2330566656,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1693364224,
+      "file_cache_union_bytes": 83255296,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152250368,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288153600,
+        "unique_inodes": 47
+      },
+      "gc_passes": [],
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "final_drain_outside_measurement": {
+        "idle_passes": [
+          {
+            "gc_ns": 1546245,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1616070,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ],
+        "passes": [
+          {
+            "gc_ns": 1867649,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1546245,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1616070,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ]
+      },
+      "final_gc_unreclaimed_candidates": 0,
+      "disk_after_gc": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152283136,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288186368,
+        "unique_inodes": 49
+      },
+      "detail_field_counts": {
+        "observations": 24,
+        "capture_timings": 12,
+        "fork_intervals": 12
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "actions": [],
+      "fork_ns": [
+        524993205,
+        552621240,
+        581924336,
+        535753443,
+        607656043,
+        669525150,
+        592054007,
+        615272519,
+        640754521,
+        612738350,
+        634414410,
+        635074254
+      ],
+      "passed": true,
+      "variant": "compact",
+      "generation_count": 12,
+      "generations": [
+        {
+          "generation": 1,
+          "fork_ns": 524993205,
+          "capture_ns": 149471073,
+          "prepare_ns": 45700386,
+          "save_ns": 103443225,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 2,
+          "live_nodes": 2,
+          "source_sectors": [
+            8069080,
+            66312
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032
+          ],
+          "native_disk": {
+            "allocated_bytes": 34238464,
+            "logical_bytes": 34204348,
+            "unique_inodes": 14,
+            "hardlinks": 16
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4346626048,
+            "cache_allocated_bytes": 4152324096,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8499007488,
+            "unique_inodes": 78
+          },
+          "ready_pfn_bytes": 684908544,
+          "retired_pfn_bytes": 447414272,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932836
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g1-hot-*.csv"
+          },
+          "gc_removed_bytes": 7571,
+          "gc_reclaimed_bytes": 12288,
+          "gc_passes": 23,
+          "gc_step_median_ns": 172990,
+          "gc_step_max_ns": 795978,
+          "gc_live_root_hits": 495,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 2,
+          "fork_ns": 552621240,
+          "capture_ns": 113805593,
+          "prepare_ns": 42597741,
+          "save_ns": 70876157,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 3,
+          "live_nodes": 3,
+          "source_sectors": [
+            8068824,
+            33424,
+            66000
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288
+          ],
+          "native_disk": {
+            "allocated_bytes": 68161536,
+            "logical_bytes": 68125508,
+            "unique_inodes": 16,
+            "hardlinks": 22
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4484558848,
+            "cache_allocated_bytes": 4152324096,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8636940288,
+            "unique_inodes": 85
+          },
+          "ready_pfn_bytes": 782516224,
+          "retired_pfn_bytes": 556347392,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933021
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g2-hot-*.csv"
+          },
+          "gc_removed_bytes": 20100,
+          "gc_reclaimed_bytes": 36864,
+          "gc_passes": 44,
+          "gc_step_median_ns": 295588,
+          "gc_step_max_ns": 1456458,
+          "gc_live_root_hits": 471,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 3,
+          "fork_ns": 581924336,
+          "capture_ns": 130872612,
+          "prepare_ns": 66817165,
+          "save_ns": 63700235,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 335872,
+            "copied_bytes": 335872,
+            "live_bytes": 335872,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33964032,
+            "elapsed_ns": 13595069,
+            "sources_before": 4,
+            "sources_after": 4,
+            "nodes_before": 4,
+            "nodes_after": 4
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 96,
+            "drain_evicted_pages": 5,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 404245,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1305503
+          },
+          "live_sources": 4,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068824,
+            0,
+            33152,
+            65696,
+            656
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33804288,
+            33652736,
+            348160
+          ],
+          "native_disk": {
+            "allocated_bytes": 68337664,
+            "logical_bytes": 68304946,
+            "unique_inodes": 18,
+            "hardlinks": 26
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4571029504,
+            "cache_allocated_bytes": 4152324096,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8723410944,
+            "unique_inodes": 92
+          },
+          "ready_pfn_bytes": 895553536,
+          "retired_pfn_bytes": 632922112,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933075
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g3-hot-*.csv"
+          },
+          "gc_removed_bytes": 102581332,
+          "gc_reclaimed_bytes": 34258944,
+          "gc_passes": 63,
+          "gc_step_median_ns": 362108,
+          "gc_step_max_ns": 3178423,
+          "gc_live_root_hits": 329,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 4,
+          "fork_ns": 535753443,
+          "capture_ns": 122307836,
+          "prepare_ns": 56699707,
+          "save_ns": 65258863,
+          "compaction": {
+            "plan": {
+              "selected": [
+                2
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 188416,
+            "copied_bytes": 188416,
+            "live_bytes": 188416,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33804288,
+            "elapsed_ns": 11543306,
+            "sources_before": 5,
+            "sources_after": 5,
+            "nodes_before": 5,
+            "nodes_after": 5
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 564000,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1457451
+          },
+          "live_sources": 5,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            65720,
+            0,
+            32848,
+            656,
+            368
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            0,
+            33652736,
+            348160,
+            200704
+          ],
+          "native_disk": {
+            "allocated_bytes": 68460544,
+            "logical_bytes": 68425936,
+            "unique_inodes": 20,
+            "hardlinks": 32
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4664127488,
+            "cache_allocated_bytes": 4152324096,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8816508928,
+            "unique_inodes": 99
+          },
+          "ready_pfn_bytes": 996220928,
+          "retired_pfn_bytes": 754814976,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933102
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g4-hot-*.csv"
+          },
+          "gc_removed_bytes": 204355656,
+          "gc_reclaimed_bytes": 68210688,
+          "gc_passes": 84,
+          "gc_step_median_ns": 469889,
+          "gc_step_max_ns": 2354389,
+          "gc_live_root_hits": 303,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 5,
+          "fork_ns": 607656043,
+          "capture_ns": 132316277,
+          "prepare_ns": 65073522,
+          "save_ns": 66890094,
+          "compaction": {
+            "plan": {
+              "selected": [
+                3
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 40960,
+            "copied_bytes": 40960,
+            "live_bytes": 40960,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33652736,
+            "elapsed_ns": 11318670,
+            "sources_before": 6,
+            "sources_after": 6,
+            "nodes_before": 5,
+            "nodes_after": 6
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 450095,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1455840
+          },
+          "live_sources": 6,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            32856,
+            65720,
+            0,
+            656,
+            368,
+            80
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            33665024,
+            0,
+            348160,
+            200704,
+            53248
+          ],
+          "native_disk": {
+            "allocated_bytes": 68538368,
+            "logical_bytes": 68501764,
+            "unique_inodes": 22,
+            "hardlinks": 40
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4757278720,
+            "cache_allocated_bytes": 4152324096,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8909660160,
+            "unique_inodes": 106
+          },
+          "ready_pfn_bytes": 1094791168,
+          "retired_pfn_bytes": 839540736,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933227
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g5-hot-*.csv"
+          },
+          "gc_removed_bytes": 305826168,
+          "gc_reclaimed_bytes": 102064128,
+          "gc_passes": 103,
+          "gc_step_median_ns": 532531,
+          "gc_step_max_ns": 2405614,
+          "gc_live_root_hits": 233,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 6,
+          "fork_ns": 669525150,
+          "capture_ns": 122400589,
+          "prepare_ns": 55279506,
+          "save_ns": 66787675,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 45056,
+            "copied_bytes": 45056,
+            "live_bytes": 45056,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33660928,
+            "elapsed_ns": 10829957,
+            "sources_before": 7,
+            "sources_after": 7,
+            "nodes_before": 6,
+            "nodes_after": 6
+          },
+          "drain": {
+            "retired_bindings_released": 3,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 684851,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1623942
+          },
+          "live_sources": 7,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            0,
+            32848,
+            65728,
+            656,
+            368,
+            80,
+            88
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33665024,
+            33665024,
+            348160,
+            200704,
+            53248,
+            57344
+          ],
+          "native_disk": {
+            "allocated_bytes": 68567040,
+            "logical_bytes": 68535650,
+            "unique_inodes": 23,
+            "hardlinks": 47
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4849946624,
+            "cache_allocated_bytes": 4152324096,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9002328064,
+            "unique_inodes": 112
+          },
+          "ready_pfn_bytes": 1179963392,
+          "retired_pfn_bytes": 943976448,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933321
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g6-hot-*.csv"
+          },
+          "gc_removed_bytes": 407226735,
+          "gc_reclaimed_bytes": 135901184,
+          "gc_passes": 122,
+          "gc_step_median_ns": 595254,
+          "gc_step_max_ns": 2259760,
+          "gc_live_root_hits": 202,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 7,
+          "fork_ns": 592054007,
+          "capture_ns": 123631157,
+          "prepare_ns": 55724354,
+          "save_ns": 67562601,
+          "compaction": {
+            "plan": {
+              "selected": [
+                2
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 40960,
+            "copied_bytes": 40960,
+            "live_bytes": 40960,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33665024,
+            "elapsed_ns": 10674390,
+            "sources_before": 8,
+            "sources_after": 8,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 525900,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1486408
+          },
+          "live_sources": 8,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            65720,
+            0,
+            32856,
+            656,
+            368,
+            80,
+            88,
+            80
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            0,
+            33665024,
+            348160,
+            200704,
+            53248,
+            57344,
+            53248
+          ],
+          "native_disk": {
+            "allocated_bytes": 68595712,
+            "logical_bytes": 68562360,
+            "unique_inodes": 25,
+            "hardlinks": 58
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4946272256,
+            "cache_allocated_bytes": 4152324096,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9098653696,
+            "unique_inodes": 119
+          },
+          "ready_pfn_bytes": 1282555904,
+          "retired_pfn_bytes": 1038458880,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933378
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g7-hot-*.csv"
+          },
+          "gc_removed_bytes": 508723563,
+          "gc_reclaimed_bytes": 169762816,
+          "gc_passes": 142,
+          "gc_step_median_ns": 629600.0,
+          "gc_step_max_ns": 2288580,
+          "gc_live_root_hits": 196,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 8,
+          "fork_ns": 615272519,
+          "capture_ns": 126321653,
+          "prepare_ns": 57995767,
+          "save_ns": 67984899,
+          "compaction": {
+            "plan": {
+              "selected": [
+                3
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 45056,
+            "copied_bytes": 45056,
+            "live_bytes": 45056,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33665024,
+            "elapsed_ns": 10941594,
+            "sources_before": 9,
+            "sources_after": 9,
+            "nodes_before": 6,
+            "nodes_after": 6
+          },
+          "drain": {
+            "retired_bindings_released": 4,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 560455,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1520019
+          },
+          "live_sources": 9,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            32848,
+            65728,
+            0,
+            656,
+            368,
+            80,
+            88,
+            80,
+            88
+          ],
+          "source_bytes": [
+            4131758080,
+            33660928,
+            33669120,
+            0,
+            348160,
+            200704,
+            53248,
+            57344,
+            53248,
+            57344
+          ],
+          "native_disk": {
+            "allocated_bytes": 68775936,
+            "logical_bytes": 68738604,
+            "unique_inodes": 25,
+            "hardlinks": 64
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5041242112,
+            "cache_allocated_bytes": 4152328192,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9193627648,
+            "unique_inodes": 124
+          },
+          "ready_pfn_bytes": 1384685568,
+          "retired_pfn_bytes": 1118216192,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933411
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g8-hot-*.csv"
+          },
+          "gc_removed_bytes": 610124816,
+          "gc_reclaimed_bytes": 203603968,
+          "gc_passes": 162,
+          "gc_step_median_ns": 678784.0,
+          "gc_step_max_ns": 2371477,
+          "gc_live_root_hits": 161,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 9,
+          "fork_ns": 640754521,
+          "capture_ns": 124156130,
+          "prepare_ns": 55134170,
+          "save_ns": 68655737,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 40960,
+            "copied_bytes": 40960,
+            "live_bytes": 40960,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33660928,
+            "elapsed_ns": 10876783,
+            "sources_before": 10,
+            "sources_after": 10,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 573759,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1707516
+          },
+          "live_sources": 10,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            0,
+            32856,
+            65720,
+            656,
+            368,
+            80,
+            88,
+            80,
+            88,
+            80
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33669120,
+            33660928,
+            348160,
+            200704,
+            53248,
+            57344,
+            53248,
+            57344,
+            53248
+          ],
+          "native_disk": {
+            "allocated_bytes": 68837376,
+            "logical_bytes": 68806226,
+            "unique_inodes": 27,
+            "hardlinks": 77
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5135499264,
+            "cache_allocated_bytes": 4152328192,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9287884800,
+            "unique_inodes": 131
+          },
+          "ready_pfn_bytes": 1464070144,
+          "retired_pfn_bytes": 1223024640,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933465
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g9-hot-*.csv"
+          },
+          "gc_removed_bytes": 711462166,
+          "gc_reclaimed_bytes": 237420544,
+          "gc_passes": 182,
+          "gc_step_median_ns": 742116.0,
+          "gc_step_max_ns": 2154225,
+          "gc_live_root_hits": 153,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 10,
+          "fork_ns": 612738350,
+          "capture_ns": 121648436,
+          "prepare_ns": 57090707,
+          "save_ns": 64235071,
+          "compaction": {
+            "plan": {
+              "selected": [
+                2
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 45056,
+            "copied_bytes": 45056,
+            "live_bytes": 45056,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33669120,
+            "elapsed_ns": 10502962,
+            "sources_before": 11,
+            "sources_after": 11,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 3,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 11,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 678442,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1736842
+          },
+          "live_sources": 11,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            65720,
+            0,
+            32848,
+            656,
+            368,
+            80,
+            88,
+            80,
+            88,
+            80,
+            88
+          ],
+          "source_bytes": [
+            4131758080,
+            33665024,
+            0,
+            33660928,
+            348160,
+            200704,
+            53248,
+            57344,
+            53248,
+            57344,
+            53248,
+            57344
+          ],
+          "native_disk": {
+            "allocated_bytes": 68816896,
+            "logical_bytes": 68782740,
+            "unique_inodes": 28,
+            "hardlinks": 89
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5221314560,
+            "cache_allocated_bytes": 4152328192,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9373700096,
+            "unique_inodes": 137
+          },
+          "ready_pfn_bytes": 1555968000,
+          "retired_pfn_bytes": 1300455424,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933498
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g10-hot-*.csv"
+          },
+          "gc_removed_bytes": 813197150,
+          "gc_reclaimed_bytes": 271376384,
+          "gc_passes": 204,
+          "gc_step_median_ns": 755492.5,
+          "gc_step_max_ns": 2313852,
+          "gc_live_root_hits": 161,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 11,
+          "fork_ns": 634414410,
+          "capture_ns": 133115589,
+          "prepare_ns": 64600574,
+          "save_ns": 68145908,
+          "compaction": {
+            "plan": {
+              "selected": [
+                3
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 40960,
+            "copied_bytes": 40960,
+            "live_bytes": 40960,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33660928,
+            "elapsed_ns": 10663959,
+            "sources_before": 12,
+            "sources_after": 12,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 3,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 923372,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 2002531
+          },
+          "live_sources": 12,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            32848,
+            65728,
+            0,
+            656,
+            368,
+            80,
+            88,
+            80,
+            88,
+            80,
+            88,
+            80
+          ],
+          "source_bytes": [
+            4131758080,
+            33665024,
+            33665024,
+            0,
+            348160,
+            200704,
+            53248,
+            57344,
+            53248,
+            57344,
+            53248,
+            57344,
+            53248
+          ],
+          "native_disk": {
+            "allocated_bytes": 68878336,
+            "logical_bytes": 68837094,
+            "unique_inodes": 29,
+            "hardlinks": 102
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5314064384,
+            "cache_allocated_bytes": 4152328192,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9466449920,
+            "unique_inodes": 143
+          },
+          "ready_pfn_bytes": 1661448192,
+          "retired_pfn_bytes": 1396809728,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933553
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g11-hot-*.csv"
+          },
+          "gc_removed_bytes": 914573476,
+          "gc_reclaimed_bytes": 305209344,
+          "gc_passes": 227,
+          "gc_step_median_ns": 759865,
+          "gc_step_max_ns": 2244192,
+          "gc_live_root_hits": 158,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 12,
+          "fork_ns": 635074254,
+          "capture_ns": 138813541,
+          "prepare_ns": 76329489,
+          "save_ns": 62136907,
+          "compaction": {
+            "plan": {
+              "selected": [
+                1
+              ],
+              "repack_nodes": false,
+              "reason": "low-liveness"
+            },
+            "read_bytes": 40960,
+            "copied_bytes": 40960,
+            "live_bytes": 40960,
+            "zero_bytes": 0,
+            "retired_file_bytes": 33665024,
+            "elapsed_ns": 10871581,
+            "sources_before": 13,
+            "sources_after": 13,
+            "nodes_before": 6,
+            "nodes_after": 7
+          },
+          "drain": {
+            "retired_bindings_released": 3,
+            "pinned_retired_bindings": [],
+            "drain_visited": 97,
+            "drain_evicted_pages": 10,
+            "drain_skipped_pinned": 0,
+            "drain_skipped_dirty": 0,
+            "drain_catalogs": 1,
+            "drain_ioctl_ns": 658492,
+            "drain_passes": 1,
+            "drain_skipped_mlocked_mappings": 0,
+            "drain_ns": 1790599
+          },
+          "live_sources": 13,
+          "live_nodes": 7,
+          "source_sectors": [
+            8068824,
+            0,
+            32856,
+            65720,
+            656,
+            368,
+            80,
+            88,
+            80,
+            88,
+            80,
+            88,
+            80,
+            80
+          ],
+          "source_bytes": [
+            4131758080,
+            0,
+            33665024,
+            33669120,
+            348160,
+            200704,
+            53248,
+            57344,
+            53248,
+            57344,
+            53248,
+            57344,
+            53248,
+            53248
+          ],
+          "native_disk": {
+            "allocated_bytes": 69087232,
+            "logical_bytes": 69047094,
+            "unique_inodes": 30,
+            "hardlinks": 116
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5393154048,
+            "cache_allocated_bytes": 4152328192,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9545539584,
+            "unique_inodes": 149
+          },
+          "ready_pfn_bytes": 1731256320,
+          "retired_pfn_bytes": 1481945088,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933573
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g12-hot-*.csv"
+          },
+          "gc_removed_bytes": 1016069481,
+          "gc_reclaimed_bytes": 339091456,
+          "gc_passes": 249,
+          "gc_step_median_ns": 804900.0,
+          "gc_step_max_ns": 2636264,
+          "gc_live_root_hits": 148,
+          "gc_binding_hits": 0
+        }
+      ],
+      "slot_budget": 24,
+      "gc_budget": 64,
+      "gc_interval_ms": 1000,
+      "quiet_interval_seconds": 3,
+      "write_semantics": "in-place overwrite of hot and alternating slots; retain one new 16 KiB file per generation",
+      "start_ns": 2600579695,
+      "base_source_inodes": [
+        [
+          64784,
+          3932734
+        ],
+        [
+          64784,
+          3932737
+        ]
+      ],
+      "tool_wall_seconds": 0.0,
+      "tool_cpu_seconds": 0,
+      "tool_command_count": 0,
+      "cgroup_memory_peak_bytes": 2376863744,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1731256320,
+      "file_cache_union_bytes": 83353600,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152328192,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288231424,
+        "unique_inodes": 51
+      },
+      "gc_passes": [],
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "final_drain_outside_measurement": {
+        "idle_passes": [
+          {
+            "gc_ns": 1549408,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1415701,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ],
+        "passes": [
+          {
+            "gc_ns": 1887733,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1549408,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1415701,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ]
+      },
+      "final_gc_unreclaimed_candidates": 0,
+      "disk_after_gc": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152360960,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288264192,
+        "unique_inodes": 53
+      },
+      "detail_field_counts": {
+        "observations": 24,
+        "capture_timings": 12,
+        "fork_intervals": 12
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "actions": [],
+      "fork_ns": [
+        534118848,
+        564670918,
+        581677520,
+        595949460,
+        564407469,
+        630404826,
+        607675379,
+        601421452,
+        581440044,
+        686216029,
+        608628515,
+        593490755
+      ],
+      "passed": true,
+      "variant": "gc",
+      "generation_count": 12,
+      "generations": [
+        {
+          "generation": 1,
+          "fork_ns": 534118848,
+          "capture_ns": 152184149,
+          "prepare_ns": 48232595,
+          "save_ns": 103593627,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 2,
+          "live_nodes": 2,
+          "source_sectors": [
+            8069080,
+            66312
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032
+          ],
+          "native_disk": {
+            "allocated_bytes": 34230272,
+            "logical_bytes": 34200256,
+            "unique_inodes": 14,
+            "hardlinks": 16
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4346707968,
+            "cache_allocated_bytes": 4152389632,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8499154944,
+            "unique_inodes": 78
+          },
+          "ready_pfn_bytes": 685830144,
+          "retired_pfn_bytes": 433430528,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932840
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g1-hot-*.csv"
+          },
+          "gc_removed_bytes": 7555,
+          "gc_reclaimed_bytes": 12288,
+          "gc_passes": 22,
+          "gc_step_median_ns": 169779.0,
+          "gc_step_max_ns": 755120,
+          "gc_live_root_hits": 471,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 2,
+          "fork_ns": 564670918,
+          "capture_ns": 125815387,
+          "prepare_ns": 62546822,
+          "save_ns": 62928085,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 3,
+          "live_nodes": 3,
+          "source_sectors": [
+            8068824,
+            33424,
+            65992
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288
+          ],
+          "native_disk": {
+            "allocated_bytes": 68227072,
+            "logical_bytes": 68195142,
+            "unique_inodes": 16,
+            "hardlinks": 22
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4468535296,
+            "cache_allocated_bytes": 4152389632,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8620982272,
+            "unique_inodes": 85
+          },
+          "ready_pfn_bytes": 769740800,
+          "retired_pfn_bytes": 550092800,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933142
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g2-hot-*.csv"
+          },
+          "gc_removed_bytes": 22518,
+          "gc_reclaimed_bytes": 40960,
+          "gc_passes": 43,
+          "gc_step_median_ns": 263051,
+          "gc_step_max_ns": 1473715,
+          "gc_live_root_hits": 479,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 3,
+          "fork_ns": 581677520,
+          "capture_ns": 115910912,
+          "prepare_ns": 53524540,
+          "save_ns": 62064487,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 4,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068824,
+            656,
+            33144,
+            65696
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 102064128,
+            "logical_bytes": 102030262,
+            "unique_inodes": 18,
+            "hardlinks": 30
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4588384256,
+            "cache_allocated_bytes": 4152389632,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8740831232,
+            "unique_inodes": 92
+          },
+          "ready_pfn_bytes": 855035904,
+          "retired_pfn_bytes": 659423232,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933190
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g3-hot-*.csv"
+          },
+          "gc_removed_bytes": 42524,
+          "gc_reclaimed_bytes": 77824,
+          "gc_passes": 64,
+          "gc_step_median_ns": 380888,
+          "gc_step_max_ns": 1649778,
+          "gc_live_root_hits": 356,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 4,
+          "fork_ns": 595949460,
+          "capture_ns": 108967715,
+          "prepare_ns": 44302408,
+          "save_ns": 64329318,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 5,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            32864,
+            65696
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640
+          ],
+          "native_disk": {
+            "allocated_bytes": 135794688,
+            "logical_bytes": 135758922,
+            "unique_inodes": 20,
+            "hardlinks": 40
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4713721856,
+            "cache_allocated_bytes": 4152389632,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8866168832,
+            "unique_inodes": 99
+          },
+          "ready_pfn_bytes": 969043968,
+          "retired_pfn_bytes": 754434048,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933264
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g4-hot-*.csv"
+          },
+          "gc_removed_bytes": 57706,
+          "gc_reclaimed_bytes": 106496,
+          "gc_passes": 84,
+          "gc_step_median_ns": 439802.0,
+          "gc_step_max_ns": 1685807,
+          "gc_live_root_hits": 290,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 5,
+          "fork_ns": 564407469,
+          "capture_ns": 114033761,
+          "prepare_ns": 44923747,
+          "save_ns": 68783090,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 6,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 169349120,
+            "logical_bytes": 169314456,
+            "unique_inodes": 21,
+            "hardlinks": 48
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4845068288,
+            "cache_allocated_bytes": 4152389632,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8997515264,
+            "unique_inodes": 105
+          },
+          "ready_pfn_bytes": 1104494592,
+          "retired_pfn_bytes": 862232576,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933382
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g5-hot-*.csv"
+          },
+          "gc_removed_bytes": 602002,
+          "gc_reclaimed_bytes": 311296,
+          "gc_passes": 104,
+          "gc_step_median_ns": 493012.5,
+          "gc_step_max_ns": 1773093,
+          "gc_live_root_hits": 242,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 6,
+          "fork_ns": 630404826,
+          "capture_ns": 115655273,
+          "prepare_ns": 52983671,
+          "save_ns": 62294406,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 7,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 203157504,
+            "logical_bytes": 203125006,
+            "unique_inodes": 23,
+            "hardlinks": 61
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4964106240,
+            "cache_allocated_bytes": 4152389632,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9116553216,
+            "unique_inodes": 112
+          },
+          "ready_pfn_bytes": 1209769984,
+          "retired_pfn_bytes": 979853312,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933459
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g6-hot-*.csv"
+          },
+          "gc_removed_bytes": 621873,
+          "gc_reclaimed_bytes": 344064,
+          "gc_passes": 125,
+          "gc_step_median_ns": 584228,
+          "gc_step_max_ns": 1708736,
+          "gc_live_root_hits": 228,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 7,
+          "fork_ns": 607675379,
+          "capture_ns": 109818315,
+          "prepare_ns": 40466621,
+          "save_ns": 69027274,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 8,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            80,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928,
+            33665024,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 236822528,
+            "logical_bytes": 236791160,
+            "unique_inodes": 24,
+            "hardlinks": 72
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5094391808,
+            "cache_allocated_bytes": 4152389632,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9246838784,
+            "unique_inodes": 118
+          },
+          "ready_pfn_bytes": 1336336384,
+          "retired_pfn_bytes": 1079832576,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933520
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g7-hot-*.csv"
+          },
+          "gc_removed_bytes": 873003,
+          "gc_reclaimed_bytes": 450560,
+          "gc_passes": 145,
+          "gc_step_median_ns": 604561.5,
+          "gc_step_max_ns": 1430244,
+          "gc_live_root_hits": 191,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 8,
+          "fork_ns": 601421452,
+          "capture_ns": 103779022,
+          "prepare_ns": 40917604,
+          "save_ns": 62510795,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 9,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            80,
+            80,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928,
+            33665024,
+            33660928,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 270434304,
+            "logical_bytes": 270399940,
+            "unique_inodes": 25,
+            "hardlinks": 84
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5212602368,
+            "cache_allocated_bytes": 4152393728,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9365053440,
+            "unique_inodes": 124
+          },
+          "ready_pfn_bytes": 1432010752,
+          "retired_pfn_bytes": 1188696064,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933563
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g8-hot-*.csv"
+          },
+          "gc_removed_bytes": 1322138,
+          "gc_reclaimed_bytes": 622592,
+          "gc_passes": 165,
+          "gc_step_median_ns": 672699.0,
+          "gc_step_max_ns": 1466628,
+          "gc_live_root_hits": 170,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 9,
+          "fork_ns": 581440044,
+          "capture_ns": 112133832,
+          "prepare_ns": 41545633,
+          "save_ns": 70246377,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 10,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            80,
+            80,
+            80,
+            80,
+            32864,
+            65696
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928,
+            33665024,
+            33660928,
+            33660928,
+            33648640
+          ],
+          "native_disk": {
+            "allocated_bytes": 303988736,
+            "logical_bytes": 303954424,
+            "unique_inodes": 25,
+            "hardlinks": 90
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5345701888,
+            "cache_allocated_bytes": 4152393728,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9498152960,
+            "unique_inodes": 129
+          },
+          "ready_pfn_bytes": 1562652672,
+          "retired_pfn_bytes": 1316208640,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933604
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g9-hot-*.csv"
+          },
+          "gc_removed_bytes": 2004544,
+          "gc_reclaimed_bytes": 806912,
+          "gc_passes": 188,
+          "gc_step_median_ns": 720550,
+          "gc_step_max_ns": 1499880,
+          "gc_live_root_hits": 183,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 10,
+          "fork_ns": 686216029,
+          "capture_ns": 111654259,
+          "prepare_ns": 47112878,
+          "save_ns": 64206758,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 11,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            80,
+            80,
+            80,
+            80,
+            80,
+            32840,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928,
+            33665024,
+            33660928,
+            33660928,
+            33648640,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 337760256,
+            "logical_bytes": 337722926,
+            "unique_inodes": 26,
+            "hardlinks": 103
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5465260032,
+            "cache_allocated_bytes": 4152393728,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9617711104,
+            "unique_inodes": 135
+          },
+          "ready_pfn_bytes": 1657556992,
+          "retired_pfn_bytes": 1405349888,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933663
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g10-hot-*.csv"
+          },
+          "gc_removed_bytes": 2298832,
+          "gc_reclaimed_bytes": 933888,
+          "gc_passes": 210,
+          "gc_step_median_ns": 759820.0,
+          "gc_step_max_ns": 1529162,
+          "gc_live_root_hits": 154,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 11,
+          "fork_ns": 608628515,
+          "capture_ns": 109154835,
+          "prepare_ns": 41378641,
+          "save_ns": 67406240,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 12,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            80,
+            80,
+            80,
+            80,
+            80,
+            72,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928,
+            33665024,
+            33660928,
+            33660928,
+            33648640,
+            33665024,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 371503104,
+            "logical_bytes": 371459742,
+            "unique_inodes": 28,
+            "hardlinks": 121
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5591916544,
+            "cache_allocated_bytes": 4152393728,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9744367616,
+            "unique_inodes": 142
+          },
+          "ready_pfn_bytes": 1763291136,
+          "retired_pfn_bytes": 1511948288,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933697
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g11-hot-*.csv"
+          },
+          "gc_removed_bytes": 2318427,
+          "gc_reclaimed_bytes": 966656,
+          "gc_passes": 233,
+          "gc_step_median_ns": 700817,
+          "gc_step_max_ns": 1487955,
+          "gc_live_root_hits": 153,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 12,
+          "fork_ns": 593490755,
+          "capture_ns": 115381774,
+          "prepare_ns": 46172532,
+          "save_ns": 68847782,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 13,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068824,
+            656,
+            360,
+            80,
+            80,
+            80,
+            80,
+            80,
+            80,
+            72,
+            80,
+            32848,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33804288,
+            33656832,
+            33648640,
+            33660928,
+            33665024,
+            33660928,
+            33660928,
+            33648640,
+            33665024,
+            33660928,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 405065728,
+            "logical_bytes": 405018374,
+            "unique_inodes": 28,
+            "hardlinks": 134
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5723742208,
+            "cache_allocated_bytes": 4152393728,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9876193280,
+            "unique_inodes": 147
+          },
+          "ready_pfn_bytes": 1888477184,
+          "retired_pfn_bytes": 1649696768,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933726
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g12-hot-*.csv"
+          },
+          "gc_removed_bytes": 3067358,
+          "gc_reclaimed_bytes": 1273856,
+          "gc_passes": 256,
+          "gc_step_median_ns": 722941,
+          "gc_step_max_ns": 1644036,
+          "gc_live_root_hits": 145,
+          "gc_binding_hits": 0
+        }
+      ],
+      "slot_budget": 24,
+      "gc_budget": 64,
+      "gc_interval_ms": 1000,
+      "quiet_interval_seconds": 3,
+      "write_semantics": "in-place overwrite of hot and alternating slots; retain one new 16 KiB file per generation",
+      "start_ns": 2684731032,
+      "base_source_inodes": [
+        [
+          64784,
+          3932734
+        ],
+        [
+          64784,
+          3932737
+        ]
+      ],
+      "tool_wall_seconds": 0.0,
+      "tool_cpu_seconds": 0,
+      "tool_command_count": 0,
+      "cgroup_memory_peak_bytes": 2543005696,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1888477184,
+      "file_cache_union_bytes": 233558016,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152393728,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288296960,
+        "unique_inodes": 51
+      },
+      "gc_passes": [],
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "final_drain_outside_measurement": {
+        "idle_passes": [
+          {
+            "gc_ns": 1498577,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1476790,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ],
+        "passes": [
+          {
+            "gc_ns": 1984018,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1498577,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1476790,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ]
+      },
+      "final_gc_unreclaimed_candidates": 0,
+      "disk_after_gc": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152426496,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288329728,
+        "unique_inodes": 53
+      },
+      "detail_field_counts": {
+        "observations": 24,
+        "capture_timings": 12,
+        "fork_intervals": 12
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "actions": [],
+      "fork_ns": [
+        547354604,
+        574367474,
+        603797772,
+        553605454,
+        596166938,
+        557422237,
+        655241466,
+        608954017,
+        609102054,
+        677095094,
+        627042043,
+        608131939
+      ],
+      "passed": true,
+      "variant": "off",
+      "generation_count": 12,
+      "generations": [
+        {
+          "generation": 1,
+          "fork_ns": 547354604,
+          "capture_ns": 161105738,
+          "prepare_ns": 50933157,
+          "save_ns": 109824786,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 2,
+          "live_nodes": 2,
+          "source_sectors": [
+            8069080,
+            66312
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032
+          ],
+          "native_disk": {
+            "allocated_bytes": 34226176,
+            "logical_bytes": 34196156,
+            "unique_inodes": 14,
+            "hardlinks": 16
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4358197248,
+            "cache_allocated_bytes": 4152467456,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8510722048,
+            "unique_inodes": 82
+          },
+          "ready_pfn_bytes": 730103808,
+          "retired_pfn_bytes": 445251584,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3932948
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g1-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 2,
+          "fork_ns": 574367474,
+          "capture_ns": 109438119,
+          "prepare_ns": 47337402,
+          "save_ns": 61769310,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 3,
+          "live_nodes": 3,
+          "source_sectors": [
+            8068816,
+            33432,
+            66000
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384
+          ],
+          "native_disk": {
+            "allocated_bytes": 68231168,
+            "logical_bytes": 68192430,
+            "unique_inodes": 19,
+            "hardlinks": 25
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4479811584,
+            "cache_allocated_bytes": 4152467456,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8632336384,
+            "unique_inodes": 92
+          },
+          "ready_pfn_bytes": 761827328,
+          "retired_pfn_bytes": 549842944,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933351
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g2-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 3,
+          "fork_ns": 603797772,
+          "capture_ns": 109360136,
+          "prepare_ns": 46747455,
+          "save_ns": 62284147,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 4,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068816,
+            664,
+            33160,
+            65696
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832
+          ],
+          "native_disk": {
+            "allocated_bytes": 102060032,
+            "logical_bytes": 102009660,
+            "unique_inodes": 24,
+            "hardlinks": 36
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4596363264,
+            "cache_allocated_bytes": 4152467456,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8748888064,
+            "unique_inodes": 102
+          },
+          "ready_pfn_bytes": 892317696,
+          "retired_pfn_bytes": 660344832,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933419
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g3-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 4,
+          "fork_ns": 553605454,
+          "capture_ns": 112935390,
+          "prepare_ns": 48599962,
+          "save_ns": 63962431,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 5,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068816,
+            664,
+            376,
+            32856,
+            65712
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 135921664,
+            "logical_bytes": 135863979,
+            "unique_inodes": 29,
+            "hardlinks": 47
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4718563328,
+            "cache_allocated_bytes": 4152467456,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8871088128,
+            "unique_inodes": 112
+          },
+          "ready_pfn_bytes": 995418112,
+          "retired_pfn_bytes": 769060864,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933494
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g4-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 5,
+          "fork_ns": 596166938,
+          "capture_ns": 110388525,
+          "prepare_ns": 45343165,
+          "save_ns": 64715477,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 6,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068816,
+            664,
+            376,
+            88,
+            32856,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120
+          ],
+          "native_disk": {
+            "allocated_bytes": 169783296,
+            "logical_bytes": 169719874,
+            "unique_inodes": 34,
+            "hardlinks": 61
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4840755200,
+            "cache_allocated_bytes": 4152467456,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 8993280000,
+            "unique_inodes": 122
+          },
+          "ready_pfn_bytes": 1113354240,
+          "retired_pfn_bytes": 859172864,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933586
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g5-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 6,
+          "fork_ns": 557422237,
+          "capture_ns": 119180633,
+          "prepare_ns": 50208421,
+          "save_ns": 68657690,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 7,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068816,
+            664,
+            376,
+            88,
+            88,
+            32856,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120,
+            33673216
+          ],
+          "native_disk": {
+            "allocated_bytes": 203726848,
+            "logical_bytes": 203657926,
+            "unique_inodes": 39,
+            "hardlinks": 75
+          },
+          "total_disk": {
+            "work_allocated_bytes": 4971237376,
+            "cache_allocated_bytes": 4152467456,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9123762176,
+            "unique_inodes": 132
+          },
+          "ready_pfn_bytes": 1230757888,
+          "retired_pfn_bytes": 982126592,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933663
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g6-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 7,
+          "fork_ns": 655241466,
+          "capture_ns": 110671238,
+          "prepare_ns": 48938573,
+          "save_ns": 61404715,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 2,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 8,
+          "live_nodes": 4,
+          "source_sectors": [
+            8068816,
+            664,
+            376,
+            88,
+            88,
+            88,
+            32856,
+            65728
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120,
+            33673216,
+            33669120
+          ],
+          "native_disk": {
+            "allocated_bytes": 237613056,
+            "logical_bytes": 237534053,
+            "unique_inodes": 44,
+            "hardlinks": 88
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5084581888,
+            "cache_allocated_bytes": 4152467456,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9237106688,
+            "unique_inodes": 142
+          },
+          "ready_pfn_bytes": 1312174080,
+          "retired_pfn_bytes": 1070538752,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933701
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g7-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 8,
+          "fork_ns": 608954017,
+          "capture_ns": 113084364,
+          "prepare_ns": 43264766,
+          "save_ns": 69482833,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 9,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068816,
+            656,
+            368,
+            88,
+            88,
+            88,
+            88,
+            32872,
+            65728
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120,
+            33673216,
+            33669120,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 271376384,
+            "logical_bytes": 271293537,
+            "unique_inodes": 49,
+            "hardlinks": 105
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5215805440,
+            "cache_allocated_bytes": 4152471552,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9368334336,
+            "unique_inodes": 152
+          },
+          "ready_pfn_bytes": 1451851776,
+          "retired_pfn_bytes": 1191518208,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933759
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g8-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 9,
+          "fork_ns": 609102054,
+          "capture_ns": 105988503,
+          "prepare_ns": 48283592,
+          "save_ns": 57321061,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 10,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068816,
+            656,
+            368,
+            88,
+            88,
+            88,
+            88,
+            96,
+            32872,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120,
+            33673216,
+            33669120,
+            33665024,
+            33669120
+          ],
+          "native_disk": {
+            "allocated_bytes": 305250304,
+            "logical_bytes": 305159678,
+            "unique_inodes": 54,
+            "hardlinks": 122
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5322051584,
+            "cache_allocated_bytes": 4152471552,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9474580480,
+            "unique_inodes": 162
+          },
+          "ready_pfn_bytes": 1514369024,
+          "retired_pfn_bytes": 1297489920,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933806
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g9-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 10,
+          "fork_ns": 677095094,
+          "capture_ns": 108950288,
+          "prepare_ns": 44950773,
+          "save_ns": 63643876,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 11,
+          "live_nodes": 5,
+          "source_sectors": [
+            8068816,
+            656,
+            368,
+            88,
+            88,
+            88,
+            88,
+            96,
+            104,
+            32856,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120,
+            33673216,
+            33669120,
+            33665024,
+            33669120,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 339107840,
+            "logical_bytes": 339005944,
+            "unique_inodes": 59,
+            "hardlinks": 140
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5441748992,
+            "cache_allocated_bytes": 4152471552,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9594277888,
+            "unique_inodes": 172
+          },
+          "ready_pfn_bytes": 1614204928,
+          "retired_pfn_bytes": 1374920704,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933850
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g10-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 11,
+          "fork_ns": 627042043,
+          "capture_ns": 101033583,
+          "prepare_ns": 44436841,
+          "save_ns": 56218754,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 0,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 12,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068816,
+            656,
+            368,
+            88,
+            88,
+            88,
+            88,
+            96,
+            104,
+            88,
+            32856,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120,
+            33673216,
+            33669120,
+            33665024,
+            33669120,
+            33665024,
+            33665024
+          ],
+          "native_disk": {
+            "allocated_bytes": 372953088,
+            "logical_bytes": 372837516,
+            "unique_inodes": 64,
+            "hardlinks": 161
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5543944192,
+            "cache_allocated_bytes": 4152471552,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9696473088,
+            "unique_inodes": 182
+          },
+          "ready_pfn_bytes": 1697574912,
+          "retired_pfn_bytes": 1475944448,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933905
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g11-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        },
+        {
+          "generation": 12,
+          "fork_ns": 608131939,
+          "capture_ns": 111066635,
+          "prepare_ns": 40081673,
+          "save_ns": 70648695,
+          "compaction": null,
+          "drain": {
+            "retired_bindings_released": 1,
+            "pinned_retired_bindings": []
+          },
+          "live_sources": 13,
+          "live_nodes": 6,
+          "source_sectors": [
+            8068816,
+            656,
+            368,
+            88,
+            88,
+            88,
+            88,
+            96,
+            104,
+            88,
+            88,
+            32856,
+            65720
+          ],
+          "source_bytes": [
+            4131758080,
+            33964032,
+            33808384,
+            33656832,
+            33665024,
+            33669120,
+            33673216,
+            33669120,
+            33665024,
+            33669120,
+            33665024,
+            33665024,
+            33660928
+          ],
+          "native_disk": {
+            "allocated_bytes": 406749184,
+            "logical_bytes": 406620113,
+            "unique_inodes": 69,
+            "hardlinks": 182
+          },
+          "total_disk": {
+            "work_allocated_bytes": 5677223936,
+            "cache_allocated_bytes": 4152471552,
+            "native_base_allocated_bytes": 57344,
+            "total_allocated_bytes": 9829752832,
+            "unique_inodes": 192
+          },
+          "ready_pfn_bytes": 1842192384,
+          "retired_pfn_bytes": 1602375680,
+          "sharing": {
+            "pages": 4096,
+            "shared_pages": 4096,
+            "source_inodes": [
+              [
+                64784,
+                3933941
+              ]
+            ],
+            "pfn_union_bytes": 16777216,
+            "evidence": "g12-hot-*.csv"
+          },
+          "gc_removed_bytes": 0,
+          "gc_reclaimed_bytes": 0,
+          "gc_passes": 0,
+          "gc_step_median_ns": 0,
+          "gc_step_max_ns": 0,
+          "gc_live_root_hits": 0,
+          "gc_binding_hits": 0
+        }
+      ],
+      "slot_budget": 24,
+      "gc_budget": 64,
+      "gc_interval_ms": 1000,
+      "quiet_interval_seconds": 3,
+      "write_semantics": "in-place overwrite of hot and alternating slots; retain one new 16 KiB file per generation",
+      "start_ns": 2641905240,
+      "base_source_inodes": [
+        [
+          64784,
+          3932734
+        ],
+        [
+          64784,
+          3932737
+        ]
+      ],
+      "tool_wall_seconds": 0.0,
+      "tool_cpu_seconds": 0,
+      "tool_command_count": 0,
+      "cgroup_memory_peak_bytes": 2491170816,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 1842192384,
+      "file_cache_union_bytes": 233848832,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152471552,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288374784,
+        "unique_inodes": 55
+      },
+      "gc_passes": [],
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "final_drain_outside_measurement": {
+        "idle_passes": [
+          {
+            "gc_ns": 1407113,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1454636,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ],
+        "passes": [
+          {
+            "gc_ns": 26303268,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1407113,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          },
+          {
+            "gc_ns": 1454636,
+            "collected": 0,
+            "freed_bytes": 0,
+            "retained_reasons": {
+              "rooted": 2
+            }
+          }
+        ]
+      },
+      "final_gc_unreclaimed_candidates": 0,
+      "disk_after_gc": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152504320,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288407552,
+        "unique_inodes": 57
+      },
+      "detail_field_counts": {
+        "observations": 24,
+        "capture_timings": 12,
+        "fork_intervals": 12
+      }
+    }
+  ],
+  "host": "owned nested KVM host with IDAX source mapping",
+  "detail_report": "runs/lab-20261207-094303/p4-lab-full.json",
+  "detail_note": "Repeated observation/capture arrays remain unmodified in detail_report."
+}

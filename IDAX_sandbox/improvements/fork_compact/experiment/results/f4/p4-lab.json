@@ -1,0 +1,7 @@
+{
+  "phase": "F4",
+  "passed": false,
+  "run": "improvements/fork_compact/experiment/results/f4/runs/lab-20261207-083459/results/runs/f4-20261207-083518",
+  "runs": [],
+  "host": "owned nested KVM host with IDAX source mapping"
+}

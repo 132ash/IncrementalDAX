@@ -32,7 +32,10 @@ def main():
     #[config(default = false)]
     pub body_direct_io: bool,''')
     edit('src/setup/deps.rs','"ioEngine": 0,','"ioEngine": if app_config.ublk.overlaybd.body_direct_io {2} else {0},')
-    edit(base+'mod.rs','mod config;','mod config;\npub(crate) mod idax;')
+    edit(base+'mod.rs','mod config;','mod config;\npub(crate) mod idax;\npub(crate) mod native_gc;')
+    edit(base+'config.rs','    pub(super) managed_snapshot_root: Option<Arc<PersistentSnapshotRootGuard>>,','''    pub(super) managed_snapshot_root: Option<Arc<PersistentSnapshotRootGuard>>,
+    #[serde(skip)]
+    pub(super) native_bundle: Option<Arc<super::native_gc::BundleGuard>>,''')
     edit('src/cfg.rs','pub struct FirecrackerConfig {','''pub struct FirecrackerConfig {
     #[config(default = "overlaybd")]
     pub storage_mode: String,
@@ -167,6 +170,18 @@ def main():
         debug!("sandbox restored from snapshot config");''')
     install_p3(edit, edits)
     install_timing(edit)
+    edit(base+'sandbox.rs','        snapshot.managed_snapshot_root = Some(snapshot_root);','''        snapshot.native_bundle = super::native_gc::BundleGuard::new(snapshot.common.idax_metadata.as_deref());
+        snapshot.managed_snapshot_root = Some(snapshot_root);''')
+    edit(base+'sandbox.rs','    _snapshot_root: Arc<PersistentSnapshotRootGuard>,','''    _snapshot_root: Arc<PersistentSnapshotRootGuard>,
+    _native_bundle: Option<Arc<super::native_gc::BundleGuard>>,''')
+    edit(base+'sandbox.rs','''            manifest,
+            _snapshot_root: snapshot_root,''','''            _native_bundle: super::native_gc::BundleGuard::new(manifest.idax_metadata.as_deref()),
+            manifest,
+            _snapshot_root: snapshot_root,''')
+    for name in (base+'config.rs',base+'sandbox.rs'):
+        # All internal constructors (including fixtures) start without a managed
+        # native bundle; pause() attaches its ownership guard after capture.
+        edits[name]=edits[name].replace('managed_snapshot_root: None,','managed_snapshot_root: None,\n            native_bundle: None,')
     patches=[]
     for name,changed in edits.items():
         (TREE/name).write_text(changed)
@@ -174,6 +189,7 @@ def main():
         original=(BASE/name).read_text()
         patches.extend(difflib.unified_diff(original.splitlines(True),changed.splitlines(True),fromfile='a/'+name,tofile='b/'+name))
     shutil.copy2(ROOT/'src/agentenv/idax.rs',TREE/base/'idax.rs')
+    shutil.copy2(ROOT/'src/agentenv/native_gc.rs',TREE/base/'native_gc.rs')
     shutil.copy2(ROOT/'src/agentenv/fork_timing.rs',TREE/base/'fork_timing.rs')
     (ROOT/'patches/agentenv.patch').write_text(''.join(patches))
 

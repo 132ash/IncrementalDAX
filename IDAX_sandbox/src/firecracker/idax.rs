@@ -9,6 +9,7 @@ use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Barrier, Mutex, Weak};
+use std::time::Instant;
 
 use event_manager::{EventOps, Events, MutEventSubscriber, SubscriberOps};
 use serde::{Deserialize, Serialize};
@@ -82,6 +83,64 @@ pub struct Hint {
     pub generation: u64,
     pub offset: u64,
     pub length: u64,
+}
+
+// One sort/linear pass per batch, including the bounded restore hint cache.
+// Split merged intervals at the kernel's 16 MiB work bound, without holes.
+fn merge_hints(mut hints: Vec<Hint>) -> Vec<Hint> {
+    hints.sort_unstable_by_key(|h| (h.index, h.generation, h.offset));
+    let mut merged: Vec<Hint> = Vec::new();
+    for h in hints {
+        if let Some(last) = merged.last_mut() {
+            if last.index == h.index && last.generation == h.generation
+                && h.offset <= last.offset + last.length
+            {
+                last.length = (last.offset + last.length).max(h.offset + h.length) - last.offset;
+                continue;
+            }
+        }
+        merged.push(h);
+    }
+    let mut result = Vec::new();
+    for h in merged {
+        let mut offset = h.offset;
+        let end = h.offset + h.length;
+        while offset < end {
+            let length = BUDGET.min(end - offset);
+            result.push(Hint { offset, length, ..h });
+            offset += length;
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+
+    #[test]
+    fn merged_hints_preserve_exact_pages_and_kernel_bound() {
+        let mut seed = 31u64;
+        let mut input = Vec::new();
+        let mut pages = std::collections::BTreeSet::new();
+        for n in 0..1024 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let start = (seed >> 32) % 12000;
+            let count = 1 + (seed >> 16) % 512;
+            let h = Hint { index: n % 3, generation: n % 2 + 1,
+                offset: start * PAGE, length: count * PAGE };
+            for page in start..start+count { pages.insert((h.index,h.generation,page)); }
+            input.push(h);
+        }
+        let mut actual = std::collections::BTreeSet::new();
+        for h in merge_hints(input) {
+            assert!(h.length > 0 && h.length <= BUDGET);
+            for page in h.offset/PAGE..(h.offset+h.length)/PAGE {
+                assert!(actual.insert((h.index,h.generation,page)), "duplicate page");
+            }
+        }
+        assert_eq!(actual,pages);
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -335,15 +394,24 @@ impl Idax {
         syscall(unsafe { libc::ioctl(vm.fd().as_raw_fd(), SOURCE_IOCTL as _, args.as_mut_ptr()) })
     }
 
-    fn prepare_source(&mut self, h: Hint) -> io::Result<()> {
+    fn validate_hint(&self, h: &Hint) -> io::Result<()> {
         let b = self.binding(h.index, h.generation)?;
         if h.length > BUDGET
+            || h.offset.checked_add(h.length).is_none()
             || (h.offset | h.length) % PAGE != 0
             || !inside(h.offset, h.length, b.offset, b.length)
         {
             return Err(invalid("source-only hint coordinates"));
         }
+        Ok(())
+    }
+
+    fn prepare_source(&mut self, h: Hint) -> io::Result<Value> {
+        self.validate_hint(&h)?;
+        let started = Instant::now();
         self.hint(h.index, h.generation, h.offset, h.length, 4)?;
+        let ioctl_ns = started.elapsed().as_nanos() as u64;
+        let updated = Instant::now();
         self.source_only_bytes += h.length;
         self.state.hints.retain(|old| {
             !(old.index == h.index
@@ -354,7 +422,36 @@ impl Idax {
             self.state.hints.remove(0);
         }
         self.state.hints.push(h);
-        Ok(())
+        Ok(json!({"ioctl_ns":ioctl_ns,"hints_update_ns":updated.elapsed().as_nanos() as u64,
+                  "ioctl_count":1}))
+    }
+
+    fn prepare_source_batch(&mut self, hints: Vec<Hint>) -> io::Result<Value> {
+        if hints.is_empty() || hints.len() > 4096 {
+            return Err(invalid("source batch bound: 1..=4096"));
+        }
+        // Reject the entire batch before making any changes.
+        for h in &hints { self.validate_hint(h)?; }
+        let started = Instant::now();
+        let hints = merge_hints(hints);
+        let merge_ns = started.elapsed().as_nanos() as u64;
+        let ioctl_started = Instant::now();
+        for h in &hints {
+            self.hint(h.index, h.generation, h.offset, h.length, 4)?;
+            self.source_only_bytes += h.length;
+        }
+        let ioctl_ns = ioctl_started.elapsed().as_nanos() as u64;
+        let count = hints.len();
+        let updated = Instant::now();
+        let mut all = std::mem::take(&mut self.state.hints);
+        all.extend(hints);
+        self.state.hints = merge_hints(all);
+        // Hints are an optional acceleration cache, not the source registry.
+        if self.state.hints.len() > 4096 {
+            self.state.hints.drain(..self.state.hints.len() - 4096);
+        }
+        Ok(json!({"ioctl_ns":ioctl_ns,"hints_update_ns":merge_ns + updated.elapsed().as_nanos() as u64,
+                  "ioctl_count":count}))
     }
 
     fn map(&self, offset: u64, length: u64, fd: RawFd, file_offset: u64) -> io::Result<()> {
@@ -691,6 +788,9 @@ impl Idax {
     fn command(&mut self, r: Value, mut fds: Vec<File>) -> io::Result<Value> {
         let op = r["op"].as_str().ok_or_else(|| invalid("operation"))?;
         if op == "query" {
+            if r["bindings_only"].as_bool() == Some(true) {
+                return Ok(json!({"bindings":self.state.bindings}));
+            }
             return Ok(
                 json!({"state":self.state,"hva":self.base,"source_hints":self.source_hints,
                 "quiesced":self.quiesced,"restoring":self.restoring,
@@ -727,12 +827,17 @@ impl Idax {
                 self.state.eager = r["enabled"].as_bool().ok_or_else(|| invalid("enabled"))?
             }
             "prepare-source" => {
-                self.prepare_source(Hint {
+                return self.prepare_source(Hint {
                     index: number(&r, "index")?,
                     generation: number(&r, "generation")?,
                     offset: number(&r, "offset")?,
                     length: number(&r, "length")?,
-                })?;
+                });
+            }
+            "prepare-source-batch" => {
+                let hints: Vec<Hint> = serde_json::from_value(r["hints"].clone())
+                    .map_err(io::Error::other)?;
+                return self.prepare_source_batch(hints);
             }
             "restore-ready" => {
                 if !self.restoring {
@@ -937,7 +1042,7 @@ impl Connection {
             return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
         }
         self.bytes.extend_from_slice(&bytes[..count as usize]);
-        if self.bytes.len() > 16384 {
+        if self.bytes.len() > 512 << 10 {
             return Err(invalid("control message too large"));
         }
         Ok(self.bytes.last() == Some(&b'\n'))

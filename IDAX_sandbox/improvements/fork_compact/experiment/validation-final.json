@@ -1,0 +1,116 @@
+{
+  "passed": true,
+  "cells": [
+    {
+      "cell": "p3-final",
+      "passed": true,
+      "runs": 0,
+      "direct_io_observations": 0,
+      "gc_steps_checked": 0,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": null
+    },
+    {
+      "cell": "p3-compact-final",
+      "passed": true,
+      "runs": 3,
+      "direct_io_observations": 0,
+      "gc_steps_checked": 363,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f1-xarray",
+      "passed": true,
+      "runs": 6,
+      "direct_io_observations": 30,
+      "gc_steps_checked": 285,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f1-sphinx",
+      "passed": true,
+      "runs": 6,
+      "direct_io_observations": 30,
+      "gc_steps_checked": 186,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f1-prettier",
+      "passed": true,
+      "runs": 6,
+      "direct_io_observations": 30,
+      "gc_steps_checked": 176,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f1-late",
+      "passed": true,
+      "runs": 6,
+      "direct_io_observations": 30,
+      "gc_steps_checked": 282,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f1-sphinx-repeat",
+      "passed": true,
+      "runs": 6,
+      "direct_io_observations": 30,
+      "gc_steps_checked": 177,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f2-final",
+      "passed": true,
+      "runs": 6,
+      "direct_io_observations": 144,
+      "gc_steps_checked": 1013,
+      "already_removed": 8,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f3",
+      "passed": true,
+      "runs": 4,
+      "direct_io_observations": 8,
+      "gc_steps_checked": 288,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "f4-final",
+      "passed": true,
+      "runs": 1,
+      "direct_io_observations": 24,
+      "gc_steps_checked": 255,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    },
+    {
+      "cell": "handoff-density",
+      "passed": true,
+      "runs": 16,
+      "direct_io_observations": 0,
+      "gc_steps_checked": 0,
+      "already_removed": 0,
+      "cleanup_zero": true,
+      "host_restored": true
+    }
+  ],
+  "scope": "Correctness, measurement invariants and cleanup; performance deltas are reported separately."
+}
