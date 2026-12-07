@@ -67,7 +67,7 @@ GRPO 没有分叉 checkpoint 和 restore，这两项记为“不适用”。rest
 
 ## 运行与复算
 
-输入磁盘为 `build/sparse-agent-lab-fixtures.ext4`，其 packed 正文保存在磁盘内；`build/sparse-agent-fixtures/*/base.ext4` 由只读导出提供。离线输入位于 `build/agent-performance/offline/`。构建与首次准备见[构建指南](../../docs/idaxfs/BUILD.md)。
+输入磁盘为 `build/sparse-agent-lab-fixtures.ext4`，其 packed 正文保存在磁盘内；`build/sparse-agent-fixtures/*/base.ext4` 由只读导出提供。离线输入位于 `build/agent-performance/offline/`。构建与首次准备见[构建指南](../../docs/implementation/03-build-and-environment.md)。
 
 在 `idaxfs/` 下复现当前 Canary，输出使用新目录：
 
@@ -83,7 +83,7 @@ GRPO 没有分叉 checkpoint 和 restore，这两项记为“不适用”。rest
   --counts 7 --tasks sphinx-7590 --strategies grpo --pairs 2
 ```
 
-将 `--implementation` 改为 `build/idax-round3/baseline`、选择另一组输出目录，可复现 Round 2 行为。新构建使用[构建指南](../../docs/idaxfs/BUILD.md)中的 `experiment_support.freeze()` 固定到新目录，再显式传入该路径。
+将 `--implementation` 改为 `build/idax-round3/baseline`、选择另一组输出目录，可复现 Round 2 行为。新构建使用[构建指南](../../docs/implementation/03-build-and-environment.md)中的 `experiment_support.freeze()` 固定到新目录，再显式传入该路径。
 
 完整矩阵的历史测量副本与运行范围如下：
 
@@ -125,4 +125,4 @@ GRPO 没有分叉 checkpoint 和 restore，这两项记为“不适用”。rest
 
 完整矩阵明细以 `sample_id` 关联；当前明细以 `series`、场景、系统和 `raw_path` 关联。`coverage.csv` 列出各批次的双方正常次数、详细 I/O 次数和各项状态；Round 3 的详细 syscall I/O 标记为 `not_collected`。
 
-当前与 Round 2 对照合计 24 个样本、168 组终态文件字节检查通过。性能脚本单测 141 项、普通单测 68 项、Rust 后端 29 项和四阶段 guest KASAN 记录见[测试体系](../../docs/idaxfs/TESTING.md)。
+当前与 Round 2 对照合计 24 个样本、168 组终态文件字节检查通过。性能脚本单测 141 项、普通单测 68 项、Rust 后端 29 项和四阶段 guest KASAN 记录见[测试体系](../../docs/implementation/04-testing-and-verification.md)。

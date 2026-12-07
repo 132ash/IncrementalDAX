@@ -19,4 +19,4 @@ bash moti/experiments/run.sh --help
 ```
 
 [实验入口](experiments/README.md) · [结果摘要](results/README.md) ·
-[研究文档](../docs/moti/README.md) · [基线部署](../docs/moti/deployment/README.md)
+[研究动机文档](../docs/design/01-motivation.md) · [构建与部署](../docs/implementation/03-build-and-environment.md)

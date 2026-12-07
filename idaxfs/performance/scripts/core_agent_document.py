@@ -191,7 +191,7 @@ def main():
         f"后端封层与持久发布为 {pair(example,'checkpoint_backend_sum_ms',1,1)} ms。",'',
         f"保留的同场景 OverlayBD 历史记录也是两次保存：保存前处理累计 {show(median(old_example,'checkpoint_sum_ms'),1,1)} ms，"
         f"完整保存累计 {show(median(old_example,'save_total_sum_ms'),1,1)} ms。该历史记录保存了独立的 L1 内核信息，原始来源见 [数据说明](data/README.md)。"
-        '当前交接与保存阶段见[原生 Checkpoint](../../docs/idaxfs/NATIVE-CHECKPOINT.md)。','',
+        '当前交接与保存阶段见[核心机制与原生 Checkpoint](../../docs/design/03-core-mechanisms.md)。','',
         '### Page cache 与内存积分','',
         '文件数据缓存物理并集 = guest 普通文件缓存页与 host 来源正文缓存的 PFN 并集。'
         'guest 目录页、块设备缓冲页和 RAM snapshot 单列。各缓存分项已包含在总内存中。','']
