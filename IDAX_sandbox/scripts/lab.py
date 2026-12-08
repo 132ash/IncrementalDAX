@@ -22,7 +22,14 @@ def main():
     parser.add_argument('--phase',choices=['p0','p1','p2','p3','p4'],default='p1')
     parser.add_argument('--output-dir',type=Path,default=ROOT/'results')
     parser.add_argument('--test-script',default='')
+    parser.add_argument('--env',action='append',default=[],metavar='IDAX_NAME=VALUE',
+        help='explicitly forward an IDAX experiment setting into the owned L1')
     args=parser.parse_args()
+    environment={}
+    for entry in args.env:
+        key,separator,value=entry.partition('=')
+        if not separator or not re.fullmatch(r'IDAX_[A-Z0-9_]+',key):parser.error('--env requires IDAX_NAME=VALUE')
+        environment[key]=value
     if args.test_script:
         script=(ROOT/args.test_script).resolve()
         assert script.is_file() and script.is_relative_to(ROOT), 'test script must be inside sandbox tree'
@@ -39,6 +46,7 @@ def main():
     for name in ('sh','mount','mkdir','sleep','switch_root','poweroff'):
         (initrd / 'bin' / name).symlink_to('busybox')
     (initrd/'init').write_text('''#!/bin/sh
+EXPERIMENT_ENV
 export PATH=/bin
 mount -t devtmpfs devtmpfs /dev
 mount -t ext4 /dev/vda /newroot
@@ -46,7 +54,8 @@ mkdir -p /newroot/host /newroot/out /newroot/mnt
 mount -t 9p -o trans=virtio,version=9p2000.L,ro host /newroot/host
 mount -t 9p -o trans=virtio,version=9p2000.L out /newroot/out
 exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
-'''.replace('PHASE',args.phase).replace('TEST_SCRIPT',__import__('shlex').quote(args.test_script)))
+'''.replace('PHASE',args.phase).replace('TEST_SCRIPT',__import__('shlex').quote(args.test_script))
+        .replace('EXPERIMENT_ENV','\n'.join('export '+key+'='+__import__('shlex').quote(value) for key,value in environment.items())))
     (initrd/'init').chmod(0o755)
     entries=['.']+[str(p.relative_to(initrd)) for p in sorted(initrd.rglob('*'))]
     with (work/'initrd.cpio').open('wb') as stream:
@@ -80,7 +89,7 @@ exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
     ram=24576 if args.phase=='p4' else 8192
     (output/'environment.json').write_text(json.dumps({'outer_host':os.uname().release,
         'lab_kernel':str(kernel),'lab_kernel_bytes':kernel.stat().st_size,'lab_kernel_mtime_ns':kernel.stat().st_mtime_ns,
-        'tested_vmm':'Firecracker','cpus':cpus,'ram_mib':ram},indent=2)+'\n')
+        'tested_vmm':'Firecracker','cpus':cpus,'ram_mib':ram,'experiment_environment':environment},indent=2)+'\n')
     process=None
     try:
         with (output/'host.log').open('wb') as stream:

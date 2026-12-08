@@ -1,0 +1,53 @@
+{
+  "phase": "P3",
+  "passed": true,
+  "run": "improvements/rust_broker/experiment/results/phase1-p3/runs/lab-20261207-151310/results/runs/p3-20261207-151327",
+  "steps": [
+    {
+      "report_then_reuse": true,
+      "bytes": 33554432,
+      "proven_reused_pages": 5440,
+      "zero_pages": 56832,
+      "skipped_zero_pages": 40960
+    },
+    {
+      "direct_fork": true,
+      "children": 4,
+      "new_source_shared_pages": 8192,
+      "write_isolation": true
+    },
+    {
+      "repository_snapshot": "01a25111-683e-7f70-b8b6-a74a4d9d6ad3",
+      "parent_deleted": true,
+      "restored": "01a25111-6a68-76b2-908d-b8d897c73ec4",
+      "second_snapshot": "01a25111-7521-7c42-8110-881f25dbe60c"
+    },
+    {
+      "pause_stop_build_from_paused_state": true,
+      "old_pid_gone": true
+    },
+    {
+      "fault": "seal",
+      "terminal": true,
+      "no_snapshot_published": true
+    },
+    {
+      "fault": "root",
+      "terminal": true,
+      "no_snapshot_published": true
+    },
+    {
+      "fault": "ram",
+      "terminal": true,
+      "no_snapshot_published": true
+    }
+  ],
+  "fork_ns": 2041895603,
+  "lifecycle_passed": true,
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": [],
+    "new_native_server_fds": []
+  },
+  "host": "owned nested KVM host with IDAX source mapping"
+}

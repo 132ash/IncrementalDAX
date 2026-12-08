@@ -1,0 +1,579 @@
+{
+  "passed": true,
+  "local_rust_tests": 37,
+  "fork_compact_tests": 6,
+  "source_identity": {
+    "passed": true,
+    "same_inode": true,
+    "parent_removed_child_bytes_equal": true,
+    "cross_filesystem": "EXDEV",
+    "copied_sources": 0
+  },
+  "apply_idempotence": {
+    "passed": true,
+    "consecutive_reapplications": 2,
+    "generated_files": {
+      "build/native-support/native.rs": "e34122f24d20ad44e1a86051977585228249170bd426cdabfa27db3716a1662c",
+      "patches/agentenv.patch": "5b00684d980f96d5c65ba348c939c9f4a459c52eb9e41de6a00563799df7f8b1",
+      "patches/storage.patch": "76c861be0ed6e7570361469de584007d6bcaeb0b5ed93d6e13006bd79d1c4356",
+      "vendor/agentenv/src/cfg.rs": "0625b3087890ffe0d02ffef12d110c1aefd458f7721e2c95f96077dbfd6f6130",
+      "vendor/agentenv/src/image/cache/service.rs": "395b133aa895591de03672f84260d7b76d946293c6c2d25bf464a86510c8009b",
+      "vendor/agentenv/src/sandbox/backend.rs": "b8a4f1d1ae58533437b1b5deefb2d1dfa4e9ee198573639f56884db080eefb05",
+      "vendor/agentenv/src/sandbox/firecracker/broker.rs": "6724673ac5b91751c6d4dc441b44e4398e7109db9567040612345a8c0e579219",
+      "vendor/agentenv/src/sandbox/firecracker/broker_capture.rs": "b1ce0a8f06d87618d40260171e37f059e37167d4c7c6e0663382ec98ae04e64a",
+      "vendor/agentenv/src/sandbox/firecracker/broker_io.rs": "141598a5340daa36dcd58756bf268701ed3539c37d8febb23a67a597cac9513d",
+      "vendor/agentenv/src/sandbox/firecracker/broker_tests.rs": "6b6e1e8027e86f998f0b72fc443c9333dccb978ab702ba311a11fe761c071cb2",
+      "vendor/agentenv/src/sandbox/firecracker/config.rs": "c598084765a48c197c16748ad0fe823c6ca71748af6f0e5f96f6e288556d8492",
+      "vendor/agentenv/src/sandbox/firecracker/fork_timing.rs": "e7a6e4660d7552dc113b90f44e7873771522df072b1e978b35ca5eb6b5de5fee",
+      "vendor/agentenv/src/sandbox/firecracker/idax.rs": "f38f5d02662acfbf7a7b36054b6250893643080527b425beb01779bb3ab025e4",
+      "vendor/agentenv/src/sandbox/firecracker/instance.rs": "f4acc7676d33cd8a848888bd2434979b5a9825af84e942e88cd9cb9d27ca1b45",
+      "vendor/agentenv/src/sandbox/firecracker/manifest.rs": "e7a936e5ec902b5e6f3deb13780590b9814acff0a614ce7098d05dadb6105c0f",
+      "vendor/agentenv/src/sandbox/firecracker/mod.rs": "c248572bc52190e40af492ab9683ddb61c12db814e4b1d15d77170846b3e71c6",
+      "vendor/agentenv/src/sandbox/firecracker/native_gc.rs": "fe26fc34dbb7f5ca16ef9aa971f07dc6444e2bbb99a8afa9325433e430d1f866",
+      "vendor/agentenv/src/sandbox/firecracker/overlaybd_snapshot.rs": "201a987db1fc23d6d48f94dec20cf2718081a3b9fdc6b55409c11d9575a66c19",
+      "vendor/agentenv/src/sandbox/firecracker/sandbox.rs": "513cbcf409bcb1de63fa562e1bc74d67655c7eacec691f9d20ffe01190143a22",
+      "vendor/agentenv/src/sandbox/mod.rs": "b2dad04c066c00ba5942bd416431e4252c30fdc8b9a69f31abe5d474cb365133",
+      "vendor/agentenv/src/setup/deps.rs": "29060e2bb90b1f0b07751b8483d10196ed080e52104288d5480b7d05d88cf432",
+      "vendor/agentenv/src/snapshot/repository/backends/posixfs/artifacts.rs": "eac8ae298370679671344edbdbaa054f434a8e3c5896ab989c44b1d230f8f89f",
+      "vendor/agentenv/src/snapshot/repository/backends/posixfs/runtime.rs": "ecff347a181867d1b57e9be5d42afb458ae8e9918af81ca296ffff4eda0f3cdf",
+      "vendor/agentenv/storage/overlaybd/src/image/image_file.rs": "724a2c6abd3fd8bb89d80c72051e96bb769862584466a401aa3b2145014c4cb1",
+      "vendor/agentenv/storage/overlaybd/src/image/materialize.rs": "eeb248951e207013dfe6bd39aafee5cf0f7ef75a6066e644d4685be290743420",
+      "vendor/agentenv/storage/overlaybd/src/image/native_snapshot.rs": "613906d5a616544c3d3e6ce1595d50a358fa6a51e70b2df0bad43467a8523279",
+      "vendor/agentenv/storage/overlaybd/src/lsmt/file/readwrite.rs": "a8507cbdfaee939910c0ad453a3910eb6ce7b328268fd2b906e18378719833d6",
+      "vendor/agentenv/storage/overlaybd/src/lsmt/shared_compact.rs": "fafc20436d32559bba9aeb0b3731e7db793b38e0ec932178b47ae8054d34137c",
+      "vendor/agentenv/storage/overlaybd/src/lsmt/shared_index.rs": "cf690e2bdd0758aa38ae5f61904afae270bb1d26ff78dc1174774cc76d62afb0",
+      "vendor/agentenv/thirdparty/firecracker-client/src/models/dirty_memory_range.rs": "5dbdd9b7856f32d4085bd5b61177d69cfe94577cc5b7b6a38486f7724d0379e3",
+      "vendor/agentenv/thirdparty/firecracker-client/src/models/dirty_memory_ranges.rs": "2a9a5c8fc305851b8164057aac3f4de28bfa80352d3567b6e33a1b9c976b89fc"
+    }
+  },
+  "python_broker_unchanged": true,
+  "python_broker_sha256": "4c69ba8c6c4441562266f3aaeb4643d7a3005781e5c41218f31347ea955b8b1d",
+  "actual_index_check": {
+    "revision": "3af0a2e9eb812b78a35d15a843e57e5aee9397ae",
+    "commits_checked": 0,
+    "index_checked": true,
+    "unique_blobs": 1037,
+    "unique_blob_bytes": 30077945,
+    "largest_blob_bytes": 662921,
+    "violations": 0,
+    "first_violations": []
+  },
+  "proposed_index_check": {
+    "revision": "3af0a2e9eb812b78a35d15a843e57e5aee9397ae",
+    "commits_checked": 0,
+    "index_checked": true,
+    "unique_blobs": 1134,
+    "unique_blob_bytes": 37367690,
+    "largest_blob_bytes": 991537,
+    "violations": 0,
+    "first_violations": []
+  },
+  "user_index_unchanged": true,
+  "proposed_sandbox_files": 111,
+  "all_proposed_files_strictly_below_1_mib": true,
+  "binaries": {
+    "build/cargo/release/server": {
+      "bytes": 86879048,
+      "sha256": "bfd041aa5d50ab98970c1b5be66155284da1aa9235eaa433d3a15581d708ffe0"
+    },
+    "build/cargo/release/idax-native": {
+      "bytes": 18353176,
+      "sha256": "2548986f3f060ca0348737576a23ed5d84476729233ef923b25b8e1ccab1a321"
+    },
+    "build/cargo/release/aenv": {
+      "bytes": 13879160,
+      "sha256": "311a38ed221742ad5987b002a1766bcb4f6257d656ccd8585dfe20be4bdf9699"
+    },
+    "build/firecracker-target/x86_64-unknown-linux-musl/release/firecracker": {
+      "bytes": 5367424,
+      "sha256": "2440bac87b074b507d00bc4eb73e85f8c698d9a3a4138ab5c21cc607c5d9bc67"
+    },
+    "build/tools.ext4": {
+      "bytes": 134217728,
+      "sha256": "090209fd422cf77d3393650a994749b50cb3ec7d12bf69d856574be3c59510de"
+    },
+    "build/kernel-host/arch/x86/boot/bzImage": {
+      "bytes": 13313024,
+      "sha256": "7f9da9bb88c0deef5a0891c06330c840bbc1d4b837c4ed970066c63c405cf41b"
+    }
+  },
+  "tools_version": "0.1.0-idax.10",
+  "benchmark_host_restored": true,
+  "native_server_fds_zero": true,
+  "lifecycle_audits": [
+    {
+      "cell": "b1-xarray",
+      "round": 1,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-xarray",
+      "round": 1,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-xarray",
+      "round": 1,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-xarray",
+      "round": 2,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-xarray",
+      "round": 2,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-xarray",
+      "round": 2,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-sphinx",
+      "round": 1,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-sphinx",
+      "round": 1,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-sphinx",
+      "round": 1,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-sphinx",
+      "round": 2,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-sphinx",
+      "round": 2,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-sphinx",
+      "round": 2,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-prettier",
+      "round": 1,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-prettier",
+      "round": 1,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-prettier",
+      "round": 1,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-prettier",
+      "round": 2,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-prettier",
+      "round": 2,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-prettier",
+      "round": 2,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-late",
+      "round": 1,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-late",
+      "round": 1,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-late",
+      "round": 1,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-late",
+      "round": 2,
+      "case": "rust_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-late",
+      "round": 2,
+      "case": "python_broker",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b1-late",
+      "round": 2,
+      "case": "overlaybd",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b3-generations",
+      "round": 1,
+      "case": "compact",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b3-generations",
+      "round": 2,
+      "case": "compact",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b3-selective",
+      "round": 1,
+      "case": "selective",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b3-selective",
+      "round": 1,
+      "case": "full-suffix",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b3-selective",
+      "round": 2,
+      "case": "full-suffix",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "b3-selective",
+      "round": 2,
+      "case": "selective",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "combined-compact-final",
+      "round": 1,
+      "case": "P3-C1",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "combined-compact-final",
+      "round": 1,
+      "case": "P3-C2",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "combined-compact-final",
+      "round": 1,
+      "case": "P3-C3-GUP",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "separate-compact",
+      "round": 1,
+      "case": "P3-C1",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "separate-compact",
+      "round": 1,
+      "case": "P3-C2",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "separate-compact",
+      "round": 1,
+      "case": "P3-C3-GUP",
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "p2-final",
+      "round": null,
+      "case": null,
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    },
+    {
+      "cell": "p3-final",
+      "round": null,
+      "case": null,
+      "new_native_server_fds": 0,
+      "new_processes": 0,
+      "new_devices": 0
+    }
+  ],
+  "current_host_state": {
+    "matches_original": true,
+    "ksm": "1",
+    "policies": {
+      "/sys/devices/system/cpu/cpufreq/policy92": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy16": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy24": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy102": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy106": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy30": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy34": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy22": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy32": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy100": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy36": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy46": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy28": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy42": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy80": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy20": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy38": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy18": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy44": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy86": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy104": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy90": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy96": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy98": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy110": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy40": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy108": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy84": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy94": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy88": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy26": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      },
+      "/sys/devices/system/cpu/cpufreq/policy82": {
+        "scaling_min_freq": "800000",
+        "scaling_max_freq": "2801000",
+        "scaling_governor": "schedutil"
+      }
+    },
+    "owned_lab_vms": []
+  },
+  "body_direct_io_observations": 213,
+  "body_direct_io_all_observations": true,
+  "outside_scope_note": "idaxfs and baseline worktrees were inputs; pre-existing baseline submodule changes were preserved."
+}

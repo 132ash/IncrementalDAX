@@ -546,6 +546,25 @@ impl Registration {
         }
         Transaction(self)
     }
+
+    /// Stop collection before the lifecycle owner can remove its TempDir.
+    /// Detached blocking calls may retain this registration past stop/Drop;
+    /// keep their scope busy until the final Arc unregisters it. This is only
+    /// for shutdown, never a way to ignore missing roots in a live runtime.
+    pub(crate) fn quiesce(&self) {
+        if let Some(work) = &self.work {
+            SERVICE
+                .get()
+                .unwrap()
+                .pool
+                .lock()
+                .unwrap()
+                .scopes
+                .get_mut(work)
+                .unwrap()
+                .busy += 1;
+        }
+    }
 }
 pub(crate) struct Transaction<'a>(&'a Registration);
 impl Drop for Transaction<'_> {
@@ -661,6 +680,33 @@ mod tests {
             },
         );
         (temp, pool)
+    }
+
+    #[test]
+    fn stopping_registration_excludes_gc_until_last_detached_owner_drops() -> Result<()> {
+        let (temp, _) = fixture();
+        let work = temp.path().join("runtime");
+        let owner = Arc::new(Registration::new(&work)?);
+        owner.ready()?;
+        let detached = owner.clone();
+        owner.quiesce();
+        drop(owner);
+        fs::remove_dir_all(&work)?;
+        {
+            let mut pool = SERVICE.get().unwrap().pool.lock().unwrap();
+            assert!(pool.scopes[&work].busy > 0);
+            assert_eq!(pool.collect(64)["errors"], json!([]));
+        }
+        drop(detached);
+        assert!(!SERVICE
+            .get()
+            .unwrap()
+            .pool
+            .lock()
+            .unwrap()
+            .scopes
+            .contains_key(&work));
+        Ok(())
     }
 
     #[test]

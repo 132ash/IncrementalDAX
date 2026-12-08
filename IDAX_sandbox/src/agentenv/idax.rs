@@ -10,7 +10,7 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Stdio,
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -21,6 +21,7 @@ use tokio::{
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default)]
     pub broker: PathBuf,
     pub native: PathBuf,
     pub cache: PathBuf,
@@ -45,11 +46,14 @@ impl Config {
                     "M1 requires DAMON disabled"
                 );
                 Ok(Some(Self {
-                    broker: config
-                        .firecracker
-                        .idax_broker
-                        .clone()
-                        .context("idax_broker required")?,
+                    broker: match broker_impl()? {
+                        "python" => config
+                            .firecracker
+                            .idax_broker
+                            .clone()
+                            .context("idax_broker required for python broker")?,
+                        _ => config.firecracker.idax_broker.clone().unwrap_or_default(),
+                    },
                     native: config
                         .firecracker
                         .idax_native
@@ -71,11 +75,108 @@ impl Config {
 pub struct Runtime {
     pub device: PathBuf,
     pub size: u64,
+    backend: Backend,
+}
+enum Backend {
+    Rust(super::broker::RustRuntime),
+    Python(PythonRuntime),
+}
+fn broker_impl() -> Result<&'static str> {
+    match std::env::var("IDAX_BROKER_IMPL").as_deref() {
+        Ok("rust") | Err(std::env::VarError::NotPresent) => Ok("rust"),
+        Ok("python") => Ok("python"),
+        _ => anyhow::bail!("IDAX_BROKER_IMPL must be rust or python"),
+    }
+}
+impl Runtime {
+    pub async fn start(
+        config: &Config,
+        work: &Path,
+        image: &Path,
+        global: &Path,
+        size: Option<u64>,
+        restore: Option<&Path>,
+    ) -> Result<Self> {
+        if broker_impl()? == "python" {
+            let runtime = PythonRuntime::start(config, work, image, global, size, restore).await?;
+            return Ok(Self {
+                device: runtime.device.clone(),
+                size: runtime.size,
+                backend: Backend::Python(runtime),
+            });
+        }
+        let bytes = match size {
+            Some(size) => size,
+            None => {
+                let mut command = Command::new(&config.native);
+                command
+                    .arg("size")
+                    .arg(global)
+                    .arg(image)
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                let child =
+                    crate::privileges::spawn_tokio_command_scoped(command, &[], || Ok(())).await?;
+                let output = timeout(Duration::from_secs(120), child.wait_with_output())
+                    .await
+                    .context("native size timeout")??;
+                ensure!(
+                    output.status.success(),
+                    "native image size: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                std::str::from_utf8(&output.stdout)?.trim().parse()?
+            }
+        };
+        let gc_work = work.to_owned();
+        let gc = tokio::task::spawn_blocking(move || {
+            super::native_gc::Registration::new(&gc_work).map(Arc::new)
+        })
+        .await??;
+        let runtime = super::broker::RustRuntime::start(
+            super::broker::StartConfig {
+                work: work.to_owned(),
+                image: image.to_owned(),
+                global: global.to_owned(),
+                native: config.native.clone(),
+                cache: config.cache.clone(),
+                size: bytes,
+                restore: restore.map(Path::to_owned),
+            },
+            gc,
+            refresh_native,
+        )
+        .await?;
+        Ok(Self {
+            device: runtime.device.clone(),
+            size: bytes,
+            backend: Backend::Rust(runtime),
+        })
+    }
+    pub async fn call(&self, request: Value) -> Result<Value> {
+        match &self.backend {
+            Backend::Rust(runtime) => timeout(Duration::from_secs(120), runtime.call(request))
+                .await
+                .context("IDAX controller timeout; capture must be invalidated")?,
+            Backend::Python(runtime) => runtime.call(request).await,
+        }
+    }
+    pub async fn stop(self) -> Result<()> {
+        match self.backend {
+            Backend::Rust(mut runtime) => runtime.stop().await,
+            Backend::Python(runtime) => runtime.stop().await,
+        }
+    }
+}
+
+struct PythonRuntime {
+    pub device: PathBuf,
+    pub size: u64,
     work: PathBuf,
     child: Child,
     gc: super::native_gc::Registration,
 }
-impl Runtime {
+impl PythonRuntime {
     pub async fn start(
         config: &Config,
         work: &Path,
@@ -190,7 +291,7 @@ impl Runtime {
         result.map(|_| ())
     }
 }
-impl Drop for Runtime {
+impl Drop for PythonRuntime {
     fn drop(&mut self) {
         if let Some(pid) = self.child.id() {
             unsafe {

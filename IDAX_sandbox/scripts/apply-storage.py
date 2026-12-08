@@ -3,6 +3,7 @@
 from pathlib import Path
 import difflib
 import shutil
+from native_runtime import install as install_native_runtime
 
 ROOT=Path(__file__).resolve().parents[1]
 TREE=ROOT/'vendor/agentenv/storage/overlaybd/src'
@@ -98,6 +99,7 @@ for name,changed in edits.items():
     last=LAST/name;last.parent.mkdir(parents=True,exist_ok=True);last.write_text(changed)
     patches.extend(difflib.unified_diff((BASE/name).read_text().splitlines(True),changed.splitlines(True),
         fromfile='a/storage/overlaybd/src/'+name,tofile='b/storage/overlaybd/src/'+name))
+patches.append(install_native_runtime(ROOT))
 (ROOT/'patches/storage.patch').write_text(''.join(patches))
 shutil.copy2(ROOT/'src/storage/materialize.rs',TREE/'image/materialize.rs')
 shutil.copy2(ROOT/'src/storage/shared_compact.rs',TREE/'lsmt/shared_compact.rs')

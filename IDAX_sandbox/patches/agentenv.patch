@@ -37,10 +37,11 @@
          "enableAudit": false,
 --- a/src/sandbox/firecracker/mod.rs
 +++ b/src/sandbox/firecracker/mod.rs
-@@ -5,6 +5,9 @@
+@@ -5,6 +5,10 @@
  //! global [`ConfigManager`][crate::cfg::ConfigManager].
  
  mod config;
++mod broker;
 +pub(crate) mod idax;
 +mod fork_timing;
 +pub(crate) mod native_gc;

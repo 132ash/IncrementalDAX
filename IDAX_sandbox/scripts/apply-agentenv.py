@@ -32,7 +32,7 @@ def main():
     #[config(default = false)]
     pub body_direct_io: bool,''')
     edit('src/setup/deps.rs','"ioEngine": 0,','"ioEngine": if app_config.ublk.overlaybd.body_direct_io {2} else {0},')
-    edit(base+'mod.rs','mod config;','mod config;\npub(crate) mod idax;\npub(crate) mod native_gc;')
+    edit(base+'mod.rs','mod config;','mod config;\nmod broker;\npub(crate) mod idax;\npub(crate) mod native_gc;')
     edit(base+'config.rs','    pub(super) managed_snapshot_root: Option<Arc<PersistentSnapshotRootGuard>>,','''    pub(super) managed_snapshot_root: Option<Arc<PersistentSnapshotRootGuard>>,
     #[serde(skip)]
     pub(super) native_bundle: Option<Arc<super::native_gc::BundleGuard>>,''')
@@ -191,6 +191,8 @@ def main():
     shutil.copy2(ROOT/'src/agentenv/idax.rs',TREE/base/'idax.rs')
     shutil.copy2(ROOT/'src/agentenv/native_gc.rs',TREE/base/'native_gc.rs')
     shutil.copy2(ROOT/'src/agentenv/fork_timing.rs',TREE/base/'fork_timing.rs')
+    for name in ('broker.rs','broker_io.rs','broker_capture.rs','broker_tests.rs'):
+        shutil.copy2(ROOT/'src/agentenv'/name,TREE/base/name)
     (ROOT/'patches/agentenv.patch').write_text(''.join(patches))
 
 

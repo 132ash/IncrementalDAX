@@ -1,0 +1,17 @@
+cell,round,variant,steps,errors,median_ms,max_ms,total_ms
+b1-xarray,1,python_broker,147,0,0.351504,7.975154,65.406011
+b1-xarray,1,rust_broker,136,0,0.354919,1.473851,56.019051
+b1-xarray,2,rust_broker,139,0,0.36865,19.389469,73.873611
+b1-xarray,2,python_broker,143,0,0.378694,1.402852,58.839954
+b1-sphinx,1,python_broker,89,0,0.32824,18.565519,59.546679
+b1-sphinx,1,rust_broker,84,0,0.361358,17.935346,49.123748
+b1-sphinx,2,rust_broker,87,0,0.340022,1.218956,32.522236
+b1-sphinx,2,python_broker,89,0,0.34303,1.383736,35.445983
+b1-prettier,1,python_broker,87,0,0.389146,20.571638,65.317243
+b1-prettier,1,rust_broker,82,0,0.3997545,19.796722,55.734722
+b1-prettier,2,rust_broker,85,0,0.391463,16.911653,52.913156
+b1-prettier,2,python_broker,88,0,0.3839935,15.891848,56.884062
+b1-late,1,python_broker,140,0,0.334415,8.318713,56.763612
+b1-late,1,rust_broker,136,0,0.3435445,1.232596,47.280285
+b1-late,2,rust_broker,131,0,0.354623,1.288595,46.800796
+b1-late,2,python_broker,138,0,0.352262,1.344868,50.807105

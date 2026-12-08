@@ -978,6 +978,7 @@ dependencies = [
  "storage-util",
  "tempfile",
  "tokio",
+ "uuid",
  "uvm-ublk",
 ]
 

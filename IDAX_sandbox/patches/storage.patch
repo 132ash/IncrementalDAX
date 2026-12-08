@@ -153,3 +153,87 @@
          };
          state.config = next;
          state.base = ImageFileBase::ReadWrite(restacked);
+--- a/native-support/native.rs
++++ b/native-support/native.rs
+@@ -1,5 +1,5 @@
+ //! Ordinary ext4 block IO backed only by OverlayBD's native writable index.
+-#[path = "native_sources.rs"]
++#[path = "../../../idaxfs/src/bin/support/native_sources.rs"]
+ mod sources;
+ use anyhow::{bail, ensure, Context, Result};
+ use async_trait::async_trait;
+@@ -240,6 +240,9 @@
+ }
+ 
+ fn initialize_mode(directory: &Path, length: u64, lowers: &[String], mode: UpperMode) -> Result<()> {
++    initialize_mode_engine(directory,length,lowers,mode,0)
++}
++fn initialize_mode_engine(directory: &Path, length: u64, lowers: &[String], mode: UpperMode, engine: u32) -> Result<()> {
+     let (root, lowers) = if lowers.first().map(String::as_str) == Some("--block-root") {
+         ensure!(lowers.len() == 2, "--block-root requires exactly one root path");
+         let path = fs::canonicalize(&lowers[1])?;
+@@ -271,7 +274,7 @@
+     fs::File::open(&index)?.sync_all()?;
+     persist(
+         &directory.join("global.json"),
+-        &json!({"ioEngine":0, "registryFsVersion":"v2",
++        &json!({"ioEngine":engine, "registryFsVersion":"v2",
+         "enableAudit":false, "cacheConfig":{"cacheType":"file", "cacheDir":directory.join("cache"),
+         "cacheSizeGB":1}, "download":{"enable":false}}),
+     )?;
+@@ -291,6 +294,13 @@
+     ))
+ }
+ pub fn main(args: &[String]) -> Result<()> {
++    main_inner(args,None)
++}
++pub fn serve_hybrid(start: crate::combined::HybridStart) -> Result<()> {
++    let args=vec!["native-serve".to_owned(),start.directory.clone(),start.queues.to_string()];
++    main_inner(&args,Some(start))
++}
++fn main_inner(args: &[String], mut combined: Option<crate::combined::HybridStart>) -> Result<()> {
+     ensure!(args.len() >= 2, "native-init DIRECTORY LENGTH [LOWER...] | native-serve DIRECTORY [QUEUES] | native-export DIRECTORY RAW");
+     if args[0] == "native-remove" {
+         ensure!(args.len() == 2, "native-remove DEVICE_ID");
+@@ -304,7 +314,7 @@
+         return runtime.block_on(ctrl.del_dev());
+     }
+     let directory = Path::new(&args[1]);
+-    if matches!(args[0].as_str(), "native-init" | "native-init-hybrid") {
++    if combined.is_some() || matches!(args[0].as_str(), "native-init" | "native-init-hybrid") {
+         fs::create_dir_all(directory)?;
+     }
+     let owner = fs::OpenOptions::new()
+@@ -315,6 +325,11 @@
+         .open(directory.join("native.lock"))?;
+     if unsafe { libc::flock(owner.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+         return Err(std::io::Error::last_os_error()).context("native image is already owned");
++    }
++    if let Some(start)=combined.as_mut() {
++        let tick=Instant::now();
++        initialize_mode_engine(directory,start.size,&["--block-root".to_owned(),start.root.clone()],UpperMode::HybridLogStructured,2)?;
++        start.init_ns=tick.elapsed().as_nanos() as u64;
+     }
+     if matches!(args[0].as_str(), "native-init" | "native-init-hybrid") {
+         ensure!(args.len() >= 3, "native-init needs image size");
+@@ -382,6 +397,12 @@
+                     "id":device.dev_id(), "queues":queues, "depth":16 / queues,
+                     "max_io_buf_bytes":256 << 10, "registered_buffer_bytes":4 << 20}),
+                 )?;
++                if let Some(start)=combined.as_mut() {
++                    if let Some(ready)=start.ready.take() {
++                        crate::combined::notify_ready(ready,&json!({"device":device.device_path(),
++                            "id":device.dev_id(),"queues":queues,"native_init_ns":start.init_ns}))?;
++                    }
++                }
+                 for stream in listener.incoming() {
+                     let mut stream = stream?;
+                     let mut line = String::new();
+@@ -1080,3 +1101,7 @@
+             })
+     }
+ }
++
++#[cfg(test)]
++#[path = "../../src/storage/native_combined_tests.rs"]
++mod combined_tests;

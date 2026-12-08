@@ -16,6 +16,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir',type=Path,default=ROOT/'results')
     parser.add_argument('--test-script',default='')
+    parser.add_argument('--env',action='append',default=[],metavar='IDAX_NAME=VALUE')
     args=parser.parse_args()
     args.output_dir.mkdir(parents=True,exist_ok=True)
     assert os.geteuid()==0,'run with sudo'
@@ -40,7 +41,8 @@ def main():
         record['configured']={str(p):{key:(p/key).read_text().strip() for key in ('scaling_min_freq','scaling_max_freq','scaling_cur_freq')} for p in policies}
         record_path.write_text(json.dumps(record,indent=2)+'\n')
         subprocess.run([sys.executable,str(ROOT/'scripts/lab.py'),'--phase','p4',
-            '--output-dir',str(args.output_dir),'--test-script',args.test_script],check=True,
+            '--output-dir',str(args.output_dir),'--test-script',args.test_script,
+            *[arg for entry in args.env for arg in ('--env',entry)]],check=True,
             env=dict(os.environ,IDAX_LAB_CPUSET=','.join(map(str,cpus))))
     finally:
         for policy,values in saved.items():

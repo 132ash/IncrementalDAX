@@ -1,0 +1,5 @@
+round,variant,passed,cleanup_zero,body_direct_io,hot_duplicate_mib,copied_mib,capture_ms,old_new_hot_shared_pages,new_hot_shared_pages
+1,selective,True,True,True,0.0,0.1171875,231.858392,16384,16384
+1,full-suffix,True,True,True,64.0,128.45703125,470.836064,0,16384
+2,full-suffix,True,True,True,64.0,128.453125,427.850436,0,16384
+2,selective,True,True,True,0.0,0.11328125,237.682318,16384,16384

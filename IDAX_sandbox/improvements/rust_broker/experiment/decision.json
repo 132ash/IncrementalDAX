@@ -1,0 +1,28 @@
+{
+  "default": "on",
+  "criteria": {
+    "start_ms": true,
+    "fork_ms": true,
+    "broker_process_start_max_ns": true,
+    "child_storage_broker_max_ns": true,
+    "combined-p2": true,
+    "combined-p3": true,
+    "combined-compact-final": true,
+    "separate-compact": true
+  },
+  "medians": {
+    "separate": {
+      "start_ms": 3003.679834,
+      "fork_ms": 873.892452,
+      "broker_process_start_max_ns": 38784563.5,
+      "child_storage_broker_max_ns": 92438987.0
+    },
+    "combined": {
+      "start_ms": 2603.4105725,
+      "fork_ms": 788.510345,
+      "broker_process_start_max_ns": 31746108.0,
+      "child_storage_broker_max_ns": 89802368.5
+    }
+  },
+  "reason": "两轮反序中 start、early fork、broker 内部启动及外部 storage span 的中位数均改善，combined P2/P3/C1–C3、separate C1–C3、O_DIRECT 与零残留通过。R2 combined 的 start 和外层 storage span 仍慢于 separate，保留该样本；不声称每轮都加速。"
+}

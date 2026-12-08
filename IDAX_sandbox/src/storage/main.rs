@@ -1,13 +1,35 @@
 //! Reuse the native storage implementation without depending on AgentENV's
 //! server crate (and therefore without a workspace dependency cycle).
-#[path = "../../../idaxfs/src/bin/support/native.rs"]
+#[path = "../../build/native-support/native.rs"]
 mod native;
+mod combined;
 
 // Exercise the lifecycle collector without linking the HTTP server test suite.
 #[cfg(test)]
 #[allow(dead_code)]
 #[path = "../agentenv/native_gc.rs"]
-mod native_gc_tests;
+mod native_gc;
+#[cfg(test)]
+use native_gc as native_gc_tests;
+
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../agentenv/broker.rs"]
+mod broker;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../agentenv/fork_timing.rs"]
+mod fork_timing;
+// The local protocol tests do not change process privileges. Production uses
+// AgentENV's existing capability-scoped launcher (also for short native jobs).
+#[cfg(test)]
+mod privileges {
+    pub async fn spawn_tokio_command_scoped<F>(mut command: tokio::process::Command, _: &'static [i32], before: F) -> std::io::Result<tokio::process::Child>
+    where F: FnOnce() -> std::io::Result<()> + Send + 'static {
+        before()?;
+        command.kill_on_drop(true).spawn()
+    }
+}
 
 #[cfg(test)]
 mod compact_tests;
@@ -22,6 +44,9 @@ fn main() -> Result<()> {
         !args.is_empty(),
         "expected native-* or materialize GLOBAL IMAGE DIRECTORY SIZE"
     );
+    if args[0] == "native-serve-hybrid" {
+        return native::serve_hybrid(combined::parse(&args)?);
+    }
     if args[0] == "size" {
         ensure!(args.len() == 3, "size GLOBAL IMAGE");
         let runtime = tokio::runtime::Builder::new_current_thread()

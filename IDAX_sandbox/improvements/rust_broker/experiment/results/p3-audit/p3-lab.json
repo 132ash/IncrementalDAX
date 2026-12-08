@@ -1,0 +1,395 @@
+{
+  "phase": "P3",
+  "passed": true,
+  "run": "improvements/rust_broker/experiment/results/p3-audit/runs/lab-20261207-162731/results/runs/p3-20261207-162751",
+  "steps": [
+    {
+      "report_then_reuse": true,
+      "bytes": 33554432,
+      "proven_reused_pages": 5312,
+      "zero_pages": 56320,
+      "skipped_zero_pages": 42496
+    },
+    {
+      "direct_fork": true,
+      "children": 4,
+      "new_source_shared_pages": 8192,
+      "write_isolation": true
+    },
+    {
+      "repository_snapshot": "01a25155-86bf-7302-9104-a65c17c5e7ca",
+      "parent_deleted": true,
+      "restored": "01a25155-896b-7ff2-b88f-3bf3e23c3b4e",
+      "second_snapshot": "01a25155-9249-7292-8ed8-07a9befdbf08"
+    },
+    {
+      "pause_stop_build_from_paused_state": true,
+      "old_pid_gone": true
+    },
+    {
+      "fault": "seal",
+      "terminal": true,
+      "no_snapshot_published": true
+    },
+    {
+      "fault": "root",
+      "terminal": true,
+      "no_snapshot_published": true
+    },
+    {
+      "fault": "ram",
+      "terminal": true,
+      "no_snapshot_published": true
+    }
+  ],
+  "fork_ns": 1782289927,
+  "lifecycle_passed": true,
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": [],
+    "new_native_server_fds": []
+  },
+  "broker_audits": [
+    {
+      "python_brokers": [],
+      "body_io_fds": [
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-W8rlbR/native/upper-2-72d55e2e-b4c8-476f-a2b5-87b7043360d3.data",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2UO7dA/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-3EJ4Qj/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nEI7Yd/native/upper.data",
+          "direct": true
+        }
+      ]
+    },
+    {
+      "python_brokers": [],
+      "body_io_fds": [
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-W8rlbR/native/upper-2-72d55e2e-b4c8-476f-a2b5-87b7043360d3.data",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2UO7dA/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-3EJ4Qj/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nEI7Yd/native/upper.data",
+          "direct": true
+        }
+      ]
+    },
+    {
+      "python_brokers": [],
+      "body_io_fds": [
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-W8rlbR/native/upper-2-72d55e2e-b4c8-476f-a2b5-87b7043360d3.data",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2UO7dA/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-3EJ4Qj/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nEI7Yd/native/upper.data",
+          "direct": true
+        }
+      ]
+    },
+    {
+      "python_brokers": [],
+      "body_io_fds": [
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 235,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-W8rlbR/native/upper-2-72d55e2e-b4c8-476f-a2b5-87b7043360d3.data",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 298,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2UO7dA/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 309,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 330,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-3EJ4Qj/native/upper.data",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9VBaNU/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 381,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-nEI7Yd/native/upper.data",
+          "direct": true
+        }
+      ]
+    },
+    {
+      "python_brokers": [],
+      "body_io_fds": [
+        {
+          "pid": 549,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-k9zHb6/idax-restored/source-64784-393609",
+          "direct": true
+        },
+        {
+          "pid": 549,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-k9zHb6/idax-restored/source-64784-393622",
+          "direct": true
+        },
+        {
+          "pid": 549,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-k9zHb6/native/upper.data",
+          "direct": true
+        }
+      ]
+    }
+  ],
+  "host": "owned nested KVM host with IDAX source mapping"
+}
