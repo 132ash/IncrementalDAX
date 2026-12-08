@@ -83,6 +83,7 @@
 | **分支页交接 + 显式 `zeroed` RAM** | E4 RAM 增量 `−71.7%`，F1 PFN `−17%~−37%`、独立 `late −10.3%` | `early fork` 含 `FIFREEZE` 强一致刷盘与交接 | 分支扇出越大、RAM 快照越频繁越划算 |
 | **DAX 感知选择性后缀 Compaction** | 12 代 native 磁盘 `−83%`/PFN `−78%`；比全后缀少 `64 MiB` 热页重复与 `1427×` 写放大；突破 256 槽位 | 合并代增 `11–16 ms` capture 停顿；GUP pin 页保守跳过 | 多代覆盖写活链与长期演化收益巨大 |
 | **同盘 Hardlink + 有界 `NativeBlockGC`** | 严格保真 `(dev, ino)`，单步 `0.61 ms` 零积压回收 | 跨盘 `EXDEV` 失败，暂不支持跨机迁移 | 单机高密度部署开箱即用 |
+| **进程内 Rust Broker + 合并启动 + VSOCK 共享预算** | 消除 4 个并发 Python 进程与 ~100–130 ms 冷启；Xarray `early` & Sphinx `late` 反超 OBD，三仓库 PFN 净降 | 需严格在 `spawn_blocking` 中执行同步 I/O 并以 RAII 保证 `server` FD 零泄漏 | 生产级 Firecracker/AgentENV 高密度多分支部署 |
 
 ---
 
@@ -90,8 +91,8 @@
 
 在将 IDAX 推进到大规模生产集群前，需要明确以下五项真实边界：
 
-1. **多代单链下整机 PFN 仍受增量 RAM 快照祖先链影响**：`fork_compact` 已让多代活链的 **native 磁盘与正文 PFN 彻底收敛**（F2 稳定在 `65.7 / 45.5 MiB`），但 AgentENV 原有的增量 VM RAM 快照祖先链（`retired_ram_backing_pfn`）会随长链持续累积（F2 12 代从 `168` 增至 `1112 MiB`），需要与 RAM 层合并协同治理。
-2. **每沙箱 Python Broker 冷启动开销**：F1 拆解显示 `child_storage_broker` 仍占 `136–151 ms`（其中实际初始化仅 `~37 ms`，余量主要来自每子冷启动独立 Python 进程），这是目前 `early fork` 相对 OverlayBD 仍留有 `10%–32%` 差距的主因之一。
+1. **多代单链下整机 PFN 仍受增量 RAM 快照祖先链影响**：`fork_compact` 已让多代活链的 **native 磁盘与正文 PFN 彻底收敛**（F2/B3 稳定在 `65.7–65.9 / 45.5–45.7 MiB`），但 AgentENV 原有的增量 VM RAM 快照祖先链（`retired_ram_backing_pfn`）会随长链持续累积（F2 12 代从 `168` 增至 `1112 MiB`），需要与 RAM 层合并协同治理。
+2. **上游 `start_resume` 串行排队与 `FIFREEZE` 一致性成本**：`rust_broker` 已将每沙箱 broker 内部初始化压至 `29–36 ms`（消除全部 Python 冷启），但 AgentENV 上游 `start_resume()` 在冷 `early fork` 上仍有附加盘准备与 `join_all` 排队（连 OverlayBD 亦达 `74–121 ms`），叠加 `FIFREEZE` 强一致刷盘，使小 RAM 仓库（Sphinx/Prettier）的 `early fork` 仍比 OverlayBD 慢 `+13.9%–14.8%`（约 `+83–86 ms`）。
 3. **单机本地来源与单机租约**：本机恢复依赖 `(st_dev, st_ino)` 同盘 hardlink，服务重启后的全局租约重建、跨节点内容寻址重绑定以及多控制器共享仓库尚未实现。
 4. **外围生产优化模块暂未适配**：Firecracker 移植版当前显式关闭了 AgentENV 的 Firecracker/ublk 热池（pool）与 DAMON 联动，也未适配附加盘（`snapshot_volumes`）与 `aarch64`。
 5. **全栈侵入式部署要求**：IDAX 需要配套的修改版 Guest Linux（`6.19.9`）、Host KVM 扩展（`KVM_IDAX_SOURCE`）与定制 VMM（QEMU `8.2.2` 或 Firecracker `1.15.1-patch-v1`），无法作为纯用户态插件直接运行在未打补丁的标准公有云虚拟化底座上。
@@ -100,12 +101,11 @@
 
 ## 4.4 后续优先演进方向
 
-结合 Round 3 与 `fork_compact` 实测暴露的剩余边界，后续研发聚焦四个高价值方向：
+结合 Round 3、`fork_compact` 与 `rust_broker` 实测暴露的剩余边界，后续研发聚焦三个高价值方向：
 
-1. **消除 `child_storage_broker` Python 冷启动（冲击 `early fork` 全面反超）**：将 `broker.py` 的初始化与控制热路径下沉至 Rust `src/agentenv/idax.rs`（或轻量常驻控制面），有望再削减 `~80–100 ms`，使 Xarray `early fork` 进一步逼近并反超 OverlayBD。
-2. **协同治理 RAM 快照祖先链合并**：在保证显式 `zeroed` 语义的前提下，对超长活链的增量 RAM LSMT 祖先层引入类似后缀 Compaction，使整机 PFN（而非仅文件系统正文 PFN）在无限代活链下也完全收敛。
-3. **缓解高并发首次来源访问的 Host `filemap` 锁争用**：Round 3 剖面显示 `__filemap_add_folio` 占宿主机锁争用样本的 `65%–81%`；后续需探索低 CPU 代价的并发预读与共享页准备机制。
-4. **跨节点来源重绑定与池化饱和压测**：建立跨宿主恢复的内容寻址只读映射重绑定协议，并适配按能力分组的热池以评估更高并发度（16–64+ 沙箱）的饱和密度。
+1. **协同治理 RAM 快照祖先链合并**：在保证显式 `zeroed` 语义的前提下，对超长活链的增量 RAM LSMT 祖先层引入类似后缀 Compaction，使整机 PFN（而非仅文件系统正文 PFN）在无限代活链下也完全收敛。
+2. **缓解高并发首次来源访问的 Host `filemap` 锁争用与上游冷启排队**：Round 3 剖面显示 `__filemap_add_folio` 占宿主机锁争用样本的 `65%–81%`；同时解耦 AgentENV 上游 `start_resume` 冷态排队可进一步压低小 RAM 仓库的 `early fork`。
+3. **跨节点来源重绑定与池化饱和压测**：建立跨宿主恢复的内容寻址只读映射重绑定协议，并适配按能力分组的热池以评估更高并发度（16–64+ 沙箱）的饱和密度。
 
 ---
 

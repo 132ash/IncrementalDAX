@@ -40,6 +40,20 @@ python3 IDAX_sandbox/improvements/fork_compact/experiment/scripts/export_evidenc
 python3 IDAX_sandbox/improvements/fork_compact/experiment/scripts/validate.py
 ```
 
+### 1.1c 复现 `rust_broker` 与 VSOCK 共享预算矩阵（B1–B3 / B1-vsock）
+完整说明与开关默认值见 [rust_broker/experiment/README.md](../../IDAX_sandbox/improvements/rust_broker/experiment/README.md)：
+
+```bash
+# B2（合并启动 A/B）与 B1/B3（OverlayBD vs Python Broker vs Rust Broker）
+sudo -n python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/run_matrix.py b2 --suffix=-new
+sudo -n python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/run_matrix.py \
+  --combined on b1-xarray b1-sphinx b1-prettier b1-late b3-generations b3-selective --suffix=-new
+
+# 精简大 JSON、汇总 CSV/SVG 与检查构建/幂等/1 MiB 门禁
+sudo -n python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/analyze.py --compact
+python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/checks.py
+```
+
 ### 1.2 复现独立 `idaxfs/` Round 3 Canary 与 18 场景矩阵
 ```bash
 cd idaxfs && source env.sh

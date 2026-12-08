@@ -112,6 +112,9 @@ idax-native native-init-hybrid <DIR> <SIZE_BYTES> --block-root <ROOT_JSON>
 # 2. 启动 ublk 块设备守护进程并监听 <DIR>/control.sock（就绪后写 <DIR>/ublk.json）
 idax-native native-serve <DIR> [QUEUES]
 
+# 2b. rust_broker 默认合并启动：同一 native.lock 下完成初始化（直写 ioEngine=2）并服务，通过管道回传就绪 JSON
+idax-native native-serve-hybrid <DIR> <SIZE_BYTES> --block-root <ROOT_JSON> [QUEUES] [--ready-fd <FD>]
+
 # 3. 异常清理孤儿 ublk 设备（调用前必须核对设备身份，防止误删被复用的编号）
 idax-native native-remove <DEVICE_ID>
 
@@ -158,7 +161,9 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 
 | 环境变量 | 可选值与默认值 | 作用说明 |
 | :--- | :--- | :--- |
-| `IDAX_VSOCK_RECONNECT` | `fast`（默认） / `legacy` | 捕获后重连策略：`fast` 使用 20→250 ms 短退避（M1.5）；`legacy` 恢复 M1 的 1 s status 超时 + 50 ms 固定休眠 |
+| `IDAX_BROKER_IMPL` | `rust`（默认） / `python` | `rust` 使用 AgentENV 进程内 Rust Broker（消除 Python 进程冷启动与内存占用，仍暴露 `idax-broker.sock` 诊断监听）；`python` 回退为每沙箱拉起未修改的 `scripts/broker.py` 作同二进制 A/B 对照 |
+| `IDAX_NATIVE_COMBINED_START` | `on`（默认） / `off` | `on` 使用单进程 `native-serve-hybrid --ready-fd 0` 合并初始化与服务并经 `CLOEXEC` 管道通知就绪；`off` 保留分离式 `native-init-hybrid` + `native-serve` 与 `ublk.json` 轮询 |
+| `IDAX_VSOCK_RECONNECT` | `fast`（默认） / `legacy` | 捕获后重连策略：`fast` 在 Rust Broker 中使用单次 attempt 共享截止时间 + 平坦探测序列 `[15, 15, 20, 25, 35, 50, 100, 250] ms`（`python` 对照沿用 `20→250 ms`）；`legacy` 恢复 M1 的 1 s status 超时 + 50 ms 固定休眠 |
 | `IDAX_RESTORE_PREFAULT_BYTES` | 页对齐整数 `0..=16777216`，默认 `131072`（128 KiB） | 子沙箱 `restore-ready` 整机同步 EPT 预填上限；`16777216` 恢复 M1，设为 `0` 全部按需缺页（仍完整恢复全部元数据） |
 | `IDAX_RAM_ZEROED` | `on`（默认） / `off` | E4 消融 A：`off` 关闭显式 `ZERO` 优化，将已判定为零的候选页按普通 RAM 数据导出 |
 | `IDAX_CAPTURE_HANDOFF` | `on`（默认） / `off` | E4 消融 B：`off` 跳过捕获时的驻留页交接，仅保留基础层共享 |

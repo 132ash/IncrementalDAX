@@ -112,13 +112,18 @@ python3 IDAX_sandbox/improvements/M1.5_fork/experiment/scripts/test_reconnect.py
 # 3. 论文评估回放器 SIGPIPE 排空单元测试
 python3 IDAX_sandbox/scripts/paper_eval/test_replay.py
 
-# 4. fork_compact 存储/Compaction/300 代有界 GC 单元测试（23 项）
+# 4. 存储/Compaction/GC/Rust Broker 单元测试（37 项，含 300 代链、SCM_RIGHTS 零泄漏与 VSOCK 共享截止时间测试）
 source IDAX_sandbox/scripts/env.sh
-cargo test --release --locked --manifest-path IDAX_sandbox/Cargo.toml
-cargo test --release --locked --manifest-path IDAX_sandbox/Cargo.toml compact_native_300_generations_and_bounded_gc
+cargo test --release --locked --offline --manifest-path IDAX_sandbox/Cargo.toml
+cargo test --release --locked --offline --manifest-path IDAX_sandbox/Cargo.toml compact_native_300_generations_and_bounded_gc
 
 # 5. fork_compact 协议批写与批量交接重叠单元测试（6 项）
 python3 IDAX_sandbox/tests/fork_compact.py
+
+# 6. rust_broker P2/P3/C1–C3 审计（补充核验 live Python broker=0、全部正文 O_DIRECT=true 与 native_server_fds=0）
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p2 --test-script improvements/rust_broker/experiment/scripts/p2_audit.py --output-dir IDAX_sandbox/improvements/rust_broker/experiment/results/p2-new
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p3 --test-script improvements/rust_broker/experiment/scripts/p3_audit.py --output-dir IDAX_sandbox/improvements/rust_broker/experiment/results/p3-new
+sudo -n python3 IDAX_sandbox/scripts/benchmark.py --env IDAX_NATIVE_COMBINED_START=on --test-script improvements/rust_broker/experiment/scripts/compact_audit.py --output-dir IDAX_sandbox/improvements/rust_broker/experiment/results/compact-audit-new
 ```
 
 ### 2.3 故障注入与页复用竞态探针机制

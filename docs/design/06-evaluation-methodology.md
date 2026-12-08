@@ -10,11 +10,11 @@
 
 | 评估问题 | 对应实验组 | 核心验证目标 |
 | :--- | :--- | :--- |
-| **EQ1：端到端收益是否跨仓库、跨策略稳定成立？** | Firecracker **E1**（3 仓库 × 3 轮）+ **`fork_compact` F1**（3 仓库 + 独立 `late fork`）<br/>+ 独立 `idaxfs` **18 场景矩阵 & Round 3 Canary** | 证明内存节省、快照/恢复收益与低 CPU 代价在科学计算 Python、密集小文件 Python、Node/TS 生态及 GRPO/BPO/TVCache 策略下均成立，并检验 `early/late fork` 闭环优化后的端到端收益。 |
+| **EQ1：端到端收益是否跨仓库、跨策略稳定成立？** | Firecracker **E1** + **`fork_compact` F1** + **`rust_broker` B1 / B1-vsock**（3 仓库 + 独立 `late fork`）<br/>+ 独立 `idaxfs` **18 场景矩阵 & Round 3 Canary** | 证明内存节省、快照/恢复收益与低 CPU 代价在科学计算 Python、密集小文件 Python、Node/TS 生态及 GRPO/BPO/TVCache 策略下均成立，并检验 `early/late fork` 与进程内 Rust Broker 收口后的端到端收益。 |
 | **EQ2：并发沙箱数增加时，物理内存如何扩展？** | Firecracker **E2**（`N = 1 / 4 / 7` 同构主干） | 量化随并发度提升的总 PFN 并集、文件缓存并集、`cgroup memory.peak` 与边际物理内存增量（`ΔPFN / ΔVM`）。 |
 | **EQ3：多代演化、小残余钉死、空间收敛与共享权衡？** | Firecracker **E3**（6 代）+ **`fork_compact` F2 / F3 / F4**（12 代活链收敛、Selective vs Full-Suffix、预算 4 与 300 代链）<br/>+ 独立 `idaxfs` **K3**（32 代覆写 + `BlockGC`） | 检验首代至末代新增热点页的 100% 宿主 PFN 共享、每代封层耗时、有界 `NativeBlockGC`、破解小残余钉死的 DAX 感知选择性 Compaction 收敛效果及突破 256 槽位边界。 |
-| **EQ4：每项关键机制各自贡献了多少收益与代价？** | Firecracker **E4**（`zeroed` 与 `handoff` 消融）+ **M1.5**（VSOCK / 预填 A/B）+ **`fork_compact` Phase 1 & 密度对照**（16 组）<br/>+ 独立 `idaxfs` **K1 / K2 / Round 1–3** 消融 | 拆解显式 ZERO、增量交接、VSOCK 缓冲批写与批量准备重叠、紧凑 mmap 窗口、短期 read 窗口、当前集合游标、延迟预填与快速重连的独立贡献。 |
-| **EQ5：正确性、写隔离与崩溃恢复是否零妥协？** | Firecracker **P0–P4** + **`p3_compact`（C1–C3 + 23 项存储/GC 单测）**<br/>+ 独立 `idaxfs`（10 提交中断边界 + KASAN/KCSAN + 终态逐字节一致） | 从逐页 `文件偏移→GPA→HVA→Host PFN` 铁证、真实 `vmsplice` GUP pin 保守保留、Compaction 故障边界到真实工具补丁逐字节比对，验证共享与隔离的绝对正确性。 |
+| **EQ4：每项关键机制各自贡献了多少收益与代价？** | Firecracker **E4** + **M1.5** + **`fork_compact` Phase 1 & 密度对照** + **`rust_broker` B2 & VSOCK 对照**<br/>+ 独立 `idaxfs` **K1 / K2 / Round 1–3** 消融 | 拆解显式 ZERO、增量交接、VSOCK 缓冲批写、进程内 Rust Broker 与合并启动、VSOCK 共享截止时间预算、紧凑 mmap 窗口、短期 read 窗口与当前集合游标的独立贡献。 |
+| **EQ5：正确性、写隔离与崩溃恢复是否零妥协？** | Firecracker **P0–P4** + **`p3_compact`（C1–C3 + 37 项存储/GC/Broker 单测）** + **`p2/p3` 审计**<br/>+ 独立 `idaxfs`（10 提交中断边界 + KASAN/KCSAN + 终态逐字节一致） | 从逐页 `文件偏移→GPA→HVA→Host PFN` 铁证、真实 `vmsplice` GUP pin 保守保留、Compaction 故障边界、`server` 进程 `native_server_fds() == 0` 零泄漏到真实工具补丁逐字节比对，验证共享与隔离的绝对正确性。 |
 
 ---
 

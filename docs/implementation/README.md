@@ -30,7 +30,8 @@
 | **Firecracker / AgentENV M1 移植** | `9f242d4c` | `IDAX_sandbox/` 完整建立：Platform-MMIO、`src/firecracker/idax.rs`、显式 `zeroed` RAM、`guest-helper`、`broker.py`、`P0–P4` |
 | **M1.5 Fork 时延优化** | `dd92ea92` | `IDAX_VSOCK_RECONNECT=fast`、`IDAX_RESTORE_PREFAULT_BYTES=131072`、跨进程 `fork_timing` 时间线 |
 | **Paper Evaluation（E1–E4）** | `bb6ce1e5` | `IDAX_sandbox/scripts/paper_eval/`、`IDAX_RAM_ZEROED`/`IDAX_CAPTURE_HANDOFF`/`IDAX_IMAGE_GC` 开关与 40 组评估结果 |
-| **`fork_compact` 闭环优化（F1–F4）** | 当前分支最新提交 | `guest-helper` VSOCK 回复缓冲与 `prepare-source-batch` 重叠、`src/agentenv/native_gc.rs`、`src/guest/native_drain.inc`、`src/storage/shared_compact.rs`、`tests/{fork_compact,p3_compact}.py` 与 F1–F4 评估 |
+| **`fork_compact` 闭环优化（F1–F4）** | `b1fe442d` | `guest-helper` VSOCK 回复缓冲与 `prepare-source-batch` 重叠、`src/agentenv/native_gc.rs`、`src/guest/native_drain.inc`、`src/storage/shared_compact.rs`、`tests/{fork_compact,p3_compact}.py` 与 F1–F4 评估 |
+| **`rust_broker` 进程内控制器与 VSOCK 共享预算（B1–B3）** | 当前分支最新提交 | `src/agentenv/{broker,broker_io,broker_capture,broker_tests}.rs`、`src/storage/{combined,native_combined_tests}.rs`、`scripts/native_runtime.py`、`IDAX_BROKER_IMPL`/`IDAX_NATIVE_COMBINED_START`、VSOCK 共享截止时间重连与 B1–B3 / B1-vsock 评估 |
 
 ---
 

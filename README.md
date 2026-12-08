@@ -40,9 +40,10 @@ AgentENV 固定到远端已有提交，IDAX 的存储改动通过仓库内的
 
 ## 实验与结果
 
-- **AgentENV / Firecracker 论文评估（E1–E4，40 组）与 `fork_compact` 闭环优化（F1–F4）**：
-  - E1–E4 基线评估：Xarray、Sphinx、Prettier 三仓库 4 并发七分支总物理 PFN 并集下降 **15.6%–35.8%**，文件缓存并集下降 **46.5%–67.9%**，`repository snapshot` 加快 **8.2%–43.6%**，工具 CPU 持平（−0.3% 至 +1.0%）；详见[原始论文报告](IDAX_sandbox/results/paper-eval/paper_eval_report.md)。
-  - `fork_compact` 闭环优化：通过 `guest-helper` VSOCK 回复缓冲与 `prepare-source-batch` 重叠，三仓库 `early fork` 较 M1.5 消融再降 **8.3%–16.7%**，独立 `late fork` 反超 OverlayBD **10.34%**，4,096 小文件交接提速 **18.48%**；通过 `NativeBlockGC` + DAX 感知选择性 Compaction，12 代活链 native 磁盘收敛 **−83.0%**、正文 PFN 收敛 **−77.9%**（仅复制 0.090 MiB，对比全后缀复制 128.455 MiB 且避免 64 MiB 热页重复），并支持 300 代链与预算 4 稳定运行。详见[实验结果与分析](docs/design/07-evaluation-results.md)与 [`fork_compact` 完整报告](IDAX_sandbox/improvements/fork_compact/experiment/report.md)。
+- **AgentENV / Firecracker 论文评估（E1–E4）与两轮闭环优化（`fork_compact` + `rust_broker`）**：
+  - E1–E4 基线评估（40 组）：Xarray、Sphinx、Prettier 三仓库 4 并发七分支总物理 PFN 并集下降 **15.6%–35.8%**，文件缓存并集下降 **46.5%–67.9%**，`repository snapshot` 加快 **8.2%–43.6%**，工具 CPU 持平（−0.3% 至 +1.0%）；详见[原始论文报告](IDAX_sandbox/results/paper-eval/paper_eval_report.md)。
+  - `fork_compact` 闭环优化（F1–F4）：通过 `guest-helper` VSOCK 回复缓冲与 `prepare-source-batch` 重叠，4,096 小文件交接提速 **18.48%**；通过 `NativeBlockGC` + DAX 感知选择性 Compaction，12 代活链 native 磁盘收敛 **−83.0%**、正文 PFN 收敛 **−77.9%**（较全后缀少 **1,427×** 正文复制且消除 **64 MiB** 热页重复），并支持 300 代链突破 256 槽位；详见 [`fork_compact` 报告](IDAX_sandbox/improvements/fork_compact/experiment/report.md)。
+  - `rust_broker` 进程内控制器与 VSOCK 共享预算（B1–B3 / B1-vsock）：将每沙箱 Python broker 下沉至 AgentENV 进程内 Rust 模块并合并 `native-serve-hybrid --ready-fd`，叠加共享截止时间 VSOCK 重连，移除 4 并发 Python 进程并把 broker 初始化压至 **29–36 ms**：冷启动 `start` 快于 OverlayBD **8.1%–19.1%**，**Xarray `early fork` 追平并反超 OverlayBD（`820.3 vs 820.6 ms`、`793.2 vs 804.2 ms`）**，**Xarray/Sphinx `late fork` 全反超（−1.1% 至 −29.4%）**，Sphinx/Prettier `early` 差距压至 `+13.9%–14.8%`，三仓库 PFN 净降 **17.9%–35.7%**；详见[实验结果与分析](docs/design/07-evaluation-results.md)与 [`rust_broker` 报告](IDAX_sandbox/improvements/rust_broker/experiment/report.md)。
 - **独立 `idaxfs`（18 场景矩阵与 Round 3 优化）**：覆盖 Prettier、Sphinx、Xarray × GRPO/BPO/TVCache × 4/7 轨迹，总物理内存下降 **11.0%–42.9%**，12 个分支场景平均 restore 下降 **13.5%–35.9%**，Round 3 将 Xarray/BPO 交接从 98.1 ms 压至 **26.4 ms（−73.1%）**。
 
 - [实验设计与结果汇总](docs/design/07-evaluation-results.md)

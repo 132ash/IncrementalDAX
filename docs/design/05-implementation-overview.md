@@ -116,6 +116,10 @@ flowchart LR
    - **`src/agentenv/native_gc.rs`**：将 native bundle 生命周期与 RAM 祖先链解耦，独立维护受管目录的增量有界回收（默认 `budget=64`、`interval=1000 ms`，覆盖非候选目录项上限），只读 FD 持共享 `flock`，删除前验证目录身份、`O_NOFOLLOW` 打开、核对 `(dev, ino)` 并试锁非阻塞排他 `flock` 后 `unlink` + 批量目录 `fsync`；对退休目录并发销毁的 `ENOENT` 精确分类为 `already_removed`；
    - **`src/storage/shared_compact.rs`**：实现保护基础前缀（`protected_prefix`，含空盘/旧格式兼容）的**低存活率（`< 0.30` 且死空间 `≥ 32 MiB`）+ 槽位预算（默认 `24/24`）**双条件选择性后缀 Compaction，仅复制选中来源的可达物理 `4 KiB` 页（`O_DIRECT`）并原子发布新根，独立支持节点文件合并，300 代压测突破 256 槽位硬上限；
    - **`src/guest/native_drain.inc`**：在冻结态与根 `generation`/`epoch` 校验下，仅驱逐属于已退役来源的只读 XArray 共享条目（跳过 dirty/writeback、`VM_LOCKED` 与 TLB flush 后仍被真实 GUP pin 住的页面，绝不丢弃 `MAP_PRIVATE` 匿名 COW），随后 broker 自动对 `refs == 0` 的退役绑定调用 Firecracker `release` 并复用 aperture 空洞。
+4. **`rust_broker` 进程内控制器、合并启动与 VSOCK 共享截止时间重连**：
+   - **进程内 Rust Broker（`src/agentenv/{broker,broker_io,broker_capture}.rs`，默认 `IDAX_BROKER_IMPL=rust`，保留 `python` 对照开关）**：全部同步文件 I/O、`flock`/`fsync`、`SCM_RIGHTS` 与 VSOCK 事务运行在 `tokio::task::spawn_blocking` 中（绝不阻塞 Tokio worker），正常 `Runtime::call()` 直接走进程内调用，同时保留轻量 `idax-broker.sock` 诊断监听兼容既有 P2/P3/C1–C3 测试；所有临时 FD 与 `recvmsg` FD 均由 RAII `OwnedFd` 即时释放，确保 `native_server_fds() == 0`；并在 `Runtime::stop()` 引入 `quiesce` 消除与 `NativeBlockGC` 的结束竞态；
+   - **单进程合并启动与管道就绪（`src/storage/combined.rs`，默认 `IDAX_NATIVE_COMBINED_START=on`）**：`idax-native native-serve-hybrid <DIR> <SIZE> --block-root <ROOT> [QUEUES] [--ready-fd 0]` 在同一 `native.lock` 生命周期内完成初始化（直写 `ioEngine=2`）并立即服务，经 `CLOEXEC` 管道映射到子进程 `fd 0` 回传就绪 JSON，消除二次 `exec` 与 `ublk.json` 轮询；
+   - **VSOCK 共享截止时间重连**：修复原 `fast` 重连中 `handshake` 与 `status` 各自使用满额超时及 `20→40→80→160 ms` 指数悬崖，改为单次 attempt 共享截止时间 + 平坦短探测序列 `[15, 15, 20, 25, 35, 50, 100, 250] ms`（保留 30 秒总上限及仅重试只读 `status` 的安全契约），彻底消灭 180 ms 重连尾延迟。
 
 ---
 
@@ -130,7 +134,7 @@ flowchart LR
 | **VM 内存快照链路** | QEMU 完整迁移快照 | 复用 AgentENV 增量 RAM LSMT + memory ublk + File Backend + **显式 `zeroed` 导出** |
 | **恢复期预填上限** | 保留提示预填上限 `2 MiB` | M1.5 收口为整机同步预填上限 `128 KiB`（全部 hint 元数据完整恢复） |
 | **版本回收与后缀合并** | 已实现有界 `BlockGC`（32 代零积压） | 已完整实现 **`NativeBlockGC` + Guest `native_drain.inc` + DAX 感知选择性后缀 Compaction**（12 代活链 native 空间收敛、300 代突破 256 槽位） |
-| **定位与实验角色** | 核心文件系统机制探索、18 场景全策略矩阵、K1–K3 微基准与 KASAN/KCSAN 验证 | 真实生产沙箱接口兼容验证（P0–P4 / C1–C3）、M1.5 与 `fork_compact` 完整闭环评估（E1–E4、F1–F4） |
+| **定位与实验角色** | 核心文件系统机制探索、18 场景全策略矩阵、K1–K3 微基准与 KASAN/KCSAN 验证 | 真实生产沙箱接口兼容验证（P0–P4 / C1–C3）、M1.5、`fork_compact` 与 `rust_broker` 完整闭环评估（E1–E4、F1–F4、B1–B3） |
 
 ---
 

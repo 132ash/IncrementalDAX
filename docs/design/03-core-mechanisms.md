@@ -202,9 +202,19 @@ sequenceDiagram
   4. **实证否决两项负收益候选**：`IDAX_PRE_FREEZE_SYNC=on` 仅将 123 ms 等待移到冻结前、总时延反而上升（`937.9 ms`）；`IDAX_NATIVE_QUEUES=2` 使 `FIFREEZE` 恶化至 `238.1 ms`，均默认关闭；
   5. **补齐存储回收与合并闭环**：落地 `NativeBlockGC` + `native_drain.inc` + `shared_compact.rs`（详见 §3.4 阶段三），F2 12 代活链 native 磁盘降 **`83.0%`**、正文 PFN 降 **`77.9%`**，F3 对比全后缀合并消除 `64 MiB` 热页重复与 `1,427×` 写放大，300 代压测突破 256 槽位硬上限。
 
+### 6. `rust_broker`（进程内 Rust Broker、合并启动与 VSOCK 共享预算）
+- **现象与两层根因**：`fork_compact` 后 Xarray `early fork` 的 `capture_ns`（`403 ms`）已快于 OverlayBD（`444 ms`），剩余落后集中在子沙箱恢复侧：
+  1. **每沙箱 Python 冷启动（~102–114 ms early / ~56–58 ms late）+ 4 并发 Python 进程内存**：`broker_process_start` 占 `136–160 ms`，其中真实初始化仅 `~34–37 ms`；
+  2. **VSOCK 重连的 180 ms 指数悬崖**：首轮 B1 时间线暴露原 `fast` 策略（`20→40→80→160 ms`）下 `handshake` 与 `status` 各拿一份独立满额超时，单次 `attempt 3` 即可消耗 `102 ms`、整段重连达 `181 ms`。
+- **定向收口**：
+  1. 将 `broker.py`/`control.py` 下沉为 AgentENV 进程内 Rust 模块（`broker.rs`/`broker_io.rs`/`broker_capture.rs`，默认 `IDAX_BROKER_IMPL=rust`，保留 `python` 对照），同步 I/O 走 `spawn_blocking`，`OwnedFd` RAII 保证 `server` FD 零泄漏；
+  2. `idax-native native-serve-hybrid --ready-fd 0`（`IDAX_NATIVE_COMBINED_START=on`）合并初始化与服务为单进程并用 `CLOEXEC` 管道替代 `ublk.json` 轮询，将 `broker` 内部启动压至 **`29–36 ms`**；
+  3. 修复 `fast` VSOCK 重连为**单次 attempt 共享截止时间 + 平坦探测序列 `[15, 15, 20, 25, 35, 50, 100, 250] ms`**（安全协议不变），彻底消除 180 ms 悬崖。
+- **实测收益（B1-vsock）**：四组 `early fork` 全部快于 Python（**−4.3% 至 −16.4%**），Xarray `early` 两组均追平/反超 OverlayBD（`820.3 vs 820.6 ms`、`793.2 vs 804.2 ms`），Sphinx `late` 正式反超 OverlayBD（`477.1 vs 482.3 ms`），Sphinx/Prettier `early` 差距压至仅 `+13.9%–14.8%`，且移除 4 个 Python 进程后多组总 PFN 与内存积分同步净降。
+
 ---
 
-## 3.6 十大核心机制速查总表
+## 3.6 十一大核心机制速查总表
 
 | 优化机制 | 解决的核心瓶颈 | 关键参数 / 阈值 | 核心实测收益 |
 | :--- | :--- | :--- | :--- |
@@ -218,6 +228,7 @@ sequenceDiagram
 | **8. 交接期来源准备 + 局部窗口策略（R2/R3）** | 交接期同步 EPT 预填占 98.1% | `handoff_source_only` + `handoff_lazy_windows` | Xarray/BPO 交接 `98.1→26.4 ms`（−73.1%） |
 | **9. 显式 `zeroed` RAM + 快速重连 + 缓冲批处理（M1/M1.5/`fork_compact`）** | RAM 膨胀、1 s 重连竞态与 26k 次 VSOCK 碎片写 | Pagemap+Dirty 联合判定 / `fast` 重连 / `REPLY_BATCH` + `HANDOFF_BATCH` | RAM 增量 −71.7%；Xarray `early` 降至 `859.7 ms`（`+10.1%`）、独立 `late` **−10.3%** |
 | **10. DAX 感知选择性后缀 Compaction + 退役绑定驱逐（`fork_compact`）** | 活链小残余钉死整块、256 槽位上限与传统合并破坏 DAX 共享 | `protected_prefix` / `max_sources=24` / `min_liveness=0.30` / `drain_retired` | 12 代 native 磁盘 **−83.0%**、正文 PFN **−77.9%**；比全后缀合并少 **64 MiB** 热页重复与 **1427×** 写放大；300 代突破 256 槽位 |
+| **11. 进程内 Rust Broker + 合并启动 + VSOCK 共享预算（`rust_broker`）** | 每子 Python 冷启（~102–130 ms）、4 进程内存与 180 ms 重连悬崖 | `IDAX_BROKER_IMPL=rust` / `native-serve-hybrid --ready-fd` / 共享 `attempt_deadline` | broker 启动降至 `29–36 ms`；Xarray `early` & Sphinx `late` 追平反超 OBD；三仓库 PFN 与内存积分净降 |
 
 ---
 
