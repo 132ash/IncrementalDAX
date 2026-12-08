@@ -1,0 +1,64 @@
+{
+  "phase": "P2",
+  "passed": true,
+  "steps": [
+    {
+      "start": "01a25119-2590-7213-b090-5a5c2fd4191a",
+      "base_shared_pages": 1218,
+      "source_hints": true
+    },
+    {
+      "start": "01a25119-2fe1-7a31-b6a7-eca3f2864ad6",
+      "base_shared_pages": 1218,
+      "source_hints": true
+    },
+    {
+      "upload_exec_download_bytes": 1048576,
+      "direct_byte_compare": true
+    }
+  ],
+  "core_lifecycle_passed": true,
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": [],
+    "new_native_server_fds": []
+  },
+  "broker_audits": [
+    {
+      "python_brokers": [],
+      "body_io_fds": [
+        {
+          "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-01a25119-2599-72b1-8d26-57dceac93ed4/base.data",
+          "direct": true
+        },
+        {
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-SvNMub/native/upper.data",
+          "direct": true
+        }
+      ]
+    },
+    {
+      "python_brokers": [],
+      "body_io_fds": [
+        {
+          "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-01a25119-2599-72b1-8d26-57dceac93ed4/base.data",
+          "direct": true
+        },
+        {
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-SvNMub/native/upper.data",
+          "direct": true
+        },
+        {
+          "path": "/mnt/IDAX_sandbox/runtime/native-cache/base-01a25119-2599-72b1-8d26-57dceac93ed4/base.data",
+          "direct": true
+        },
+        {
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-wAMR4I/native/upper.data",
+          "direct": true
+        }
+      ]
+    }
+  ],
+  "run": "improvements/rust_broker/experiment/results/combined-p2/runs/lab-20261207-152153/results",
+  "host": "owned nested KVM host with IDAX source mapping"
+}

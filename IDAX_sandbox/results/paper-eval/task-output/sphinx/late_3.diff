@@ -1,0 +1,192 @@
+diff --git a/setup.py b/setup.py
+index a427d5493..978e3d8e0 100644
+--- a/setup.py
++++ b/setup.py
+@@ -15,22 +15,22 @@ if sys.version_info < (3, 5):
+     sys.exit(1)
+ 
+ install_requires = [
+-    'sphinxcontrib-applehelp',
+-    'sphinxcontrib-devhelp',
++    'sphinxcontrib-applehelp<=1.0.7',
++    'sphinxcontrib-devhelp<=1.0.5',
+     'sphinxcontrib-jsmath',
+-    'sphinxcontrib-htmlhelp',
+-    'sphinxcontrib-serializinghtml',
+-    'sphinxcontrib-qthelp',
+-    'Jinja2>=2.3',
++    'sphinxcontrib-htmlhelp<=2.0.4',
++    'sphinxcontrib-serializinghtml<=1.1.9',
++    'sphinxcontrib-qthelp<=1.0.6',
++    'Jinja2<3.0',
+     'Pygments>=2.0',
+     'docutils>=0.12',
+     'snowballstemmer>=1.1',
+     'babel>=1.3',
+-    'alabaster>=0.7,<0.8',
++    'alabaster>=0.7,<0.7.12',
+     'imagesize',
+     'requests>=2.5.0',
+     'setuptools',
+-    'packaging',
++    'packaging', 'markupsafe<=2.0.1',
+ ]
+ 
+ extras_require = {
+diff --git a/sphinx/domains/cpp.py b/sphinx/domains/cpp.py
+index fe52d881d..e66c1e2d4 100644
+--- a/sphinx/domains/cpp.py
++++ b/sphinx/domains/cpp.py
+@@ -43,6 +43,8 @@ from sphinx.util.nodes import make_refnode
+ 
+ 
+ logger = logging.getLogger(__name__)
++
++_udl_suffix_re = re.compile(r'[a-zA-Z_][a-zA-Z0-9_]*')
+ T = TypeVar('T')
+ 
+ """
+@@ -823,14 +825,21 @@ class ASTBooleanLiteral(ASTLiteral):
+ 
+ 
+ class ASTNumberLiteral(ASTLiteral):
+-    def __init__(self, data: str) -> None:
++    def __init__(self, data: str, suffix: str = None) -> None:
+         self.data = data
++        self.suffix = suffix
+ 
+     def _stringify(self, transform: StringifyTransform) -> str:
+-        return self.data
++        if self.suffix:
++            return self.data + self.suffix
++        else:
++            return self.data
+ 
+     def get_id(self, version: int) -> str:
+-        return "L%sE" % self.data
++        if self.suffix:
++            return "L%sE%s" % (self.data, self.suffix)
++        else:
++            return "L%sE" % self.data
+ 
+     def describe_signature(self, signode: TextElement, mode: str,
+                            env: "BuildEnvironment", symbol: "Symbol") -> None:
+@@ -839,15 +848,22 @@ class ASTNumberLiteral(ASTLiteral):
+ 
+ 
+ class ASTStringLiteral(ASTLiteral):
+-    def __init__(self, data: str) -> None:
++    def __init__(self, data: str, suffix: str = None) -> None:
+         self.data = data
++        self.suffix = suffix
+ 
+     def _stringify(self, transform: StringifyTransform) -> str:
+-        return self.data
++        if self.suffix:
++            return self.data + self.suffix
++        else:
++            return self.data
+ 
+     def get_id(self, version: int) -> str:
+         # note: the length is not really correct with escaping
+-        return "LA%d_KcE" % (len(self.data) - 2)
++        if self.suffix:
++            return "LA%d_KcE%s" % (len(self.data) - 2, self.suffix)
++        else:
++            return "LA%d_KcE" % (len(self.data) - 2)
+ 
+     def describe_signature(self, signode: TextElement, mode: str,
+                            env: "BuildEnvironment", symbol: "Symbol") -> None:
+@@ -856,9 +872,10 @@ class ASTStringLiteral(ASTLiteral):
+ 
+ 
+ class ASTCharLiteral(ASTLiteral):
+-    def __init__(self, prefix: str, data: str) -> None:
++    def __init__(self, prefix: str, data: str, suffix: str = None) -> None:
+         self.prefix = prefix  # may be None when no prefix
+         self.data = data
++        self.suffix = suffix
+         assert prefix in _id_char_from_prefix
+         self.type = _id_char_from_prefix[prefix]
+         decoded = data.encode().decode('unicode-escape')
+@@ -869,12 +886,18 @@ class ASTCharLiteral(ASTLiteral):
+ 
+     def _stringify(self, transform: StringifyTransform) -> str:
+         if self.prefix is None:
+-            return "'" + self.data + "'"
++            res = "'" + self.data + "'"
+         else:
+-            return self.prefix + "'" + self.data + "'"
++            res = self.prefix + "'" + self.data + "'"
++        if self.suffix:
++            res += self.suffix
++        return res
+ 
+     def get_id(self, version: int) -> str:
+-        return self.type + str(self.value)
++        if self.suffix:
++            return self.type + str(self.value) + self.suffix
++        else:
++            return self.type + str(self.value)
+ 
+     def describe_signature(self, signode: TextElement, mode: str,
+                            env: "BuildEnvironment", symbol: "Symbol") -> None:
+@@ -4664,25 +4687,41 @@ class DefinitionParser(BaseParser):
+             if self.match(regex):
+                 while self.current_char in 'uUlLfF':
+                     self.pos += 1
+-                return ASTNumberLiteral(self.definition[pos:self.pos])
++                data = self.definition[pos:self.pos]
++                # user-defined literal suffix
++                suffix = self._parse_udl_suffix()
++                return ASTNumberLiteral(data, suffix)
+ 
+         string = self._parse_string()
+         if string is not None:
+-            return ASTStringLiteral(string)
++            suffix = self._parse_udl_suffix()
++            return ASTStringLiteral(string, suffix)
+ 
+         # character-literal
+         if self.match(char_literal_re):
+             prefix = self.last_match.group(1)  # may be None when no prefix
+             data = self.last_match.group(2)
++            suffix = self._parse_udl_suffix()
+             try:
+-                return ASTCharLiteral(prefix, data)
++                return ASTCharLiteral(prefix, data, suffix)
+             except UnicodeDecodeError as e:
+                 self.fail("Can not handle character literal. Internal error was: %s" % e)
+             except UnsupportedMultiCharacterCharLiteral:
+                 self.fail("Can not handle character literal"
+                           " resulting in multiple decoded characters.")
+ 
+-        # TODO: user-defined lit
++        return None
++
++    def _parse_udl_suffix(self) -> str:
++        # -> identifier
++        # A user-defined literal suffix is an identifier immediately following
++        # the literal, with no intervening whitespace.  Note that we can not
++        # use ``identifier_re`` here, since its leading word boundary would not
++        # match right after a digit (e.g. in "1q_s").
++        pos = self.pos
++        if self.match(_udl_suffix_re):
++            return self.last_match.group(0)
++        self.pos = pos
+         return None
+ 
+     def _parse_fold_or_paren_expression(self) -> ASTExpression:
+diff --git a/tox.ini b/tox.ini
+index d9f040544..bf39854b6 100644
+--- a/tox.ini
++++ b/tox.ini
+@@ -28,7 +28,7 @@ extras =
+ setenv =
+     PYTHONWARNINGS = all,ignore::ImportWarning:importlib._bootstrap_external,ignore::DeprecationWarning:site,ignore::DeprecationWarning:distutils
+ commands=
+-    pytest --durations 25 {posargs}
++    pytest -rA --durations 25 {posargs}
+ 
+ [testenv:flake8]
+ basepython = python3

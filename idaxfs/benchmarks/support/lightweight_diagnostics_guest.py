@@ -2,6 +2,34 @@
 from pathlib import Path
 
 
+def checkpoint_functions(enabled):
+    tracing=Path('/sys/kernel/debug/tracing')
+    instance=tracing/'instances/idax-checkpoint'
+    if enabled:
+        available={line.split()[0] for line in (tracing/'available_filter_functions').read_text().splitlines()}
+        roots=('lru_add_drain_all','mapping_native_vmas','filemap_write_and_wait',
+               'native_install_mapping','handoff_run','native_dump_mapping',
+               'source_get_pages','mapping_native_writeprotect','entry_compact',
+               'mapping_replace_file_pages_profiled','filemap_remove_folio',
+               'entry_install_run','block_resolve','idax_native_catalog_ranges_ioctl',
+               'idax_get_pages','memremap_pages','window_allocate','window_request',
+               'sync_filesystem','ext4_freeze','jbd2_log_wait_commit',
+               'blkdev_issue_flush','percpu_down_write','synchronize_rcu_expedited')
+        selected=sorted(n for n in available if any(n==r or n.startswith(r+'.') for r in roots))
+        instance.mkdir()
+        for name,value in (('tracing_on','0'),('buffer_size_kb','8192'),
+                           ('set_ftrace_filter','\n'.join(selected)),
+                           ('current_tracer','function_graph'),('options/funcgraph-tail','1'),
+                           ('options/sleep-time','1'),('tracing_on','1')):
+            (instance/name).write_text(value)
+        return dict(functions=selected)
+    (instance/'tracing_on').write_text('0')
+    result=dict(trace=(instance/'trace').read_text(),
+                cpu_stats={p.parent.name:p.read_text() for p in (instance/'per_cpu').glob('cpu*/stats')})
+    instance.rmdir()
+    return result
+
+
 def functions(enabled):
     tracing=Path('/sys/kernel/debug/tracing')
     instance=tracing/'instances/idax-functions'

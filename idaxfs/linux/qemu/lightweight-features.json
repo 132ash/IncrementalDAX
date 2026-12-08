@@ -1,5 +1,8 @@
 {
   "range_query": true,
+  "handoff_source_only": true,
+  "handoff_lazy_windows": true,
+  "window_eager_prefault": true,
   "compact_windows": true,
   "short_read": true,
   "block_index": true,

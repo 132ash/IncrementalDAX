@@ -37,7 +37,7 @@ def main():
     errors = []
     counts = {"files": len(files), "markdown_links": 0, "python": 0, "shell": 0, "routes": 0}
     for required in ("README.md", "idaxfs/README.md", "moti/README.md", "baselines/README.md",
-                     "docs/README.md", "docs/idaxfs/README.md", "docs/moti/README.md", ".gitmodules"):
+                     "docs/README.md", "docs/design/README.md", "docs/implementation/README.md", ".gitmodules"):
         if required not in present:
             errors.append(f"missing published file: {required}")
     for name in files:

@@ -56,6 +56,26 @@ class WireTests(unittest.TestCase):
         self.assertEqual(wire.commands,['getfd','x-idax-prefault-data','closefd'])
         with self.assertRaises(OSError):os.fstat(wire.fds[0])
 
+    def test_checkpoint_source_only_keeps_sealed_coordinates_without_group_state(self):
+        wire=Wire();execute=wire.execute;arguments=[]
+        def capture(command,args=None,fd=None):
+            if command=='x-idax-prefault-data':arguments.append(args.copy())
+            return execute(command,args,fd)
+        wire.execute=capture
+        rows=[dict(index=3,generation=7,offset=8192,length=4096)]
+        value=prefault(self.guest(wire),rows,source_only=True)
+        self.assertEqual(wire.rows,[(3,7,8192,4096)])
+        self.assertEqual(value['bytes'],4096)
+        self.assertTrue(arguments[0]['source-only'])
+        self.assertNotIn('source-fdname',arguments[0])
+        with self.assertRaises(OSError):os.fstat(wire.fds[0])
+
+    def test_source_only_rejects_unsealed_legacy_transport(self):
+        wire=Wire();guest=self.guest(wire);guest.prefault_fd=False
+        with self.assertRaisesRegex(ValueError,'sealed range transport'):
+            prefault(guest,[dict(index=0,generation=1,offset=0,length=4096)],source_only=True)
+        self.assertEqual(wire.commands,[])
+
     def test_empty_has_no_work(self):
         wire=Wire();self.assertEqual(prefault(self.guest(wire),[]),{})
         self.assertEqual(wire.commands,[])

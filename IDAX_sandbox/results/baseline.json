@@ -1,0 +1,71 @@
+{
+  "recorded_at": "2026-12-06T14:44:07.066316+08:00",
+  "host": {
+    "system": "Linux",
+    "node": "cpu-15",
+    "release": "6.19.9+",
+    "version": "#1 SMP PREEMPT_DYNAMIC Fri May  8 16:28:49 CST 2026",
+    "machine": "x86_64",
+    "processor": "x86_64"
+  },
+  "trees": {
+    "repository": {
+      "path": "/home/shao/IncrementalDAX",
+      "commit": {
+        "exit_code": 0,
+        "stdout": "dea72df414c7d04e15886cd8995439c93da65ba3\n",
+        "stderr": ""
+      },
+      "status": {
+        "exit_code": 0,
+        "stdout": " m baselines/AgentENV\n ? baselines/TrEnv-X\n M docs/README.md\n M docs/idaxfs/ARCHITECTURE.md\n M docs/idaxfs/BUILD.md\n M docs/idaxfs/FILE-ACCESS.md\n M docs/idaxfs/MEMORY-IO-ANALYSIS.md\n M docs/idaxfs/NATIVE-CHECKPOINT.md\n M docs/idaxfs/OPTIMIZATIONS.md\n M docs/idaxfs/PERFORMANCE.md\n M docs/idaxfs/README.md\n M docs/idaxfs/REPOSITORY.md\n M docs/idaxfs/SOURCE-CATALOG.md\n M docs/idaxfs/TESTING.md\n M docs/idaxfs/TRADEOFFS.md\n M docs/moti/README.md\n M idaxfs/benchmarks/support/lightweight_diagnostics_guest.py\n D idaxfs/improvement/IDAX-next/idax_optimization_plan.md\n D idaxfs/improvement/IDAX-next/idax_test_and_acceptance.md\n M idaxfs/linux/qemu/idax.c\n M idaxfs/linux/qemu/idax.json\n M idaxfs/linux/qemu/lightweight-features.json\n M idaxfs/linux/qemu/native_catalog.py\n M idaxfs/linux/qemu/native_memory.py\n M idaxfs/linux/qemu/native_window.inc\n M idaxfs/performance/README.md\n M idaxfs/performance/RESULTS.md\n M idaxfs/performance/TESTING.md\n M idaxfs/performance/data/README.md\n M idaxfs/performance/data/comparison.png\n M idaxfs/performance/data/comparison.svg\n M idaxfs/performance/data/contract.json\n M idaxfs/performance/data/coverage.csv\n M idaxfs/performance/data/mechanisms/README.md\n M idaxfs/performance/data/summary.csv\n M idaxfs/performance/scripts/README.md\n M idaxfs/performance/scripts/checkpoint_wire_check.py\n M idaxfs/performance/scripts/core_agent_document.py\n M idaxfs/performance/scripts/core_agent_plot.py\n M idaxfs/performance/scripts/core_agent_report.py\n M idaxfs/performance/scripts/demand_catalog_guest.py\n M idaxfs/performance/scripts/demand_fanout.py\n M idaxfs/performance/scripts/demand_fanout_lab.py\n M idaxfs/performance/scripts/lightweight_k1.py\n M idaxfs/performance/scripts/native_checkpoint_guest.py\n M idaxfs/performance/scripts/native_e1.py\n M idaxfs/performance/scripts/native_mapping_lab_guest.py\n M idaxfs/performance/scripts/rl_rollout.py\n M idaxfs/performance/scripts/tests/test_catalog_query.py\n M idaxfs/performance/scripts/tests/test_checkpoint_wire.py\n M idaxfs/scripts/check_git_contents.py\n?? IDAX_sandbox/\n?? docs/sandbox/\n?? idaxfs/benchmarks/support/cpu_profile.py\n?? idaxfs/benchmarks/support/read_reuse_probe.py\n?? idaxfs/benchmarks/support/window_profile.py\n?? idaxfs/improvement/IDAX-next/idax_root_cause_and_optimization_plan.md\n?? idaxfs/improvement/IDAX-next/idax_round2_optimization_report.md\n?? idaxfs/improvement/round3/\n?? idaxfs/linux/idax/native_reclaim.inc\n?? idaxfs/linux/idax/native_sidecar.inc\n?? idaxfs/linux/qemu/native_reclaim.inc\n?? idaxfs/performance/scripts/core_agent_current.py\n?? idaxfs/performance/scripts/idax_next_profile.py\n?? idaxfs/performance/scripts/prepare_perf.py\n?? idaxfs/performance/scripts/window_profile_report.py\n?? idaxfs/src/bin/support/native_sidecar.rs\n",
+        "stderr": ""
+      }
+    },
+    "agentenv": {
+      "path": "/home/shao/IncrementalDAX/baselines/AgentENV",
+      "commit": {
+        "exit_code": 0,
+        "stdout": "29360d3d8bbecaef69ace0d0077cb59b94fb0f15\n",
+        "stderr": ""
+      },
+      "status": {
+        "exit_code": 0,
+        "stdout": " M storage/overlaybd/src/backend/local.rs\n M storage/overlaybd/src/config.rs\n M storage/overlaybd/src/image/image_file.rs\n M storage/overlaybd/src/image/native_snapshot.rs\n M storage/overlaybd/src/lib.rs\n M storage/overlaybd/src/lsmt/file/readonly.rs\n M storage/overlaybd/src/lsmt/file/readwrite.rs\n M storage/overlaybd/src/lsmt/file/stack.rs\n M storage/overlaybd/src/lsmt/index.rs\n M storage/overlaybd/src/lsmt/mod.rs\n?? storage/overlaybd/src/backend/local_resident.rs\n?? storage/overlaybd/src/image/native_index.rs\n?? storage/overlaybd/src/lsmt/shared_index.rs\n",
+        "stderr": ""
+      }
+    },
+    "linux": {
+      "path": "/home/shao/IncrementalDAX/idaxfs/linux/vendor/linux",
+      "commit": {
+        "exit_code": 0,
+        "stdout": "4a2b0ed2ac7abe9743e1559d212075a0ebac96b3\n",
+        "stderr": ""
+      },
+      "status": {
+        "exit_code": 0,
+        "stdout": " M Makefile\n M arch/x86/include/asm/kasan.h\n M arch/x86/include/asm/kvm_host.h\n M arch/x86/kvm/mmu/mmu.c\n M arch/x86/kvm/x86.c\n M drivers/block/Kconfig\n M drivers/block/Makefile\n M drivers/dax/super.c\n M drivers/virtio/virtio_ring.c\n M fs/dax.c\n M fs/ext4/ext4.h\n M fs/ext4/extents.c\n M fs/ext4/file.c\n M fs/ext4/fsync.c\n M fs/ext4/inode.c\n M fs/ext4/orphan.c\n M fs/ext4/super.c\n M fs/inode.c\n M fs/jbd2/checkpoint.c\n M fs/jbd2/commit.c\n M fs/jbd2/journal.c\n M fs/super.c\n M include/linux/dax.h\n M include/linux/fs.h\n M include/linux/fs/super.h\n M include/linux/fs/super_types.h\n M include/linux/jbd2.h\n M include/linux/mm.h\n M include/linux/mm_types.h\n M include/linux/mmzone.h\n M include/linux/pagemap.h\n M include/linux/xarray.h\n M kernel/locking/osq_lock.c\n M lib/find_bit.c\n M lib/percpu_counter.c\n M mm/filemap.c\n M mm/internal.h\n M mm/memory.c\n M mm/page_reporting.c\n M mm/truncate.c\n M mm/vma_init.c\n M mm/workingset.c\n?? arch/x86/kvm/idax_hints.h\n?? drivers/block/idax/\n?? include/linux/idax_native_cache.h\n",
+        "stderr": ""
+      }
+    },
+    "firecracker": {
+      "path": "/home/shao/IncrementalDAX/IDAX_sandbox/vendor/firecracker",
+      "commit": {
+        "exit_code": 0,
+        "stdout": "5c4ce47a28399302e2e2f11251794cef58bca982\n",
+        "stderr": ""
+      },
+      "status": {
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  },
+  "devices": {
+    "/dev/kvm": true,
+    "/dev/ublk-control": true
+  },
+  "ksm_run": "1",
+  "nested": "Y"
+}

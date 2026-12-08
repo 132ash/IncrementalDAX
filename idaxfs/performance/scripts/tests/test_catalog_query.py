@@ -3,6 +3,7 @@ import ctypes as C
 import errno
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,33 @@ from native_catalog import NativeCatalog
 
 
 class QueryTests(unittest.TestCase):
+    def test_handoff_restores_window_policy_on_success_and_failure(self):
+        for initial in (False,True):
+            for failed in (False,True):
+                with self.subTest(initial=initial,failed=failed):
+                    state=dict(eager=initial);calls=[]
+                    def execute(command,args):
+                        self.assertEqual(command,'x-idax-window-policy')
+                        previous=state.copy();state.update(args);calls.append(args['eager'])
+                        return previous
+                    guest=SimpleNamespace(lightweight_features=dict(handoff_lazy_windows=True),
+                        vm=SimpleNamespace(qmp=SimpleNamespace(execute=execute)))
+                    catalog=NativeCatalog.__new__(NativeCatalog)
+                    catalog.bindings=SimpleNamespace(guest=guest)
+                    def handoff():
+                        self.assertFalse(state['eager'])
+                        if failed:raise ValueError('handoff failed')
+                        return dict(elapsed_ns=0,files=3)
+                    with patch.object(catalog,'_handoff',side_effect=handoff):
+                        if failed:
+                            with self.assertRaisesRegex(ValueError,'handoff failed'):catalog.handoff()
+                        else:
+                            result=catalog.handoff()
+                            self.assertEqual(result['files'],3)
+                            self.assertGreater(result['elapsed_ns'],0)
+                    self.assertEqual(calls,[False,initial])
+                    self.assertEqual(state['eager'],initial)
+
     def test_native_helper_rejects_invalid_requests_before_opening_handles(self):
         wire.initialize_native()
         if wire.NATIVE is None:self.skipTest('native query helper is not built')

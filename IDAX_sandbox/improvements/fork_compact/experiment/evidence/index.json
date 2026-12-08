@@ -1,0 +1,2264 @@
+{
+  "groups": [
+    {
+      "group": "P3-four-children",
+      "children": 4,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/p3-final/runs/lab-20261207-071933/results/runs/p3-20261207-071953/fork-chain-0.json",
+        "results/p3-final/runs/lab-20261207-071933/results/runs/p3-20261207-071953/fork-chain-1.json",
+        "results/p3-final/runs/lab-20261207-071933/results/runs/p3-20261207-071953/fork-chain-2.json",
+        "results/p3-final/runs/lab-20261207-071933/results/runs/p3-20261207-071953/fork-chain-3.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "P3-repository-restore",
+      "children": 1,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/p3-final/runs/lab-20261207-071933/results/runs/p3-20261207-071953/repository-chain.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "C1-compact-small",
+      "children": 2,
+      "pages_per_child": 4,
+      "shared_pages": 4,
+      "raw_files": [
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C1/new-compact-small-0.json",
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C1/new-compact-small-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "group": "C1-new-big",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C1/new-big-0.json",
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C1/new-big-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "C2-compact-small",
+      "children": 2,
+      "pages_per_child": 4,
+      "shared_pages": 4,
+      "raw_files": [
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C2/new-compact-small-0.json",
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C2/new-compact-small-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "group": "C2-new-big",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C2/new-big-0.json",
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C2/new-big-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "C3-after-GUP-release",
+      "children": 2,
+      "pages_per_child": 4,
+      "shared_pages": 4,
+      "raw_files": [
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C3/after-unlock-small-0.json",
+        "results/p3-compact-final/runs/lab-20261207-072024/results/runs/p3-compact-20261207-072042/C3/after-unlock-small-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g1",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g1-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g1-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g2",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g2-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g2-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g3",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g3-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g3-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g4",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g4-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g4-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g5",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g5-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g5-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g6",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g6-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g6-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g7",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g7-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g7-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g8",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g8-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g8-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g9",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g9-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g9-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g10",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g10-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g10-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g11",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g11-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g11-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-compact/g12",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g12-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-compact/g12-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g1",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g1-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g1-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g2",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g2-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g2-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g3",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g3-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g3-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g4",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g4-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g4-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g5",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g5-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g5-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g6",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g6-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g6-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g7",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g7-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g7-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g8",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g8-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g8-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g9",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g9-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g9-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g10",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g10-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g10-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g11",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g11-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g11-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-gc/g12",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g12-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-gc/g12-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g1",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g1-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g1-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g2",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g2-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g2-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g3",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g3-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g3-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g4",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g4-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g4-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g5",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g5-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g5-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g6",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g6-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g6-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g7",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g7-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g7-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g8",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g8-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g8-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g9",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g9-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g9-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g10",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g10-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g10-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g11",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g11-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g11-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r1-off/g12",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g12-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r1-off/g12-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g1",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g1-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g1-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g2",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g2-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g2-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g3",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g3-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g3-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g4",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g4-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g4-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g5",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g5-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g5-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g6",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g6-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g6-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g7",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g7-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g7-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g8",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g8-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g8-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g9",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g9-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g9-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g10",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g10-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g10-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g11",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g11-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g11-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-compact/g12",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g12-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-compact/g12-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g1",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g1-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g1-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g2",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g2-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g2-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g3",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g3-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g3-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g4",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g4-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g4-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g5",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g5-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g5-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g6",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g6-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g6-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g7",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g7-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g7-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g8",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g8-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g8-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g9",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g9-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g9-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g10",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g10-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g10-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g11",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g11-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g11-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-gc/g12",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g12-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-gc/g12-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g1",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g1-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g1-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g2",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g2-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g2-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g3",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g3-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g3-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g4",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g4-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g4-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g5",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g5-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g5-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g6",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g6-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g6-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g7",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g7-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g7-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g8",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g8-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g8-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g9",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g9-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g9-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g10",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g10-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g10-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g11",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g11-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g11-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f2-final/r2-off/g12",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g12-hot-0.json",
+        "results/f2-final/runs/lab-20261207-094303/results/runs/f2-20261207-094322/r2-off/g12-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g1",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g1-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g1-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g2",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g2-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g2-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g3",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g3-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g3-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g4",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g4-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g4-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g5",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g5-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g5-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g6",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g6-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g6-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g7",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g7-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g7-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g8",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g8-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g8-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g9",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g9-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g9-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g10",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g10-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g10-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g11",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g11-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g11-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f4-final/r1-compact/g12",
+      "children": 2,
+      "pages_per_child": 4096,
+      "shared_pages": 4096,
+      "raw_files": [
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g12-hot-0.json",
+        "results/f4-final/runs/lab-20261207-093926/results/runs/f4-20261207-093944/r1-compact/g12-hot-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        2048,
+        4092,
+        4093,
+        4094,
+        4095
+      ]
+    },
+    {
+      "group": "f3/r1-full-suffix/hot0",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-full-suffix/new-hot-0-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-full-suffix/new-hot-0-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "f3/r1-full-suffix/hot1",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-full-suffix/new-hot-1-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-full-suffix/new-hot-1-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "f3/r1-selective/hot0",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-selective/new-hot-0-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-selective/new-hot-0-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "f3/r1-selective/hot1",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-selective/new-hot-1-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r1-selective/new-hot-1-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "f3/r2-full-suffix/hot0",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-full-suffix/new-hot-0-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-full-suffix/new-hot-0-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "f3/r2-full-suffix/hot1",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-full-suffix/new-hot-1-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-full-suffix/new-hot-1-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "f3/r2-selective/hot0",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-selective/new-hot-0-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-selective/new-hot-0-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    },
+    {
+      "group": "f3/r2-selective/hot1",
+      "children": 2,
+      "pages_per_child": 8192,
+      "shared_pages": 8192,
+      "raw_files": [
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-selective/new-hot-1-0.json",
+        "results/f3/runs/lab-20261207-083113/results/runs/f3-20261207-083131/r2-selective/new-hot-1-1.json"
+      ],
+      "checked": "all recorded PFNs/offsets; runtime complete_chain checked every 4096-byte page against expected bytes",
+      "sample_page_indices": [
+        0,
+        1,
+        2,
+        3,
+        4096,
+        8188,
+        8189,
+        8190,
+        8191
+      ]
+    }
+  ],
+  "report_then_reuse": {
+    "reused_pages": 6048,
+    "raw_file": "results/p3-final/runs/lab-20261207-071933/results/runs/p3-20261207-071953/reuse-proof.json",
+    "sampled_pages": [
+      {
+        "gpa": 266362880,
+        "offset": 0,
+        "va": 140290124009472
+      },
+      {
+        "gpa": 266358784,
+        "offset": 4096,
+        "va": 140290124013568
+      },
+      {
+        "gpa": 266354688,
+        "offset": 8192,
+        "va": 140290124017664
+      },
+      {
+        "gpa": 266350592,
+        "offset": 12288,
+        "va": 140290124021760
+      },
+      {
+        "gpa": 292143104,
+        "offset": 31080448,
+        "va": 140290155089920
+      },
+      {
+        "gpa": 292147200,
+        "offset": 31084544,
+        "va": 140290155094016
+      },
+      {
+        "gpa": 292151296,
+        "offset": 31088640,
+        "va": 140290155098112
+      },
+      {
+        "gpa": 292155392,
+        "offset": 31092736,
+        "va": 140290155102208
+      }
+    ]
+  },
+  "tradeoffs": [
+    {
+      "run": "r1-full-suffix",
+      "hot_layer": 0,
+      "pages": 8192,
+      "old_new_shared_pages": 0
+    },
+    {
+      "run": "r1-full-suffix",
+      "hot_layer": 1,
+      "pages": 8192,
+      "old_new_shared_pages": 0
+    },
+    {
+      "run": "r1-selective",
+      "hot_layer": 0,
+      "pages": 8192,
+      "old_new_shared_pages": 8192
+    },
+    {
+      "run": "r1-selective",
+      "hot_layer": 1,
+      "pages": 8192,
+      "old_new_shared_pages": 8192
+    },
+    {
+      "run": "r2-full-suffix",
+      "hot_layer": 0,
+      "pages": 8192,
+      "old_new_shared_pages": 0
+    },
+    {
+      "run": "r2-full-suffix",
+      "hot_layer": 1,
+      "pages": 8192,
+      "old_new_shared_pages": 0
+    },
+    {
+      "run": "r2-selective",
+      "hot_layer": 0,
+      "pages": 8192,
+      "old_new_shared_pages": 8192
+    },
+    {
+      "run": "r2-selective",
+      "hot_layer": 1,
+      "pages": 8192,
+      "old_new_shared_pages": 8192
+    }
+  ]
+}

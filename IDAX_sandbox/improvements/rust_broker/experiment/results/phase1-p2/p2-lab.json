@@ -1,0 +1,12 @@
+{
+  "phase": "P2",
+  "passed": false,
+  "steps": [],
+  "error": "Error: HTTP 500: resolve sandbox rootfs image 'localhost:15000/idax/alpine:local': resolve image 'localhost:15000/idax/alpine:local' to overlaybd: all registry candidates failed during manifest fetch: localhost:15000/idax/alpine:local: regctl manifest get --format raw-body localhost:15000/idax/alpine:local failed after 5 attempts: failed to get manifest localhost:15000/idax/alpine:local: Get \"http://localhost:15000/v2/idax/alpine/manifests/local\": EOF",
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": []
+  },
+  "run": "improvements/rust_broker/experiment/results/phase1-p2/runs/lab-20261207-151144/results",
+  "host": "owned nested KVM host with IDAX source mapping"
+}

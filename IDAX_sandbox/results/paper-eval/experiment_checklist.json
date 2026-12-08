@@ -1,0 +1,66 @@
+[
+  {
+    "experiment": "E1",
+    "cell": "xarray",
+    "status": "PASS",
+    "runs": 6,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e1_xarray.py",
+    "evidence": "e1/xarray/results/p4-lab.json"
+  },
+  {
+    "experiment": "E1",
+    "cell": "sphinx",
+    "status": "PASS",
+    "runs": 6,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e1_sphinx.py",
+    "evidence": "e1/sphinx/results/p4-lab.json"
+  },
+  {
+    "experiment": "E1",
+    "cell": "prettier",
+    "status": "PASS",
+    "runs": 6,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e1_prettier.py",
+    "evidence": "e1/prettier/results/p4-lab.json"
+  },
+  {
+    "experiment": "E2",
+    "cell": "n1",
+    "status": "PASS",
+    "runs": 4,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e2_n1.py",
+    "evidence": "e2/n1/results/p4-lab.json"
+  },
+  {
+    "experiment": "E2",
+    "cell": "n4",
+    "status": "PASS",
+    "runs": 4,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e2_n4.py",
+    "evidence": "e2/n4/results/p4-lab.json"
+  },
+  {
+    "experiment": "E2",
+    "cell": "n7",
+    "status": "PASS",
+    "runs": 4,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e2_n7.py",
+    "evidence": "e2/n7/results/p4-lab.json"
+  },
+  {
+    "experiment": "E3",
+    "cell": "generations",
+    "status": "PASS",
+    "runs": 4,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e3.py",
+    "evidence": "e3/generations/results/p4-lab.json"
+  },
+  {
+    "experiment": "E4",
+    "cell": "ablations",
+    "status": "PASS",
+    "runs": 6,
+    "entrypoint": "IDAX_sandbox/scripts/paper_eval/e4.py",
+    "evidence": "e4/ablations/results/p4-lab.json"
+  }
+]

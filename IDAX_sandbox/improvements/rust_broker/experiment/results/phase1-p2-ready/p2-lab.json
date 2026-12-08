@@ -1,0 +1,27 @@
+{
+  "phase": "P2",
+  "passed": true,
+  "steps": [
+    {
+      "start": "01a25110-cab9-7590-8866-8d866d76f635",
+      "base_shared_pages": 1218,
+      "source_hints": true
+    },
+    {
+      "start": "01a25110-d3cc-7002-9ba0-61a64fe76980",
+      "base_shared_pages": 1218,
+      "source_hints": true
+    },
+    {
+      "upload_exec_download_bytes": 1048576,
+      "direct_byte_compare": true
+    }
+  ],
+  "core_lifecycle_passed": true,
+  "cleanup": {
+    "new_processes": [],
+    "new_devices": []
+  },
+  "run": "improvements/rust_broker/experiment/results/phase1-p2-ready/runs/lab-20261207-151246/results",
+  "host": "owned nested KVM host with IDAX source mapping"
+}

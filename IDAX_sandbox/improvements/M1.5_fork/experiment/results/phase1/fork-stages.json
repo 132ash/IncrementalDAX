@@ -1,0 +1,897 @@
+{
+  "clock": "CLOCK_MONOTONIC",
+  "aggregation": "Stage durations of the last child to finish; concurrent children are never summed.",
+  "source_run": "improvements/M1.5_fork/experiment/results/phase1/runs/lab-20261206-095805/results/runs/phase1-20261206-095823",
+  "forks": [
+    {
+      "mode": "overlaybd",
+      "round": 1,
+      "generation": "early",
+      "total_ms": 805.222693,
+      "critical_child": 1,
+      "stages": {
+        "capture_ms": 447.182285,
+        "parent_resume_thaw_ms": 0.417282,
+        "child_storage_broker_ms": 106.086324,
+        "child_fc_launch_fd_ms": 76.302317,
+        "child_load_window_ms": 6.513331,
+        "child_resume_vsock_thaw_ms": 0.334104,
+        "child_envd_ready_ms": 166.193197,
+        "other_ms": 2.1938530000001037
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-x5bdvA",
+          "start_ms": 448.689038,
+          "end_ms": 804.597778,
+          "stages": {
+            "child_storage_broker_ms": 106.086324,
+            "child_fc_launch_fd_ms": 76.302317,
+            "child_load_window_ms": 6.513331,
+            "child_resume_vsock_thaw_ms": 0.334104,
+            "child_envd_ready_ms": 166.193197
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 448.690467,
+              "end_ms": 554.776791
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 554.797956,
+              "end_ms": 631.100273
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 631.12054,
+              "end_ms": 637.633871
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 638.020262,
+              "end_ms": 638.354366
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 448.689038,
+              "end_ms": 638.38332
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 638.404581,
+              "end_ms": 804.597778
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-fXKPuZ",
+          "start_ms": 461.000566,
+          "end_ms": 804.038143,
+          "stages": {
+            "child_storage_broker_ms": 72.138865,
+            "child_fc_launch_fd_ms": 98.066529,
+            "child_load_window_ms": 6.646303,
+            "child_resume_vsock_thaw_ms": 0.41314,
+            "child_envd_ready_ms": 165.430018
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 461.000841,
+              "end_ms": 533.139706
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 533.155936,
+              "end_ms": 631.222465
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 631.232598,
+              "end_ms": 637.878901
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 638.167861,
+              "end_ms": 638.581001
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 461.000566,
+              "end_ms": 638.595396
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 638.608125,
+              "end_ms": 804.038143
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8c1dRj",
+          "start_ms": 461.08107,
+          "end_ms": 798.332795,
+          "stages": {
+            "child_storage_broker_ms": 121.15389,
+            "child_fc_launch_fd_ms": 49.060336,
+            "child_load_window_ms": 6.441908,
+            "child_resume_vsock_thaw_ms": 0.600095,
+            "child_envd_ready_ms": 159.630327
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 461.081338,
+              "end_ms": 582.235228
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 582.24946,
+              "end_ms": 631.309796
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 631.31883,
+              "end_ms": 637.760738
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 638.076823,
+              "end_ms": 638.676918
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 461.08107,
+              "end_ms": 638.69079
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 638.702468,
+              "end_ms": 798.332795
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.821179,
+          "end_ms": 448.003464
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 448.026021,
+          "end_ms": 448.443303
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 448.470285,
+          "end_ms": 448.635698
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.820771,
+          "end_ms": 804.622771
+        }
+      ]
+    },
+    {
+      "mode": "overlaybd",
+      "round": 1,
+      "generation": "late",
+      "total_ms": 802.575037,
+      "critical_child": 1,
+      "stages": {
+        "capture_ms": 533.639615,
+        "parent_resume_thaw_ms": 0.405676,
+        "child_storage_broker_ms": 17.6951,
+        "child_fc_launch_fd_ms": 14.046636,
+        "child_load_window_ms": 7.181232,
+        "child_resume_vsock_thaw_ms": 0.268647,
+        "child_envd_ready_ms": 227.3588,
+        "other_ms": 1.9793309999998883
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ZKdqHT",
+          "start_ms": 535.028973,
+          "end_ms": 801.950244,
+          "stages": {
+            "child_storage_broker_ms": 17.6951,
+            "child_fc_launch_fd_ms": 14.046636,
+            "child_load_window_ms": 7.181232,
+            "child_resume_vsock_thaw_ms": 0.268647,
+            "child_envd_ready_ms": 227.3588
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 535.029353,
+              "end_ms": 552.724453
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 552.745585,
+              "end_ms": 566.792221
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 566.81392,
+              "end_ms": 573.995152
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 574.303788,
+              "end_ms": 574.572435
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 535.028973,
+              "end_ms": 574.581879
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 574.591444,
+              "end_ms": 801.950244
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-80peTj",
+          "start_ms": 535.130347,
+          "end_ms": 771.976392,
+          "stages": {
+            "child_storage_broker_ms": 17.82662,
+            "child_fc_launch_fd_ms": 13.933918,
+            "child_load_window_ms": 6.910219,
+            "child_resume_vsock_thaw_ms": 0.31868,
+            "child_envd_ready_ms": 197.466005
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 535.130808,
+              "end_ms": 552.957428
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 552.970167,
+              "end_ms": 566.904085
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 566.912419,
+              "end_ms": 573.822638
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 574.172833,
+              "end_ms": 574.491513
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 535.130347,
+              "end_ms": 574.500754
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 574.510387,
+              "end_ms": 771.976392
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-O4wy74",
+          "start_ms": 535.198159,
+          "end_ms": 792.284724,
+          "stages": {
+            "child_storage_broker_ms": 17.972044,
+            "child_fc_launch_fd_ms": 13.792815,
+            "child_load_window_ms": 6.683436,
+            "child_resume_vsock_thaw_ms": 0.262664,
+            "child_envd_ready_ms": 217.928774
+          },
+          "intervals": [
+            {
+              "event": "child_storage_broker",
+              "start_ms": 535.198469,
+              "end_ms": 553.170513
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 553.182224,
+              "end_ms": 566.975039
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 566.983276,
+              "end_ms": 573.666712
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 574.060097,
+              "end_ms": 574.322761
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 535.198159,
+              "end_ms": 574.338878
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 574.35595,
+              "end_ms": 792.284724
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.733027,
+          "end_ms": 534.372642
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 534.394844,
+          "end_ms": 534.80052
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 534.82878,
+          "end_ms": 534.972613
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.732707,
+          "end_ms": 801.975555
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "generation": "early",
+      "total_ms": 2495.789148,
+      "critical_child": 3,
+      "stages": {
+        "capture_ms": 779.326125,
+        "parent_resume_thaw_ms": 66.889299,
+        "child_storage_broker_ms": 142.322372,
+        "child_fc_launch_fd_ms": 53.659597,
+        "child_load_window_ms": 258.086414,
+        "child_resume_vsock_thaw_ms": 1131.877877,
+        "child_envd_ready_ms": 60.892607,
+        "other_ms": 2.73485699999992
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-LRP0wD",
+          "start_ms": 847.318055,
+          "end_ms": 2493.900417,
+          "stages": {
+            "child_storage_broker_ms": 84.973812,
+            "child_fc_launch_fd_ms": 109.654929,
+            "child_load_window_ms": 259.522781,
+            "child_resume_vsock_thaw_ms": 1131.714411,
+            "child_envd_ready_ms": 59.868879
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 891.584007,
+              "end_ms": 898.322958
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 898.406432,
+              "end_ms": 906.30461
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 847.318521,
+              "end_ms": 932.292333
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 932.313961,
+              "end_ms": 1041.367137
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 1041.386662,
+              "end_ms": 1050.35733
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 1050.93877,
+              "end_ms": 1051.540523,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 1051.587528,
+              "end_ms": 1302.139641,
+              "budget_bytes": 16777216,
+              "prefault_bytes": 11165696
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 1302.820477,
+              "end_ms": 2422.352189,
+              "attempts": 2
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 1302.265756,
+              "end_ms": 2433.980167
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 847.318055,
+              "end_ms": 2434.007883
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 2434.031538,
+              "end_ms": 2493.900417
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-vXQ7mC",
+          "start_ms": 847.403331,
+          "end_ms": 2493.612563,
+          "stages": {
+            "child_storage_broker_ms": 109.31623,
+            "child_fc_launch_fd_ms": 86.442563,
+            "child_load_window_ms": 258.403062,
+            "child_resume_vsock_thaw_ms": 1131.08726,
+            "child_envd_ready_ms": 60.170155
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 891.555506,
+              "end_ms": 897.502135
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 897.570386,
+              "end_ms": 905.413227
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 847.403683,
+              "end_ms": 956.719913
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 956.739125,
+              "end_ms": 1041.478541
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 1041.487427,
+              "end_ms": 1049.081567
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 1049.586013,
+              "end_ms": 1051.28916,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 1051.329045,
+              "end_ms": 1302.137967,
+              "budget_bytes": 16777216,
+              "prefault_bytes": 11165696
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 1302.867692,
+              "end_ms": 2422.458046,
+              "attempts": 2
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 1302.299979,
+              "end_ms": 2433.387239
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 847.403331,
+              "end_ms": 2433.415143
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 2433.442408,
+              "end_ms": 2493.612563
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-2FQ0gU",
+          "start_ms": 847.46621,
+          "end_ms": 2495.132923,
+          "stages": {
+            "child_storage_broker_ms": 142.322372,
+            "child_fc_launch_fd_ms": 53.659597,
+            "child_load_window_ms": 258.086414,
+            "child_resume_vsock_thaw_ms": 1131.877877,
+            "child_envd_ready_ms": 60.892607
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 891.54401,
+              "end_ms": 897.907083
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 898.0076,
+              "end_ms": 905.825973
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 847.466531,
+              "end_ms": 989.788903
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 989.812676,
+              "end_ms": 1041.543765
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 1041.550881,
+              "end_ms": 1048.799563
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 1049.343627,
+              "end_ms": 1051.272135,
+              "sources": 4
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 1051.334936,
+              "end_ms": 1302.172668,
+              "budget_bytes": 16777216,
+              "prefault_bytes": 11165696
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 1302.853719,
+              "end_ms": 2423.155254,
+              "attempts": 2
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 1302.337814,
+              "end_ms": 2434.215691
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 847.46621,
+              "end_ms": 2434.226875
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 2434.240316,
+              "end_ms": 2495.132923
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.852531,
+          "end_ms": 780.178656
+        },
+        {
+          "event": "broker_vsock_connect",
+          "start_ms": 790.156996,
+          "end_ms": 842.607666,
+          "attempts": 2
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 780.202197,
+          "end_ms": 847.091496
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 847.122148,
+          "end_ms": 847.263492
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.852131,
+          "end_ms": 2495.17088
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "generation": "late",
+      "total_ms": 1730.767603,
+      "critical_child": 3,
+      "stages": {
+        "capture_ms": 315.000863,
+        "parent_resume_thaw_ms": 58.616367,
+        "child_storage_broker_ms": 107.323601,
+        "child_fc_launch_fd_ms": 17.48724,
+        "child_load_window_ms": 49.757043,
+        "child_resume_vsock_thaw_ms": 1112.351837,
+        "child_envd_ready_ms": 67.552048,
+        "other_ms": 2.6786040000001776
+      },
+      "children": [
+        {
+          "child": 1,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-dbOA7X",
+          "start_ms": 374.552555,
+          "end_ms": 1725.593177,
+          "stages": {
+            "child_storage_broker_ms": 85.612128,
+            "child_fc_launch_fd_ms": 12.70222,
+            "child_load_window_ms": 76.505653,
+            "child_resume_vsock_thaw_ms": 1111.31146,
+            "child_envd_ready_ms": 64.196458
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 419.005252,
+              "end_ms": 425.682081
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 425.792752,
+              "end_ms": 433.542435
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 374.552917,
+              "end_ms": 460.165045
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 460.181135,
+              "end_ms": 471.114046
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 471.134062,
+              "end_ms": 479.332496
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 479.82395,
+              "end_ms": 481.593259,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 481.633123,
+              "end_ms": 549.940342,
+              "budget_bytes": 16777216,
+              "prefault_bytes": 14413824
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 550.535731,
+              "end_ms": 1651.138501,
+              "attempts": 2
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 550.058217,
+              "end_ms": 1661.369677
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 374.552555,
+              "end_ms": 1661.382942
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 1661.396719,
+              "end_ms": 1725.593177
+            }
+          ]
+        },
+        {
+          "child": 2,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-1ZfvqO",
+          "start_ms": 374.635331,
+          "end_ms": 1725.357012,
+          "stages": {
+            "child_storage_broker_ms": 85.730716,
+            "child_fc_launch_fd_ms": 12.590099,
+            "child_load_window_ms": 76.458566,
+            "child_resume_vsock_thaw_ms": 1110.988748,
+            "child_envd_ready_ms": 64.180957
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 418.79462,
+              "end_ms": 426.11482
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 426.191496,
+              "end_ms": 433.94896
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 374.635671,
+              "end_ms": 460.366387
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 460.379769,
+              "end_ms": 471.223314
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 471.231982,
+              "end_ms": 479.176891
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 479.673303,
+              "end_ms": 481.419857,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 481.471516,
+              "end_ms": 549.985173,
+              "budget_bytes": 16777216,
+              "prefault_bytes": 14413824
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 550.567251,
+              "end_ms": 1651.563326,
+              "attempts": 2
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 550.11192,
+              "end_ms": 1661.100668
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 374.635331,
+              "end_ms": 1661.149102
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 1661.176055,
+              "end_ms": 1725.357012
+            }
+          ]
+        },
+        {
+          "child": 3,
+          "work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8OH6qX",
+          "start_ms": 374.694452,
+          "end_ms": 1729.956691,
+          "stages": {
+            "child_storage_broker_ms": 107.323601,
+            "child_fc_launch_fd_ms": 17.48724,
+            "child_load_window_ms": 49.757043,
+            "child_resume_vsock_thaw_ms": 1112.351837,
+            "child_envd_ready_ms": 67.552048
+          },
+          "intervals": [
+            {
+              "event": "broker_clone_bundle",
+              "start_ms": 418.787671,
+              "end_ms": 424.739665
+            },
+            {
+              "event": "broker_native_init",
+              "start_ms": 424.813024,
+              "end_ms": 432.209911
+            },
+            {
+              "event": "child_storage_broker",
+              "start_ms": 374.696915,
+              "end_ms": 482.020516
+            },
+            {
+              "event": "child_fc_launch",
+              "start_ms": 482.032987,
+              "end_ms": 498.630935
+            },
+            {
+              "event": "child_load_snapshot",
+              "start_ms": 498.650291,
+              "end_ms": 507.226423
+            },
+            {
+              "event": "child_bind_sources",
+              "start_ms": 507.803219,
+              "end_ms": 508.692511,
+              "sources": 8
+            },
+            {
+              "event": "child_restore_windows",
+              "start_ms": 508.735709,
+              "end_ms": 549.91662,
+              "budget_bytes": 16777216,
+              "prefault_bytes": 14413824
+            },
+            {
+              "event": "broker_vsock_connect",
+              "start_ms": 550.467915,
+              "end_ms": 1652.421228,
+              "attempts": 2
+            },
+            {
+              "event": "child_resume_vsock_thaw",
+              "start_ms": 550.02158,
+              "end_ms": 1662.373417
+            },
+            {
+              "event": "child_start_resume",
+              "start_ms": 374.694452,
+              "end_ms": 1662.390782
+            },
+            {
+              "event": "child_envd_ready",
+              "start_ms": 1662.404643,
+              "end_ms": 1729.956691
+            }
+          ]
+        }
+      ],
+      "parent_intervals": [
+        {
+          "event": "capture",
+          "start_ms": 0.660158,
+          "end_ms": 315.661021
+        },
+        {
+          "event": "broker_vsock_connect",
+          "start_ms": 316.234432,
+          "end_ms": 371.50827,
+          "attempts": 2
+        },
+        {
+          "event": "parent_resume_thaw",
+          "start_ms": 315.688273,
+          "end_ms": 374.30464
+        },
+        {
+          "event": "children_construct",
+          "start_ms": 374.337695,
+          "end_ms": 374.500162
+        },
+        {
+          "event": "fork_total",
+          "start_ms": 0.659741,
+          "end_ms": 1729.999783
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1349 @@
+diff --git a/storage/overlaybd/src/backend/local.rs b/storage/overlaybd/src/backend/local.rs
+index 8e0dff4..04fea30 100644
+--- a/storage/overlaybd/src/backend/local.rs
++++ b/storage/overlaybd/src/backend/local.rs
+@@ -19,6 +19,10 @@ use crate::sys;
+ use storage_util::io_ring::{self, IoUringSubmitter};
+ use storage_util::AlignedBuffer;
+ 
++#[path = "local_resident.rs"]
++mod resident;
++pub use resident::statistics as resident_read_statistics;
++
+ const DIRECT_IO_ALIGNMENT: usize = 512;
+ #[cfg(any(test, feature = "io-uring"))]
+ const BUFFERED_PWRITE_FAST_PATH_MAX: usize = 4096;
+@@ -125,11 +129,15 @@ impl LocalFileBuilder {
+                 .with_context(|| format!("enable direct io on {}", path.display()))?;
+         }
+ 
++        let resident = if self.direct_io && !self.write && resident::enabled() {
++            resident::Mapping::new(&file)
++        } else { None };
+         Ok(LocalFile {
+             inner: Arc::new(LocalFileInner {
+                 path,
+                 file,
+                 direct_io: self.direct_io,
++                resident,
+                 #[cfg(test)]
+                 write_calls: std::sync::atomic::AtomicU64::new(0),
+             }),
+@@ -147,6 +155,7 @@ struct LocalFileInner {
+     path: PathBuf,
+     file: File,
+     direct_io: bool,
++    resident: Option<resident::Mapping>,
+     /// Test-only probe counting synchronous positional-write submissions (the
+     /// buffered small-write fast path plus explicit sync-pwrite calls).
+     #[cfg(test)]
+@@ -346,6 +355,7 @@ impl LocalFileInner {
+         if dst.is_empty() {
+             return Ok(0);
+         }
++        if self.resident.as_ref().is_some_and(|m| m.copy(offset, dst)) { return Ok(dst.len()); }
+         if self.direct_io {
+             let data = self.read_direct_at(offset, dst.len())?;
+             let n = data.len();
+@@ -490,6 +500,7 @@ impl LocalFileInner {
+         if dst.is_empty() {
+             return Ok(0);
+         }
++        if self.resident.as_ref().is_some_and(|m| m.copy(offset, dst)) { return Ok(dst.len()); }
+         let fd = self.file.as_raw_fd();
+ 
+         if self.direct_io {
+diff --git a/storage/overlaybd/src/config.rs b/storage/overlaybd/src/config.rs
+index 44735ab..acbb1e0 100644
+--- a/storage/overlaybd/src/config.rs
++++ b/storage/overlaybd/src/config.rs
+@@ -149,6 +149,8 @@ pub struct ImageConfig {
+     pub repo_blob_url: String,
+     pub lowers: Vec<LayerConfig>,
+     pub upper: UpperConfig,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub native_index: Option<std::path::PathBuf>,
+     pub result_file: String,
+     #[serde(rename = "download", skip_serializing_if = "Option::is_none")]
+     pub download_override: Option<DownloadConfig>,
+@@ -680,9 +682,13 @@ pub fn validate_image_config(cfg: &ImageConfig) -> Result<()> {
+     let has_writable_upper = validate_upper_config(&cfg.upper)?;
+ 
+     ensure!(
+-        !cfg.lowers.is_empty() || has_writable_upper,
+-        "image config has no lowers and no writable upper"
++        !cfg.lowers.is_empty() || cfg.native_index.is_some() || has_writable_upper,
++        "image config has no read-only source and no writable upper"
+     );
++    if let Some(path) = &cfg.native_index {
++        ensure!(!path.as_os_str().is_empty() && cfg.lowers.is_empty(),
++            "shared block root requires a nonempty path and an empty legacy lower list");
++    }
+ 
+     for layer in &cfg.lowers {
+         ensure!(
+diff --git a/storage/overlaybd/src/image/image_file.rs b/storage/overlaybd/src/image/image_file.rs
+index 0db8a4c..78875b1 100644
+--- a/storage/overlaybd/src/image/image_file.rs
++++ b/storage/overlaybd/src/image/image_file.rs
+@@ -28,6 +28,8 @@ use uuid::Uuid;
+ 
+ #[path = "native_snapshot.rs"]
+ mod native_snapshot;
++#[path = "native_index.rs"]
++mod native_index;
+ 
+ const DEFAULT_BLOCK_SIZE: u32 = 512;
+ const IO_ENGINE_LIBAIO: u32 = 2;
+@@ -297,6 +299,9 @@ impl ImageFile {
+         output_layer_path: &Path,
+     ) -> Result<Option<LayerDescriptor>> {
+         let mut state = self.state.write().await;
++        if state.config.native_index.is_some() {
++            bail!("shared block roots use native_snapshot for publication");
++        }
+         let upper_mode = state.config.upper.writable_mode();
+         let upper_data_path = PathBuf::from(&state.config.upper.data);
+         let upper_index_path = (!state.config.upper.index.is_empty())
+@@ -439,7 +444,10 @@ impl ImageFile {
+             }
+         }
+ 
+-        let lowers = Self::open_lowers(
++        let lowers = if let Some(path) = &config.native_index {
++            OpenedLowerFiles { file: Some(LSMTReadOnlyFile::open_shared(path,
++                image_service.io_engine() == IO_ENGINE_LIBAIO)?), downloads: Vec::new() }
++        } else { Self::open_lowers(
+             &lowers_config,
+             &config.repo_blob_url,
+             download_cfg,
+@@ -447,7 +455,7 @@ impl ImageFile {
+             image_service,
+             prefetcher.as_ref(),
+         )
+-        .await?;
++        .await? };
+         let upper_file = Self::open_upper(&config.upper, image_service.io_engine() == IO_ENGINE_LIBAIO).await?;
+         let replay_prefetch = prefetcher
+             .as_ref()
+diff --git a/storage/overlaybd/src/image/native_snapshot.rs b/storage/overlaybd/src/image/native_snapshot.rs
+index 14dbfdf..b734090 100644
+--- a/storage/overlaybd/src/image/native_snapshot.rs
++++ b/storage/overlaybd/src/image/native_snapshot.rs
+@@ -14,6 +14,8 @@ pub struct NativeSnapshot {
+     pub index_ns: u64,
+     pub publish_ns: u64,
+     pub files_sync_ns: u64,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub block_index: Option<serde_json::Value>,
+ }
+ 
+ fn stage_config(path: &Path, config: &ImageConfig) -> Result<PathBuf> {
+@@ -34,17 +36,21 @@ fn sync_files(paths: &[&Path]) -> Result<()> {
+     })
+ }
+ 
+-fn next_config(config: &ImageConfig, path: &Path, size: u64) -> Result<(ImageConfig, PathBuf)> {
++fn next_config(config: &ImageConfig, path: &Path, size: u64, block_generation: Option<usize>) -> Result<(ImageConfig, PathBuf)> {
+     let mut next = config.clone();
+-    next.lowers.push(LayerConfig {
++    if block_generation.is_some() { next.lowers.clear(); }
++    else { next.lowers.push(LayerConfig {
+         file: config.upper.data.clone(),
+         ..Default::default()
+-    });
++    }); }
+     let directory = path.parent().context("image directory")?;
+-    let generation = next.lowers.len();
++    let generation = block_generation.unwrap_or(next.lowers.len());
+     // The random name is an identity, not a content digest. A retry never
+     // truncates an upper prepared by an interrupted publication.
+     let name = format!("upper-{generation}-{}", Uuid::new_v4());
++    if block_generation.is_some() {
++        next.native_index = Some(directory.join(format!("index-{generation}-{}.json", Uuid::new_v4())));
++    }
+     next.upper.data = directory.join(format!("{name}.data")).display().to_string();
+     next.upper.index = directory
+         .join(format!("{name}.index"))
+@@ -54,7 +60,7 @@ fn next_config(config: &ImageConfig, path: &Path, size: u64) -> Result<(ImageCon
+         Path::new(&next.upper.data),
+         Some(Path::new(&next.upper.index)),
+         size,
+-        UpperMode::LogStructured,
++        config.upper.writable_mode(),
+     )?;
+     Ok((next, directory.join(format!("snapshot-{generation}.json"))))
+ }
+@@ -96,16 +102,31 @@ impl ImageFile {
+             return Ok(());
+         }
+         ensure!(
+-            config.upper.writable_mode() == UpperMode::LogStructured,
+-            "native snapshot requires log structured upper"
++            matches!(config.upper.writable_mode(),
++                UpperMode::LogStructured | UpperMode::HybridLogStructured),
++            "native snapshot requires an append-allocated upper"
+         );
+         let data: Arc<dyn VirtualFile> = Arc::new(LocalFile::open_ro(&config.upper.data)?);
+         if let Ok(sealed) = LSMTReadOnlyFile::open(data.clone()).await {
+             fs::set_permissions(&config.upper.data, fs::Permissions::from_mode(0o444))?;
+             fs::File::open(&config.upper.data)?.sync_all()?;
+-            let (next, snapshot) = next_config(&config, path, sealed.size().await?)?;
++            let base = config.native_index.as_ref().map(|p|
++                crate::lsmt::shared_index::SharedIndex::open(p)).transpose()?;
++            let (next, snapshot) = next_config(&config, path, sealed.size().await?,
++                base.as_ref().map(|i| i.root.generation as usize + 1))?;
++            let mut files = vec![PathBuf::from(&next.upper.data), PathBuf::from(&next.upper.index)];
++            if let Some(base) = base {
++                let id = base.root.free_source()?;
++                let mut changes = sealed.index_view().context("sealed upper index")?.mappings().to_vec();
++                for mapping in &mut changes { mapping.tag = id as u8; }
++                let root_path = next.native_index.as_ref().context("new shared root path")?;
++                let root = base.updated(root_path,
++                    Some((id, crate::lsmt::shared_index::Source::body(Path::new(&config.upper.data))?)), &changes)?;
++                files.push(root_path.clone());
++                if root.root.build.written_nodes > 0 { files.push(root_path.with_extension("nodes")); }
++            }
+             publish_generation(path, &next, &snapshot,
+-                &[Path::new(&next.upper.data), Path::new(&next.upper.index)], &mut |_| Ok(()))?;
++                &files.iter().map(PathBuf::as_path).collect::<Vec<_>>(), &mut |_| Ok(()))?;
+         } else {
+             // chmod can reach disk before the appended trailer is durable.
+             // The still-writable configuration and native index own recovery
+@@ -134,27 +155,47 @@ impl ImageFile {
+     ) -> Result<NativeSnapshot> {
+         let mut state = self.state.write().await;
+         ensure!(
+-            state.config.upper.writable_mode() == UpperMode::LogStructured,
+-            "native snapshot requires log structured upper"
++            matches!(state.config.upper.writable_mode(),
++                UpperMode::LogStructured | UpperMode::HybridLogStructured),
++            "native snapshot requires an append-allocated upper"
+         );
+         let current = state.base.writable().context("writable image required")?;
+         let start = Instant::now();
+         current.close_seal().await?;
+         fs::set_permissions(&state.config.upper.data, fs::Permissions::from_mode(0o444))?;
+         boundary("after-seal-append")?;
+-        let (next, snapshot) = next_config(&state.config, path, self.size_bytes())?;
++        let block_root = if state.config.native_index.is_some() { current.shared_index().await }
++                         else { None };
++        let generation = block_root.as_ref().map(|i| i.root.generation as usize + 1);
++        let (next, snapshot) = next_config(&state.config, path, self.size_bytes(), generation)?;
+         boundary("after-upper-create")?;
+         // All six files join one frozen commit group. No configuration rename
+         // is visible until the group and the directory have been synced.
+-        let mut files = vec![Path::new(&state.config.upper.data),
+-            Path::new(&next.upper.data), Path::new(&next.upper.index)];
++        let mut files = vec![PathBuf::from(&state.config.upper.data),
++            PathBuf::from(&next.upper.data), PathBuf::from(&next.upper.index)];
+         if !state.config.upper.index.is_empty() {
+-            files.push(Path::new(&state.config.upper.index));
++            files.push(PathBuf::from(&state.config.upper.index));
+         }
+         let seal_ns = start.elapsed().as_nanos() as u64;
+         let start = Instant::now();
+         let sealed_data = Arc::new(LocalFile::builder().write(false).create(false).direct_io(self.direct_io).open(&state.config.upper.data)?);
+-        let lower = current.sealed_live_view(sealed_data).await?;
++        let lower = if let Some(root_path) = &next.native_index {
++            let lower = current.sealed_shared_view(sealed_data,
++                Path::new(&state.config.upper.data), root_path).await?;
++            let index = lower.shared_index().context("new shared block root")?;
++            files.push(root_path.clone());
++            if index.root.build.written_nodes > 0 { files.push(root_path.with_extension("nodes")); }
++            boundary("after-index-write")?;
++            lower
++        } else { current.sealed_live_view(sealed_data).await? };
++        let block_index = lower.shared_index().map(|i| serde_json::json!({
++            "generation":i.root.generation,"depth":i.root.level,
++            "sources":i.root.sources.iter().flatten().count(),
++            "node_files":i.root.nodes.iter().flatten().count(),
++            "live_nodes":i.root.node_counts.iter().sum::<u64>(),
++            "node_file_bytes":i.root.nodes.iter().flatten().map(|n| n.bytes).sum::<u64>(),
++            "root_bytes":fs::metadata(&i.path).map(|s| s.len()).unwrap_or(0),
++            "build":i.root.build}));
+         let index_ns = start.elapsed().as_nanos() as u64;
+         let start = Instant::now();
+         let upper = Self::open_upper(&next.upper, self.direct_io).await?.context("new upper")?;
+@@ -162,9 +203,10 @@ impl ImageFile {
+         upper.set_index_group_commit(current.get_index_group_commit_size())?;
+         let restacked = stack_files(&upper, &lower, false).await?;
+         boundary("after-restack")?;
+-        let files_sync_ns = publish_generation(path, &next, &snapshot, &files, &mut boundary)?;
++        let files_sync_ns = publish_generation(path, &next, &snapshot,
++            &files.iter().map(PathBuf::as_path).collect::<Vec<_>>(), &mut boundary)?;
+         let result = NativeSnapshot {
+-            generation: next.lowers.len(),
++            generation: generation.unwrap_or(next.lowers.len()),
+             sealed_data: state.config.upper.data.clone(),
+             snapshot_config: snapshot,
+             payload_copy_bytes: 0,
+@@ -172,6 +214,7 @@ impl ImageFile {
+             index_ns,
+             publish_ns: start.elapsed().as_nanos() as u64,
+             files_sync_ns,
++            block_index,
+         };
+         state.config = next;
+         state.base = ImageFileBase::ReadWrite(restacked);
+diff --git a/storage/overlaybd/src/lib.rs b/storage/overlaybd/src/lib.rs
+index d758c4b..cad4ee3 100644
+--- a/storage/overlaybd/src/lib.rs
++++ b/storage/overlaybd/src/lib.rs
+@@ -23,6 +23,9 @@ pub mod image_service {
+ pub mod index {
+     pub use crate::lsmt::index::*;
+ }
++pub mod shared_index {
++    pub use crate::lsmt::shared_index::*;
++}
+ pub mod index_file {
+     pub use crate::lsmt::file::*;
+ }
+diff --git a/storage/overlaybd/src/lsmt/file/readonly.rs b/storage/overlaybd/src/lsmt/file/readonly.rs
+index c606a6d..4750b09 100644
+--- a/storage/overlaybd/src/lsmt/file/readonly.rs
++++ b/storage/overlaybd/src/lsmt/file/readonly.rs
+@@ -28,6 +28,41 @@ pub struct LSMTReadOnlyFile {
+ }
+ 
+ impl LSMTReadOnlyFile {
++    pub fn open_shared(path: &std::path::Path, direct_io: bool) -> Result<Self> {
++        use crate::{backend::local::LocalFile, lsmt::shared_index::SharedIndex};
++        let index = SharedIndex::open(path)?;
++        let mut files: Vec<Option<Arc<dyn VirtualFile>>> = Vec::new();
++        let mut uuids = Vec::new();
++        for source in &index.root.sources {
++            if let Some(source) = source {
++                source.verify_body()?;
++                files.push(Some(Arc::new(LocalFile::builder().write(false).create(false)
++                    .direct_io(direct_io).open(&source.path)?)));
++                uuids.push(Uuid::parse_str(&source.generation)?);
++            } else { files.push(None); uuids.push(Uuid::nil()); }
++        }
++        let placeholder = files.iter().find_map(|f| f.clone());
++        let layers = files.into_iter().map(|f| f.or_else(|| placeholder.clone()).unwrap()).collect();
++        Ok(Self::from_shared_live(index, layers, uuids))
++    }
++
++    pub(super) fn from_shared_live(index: Arc<crate::lsmt::shared_index::SharedIndex>,
++        mut layers: Vec<Arc<dyn VirtualFile>>, mut uuids: Vec<Uuid>) -> Self {
++        layers.truncate(index.root.sources.len());
++        uuids.truncate(index.root.sources.len());
++        if let Some(first) = index.root.sources.iter().position(Option::is_some) {
++            let placeholder = layers[first].clone();
++            for (n, source) in index.root.sources.iter().enumerate() {
++                if source.is_none() { layers[n] = placeholder.clone(); uuids[n] = Uuid::nil(); }
++            }
++        }
++        Self::from_merged_layers(layers, Arc::new(ReadOnlyIndex::from_shared(index.clone())),
++            index.root.image_bytes, uuids, LSMTFileType::ReadOnly)
++    }
++
++    pub fn shared_index(&self) -> Option<Arc<crate::lsmt::shared_index::SharedIndex>> {
++        self.index_view.as_ref().and_then(|i| i.shared().cloned())
++    }
+     pub fn source_runs(&self, offset: u64, length: u64) -> Result<Vec<SourceRun>> {
+         ensure!(
+             length > 0
+diff --git a/storage/overlaybd/src/lsmt/file/readwrite.rs b/storage/overlaybd/src/lsmt/file/readwrite.rs
+index 2cb8bc9..3cb6b22 100644
+--- a/storage/overlaybd/src/lsmt/file/readwrite.rs
++++ b/storage/overlaybd/src/lsmt/file/readwrite.rs
+@@ -33,7 +33,7 @@ pub struct LSMTFile {
+     pub(super) rw_data_file: Arc<dyn VirtualFile>,
+     pub(super) rw_index_file: Option<Arc<dyn VirtualFile>>,
+     pub(super) virtual_size: AtomicU64,
+-    rw_tag: usize,
++    pub(super) rw_tag: usize,
+     sealed: AtomicBool,
+     pub(super) max_io_size: AtomicUsize,
+     /// The order of uuids is similar to [layers][Self::layers]
+@@ -56,6 +56,10 @@ pub struct LSMTFile {
+     ///
+     /// Invariant: after completed index writes, this matches the RW index EOF.
+     rw_index_append_offset: AtomicU64,
++    // A hybrid overwrite can change body bytes without changing its mapping.
++    // Complete body durability on every sync; persist the index when modified.
++    index_write_epoch: AtomicU64,
++    index_synced_epoch: AtomicU64,
+     append_digest: Arc<Mutex<Option<AppendDigestTracker>>>,
+ }
+ 
+@@ -123,11 +127,16 @@ impl LSMTFile {
+             bail!("Cannot open a Sealed LSMT file in RW mode.");
+         }
+ 
+-        let rw_tag = lower_layers.len();
+-        lower_layers.push(rw_data_file.clone());
+-        let mut uuids = vec![Uuid::nil(); rw_tag];
++        let rw_tag = match lower_index.as_ref().and_then(|index| index.shared()) {
++            Some(index) => index.root.free_source()?,
++            None => lower_layers.len(),
++        };
++        ensure!(rw_tag < 256, "too many native source slots");
++        if rw_tag == lower_layers.len() { lower_layers.push(rw_data_file.clone()); }
++        else { lower_layers[rw_tag] = rw_data_file.clone(); }
++        let mut uuids = vec![Uuid::nil(); lower_layers.len()];
+         let rw_uuid = parse_uuid_field(&header.uuid).unwrap_or_else(Uuid::nil);
+-        uuids.push(rw_uuid);
++        uuids[rw_tag] = rw_uuid;
+ 
+         let mut mutable_index = MutableIndex::new();
+         let mut rw_index_append_offset = HEADER_SIZE;
+@@ -201,6 +210,8 @@ impl LSMTFile {
+             group_commit_buf: Arc::new(Mutex::new(Vec::new())),
+             rw_data_append_offset: AtomicU64::new(data_file_size),
+             rw_index_append_offset: AtomicU64::new(rw_index_append_offset),
++            index_write_epoch: AtomicU64::new(1),
++            index_synced_epoch: AtomicU64::new(0),
+             append_digest: Arc::new(Mutex::new(append_digest)),
+         })
+     }
+@@ -286,6 +297,8 @@ impl LSMTFile {
+                 RwLayout::LogStructured | RwLayout::HybridLogStructured => HEADER_SIZE,
+             }),
+             rw_index_append_offset: AtomicU64::new(HEADER_SIZE),
++            index_write_epoch: AtomicU64::new(1),
++            index_synced_epoch: AtomicU64::new(0),
+             append_digest: Arc::new(Mutex::new(append_digest)),
+         })
+     }
+@@ -437,7 +450,9 @@ impl LSMTFile {
+         }
+         if let Some(ref idx_file) = self.rw_index_file {
+             let offset = self.index_append_offset(idx)?;
+-            writer.write(idx_file.as_ref(), offset, bytes).await?;
++            let written = writer.write(idx_file.as_ref(), offset, bytes).await;
++            self.index_write_epoch.fetch_add(1, Ordering::Release);
++            written?;
+             self.advance_index_append_offset(idx, offset, bytes.len())?;
+         }
+         Ok(())
+@@ -482,7 +497,9 @@ impl LSMTFile {
+                 .store(vsize + HEADER_SIZE, Ordering::Release);
+         }
+         if let Some(ref idx_file) = self.rw_index_file {
+-            update_header_vsize(idx_file, vsize).await?;
++            let updated = update_header_vsize(idx_file, vsize).await;
++            self.index_write_epoch.fetch_add(1, Ordering::Release);
++            updated?;
+         }
+         Ok(())
+     }
+@@ -1022,10 +1039,14 @@ impl LSMTFile {
+         ensure!(self.sealed.load(Ordering::Acquire), "upper is not sealed");
+         let size = self.virtual_size.load(Ordering::Acquire);
+         let mut mappings = Vec::new();
+-        self.index.read().await.lookup(
++        let index = self.index.read().await;
++        ensure!(index.lower.as_ref().and_then(|i| i.shared()).is_none(),
++            "shared roots require a destination for new nodes");
++        index.lookup(
+             Segment::new(0, u32::try_from(size.div_ceil(ALIGNMENT))?),
+             &mut mappings,
+         );
++        drop(index);
+         let mut layers = self.layers.clone();
+         // The immutable stack must not retain the former upper's writable FD:
+         // file THP requires i_writecount == 0 once publication completes.
+@@ -1039,12 +1060,33 @@ impl LSMTFile {
+         ))
+     }
+ 
++    pub async fn shared_index(&self) -> Option<Arc<crate::lsmt::shared_index::SharedIndex>> {
++        self.index.read().await.lower.as_ref().and_then(|i| i.shared().cloned())
++    }
++
++    pub async fn mutable_mappings(&self) -> Vec<SegmentMapping> {
++        self.index.read().await.upper.dump()
++    }
++
++    pub async fn sealed_shared_view(&self, sealed_data: Arc<dyn VirtualFile>,
++        source_path: &std::path::Path, root_path: &std::path::Path) -> Result<LSMTReadOnlyFile> {
++        use crate::lsmt::shared_index::Source;
++        ensure!(self.sealed.load(Ordering::Acquire), "upper is not sealed");
++        let lower = self.shared_index().await.context("missing immutable block root")?;
++        let changes = self.mutable_mappings().await;
++        let next = lower.updated(root_path, Some((self.rw_tag, Source::body(source_path)?)), &changes)?;
++        let mut layers = self.layers.clone();
++        layers[self.rw_tag] = sealed_data;
++        Ok(LSMTReadOnlyFile::from_shared_live(next, layers, self.uuids.clone()))
++    }
++
+     /// Discard an interrupted seal suffix using the writable index's highest
+-    /// referenced payload. Only log-structured uppers use this recovery path.
++    /// referenced payload. Both append-allocated layouts record those physical
++    /// positions in the writable index; hybrid overwrites preserve them.
+     pub async fn recover_unsealed_tail(&self) -> Result<()> {
+         ensure!(
+-            self.file_type == LSMTFileType::ReadWrite,
+-            "log structured upper required"
++            matches!(self.file_type, LSMTFileType::ReadWrite | LSMTFileType::HybridReadWrite),
++            "append-allocated upper required"
+         );
+         let end = self
+             .index
+@@ -1308,9 +1350,15 @@ impl VirtualFile for LSMTFile {
+ 
+     async fn sync(&self) -> Result<()> {
+         self.flush_group_commit().await?;
++        let epoch = self.index_write_epoch.load(Ordering::Acquire);
+         self.rw_data_file.sync().await?;
+         if let Some(ref idx_file) = self.rw_index_file {
+-            idx_file.sync().await?;
++            if epoch != self.index_synced_epoch.load(Ordering::Acquire) {
++                idx_file.sync().await?;
++                // A write completed during this sync keeps a newer epoch.
++                // Failed syncs leave the previous durable epoch unchanged.
++                self.index_synced_epoch.store(epoch, Ordering::Release);
++            }
+         }
+         Ok(())
+     }
+diff --git a/storage/overlaybd/src/lsmt/file/stack.rs b/storage/overlaybd/src/lsmt/file/stack.rs
+index 12a31c7..ccc4ded 100644
+--- a/storage/overlaybd/src/lsmt/file/stack.rs
++++ b/storage/overlaybd/src/lsmt/file/stack.rs
+@@ -296,7 +296,8 @@ pub async fn stack_files(
+         Ordering::Release,
+     );
+     let mut uuids = lower_layers.uuids.clone();
+-    uuids.push(upper_layer.uuids.first().copied().unwrap_or_else(Uuid::nil));
++    uuids.resize(stacked.layers.len(), Uuid::nil());
++    uuids[stacked.rw_tag] = upper_layer.uuids.first().copied().unwrap_or_else(Uuid::nil);
+     stacked.uuids = uuids;
+     Ok(stacked)
+ }
+diff --git a/storage/overlaybd/src/lsmt/index.rs b/storage/overlaybd/src/lsmt/index.rs
+index 341be55..4480d4d 100644
+--- a/storage/overlaybd/src/lsmt/index.rs
++++ b/storage/overlaybd/src/lsmt/index.rs
+@@ -182,17 +182,25 @@ pub trait LogIndex: Send + Sync {
+ #[derive(Debug, Default, Clone)]
+ pub struct ReadOnlyIndex {
+     mappings: Vec<SegmentMapping>,
++    shared: Option<Arc<super::shared_index::SharedIndex>>,
+ }
+ 
+ impl ReadOnlyIndex {
+     pub fn new(mappings: Vec<SegmentMapping>) -> Self {
+-        Self { mappings }
++        Self { mappings, shared: None }
+     }
+ 
++    pub fn from_shared(index: Arc<super::shared_index::SharedIndex>) -> Self {
++        Self { mappings: Vec::new(), shared: Some(index) }
++    }
++
++    pub fn shared(&self) -> Option<&Arc<super::shared_index::SharedIndex>> { self.shared.as_ref() }
++
+     pub fn merge(indexes: &[&ReadOnlyIndex]) -> Self {
+         let mut mi = MutableIndex::new();
+ 
+         for (i, idx) in indexes.iter().enumerate().rev() {
++            assert!(idx.shared.is_none(), "shared roots use incremental updates");
+             for m in &idx.mappings {
+                 let mut m_new = *m;
+                 // tag = 0 means the newest/top layer
+@@ -206,12 +214,14 @@ impl ReadOnlyIndex {
+     }
+ 
+     pub fn mappings(&self) -> &[SegmentMapping] {
++        assert!(self.shared.is_none(), "shared roots require range lookup");
+         &self.mappings
+     }
+ }
+ 
+ impl LogIndex for ReadOnlyIndex {
+     fn lookup(&self, query: Segment, dst: &mut Vec<SegmentMapping>) -> usize {
++        if let Some(index) = &self.shared { return index.lookup(query, dst); }
+         if query.length == 0 || self.mappings.is_empty() {
+             return 0;
+         }
+diff --git a/storage/overlaybd/src/lsmt/mod.rs b/storage/overlaybd/src/lsmt/mod.rs
+index 186cf02..15779a9 100644
+--- a/storage/overlaybd/src/lsmt/mod.rs
++++ b/storage/overlaybd/src/lsmt/mod.rs
+@@ -1,3 +1,4 @@
+ pub mod file;
+ pub mod format;
+ pub mod index;
++pub mod shared_index;
+diff --git a/storage/overlaybd/src/backend/local_resident.rs b/storage/overlaybd/src/backend/local_resident.rs
+new file mode 100644
+index 0000000..93a7ea3
+--- /dev/null
++++ b/storage/overlaybd/src/backend/local_resident.rs
+@@ -0,0 +1,141 @@
++//! Reuse already resident immutable pages for bounded ordinary block reads.
++use std::fs::File;
++use std::os::fd::AsRawFd;
++use std::os::unix::fs::MetadataExt;
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++use std::sync::OnceLock;
++
++const PAGE: usize = 4096;
++const LIMIT: usize = 64 << 10;
++static ENABLED: OnceLock<bool> = OnceLock::new();
++static ATTEMPTS: AtomicU64 = AtomicU64::new(0);
++static HITS: AtomicU64 = AtomicU64::new(0);
++static BYTES: AtomicU64 = AtomicU64::new(0);
++static ERRORS: AtomicU64 = AtomicU64::new(0);
++static MAPPINGS: AtomicU64 = AtomicU64::new(0);
++static VIRTUAL: AtomicU64 = AtomicU64::new(0);
++
++pub(super) fn enabled() -> bool {
++    *ENABLED.get_or_init(|| std::env::var_os("IDAX_RESIDENT_READS").is_some_and(|v| v == "1"))
++}
++
++pub fn statistics() -> [u64; 6] {
++    [ATTEMPTS.load(Relaxed), HITS.load(Relaxed), BYTES.load(Relaxed),
++     ERRORS.load(Relaxed), MAPPINGS.load(Relaxed), VIRTUAL.load(Relaxed)]
++}
++
++pub(super) struct Mapping {
++    address: *mut libc::c_void,
++    length: usize,
++}
++
++// The native caller supplies a read-only sealed inode. Its mapping is immutable
++// and remains live until the last LocalFileInner Arc is dropped.
++unsafe impl Send for Mapping {}
++unsafe impl Sync for Mapping {}
++
++impl Mapping {
++    pub(super) fn new(file: &File) -> Option<Self> {
++        let metadata = file.metadata().ok()?;
++        let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
++        let uid = unsafe { libc::geteuid() };
++        if !metadata.is_file() || metadata.mode() & 0o222 != 0 ||
++            flags < 0 || flags & libc::O_ACCMODE != libc::O_RDONLY ||
++            (uid != 0 && uid != metadata.uid()) ||
++            unsafe { libc::sysconf(libc::_SC_PAGESIZE) } != PAGE as libc::c_long {
++            return None;
++        }
++        let length = usize::try_from(metadata.len()).ok()?;
++        if length == 0 || length > isize::MAX as usize { return None; }
++        let address = unsafe { libc::mmap(std::ptr::null_mut(), length,
++            libc::PROT_READ, libc::MAP_SHARED, file.as_raw_fd(), 0) };
++        if address == libc::MAP_FAILED { return None; }
++        // A reclaim race may fault the requested pages after mincore. Keep any
++        // such reads bounded by the request, with no speculative readahead.
++        unsafe {
++            libc::madvise(address, length, libc::MADV_RANDOM);
++            libc::madvise(address, length, libc::MADV_NOHUGEPAGE);
++        }
++        MAPPINGS.fetch_add(1, Relaxed);
++        VIRTUAL.fetch_add(length as u64, Relaxed);
++        Some(Self { address, length })
++    }
++
++    pub(super) fn copy(&self, offset: u64, destination: &mut [u8]) -> bool {
++        if destination.is_empty() || destination.len() > LIMIT { return false; }
++        let Ok(offset) = usize::try_from(offset) else { return false; };
++        if offset > self.length || destination.len() > self.length - offset { return false; }
++        let start = offset & !(PAGE - 1);
++        let span = (offset - start + destination.len()).div_ceil(PAGE) * PAGE;
++        let mut present = [0u8; LIMIT / PAGE + 1];
++        ATTEMPTS.fetch_add(1, Relaxed);
++        let result = unsafe { libc::mincore(self.address.cast::<u8>().add(start).cast(),
++            span, present.as_mut_ptr()) };
++        if result != 0 {
++            ERRORS.fetch_add(1, Relaxed);
++            return false;
++        }
++        if present[..span / PAGE].iter().any(|v| v & 1 == 0) { return false; }
++        unsafe {
++            std::ptr::copy_nonoverlapping(self.address.cast::<u8>().add(offset),
++                destination.as_mut_ptr(), destination.len());
++        }
++        HITS.fetch_add(1, Relaxed);
++        BYTES.fetch_add(destination.len() as u64, Relaxed);
++        true
++    }
++}
++
++impl Drop for Mapping {
++    fn drop(&mut self) {
++        unsafe { libc::munmap(self.address, self.length); }
++        MAPPINGS.fetch_sub(1, Relaxed);
++        VIRTUAL.fetch_sub(self.length as u64, Relaxed);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::fs::{self, OpenOptions, Permissions};
++    use std::io::Write;
++    use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
++
++    #[test]
++    fn sealed_pages_residency_boundaries_and_lifetime() {
++        let directory = std::env::temp_dir().join(format!("idax-resident-{}", std::process::id()));
++        fs::create_dir(&directory).unwrap();
++        let path = directory.join("body");
++        let expected: Vec<u8> = (0..(LIMIT + PAGE)).map(|n| (n % 251) as u8).collect();
++        let mut writer = OpenOptions::new().read(true).write(true).create_new(true)
++            .open(&path).unwrap();
++        writer.write_all(&expected).unwrap();
++        writer.sync_all().unwrap();
++        assert!(Mapping::new(&File::open(&path).unwrap()).is_none());
++        fs::set_permissions(&path, Permissions::from_mode(0o444)).unwrap();
++        assert!(Mapping::new(&writer).is_none());
++        drop(writer);
++        let file = OpenOptions::new().read(true).custom_flags(libc::O_DIRECT).open(&path).unwrap();
++        assert_eq!(unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) }, 0);
++        let before = statistics();
++        let mapping = Mapping::new(&file).unwrap();
++        let mut bytes = vec![0u8; LIMIT];
++        assert!(!mapping.copy(1, &mut bytes));
++        let buffered = File::open(&path).unwrap();
++        let mut load = vec![0u8; expected.len()];
++        buffered.read_exact_at(&mut load, 0).unwrap();
++        assert!(mapping.copy(1, &mut bytes));
++        assert_eq!(bytes, expected[1..1+LIMIT]);
++        assert!(mapping.copy((expected.len()-PAGE) as u64, &mut bytes[..PAGE]));
++        assert_eq!(&bytes[..PAGE], &expected[expected.len()-PAGE..]);
++        assert!(!mapping.copy(u64::MAX, &mut bytes[..1]));
++        assert!(!mapping.copy(expected.len() as u64, &mut bytes[..1]));
++        assert!(!mapping.copy(0, &mut []));
++        assert!(!mapping.copy(0, &mut vec![0; LIMIT+1]));
++        assert_eq!(statistics()[4], before[4]+1);
++        drop(mapping);
++        assert_eq!(statistics()[4..], before[4..]);
++        fs::remove_file(&path).unwrap();
++        fs::remove_dir(directory).unwrap();
++    }
++}
+diff --git a/storage/overlaybd/src/image/native_index.rs b/storage/overlaybd/src/image/native_index.rs
+new file mode 100644
+index 0000000..3155f07
+--- /dev/null
++++ b/storage/overlaybd/src/image/native_index.rs
+@@ -0,0 +1,44 @@
++//! Shared block index preparation and the current mutable coverage mask.
++use super::*;
++use anyhow::ensure;
++use crate::lsmt::{index::{LogIndex, Segment, SegmentMapping}, shared_index::{SharedIndex, Source}};
++
++impl ImageFile {
++    /// Offline conversion of a sealed stack. The runtime upper must be empty;
++    /// later generations use only that upper's changes.
++    pub async fn compile_native_index(&self, path: &Path) -> Result<Arc<SharedIndex>> {
++        let state = self.state.read().await;
++        ensure!(state.config.native_index.is_none(), "image already has a shared block root");
++        let mut sources = Vec::new();
++        for layer in state.config.lowers.iter().rev() {
++            ensure!(!layer.file.is_empty(), "shared block roots require local sealed layers");
++            sources.push(Some(Source::body(Path::new(&layer.file))?));
++        }
++        let mut mappings = Vec::new();
++        let query = Segment::new(0, u32::try_from(self.size_bytes() / 512)?);
++        match &state.base {
++            ImageFileBase::ReadOnly(file) => { file.index().lookup(query, &mut mappings); }
++            ImageFileBase::ReadWrite(file) => {
++                let index = file.index(); let index = index.read().await;
++                ensure!(index.upper_len() == 0, "offline block index requires an empty writable layer");
++                index.lookup(query, &mut mappings);
++            }
++        }
++        let index = SharedIndex::build(path, self.size_bytes(), sources, &mappings)?;
++        for file in &index.root.nodes {
++            if let Some(file) = file { std::fs::File::open(&file.path)?.sync_all()?; }
++        }
++        std::fs::File::open(path)?.sync_all()?;
++        std::fs::File::open(path.parent().context("root directory")?)?.sync_all()?;
++        Ok(index)
++    }
++
++    pub async fn native_index_state(&self) -> Result<(Arc<SharedIndex>, Vec<SegmentMapping>)> {
++        let state = self.state.read().await;
++        match &state.base {
++            ImageFileBase::ReadOnly(file) => Ok((file.shared_index().context("missing shared block root")?, Vec::new())),
++            ImageFileBase::ReadWrite(file) => Ok((file.shared_index().await.context("missing shared block root")?,
++                                                file.mutable_mappings().await)),
++        }
++    }
++}
+diff --git a/storage/overlaybd/src/lsmt/shared_index.rs b/storage/overlaybd/src/lsmt/shared_index.rs
+new file mode 100644
+index 0000000..aecd8ea
+--- /dev/null
++++ b/storage/overlaybd/src/lsmt/shared_index.rs
+@@ -0,0 +1,574 @@
++//! Immutable sector radix tree. Nodes are mapped from sealed 4 KiB pages;
++//! a new root rewrites only paths intersecting the current upper's mappings.
++use super::index::{LogIndex, Segment, SegmentMapping};
++use anyhow::{bail, ensure, Context, Result};
++use serde::{Deserialize, Serialize};
++use std::{fs::{File, OpenOptions}, io::Write, os::{fd::AsRawFd, unix::fs::{FileExt, PermissionsExt}},
++    path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicU64, Ordering}}};
++use uuid::Uuid;
++
++const PAGE: usize = 4096;
++const FANOUT: usize = 512;
++const VALUE: u64 = (1u64 << 54) - 1;
++const BODY: u64 = 1u64 << 62;
++const NODE: u64 = 2u64 << 62;
++const ZERO: u64 = 3u64 << 62;
++const KIND: u64 = 3u64 << 62;
++const MAGIC: &[u8; 8] = b"IDAXBLK1";
++type Node = [u64; FANOUT];
++
++fn slot(entry: u64) -> usize { ((entry >> 54) & 255) as usize }
++fn value(entry: u64) -> u64 { entry & VALUE }
++fn pointer(kind: u64, id: usize, offset: u64) -> u64 {
++    assert!(id < 256 && offset <= VALUE);
++    kind | (id as u64) << 54 | offset
++}
++fn advance(entry: u64, sectors: u64) -> u64 {
++    if entry & KIND == BODY { pointer(BODY, slot(entry), value(entry) + sectors) }
++    else { entry }
++}
++
++#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
++pub struct Source {
++    pub path: PathBuf,
++    pub bytes: u64,
++    pub generation: String,
++}
++impl Source {
++    pub fn body(path: &Path) -> Result<Self> {
++        let path = std::fs::canonicalize(path)?;
++        let file = File::open(&path)?;
++        let st = file.metadata()?;
++        ensure!(st.is_file() && st.permissions().mode() & 0o222 == 0 && st.len() >= 8192,
++            "body source must be a sealed readonly file");
++        let mut head = [0u8; 96];
++        let mut tail = [0u8; 96];
++        file.read_exact_at(&mut head, 0)?;
++        file.read_exact_at(&mut tail, st.len() - 4096)?;
++        let header_flags = u32::from_le_bytes(head[28..32].try_into()?);
++        let trailer_flags = u32::from_le_bytes(tail[28..32].try_into()?);
++        let layout = header_flags & (1 << 5);
++        ensure!(&head[..8] == b"LSMT\0\x01\x02\0" && head[..24] == tail[..24] &&
++            header_flags == 3 | layout && trailer_flags == 6 | layout && head[56..93] == tail[56..93],
++            "body source lacks matching sealed metadata");
++        let generation = std::str::from_utf8(&head[56..92])?.to_owned();
++        ensure!(!Uuid::parse_str(&generation)?.is_nil(), "body source lacks generation");
++        Ok(Self { path, bytes: st.len(), generation })
++    }
++    pub fn verify_body(&self) -> Result<()> {
++        ensure!(&Self::body(&self.path)? == self, "body source differs from shared index root");
++        Ok(())
++    }
++}
++
++#[derive(Clone, Debug, Default, Serialize, Deserialize)]
++pub struct BuildStats {
++    pub visited_nodes: u64,
++    pub copied_nodes: u64,
++    pub written_nodes: u64,
++    pub written_bytes: u64,
++    pub payload_copy_bytes: u64,
++}
++
++#[derive(Clone, Debug, Serialize, Deserialize)]
++pub struct Root {
++    pub version: u32,
++    pub generation: u64,
++    pub image_bytes: u64,
++    pub level: u8,
++    pub entry: u64,
++    pub sources: Vec<Option<Source>>,
++    pub nodes: Vec<Option<Source>>,
++    pub source_sectors: Vec<u64>,
++    pub node_counts: Vec<u64>,
++    pub build: BuildStats,
++}
++
++impl Root {
++    pub fn free_source(&self) -> Result<usize> {
++        let id = self.source_sectors.iter().position(|n| *n == 0)
++            .unwrap_or(self.sources.len());
++        ensure!(id < 256, "shared index source table is full");
++        Ok(id)
++    }
++    pub fn resources(&self) -> impl Iterator<Item = &Source> {
++        self.sources.iter().chain(&self.nodes).filter_map(Option::as_ref)
++    }
++    fn validate(&self) -> Result<()> {
++        ensure!(self.version == 1 && self.image_bytes > 0 && self.image_bytes % 512 == 0 &&
++            self.level > 0 && self.level <= 6 && self.image_bytes / 512 <= 1u64 << (9 * self.level),
++            "invalid shared index root geometry");
++        for (files, counts) in [(&self.sources, &self.source_sectors), (&self.nodes, &self.node_counts)] {
++            ensure!(files.len() == counts.len() && files.len() <= 256, "invalid shared index table");
++            for (file, count) in files.iter().zip(counts) {
++                ensure!(file.is_some() == (*count != 0), "shared index reference count mismatch");
++                if let Some(file) = file {
++                    ensure!(file.path.is_absolute() && file.bytes > 0 && !file.generation.is_empty(),
++                        "invalid shared index resource");
++                }
++            }
++        }
++        Ok(())
++    }
++}
++
++struct Mapping { address: *const u8, bytes: usize }
++unsafe impl Send for Mapping {}
++unsafe impl Sync for Mapping {}
++impl std::fmt::Debug for Mapping {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("Mapping").field("bytes", &self.bytes).finish()
++    }
++}
++impl Drop for Mapping {
++    fn drop(&mut self) { unsafe { libc::munmap(self.address.cast_mut().cast(), self.bytes); } }
++}
++impl Mapping {
++    fn open(source: &Source) -> Result<Self> {
++        let file = File::open(&source.path)?;
++        let st = file.metadata()?;
++        ensure!(st.is_file() && st.permissions().mode() & 0o222 == 0 && st.len() == source.bytes &&
++            st.len() >= 2 * PAGE as u64 && st.len() % PAGE as u64 == 0, "invalid immutable node file");
++        let bytes = usize::try_from(st.len())?;
++        let address = unsafe { libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ,
++            libc::MAP_SHARED, file.as_raw_fd(), 0) };
++        if address == libc::MAP_FAILED { return Err(std::io::Error::last_os_error().into()); }
++        let result = Self { address: address.cast(), bytes };
++        unsafe {
++            libc::madvise(address, bytes, libc::MADV_RANDOM);
++            libc::madvise(address, bytes, libc::MADV_NOHUGEPAGE);
++        }
++        let header = unsafe { std::slice::from_raw_parts(result.address, PAGE) };
++        ensure!(&header[..8] == MAGIC && u64::from_le_bytes(header[8..16].try_into()?) == 1 &&
++            &header[16..32] == Uuid::parse_str(&source.generation)?.as_bytes() &&
++            u64::from_le_bytes(header[32..40].try_into()?) == (bytes / PAGE - 1) as u64,
++            "node file generation or format differs from root");
++        Ok(result)
++    }
++    fn node(&self, page: u64) -> Result<&Node> {
++        ensure!(page > 0 && page < (self.bytes / PAGE) as u64, "node pointer outside sealed file");
++        // The disk format is little endian. Decode individual entries below.
++        Ok(unsafe { &*self.address.add(page as usize * PAGE).cast::<Node>() })
++    }
++}
++
++#[derive(Debug)]
++pub struct SharedIndex {
++    pub root: Root,
++    pub path: PathBuf,
++    mappings: Vec<Option<Arc<Mapping>>>,
++    lookups: AtomicU64,
++    visited: AtomicU64,
++}
++
++impl SharedIndex {
++    pub fn open(path: &Path) -> Result<Arc<Self>> {
++        let bytes = std::fs::read(path)?;
++        ensure!(bytes.len() <= 1 << 20, "shared index root exceeds limit");
++        let root: Root = serde_json::from_slice(&bytes)?;
++        root.validate()?;
++        let mappings = root.nodes.iter().map(|f| f.as_ref().map(Mapping::open)
++            .transpose().map(|m| m.map(Arc::new))).collect::<Result<_>>()?;
++        Ok(Arc::new(Self { root, path: path.to_path_buf(), mappings,
++            lookups: AtomicU64::new(0), visited: AtomicU64::new(0) }))
++    }
++
++    pub fn build(path: &Path, image_bytes: u64, sources: Vec<Option<Source>>,
++                 mappings: &[SegmentMapping]) -> Result<Arc<Self>> {
++        ensure!(image_bytes > 0 && image_bytes % 512 == 0 && sources.len() <= 256,
++            "invalid shared index input");
++        let mut level = 1;
++        while image_bytes / 512 > 1u64 << (9 * level) {
++            level += 1;
++            ensure!(level <= 6, "shared index image is too large");
++        }
++        let empty = Self { root: Root { version: 1, generation: 0, image_bytes, level, entry: 0,
++            source_sectors: vec![0; sources.len()], sources, nodes: Vec::new(),
++            node_counts: Vec::new(), build: BuildStats::default() }, path: PathBuf::new(),
++            mappings: Vec::new(), lookups: AtomicU64::new(0), visited: AtomicU64::new(0) };
++        empty.updated(path, None, mappings)
++    }
++
++    fn node(&self, entry: u64) -> Result<&Node> {
++        ensure!(entry & KIND == NODE, "expected shared index node");
++        self.visited.fetch_add(1, Ordering::Relaxed);
++        self.mappings.get(slot(entry)).and_then(Option::as_ref)
++            .context("missing shared node source")?.node(value(entry))
++    }
++
++    fn lookup_entry(&self, entry: u64, level: u8, base: u64, first: u64, end: u64,
++                    dst: &mut Vec<SegmentMapping>, floor: usize) -> Result<()> {
++        if first >= end || entry == 0 { return Ok(()); }
++        match entry & KIND {
++            NODE => {
++                ensure!(level > 0, "node below sector level");
++                let node = self.node(entry)?;
++                let step = 1u64 << (9 * (level - 1));
++                for n in (first - base) / step..=(end - 1 - base) / step {
++                    let begin = base + n * step;
++                    self.lookup_entry(u64::from_le(node[n as usize]), level - 1, begin,
++                        first.max(begin), end.min(begin + step), dst, floor)?;
++                }
++            }
++            BODY | ZERO => {
++                let zero = entry & KIND == ZERO;
++                let offset = if zero { 0 } else { value(entry) + first - base };
++                let tag = if zero { 0 } else { slot(entry) as u8 };
++                if !zero {
++                    let source = self.root.sources.get(tag as usize).and_then(Option::as_ref)
++                        .context("missing shared body source")?;
++                    ensure!(offset <= source.bytes / 512 && end - first <= source.bytes / 512 - offset,
++                        "shared index body range exceeds source");
++                }
++                if let Some(last) = if dst.len() > floor { dst.last_mut() } else { None } {
++                    if last.end() == first && last.tag == tag && last.zeroed == zero &&
++                        (zero || last.mend() == offset) && end - last.offset() <= u32::MAX as u64 {
++                        last.segment.length = (end - last.offset()) as u32;
++                        return Ok(());
++                    }
++                }
++                dst.push(SegmentMapping::new(first, u32::try_from(end - first)?, offset, zero, tag));
++            }
++            _ => bail!("invalid shared index entry"),
++        }
++        Ok(())
++    }
++
++    pub fn query(&self, query: Segment, dst: &mut Vec<SegmentMapping>) -> Result<()> {
++        ensure!(query.end() <= self.root.image_bytes / 512, "shared index query exceeds image");
++        self.lookups.fetch_add(1, Ordering::Relaxed);
++        self.lookup_entry(self.root.entry, self.root.level, 0, query.offset, query.end(), dst, dst.len())
++    }
++
++    pub fn lookup_counts(&self) -> (u64, u64) {
++        (self.lookups.load(Ordering::Relaxed), self.visited.load(Ordering::Relaxed))
++    }
++
++    pub fn updated(&self, path: &Path, source: Option<(usize, Source)>,
++                   changes: &[SegmentMapping]) -> Result<Arc<Self>> {
++        let mut edit = Edit::new(self)?;
++        if let Some((id, source)) = source {
++            ensure!(id < 256 && self.root.source_sectors.get(id).copied().unwrap_or(0) == 0,
++                "new source slot is still reachable");
++            edit.root.sources.resize(edit.root.sources.len().max(id + 1), None);
++            edit.root.source_sectors.resize(edit.root.sources.len(), 0);
++            edit.root.sources[id] = Some(source);
++        }
++        // Join physical runs before editing: layer serialization can split one
++        // continuous range into 16383-sector records.
++        let mut runs: Vec<SegmentMapping> = Vec::new();
++        for m in changes {
++            ensure!(m.length() > 0 && m.end() <= self.root.image_bytes / 512 && m.moffset <= VALUE,
++                "shared index change exceeds image");
++            if !m.zeroed {
++                let source = edit.root.sources.get(m.tag as usize).and_then(Option::as_ref)
++                    .context("changed mapping has no source")?;
++                ensure!(m.mend() <= source.bytes / 512, "changed mapping exceeds body");
++            }
++            if let Some(last) = runs.last_mut() {
++                ensure!(last.end() <= m.offset(), "shared index changes overlap or are unordered");
++                if last.end() == m.offset() && last.tag == m.tag && last.zeroed == m.zeroed &&
++                    (m.zeroed || last.mend() == m.moffset) && m.end() - last.offset() <= u32::MAX as u64 {
++                    last.segment.length = (m.end() - last.offset()) as u32;
++                    continue;
++                }
++            }
++            runs.push(*m);
++        }
++        for m in runs {
++            let mut old = Vec::new();
++            self.query(m.segment, &mut old)?;
++            for p in old.iter().filter(|p| !p.zeroed) {
++                let count = &mut edit.root.source_sectors[p.tag as usize];
++                *count = count.checked_sub(p.length() as u64).context("source reference underflow")?;
++            }
++            if !m.zeroed { edit.root.source_sectors[m.tag as usize] += m.length() as u64; }
++            let replacement = if m.zeroed { ZERO } else { pointer(BODY, m.tag as usize, m.moffset) };
++            edit.root.entry = edit.rewrite(edit.root.entry, edit.root.level, 0,
++                m.offset(), m.end(), replacement, m.offset())?;
++        }
++        edit.finish(path)
++    }
++
++    /// Full structural traversal for diagnostics; ordinary open maps tables
++    /// and checks node generations without expanding the tree.
++    pub fn audit(&self) -> Result<(u64, u64)> {
++        let mut sources = vec![0u64; self.root.sources.len()];
++        let mut nodes = vec![0u64; self.root.nodes.len()];
++        fn visit(tree: &SharedIndex, entry: u64, level: u8, base: u64,
++                 sources: &mut [u64], nodes: &mut [u64]) -> Result<()> {
++            if entry == 0 { return Ok(()); }
++            let span = 1u64 << (9 * level);
++            ensure!(base < tree.root.image_bytes / 512, "index maps beyond image");
++            match entry & KIND {
++                NODE => {
++                    ensure!(level > 0, "node below sector level");
++                    *nodes.get_mut(slot(entry)).context("node slot outside table")? += 1;
++                    let node = tree.node(entry)?;
++                    for (n, child) in node.iter().enumerate() {
++                        visit(tree, u64::from_le(*child), level - 1,
++                            base + n as u64 * (span / FANOUT as u64), sources, nodes)?;
++                    }
++                }
++                BODY => {
++                    let source = tree.root.sources.get(slot(entry)).and_then(Option::as_ref)
++                        .context("unreferenced body slot")?;
++                    ensure!(base + span <= tree.root.image_bytes / 512 && value(entry) + span <= source.bytes / 512,
++                        "body span outside source or image");
++                    sources[slot(entry)] += span;
++                }
++                ZERO => ensure!(base + span <= tree.root.image_bytes / 512, "zero span beyond image"),
++                _ => bail!("invalid shared index entry"),
++            }
++            Ok(())
++        }
++        visit(self, self.root.entry, self.root.level, 0, &mut sources, &mut nodes)?;
++        ensure!(sources == self.root.source_sectors && nodes == self.root.node_counts,
++            "reachable index counts differ from root");
++        Ok((sources.iter().sum(), nodes.iter().sum()))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    struct Work(PathBuf);
++    impl Work {
++        fn new() -> Self {
++            let path = std::env::temp_dir().join(format!("idax-radix-{}", Uuid::new_v4()));
++            std::fs::create_dir(&path).unwrap(); Self(path)
++        }
++        fn source(&self, id: usize, bytes: u64) -> Source {
++            Source { path: self.0.join(format!("body-{id}.data")), bytes,
++                generation: Uuid::new_v4().to_string() }
++        }
++        fn path(&self, id: usize) -> PathBuf { self.0.join(format!("root-{id}.json")) }
++    }
++    impl Drop for Work {
++        fn drop(&mut self) { std::fs::remove_dir_all(&self.0).unwrap(); }
++    }
++    fn sectors(index: &SharedIndex, first: u64, count: u32) -> Vec<Option<(u8, u64)>> {
++        let mut result = vec![None; count as usize]; let mut mappings = Vec::new();
++        index.query(Segment::new(first, count), &mut mappings).unwrap();
++        for mapping in mappings {
++            for n in mapping.offset()..mapping.end() {
++                result[(n-first) as usize] = if mapping.zeroed { None }
++                    else { Some((mapping.tag, mapping.moffset + n - mapping.offset())) };
++            }
++        }
++        result
++    }
++    #[test]
++    fn fixed_overwrites_reuse_slots_and_preserve_retained_roots() {
++        let work = Work::new(); let bytes = 6u64 << 30;
++        let original = SharedIndex::build(&work.path(0), bytes,
++            vec![Some(work.source(0, bytes + 4096))],
++            &[SegmentMapping::new(0, (bytes/512) as u32, 8, false, 0)]).unwrap();
++        original.audit().unwrap();
++        let mut current = original.clone(); let mut early = None;
++        for generation in 1..=32 {
++            let id = current.root.free_source().unwrap();
++            let next = current.updated(&work.path(generation),
++                Some((id, work.source(generation, 1 << 20))),
++                &[SegmentMapping::new(3071, 128, 8 + generation as u64, false, id as u8)]).unwrap();
++            next.audit().unwrap();
++            assert_eq!(next.root.level, 3);
++            assert!(next.root.build.written_nodes <= 4);
++            assert_eq!(next.root.source_sectors.iter().filter(|n| **n != 0).count(), 2);
++            assert!(next.root.nodes.len() <= 2);
++            assert_eq!(sectors(&next, 3071, 128)[0], Some((id as u8, 8 + generation as u64)));
++            if generation == 1 { early = Some(next.clone()); }
++            current = next;
++        }
++        let early = early.unwrap();
++        assert_eq!(sectors(&original, 3071, 1)[0], Some((0, 3079)));
++        assert_eq!(sectors(&early, 3071, 1)[0], Some((1, 9)));
++        let reopened = SharedIndex::open(&current.path).unwrap();
++        assert_eq!(sectors(&reopened, 3000, 512), sectors(&current, 3000, 512));
++        reopened.audit().unwrap();
++        let empty = reopened.updated(&work.path(33), None, &[]).unwrap();
++        assert_eq!(empty.root.entry, reopened.root.entry);
++        assert_eq!(empty.root.build.written_bytes, 0);
++        assert!(!work.path(33).with_extension("nodes").exists());
++    }
++    #[test]
++    fn overlap_zero_holes_and_sector_edges_match_independent_array() {
++        let work = Work::new(); let count = 4096u32;
++        let mut current = SharedIndex::build(&work.path(0), count as u64 * 512,
++            vec![Some(work.source(0, 4 << 20))],
++            &[SegmentMapping::new(127, 2000, 8, false, 0)]).unwrap();
++        let mut expected = vec![None; count as usize];
++        for n in 127..2127 { expected[n] = Some((0, 8 + n as u64 - 127)); }
++        let mut seed = 7u64;
++        for generation in 1..=80 {
++            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
++            let start = (seed % 3900) as usize;
++            let len = ((seed >> 32) % 196 + 1) as usize;
++            let zero = generation % 3 == 0;
++            let id = if zero { 0 } else { current.root.free_source().unwrap() };
++            let source = if zero { None } else { Some((id, work.source(generation, 4 << 20))) };
++            let next = current.updated(&work.path(generation), source,
++                &[SegmentMapping::new(start as u64, len as u32, 511, zero, id as u8)]).unwrap();
++            for n in 0..len { expected[start+n] = if zero { None } else { Some((id as u8, 511+n as u64)) }; }
++            assert_eq!(sectors(&next, 0, count), expected);
++            next.audit().unwrap(); current = next;
++        }
++        let zero = current.updated(&work.path(81), None,
++            &[SegmentMapping::new(0, count, 0, true, 0)]).unwrap();
++        let (body, nodes) = zero.audit().unwrap();
++        assert_eq!(body, 0); assert!(nodes <= 1);
++        assert!(zero.root.sources.is_empty());
++        assert_eq!(sectors(&zero, 0, count), vec![None; count as usize]);
++    }
++    #[test]
++    fn malformed_nodes_and_live_slot_replacement_are_rejected() {
++        let work = Work::new();
++        let index = SharedIndex::build(&work.path(0), 1 << 20,
++            vec![Some(work.source(0, 2 << 20))],
++            &[SegmentMapping::new(1, 100, 8, false, 0)]).unwrap();
++        assert!(index.updated(&work.path(1), Some((0, work.source(1, 2 << 20))), &[]).is_err());
++        assert!(index.updated(&work.path(2), None, &[SegmentMapping::new(2047, 2, 0, true, 0)]).is_err());
++        let mut root = index.root.clone();
++        root.entry = pointer(NODE, slot(root.entry), 99999);
++        std::fs::write(work.path(3), serde_json::to_vec(&root).unwrap()).unwrap();
++        let bad = SharedIndex::open(&work.path(3)).unwrap();
++        assert!(bad.query(Segment::new(0, 1), &mut Vec::new()).is_err());
++        root.nodes[0].as_mut().unwrap().generation = Uuid::new_v4().to_string();
++        std::fs::write(work.path(4), serde_json::to_vec(&root).unwrap()).unwrap();
++        assert!(SharedIndex::open(&work.path(4)).is_err());
++    }
++}
++
++impl LogIndex for SharedIndex {
++    fn lookup(&self, query: Segment, dst: &mut Vec<SegmentMapping>) -> usize {
++        let begin = dst.len();
++        // A corrupt immutable index must fail the I/O, never synthesize zeros.
++        self.query(query, dst).expect("invalid immutable block index");
++        dst.len() - begin
++    }
++}
++
++struct Edit<'a> {
++    base: &'a SharedIndex,
++    root: Root,
++    id: usize,
++    nodes: Vec<Node>,
++}
++impl<'a> Edit<'a> {
++    fn new(base: &'a SharedIndex) -> Result<Self> {
++        let mut root = base.root.clone();
++        root.generation = root.generation.checked_add(1).context("index generation overflow")?;
++        root.build = BuildStats::default();
++        let id = root.nodes.iter().position(Option::is_none).unwrap_or(root.nodes.len());
++        ensure!(id < 256, "shared index node table is full");
++        root.nodes.resize(root.nodes.len().max(id + 1), None);
++        root.node_counts.resize(root.nodes.len(), 0);
++        Ok(Self { base, root, id, nodes: Vec::new() })
++    }
++    fn read_node(&mut self, entry: u64) -> Result<Node> {
++        self.root.build.visited_nodes += 1;
++        if slot(entry) == self.id { Ok(self.nodes[value(entry) as usize - 1]) }
++        else { Ok(self.base.node(entry)?.map(u64::from_le)) }
++    }
++    fn remove_nodes(&mut self, entry: u64, level: u8) -> Result<()> {
++        if entry & KIND != NODE { return Ok(()); }
++        ensure!(level > 0, "node below sector level");
++        let children = self.read_node(entry)?;
++        let count = &mut self.root.node_counts[slot(entry)];
++        *count = count.checked_sub(1).context("node reference underflow")?;
++        for child in children { self.remove_nodes(child, level - 1)?; }
++        Ok(())
++    }
++    fn rewrite(&mut self, entry: u64, level: u8, base: u64, first: u64, end: u64,
++               replacement: u64, origin: u64) -> Result<u64> {
++        let span = 1u64 << (9 * level);
++        if first <= base && base + span <= end {
++            self.remove_nodes(entry, level)?;
++            return Ok(advance(replacement, base - origin));
++        }
++        ensure!(level > 0, "partial sector update");
++        let step = span / FANOUT as u64;
++        let index = if entry & KIND == NODE && slot(entry) == self.id {
++            value(entry) as usize - 1
++        } else {
++            let children = if entry & KIND == NODE {
++                self.root.node_counts[slot(entry)] -= 1;
++                self.root.build.copied_nodes += 1;
++                self.read_node(entry)?
++            } else { std::array::from_fn(|n| advance(entry, n as u64 * step)) };
++            self.nodes.push(children);
++            self.root.node_counts[self.id] += 1;
++            self.nodes.len() - 1
++        };
++        for n in (first.max(base) - base) / step..=(end.min(base + span) - 1 - base) / step {
++            let n = n as usize;
++            let old = self.nodes[index][n];
++            let child = self.rewrite(old, level - 1, base + n as u64 * step,
++                first, end, replacement, origin)?;
++            self.nodes[index][n] = child;
++        }
++        Ok(pointer(NODE, self.id, index as u64 + 1))
++    }
++    fn finish(mut self, path: &Path) -> Result<Arc<SharedIndex>> {
++        ensure!(path.is_absolute(), "index root path must be absolute");
++        let mut order = Vec::new();
++        let mut positions = vec![0u64; self.nodes.len()];
++        let mut pending = vec![self.root.entry];
++        while let Some(entry) = pending.pop() {
++            if entry & KIND != NODE || slot(entry) != self.id { continue; }
++            let index = value(entry) as usize - 1;
++            ensure!(positions[index] == 0, "duplicate node in one root");
++            order.push(index); positions[index] = order.len() as u64;
++            pending.extend(self.nodes[index].iter().copied());
++        }
++        ensure!(order.len() as u64 == self.root.node_counts[self.id], "new node accounting mismatch");
++        let remap = |entry: u64| if entry & KIND == NODE && slot(entry) == self.id {
++            pointer(NODE, self.id, positions[value(entry) as usize - 1])
++        } else { entry };
++        if !order.is_empty() {
++            let node_path = path.with_extension("nodes");
++            let generation = Uuid::new_v4();
++            let mut file = OpenOptions::new().write(true).create_new(true).open(&node_path)?;
++            let mut header = [0u8; PAGE];
++            header[..8].copy_from_slice(MAGIC);
++            header[8..16].copy_from_slice(&1u64.to_le_bytes());
++            header[16..32].copy_from_slice(generation.as_bytes());
++            header[32..40].copy_from_slice(&(order.len() as u64).to_le_bytes());
++            file.write_all(&header)?;
++            for index in &order {
++                let mut bytes = [0u8; PAGE];
++                for (n, entry) in self.nodes[*index].iter().enumerate() {
++                    bytes[n * 8..n * 8 + 8].copy_from_slice(&remap(*entry).to_le_bytes());
++                }
++                file.write_all(&bytes)?;
++            }
++            file.set_permissions(std::fs::Permissions::from_mode(0o444))?;
++            self.root.nodes[self.id] = Some(Source { path: node_path,
++                bytes: ((order.len() + 1) * PAGE) as u64, generation: generation.to_string() });
++            self.root.entry = remap(self.root.entry);
++        }
++        for (files, counts) in [(&mut self.root.nodes, &self.root.node_counts),
++                               (&mut self.root.sources, &self.root.source_sectors)] {
++            for (file, count) in files.iter_mut().zip(counts) { if *count == 0 { *file = None; } }
++            while files.last().is_some_and(Option::is_none) { files.pop(); }
++        }
++        self.root.node_counts.truncate(self.root.nodes.len());
++        self.root.source_sectors.truncate(self.root.sources.len());
++        self.root.build.written_nodes = order.len() as u64;
++        self.root.build.written_bytes = if order.is_empty() { 0 } else { ((order.len() + 1) * PAGE) as u64 };
++        self.root.validate()?;
++        let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
++        file.write_all(&serde_json::to_vec(&self.root)?)?;
++        file.set_permissions(std::fs::Permissions::from_mode(0o444))?;
++        // Publication syncs the new node file, root, body and configuration
++        // together before the image configuration's atomic rename.
++        let mut mappings = self.base.mappings.clone();
++        mappings.resize(self.root.nodes.len(), None);
++        for (n, source) in self.root.nodes.iter().enumerate() {
++            if n == self.id { mappings[n] = source.as_ref().map(Mapping::open).transpose()?.map(Arc::new); }
++            else if source.is_none() { mappings[n] = None; }
++        }
++        Ok(Arc::new(SharedIndex { root: self.root, path: path.to_path_buf(), mappings,
++            lookups: AtomicU64::new(0), visited: AtomicU64::new(0) }))
++    }
++}

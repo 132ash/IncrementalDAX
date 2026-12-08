@@ -51,6 +51,9 @@ def main():
     parser.add_argument('--checkpoint-diagnostic',action='store_true')
     parser.add_argument('--prefault-group-check',action='store_true')
     parser.add_argument('--tool-diagnostic',action='store_true')
+    parser.add_argument('--cpu-profile',action='store_true',help='separate guest/host perf diagnostic')
+    parser.add_argument('--cpu-counters',action='store_true',help='also collect hardware counters; adds nested PMU overhead')
+    parser.add_argument('--read-reuse-probe',action='store_true')
     parser.add_argument('--prepare-mode',choices=['off','record','sync','idle','runtime','combined'],default='off')
     parser.add_argument('--idle-seconds',type=float,default=0)
     parser.add_argument('--early-arrival-ms',type=float)
@@ -63,6 +66,12 @@ def main():
     parser.add_argument('--catalog-retirement',choices=['auto','query'],default='auto')
     parser.add_argument('--catalog-restore',choices=['independent','reuse'],default='independent')
     args=parser.parse_args()
+    if args.cpu_counters and not args.cpu_profile:
+        parser.error('--cpu-counters requires --cpu-profile')
+    if (args.cpu_profile or args.read_reuse_probe) and ('agent-replay' not in args.stage or args.agent_mode!='grpo'):
+        parser.error('CPU/read diagnostics require agent-replay with GRPO')
+    if args.read_reuse_probe and args.agent_task=='prettier-6604':
+        parser.error('read reuse probe supports the Sphinx and Xarray Python fixtures')
     output=args.output.resolve()
     output.mkdir(parents=True,exist_ok=False)
     work=Path(tempfile.mkdtemp(prefix='native-lab-',dir=ROOT/'runtime'))
@@ -77,6 +86,8 @@ def main():
                 raise ValueError('missing frozen implementation inventory: '+path)
             implementations.append(path)
         save(package/'implementations.json',sorted(set(implementations)))
+        if args.cpu_profile or args.checkpoint_diagnostic:
+            shutil.copytree(ROOT/'build/round2-perf',package/'perf')
         shutil.copytree('/usr/share/seabios',package/'seabios')
         shutil.copytree('/usr/share/qemu',package/'qemu')
         if args.offline_catalog:
@@ -151,6 +162,9 @@ def main():
             if args.checkpoint_diagnostic:command.append('--checkpoint-diagnostic')
             if args.prefault_group_check:command.append('--prefault-group-check')
             if args.tool_diagnostic:command.append('--tool-diagnostic')
+            if args.cpu_profile:command.append('--cpu-profile')
+            if args.cpu_counters:command.append('--cpu-counters')
+            if args.read_reuse_probe:command.append('--read-reuse-probe')
             command.extend(['--prepare-mode',args.prepare_mode,'--idle-seconds',str(args.idle_seconds)])
             command.extend(['--stagger-ms',str(args.stagger_ms),'--suffix-pressure',args.suffix_pressure])
             command.extend(['--fanout-pipeline',args.fanout_pipeline])

@@ -1,0 +1,348 @@
+{
+  "cpus": [
+    16,
+    18,
+    20,
+    22,
+    24,
+    26,
+    28,
+    30,
+    32,
+    34,
+    36,
+    38,
+    40,
+    42,
+    44,
+    46
+  ],
+  "requested_khz": 2000000,
+  "policies": {
+    "/sys/devices/system/cpu/cpufreq/policy88": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy80": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy34": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy84": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy98": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy86": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy16": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy24": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy38": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy106": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy30": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy92": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy46": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy44": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy104": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy102": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy20": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy22": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy18": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy36": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy32": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy94": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy100": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy110": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy26": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy90": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy82": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy40": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy108": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy28": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy42": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy96": {
+      "scaling_min_freq": "800000",
+      "scaling_max_freq": "2801000",
+      "scaling_governor": "schedutil"
+    }
+  },
+  "ksm_before": "1",
+  "ksm_during": 0,
+  "configured": {
+    "/sys/devices/system/cpu/cpufreq/policy88": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy80": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy34": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy84": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy98": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2600026"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy86": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy16": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy24": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy38": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy106": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy30": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy92": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy46": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy44": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy104": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "800000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy102": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "800000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy20": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy22": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy18": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy36": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy32": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy94": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy100": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "800000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy110": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy26": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy90": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy82": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy40": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy108": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy28": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy42": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    },
+    "/sys/devices/system/cpu/cpufreq/policy96": {
+      "scaling_min_freq": "2000000",
+      "scaling_max_freq": "2000000",
+      "scaling_cur_freq": "2000000"
+    }
+  },
+  "restored": true
+}

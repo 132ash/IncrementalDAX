@@ -36,9 +36,8 @@ def prefault(guest, ranges, *, source_only=False):
     if not ranges:
         return {}
     qmp = guest.vm.qmp
-    if source_only and (not getattr(guest, 'prefault_fd', False) or
-                        getattr(getattr(guest, 'prefault_group', None), 'fd', None) is None):
-        raise ValueError('source-only preparation requires a restore group')
+    if source_only and not getattr(guest, 'prefault_fd', False):
+        raise ValueError('source-only preparation requires sealed range transport')
     if not getattr(guest, 'prefault_fd', False):
         return qmp.execute('x-idax-prefault', {'ranges': ranges})
     for row in ranges:

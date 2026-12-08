@@ -22,13 +22,16 @@ def check(guest):
     qmp.execute('stop')
     before=len(list(Path(f'/proc/{guest.vm.process.pid}/fd').iterdir()))
     try:
-        for name,payload,sealed in cases:
+        source_only=getattr(guest,'lightweight_features',{}).get('handoff_source_only',False)
+        attempts=[(False,case) for case in cases]
+        if source_only:attempts.extend((True,case) for case in cases)
+        for only,(name,payload,sealed) in attempts:
             fd=range_memfd('wire-check')
             try:
                 os.write(fd,payload)
                 if sealed:fcntl.fcntl(fd,F_ADD_SEALS,SEAL_IMMUTABLE)
                 qmp.execute('getfd',dict(fdname='wire-check'),fd)
-                try:qmp.execute('x-idax-prefault-data',dict(fdname='wire-check'))
+                try:qmp.execute('x-idax-prefault-data',dict(fdname='wire-check',**({'source-only':True} if only else {})))
                 except QMPError:pass
                 else:raise AssertionError('invalid payload accepted: '+name)
                 try:qmp.execute('closefd',dict(fdname='wire-check'))
@@ -39,8 +42,12 @@ def check(guest):
         old=qmp.execute('x-idax-prefault',dict(ranges=[row]))
         new=prefault(guest,[row])
         assert (old['bytes'],old['ranges'])==(new['bytes'],new['ranges'])==(4096,1)
+        if source_only:
+            warmed=prefault(guest,[row],source_only=True)
+            assert (warmed['bytes'],warmed['ranges'],warmed['calls'],warmed['kvm-ns'])==(4096,1,0,0)
+            assert warmed['readahead-calls']==1 and warmed['readahead-bytes']==4096
         after=len(list(Path(f'/proc/{guest.vm.process.pid}/fd').iterdir()))
         assert before==after,(before,after)
         return dict(rejected=[r[0] for r in cases],fd_before=before,fd_after=after,
-                    identical_coverage=True,paused_on_failure=True)
+                    identical_coverage=True,paused_on_failure=True,source_only_checked=source_only)
     finally:qmp.execute('cont')

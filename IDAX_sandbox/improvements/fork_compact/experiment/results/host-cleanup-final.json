@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "frequency_policies_restored": 32,
+  "ksm_restored": "1",
+  "owned_vm_or_server_processes": [],
+  "host_native_fds": [],
+  "registry_state": "exited",
+  "guest_process_device_fd_cgroup_cleanup": "Each final benchmark verifies its own baseline before L1 shutdown; see validation-final.json."
+}

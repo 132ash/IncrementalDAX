@@ -1,0 +1,1885 @@
+{
+  "complete": true,
+  "suites": [
+    {
+      "cell": "phase1-p2-ready",
+      "passed": true,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": []
+      },
+      "run": "improvements/rust_broker/experiment/results/phase1-p2-ready/runs/lab-20261207-151246/results",
+      "cases": []
+    },
+    {
+      "cell": "phase1-p3",
+      "passed": true,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "run": "improvements/rust_broker/experiment/results/phase1-p3/runs/lab-20261207-151310/results/runs/p3-20261207-151327",
+      "cases": []
+    },
+    {
+      "cell": "combined-p2",
+      "passed": true,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "run": "improvements/rust_broker/experiment/results/combined-p2/runs/lab-20261207-152153/results",
+      "cases": []
+    },
+    {
+      "cell": "combined-p3",
+      "passed": true,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "run": "improvements/rust_broker/experiment/results/combined-p3/runs/lab-20261207-152218/results/runs/p3-20261207-152235",
+      "cases": []
+    },
+    {
+      "cell": "combined-compact-final",
+      "passed": true,
+      "cleanup": null,
+      "run": "improvements/rust_broker/experiment/results/combined-compact-final/runs/lab-20261207-152828/results/runs/p3-compact-20261207-152847",
+      "cases": [
+        {
+          "case": "P3-C1",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C2",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C3-GUP",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        }
+      ]
+    },
+    {
+      "cell": "separate-compact",
+      "passed": true,
+      "cleanup": null,
+      "run": "improvements/rust_broker/experiment/results/separate-compact/runs/lab-20261207-153015/results/runs/p3-compact-20261207-153034",
+      "cases": [
+        {
+          "case": "P3-C1",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C2",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C3-GUP",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        }
+      ]
+    },
+    {
+      "cell": "p2-final",
+      "passed": true,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "run": "improvements/rust_broker/experiment/results/p2-final/runs/lab-20261207-153740/results",
+      "cases": []
+    },
+    {
+      "cell": "p3-final",
+      "passed": true,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "run": "improvements/rust_broker/experiment/results/p3-final/runs/lab-20261207-153805/results/runs/p3-20261207-153828",
+      "cases": []
+    },
+    {
+      "cell": "p3-audit",
+      "passed": true,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "run": "improvements/rust_broker/experiment/results/p3-audit/runs/lab-20261207-162731/results/runs/p3-20261207-162751",
+      "cases": []
+    },
+    {
+      "cell": "combined-compact-audit",
+      "passed": true,
+      "cleanup": null,
+      "run": "improvements/rust_broker/experiment/results/combined-compact-audit/runs/lab-20261207-162820/results/runs/p3-compact-20261207-162839",
+      "cases": [
+        {
+          "case": "P3-C1",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C2",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C3-GUP",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        }
+      ]
+    },
+    {
+      "cell": "separate-compact-audit",
+      "passed": true,
+      "cleanup": null,
+      "run": "improvements/rust_broker/experiment/results/separate-compact-audit/runs/lab-20261207-163007/results/runs/p3-compact-20261207-163026",
+      "cases": [
+        {
+          "case": "P3-C1",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C2",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        },
+        {
+          "case": "P3-C3-GUP",
+          "passed": true,
+          "cleanup": {
+            "new_processes": [],
+            "new_devices": [],
+            "new_native_server_fds": []
+          }
+        }
+      ]
+    }
+  ],
+  "cells": [
+    {
+      "cell": "b1-xarray",
+      "passed": true,
+      "runs": 6,
+      "equivalence": {
+        "all_branch_patches_byte_equal": true,
+        "tool_exit_codes_equal": true,
+        "test_counts_equal": true,
+        "branches": [
+          "backbone",
+          "early_1",
+          "early_2",
+          "early_3",
+          "late_1",
+          "late_2",
+          "late_3"
+        ],
+        "test_outcomes": {
+          "backbone/backbone/backbone_finish/006.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "129",
+                "passed"
+              ],
+              [
+                "695",
+                "deselected"
+              ],
+              [
+                "2",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/backbone_finish/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/backbone_finish/002.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/core_verify/006.stdout": {
+            "counts": [
+              [
+                "5",
+                "passed"
+              ],
+              [
+                "368",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/core_patch/006.stdout": {
+            "counts": [
+              [
+                "105",
+                "passed"
+              ],
+              [
+                "718",
+                "deselected"
+              ],
+              [
+                "2",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/core_patch/005.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_1/early_1/early_1_finish/007.stdout": {
+            "counts": [
+              [
+                "7",
+                "passed"
+              ],
+              [
+                "816",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_1/early_1/early_1_finish/005.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_2/early_2/early_2_finish/007.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "134",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_2/early_2/early_2_finish/005.stdout": {
+            "counts": [
+              [
+                "6",
+                "passed"
+              ],
+              [
+                "817",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_3/early_3/early_3_finish/007.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_1/late_1/late_1_finish/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_1/late_1/late_1_finish/001.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "448",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_finish/006.stdout": {
+            "counts": [
+              [
+                "25",
+                "passed"
+              ],
+              [
+                "800",
+                "deselected"
+              ],
+              [
+                "3",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_finish/005.stdout": {
+            "counts": [
+              [
+                "4",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_inspect/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_inspect/002.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_finish/006.stdout": {
+            "counts": [
+              [
+                "77",
+                "passed"
+              ],
+              [
+                "298",
+                "deselected"
+              ],
+              [
+                "2",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_finish/004.stdout": {
+            "counts": [
+              [
+                "4",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_inspect/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_inspect/003.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_inspect/001.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          }
+        }
+      },
+      "excluded_prefixes": []
+    },
+    {
+      "cell": "b1-sphinx",
+      "passed": true,
+      "runs": 6,
+      "equivalence": {
+        "all_branch_patches_byte_equal": true,
+        "tool_exit_codes_equal": true,
+        "test_counts_equal": true,
+        "branches": [
+          "backbone",
+          "early_1",
+          "early_2",
+          "early_3",
+          "late_1",
+          "late_2",
+          "late_3"
+        ],
+        "test_outcomes": {
+          "backbone/backbone/backbone_finish/006.stdout": {
+            "counts": [
+              [
+                "234",
+                "warnings"
+              ],
+              [
+                "234",
+                "warnings"
+              ],
+              [
+                "25",
+                "passed"
+              ],
+              [
+                "6463",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "late_1/late_1/late_1_finish/003.stdout": {
+            "counts": [
+              [
+                "234",
+                "warnings"
+              ],
+              [
+                "234",
+                "warnings"
+              ],
+              [
+                "25",
+                "passed"
+              ],
+              [
+                "6463",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_finish/006.stdout": {
+            "counts": [
+              [
+                "234",
+                "warnings"
+              ],
+              [
+                "234",
+                "warnings"
+              ],
+              [
+                "25",
+                "passed"
+              ],
+              [
+                "6463",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          }
+        }
+      },
+      "excluded_prefixes": []
+    },
+    {
+      "cell": "b1-prettier",
+      "passed": true,
+      "runs": 6,
+      "equivalence": {
+        "all_branch_patches_byte_equal": true,
+        "tool_exit_codes_equal": true,
+        "test_counts_equal": true,
+        "branches": [
+          "backbone",
+          "early_1",
+          "early_2",
+          "early_3",
+          "late_1",
+          "late_2",
+          "late_3"
+        ],
+        "test_outcomes": {
+          "backbone/backbone/backbone_finish/005.stdout": {
+            "counts": [
+              [
+                "32",
+                "passed"
+              ],
+              [
+                "66",
+                "passed"
+              ],
+              [
+                "66",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 32 passed, 32 total",
+              "Tests:       66 passed, 66 total",
+              "Snapshots:   66 passed, 66 total"
+            ]
+          },
+          "backbone/backbone/backbone_finish/002.stdout": {
+            "counts": [
+              [
+                "1",
+                "passed"
+              ],
+              [
+                "1",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 1 passed, 1 total",
+              "Tests:       1 passed, 1 total",
+              "Snapshots:   1 written, 1 total"
+            ]
+          },
+          "backbone/backbone/core_verify/005.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "2",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 2 passed, 2 total",
+              "Tests:       2 passed, 2 total",
+              "Snapshots:   2 passed, 2 total"
+            ]
+          },
+          "late_1/late_1/late_1/003.stdout": {
+            "counts": [
+              [
+                "42",
+                "passed"
+              ],
+              [
+                "87",
+                "passed"
+              ],
+              [
+                "87",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 42 passed, 42 total",
+              "Tests:       87 passed, 87 total",
+              "Snapshots:   87 passed, 87 total"
+            ]
+          },
+          "late_1/late_1/late_1/002.stdout": {
+            "counts": [
+              [
+                "1",
+                "passed"
+              ],
+              [
+                "1",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 1 passed, 1 total",
+              "Tests:       1 passed, 1 total",
+              "Snapshots:   1 written, 1 total"
+            ]
+          },
+          "late_2/late_2/late_2/003.stdout": {
+            "counts": [
+              [
+                "1",
+                "passed"
+              ],
+              [
+                "1",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 1 passed, 1 total",
+              "Tests:       1 passed, 1 total",
+              "Snapshots:   1 written, 1 total"
+            ]
+          },
+          "late_3/late_3/late_3/005.stdout": {
+            "counts": [
+              [
+                "32",
+                "passed"
+              ],
+              [
+                "66",
+                "passed"
+              ],
+              [
+                "66",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 32 passed, 32 total",
+              "Tests:       66 passed, 66 total",
+              "Snapshots:   66 passed, 66 total"
+            ]
+          },
+          "late_3/late_3/late_3/003.stdout": {
+            "counts": [
+              [
+                "1",
+                "passed"
+              ],
+              [
+                "1",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 1 passed, 1 total",
+              "Tests:       1 passed, 1 total",
+              "Snapshots:   1 written, 1 total"
+            ]
+          },
+          "late_3/late_3/late_3/002.stdout": {
+            "counts": [
+              [
+                "1",
+                "passed"
+              ],
+              [
+                "1",
+                "passed"
+              ]
+            ],
+            "jest": [
+              "Test Suites: 1 passed, 1 total",
+              "Tests:       1 passed, 1 total",
+              "Snapshots:   1 written, 1 total"
+            ]
+          }
+        }
+      },
+      "excluded_prefixes": []
+    },
+    {
+      "cell": "b1-late",
+      "passed": true,
+      "runs": 6,
+      "equivalence": {
+        "all_branch_patches_byte_equal": true,
+        "tool_exit_codes_equal": true,
+        "test_counts_equal": true,
+        "branches": [
+          "backbone",
+          "early_1",
+          "early_2",
+          "early_3",
+          "late_1",
+          "late_2",
+          "late_3"
+        ],
+        "test_outcomes": {
+          "backbone/backbone/backbone_finish/006.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "129",
+                "passed"
+              ],
+              [
+                "695",
+                "deselected"
+              ],
+              [
+                "2",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/backbone_finish/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/backbone_finish/002.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/core_verify/006.stdout": {
+            "counts": [
+              [
+                "5",
+                "passed"
+              ],
+              [
+                "368",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/core_patch/006.stdout": {
+            "counts": [
+              [
+                "105",
+                "passed"
+              ],
+              [
+                "718",
+                "deselected"
+              ],
+              [
+                "2",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "backbone/backbone/core_patch/005.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_1/early_1/early_1_finish/007.stdout": {
+            "counts": [
+              [
+                "7",
+                "passed"
+              ],
+              [
+                "816",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_1/early_1/early_1_finish/005.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_2/early_2/early_2_finish/007.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "134",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_2/early_2/early_2_finish/005.stdout": {
+            "counts": [
+              [
+                "6",
+                "passed"
+              ],
+              [
+                "817",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "early_3/early_3/early_3_finish/007.stdout": {
+            "counts": [
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_1/late_1/late_1_finish/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_1/late_1/late_1_finish/001.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "448",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_finish/006.stdout": {
+            "counts": [
+              [
+                "25",
+                "passed"
+              ],
+              [
+                "800",
+                "deselected"
+              ],
+              [
+                "3",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_finish/005.stdout": {
+            "counts": [
+              [
+                "4",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_inspect/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_2/late_2/late_2_inspect/002.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_finish/006.stdout": {
+            "counts": [
+              [
+                "77",
+                "passed"
+              ],
+              [
+                "298",
+                "deselected"
+              ],
+              [
+                "2",
+                "warnings"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_finish/004.stdout": {
+            "counts": [
+              [
+                "4",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_inspect/005.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ],
+              [
+                "3",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_inspect/003.stdout": {
+            "counts": [
+              [
+                "1",
+                "failed"
+              ]
+            ],
+            "jest": []
+          },
+          "late_3/late_3/late_3_inspect/001.stdout": {
+            "counts": [
+              [
+                "2",
+                "failed"
+              ],
+              [
+                "2",
+                "passed"
+              ],
+              [
+                "371",
+                "deselected"
+              ]
+            ],
+            "jest": []
+          }
+        }
+      },
+      "excluded_prefixes": []
+    },
+    {
+      "cell": "phase1-prefix",
+      "passed": true,
+      "runs": 2
+    },
+    {
+      "cell": "b2",
+      "passed": true,
+      "runs": 4
+    },
+    {
+      "cell": "b3-generations",
+      "passed": true,
+      "runs": 2
+    },
+    {
+      "cell": "b3-selective",
+      "passed": true,
+      "runs": 4
+    }
+  ],
+  "hosts": [
+    {
+      "cell": "b1-late",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "b1-prettier",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "b1-sphinx",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "b1-xarray",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "b2",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "b3-generations",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "b3-selective",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "combined-compact",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "combined-compact-audit",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "combined-compact-final",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "phase1-prefix",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "separate-compact",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    },
+    {
+      "cell": "separate-compact-audit",
+      "restored": true,
+      "requested_khz": 2000000,
+      "ksm_during": 0,
+      "cpus": [
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        42,
+        44,
+        46
+      ]
+    }
+  ],
+  "b1_runs": 24,
+  "b3_generation_samples": 24,
+  "exact_median_regressions": [
+    {
+      "cell": "b1-xarray",
+      "metric": "early_fork_ms",
+      "overlaybd": 866.8538599999999,
+      "python_broker": 821.29238,
+      "rust_broker": 862.146781,
+      "vs_python_pct": 4.974403999705923,
+      "vs_overlaybd_pct": -0.5430072146186071,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-xarray",
+      "metric": "snapshot_ms",
+      "overlaybd": 1841.506349,
+      "python_broker": 958.806673,
+      "rust_broker": 1009.2723524999999,
+      "vs_python_pct": 5.263384258903647,
+      "vs_overlaybd_pct": -45.193110355113966,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-xarray",
+      "metric": "file_cache_mib",
+      "overlaybd": 1075.169921875,
+      "python_broker": 348.380859375,
+      "rust_broker": 348.830078125,
+      "vs_python_pct": 0.12894472756221909,
+      "vs_overlaybd_pct": -67.55581875684621,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-sphinx",
+      "metric": "file_cache_mib",
+      "overlaybd": 336.0,
+      "python_broker": 155.8359375,
+      "rust_broker": 156.53125,
+      "vs_python_pct": 0.4461823833157963,
+      "vs_overlaybd_pct": -53.413318452380956,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-sphinx",
+      "metric": "tool_cpu_s",
+      "overlaybd": 44.695649499999995,
+      "python_broker": 45.251948,
+      "rust_broker": 46.7583675,
+      "vs_python_pct": 3.328960556570948,
+      "vs_overlaybd_pct": 4.615030820840871,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-sphinx",
+      "metric": "tool_wall_s",
+      "overlaybd": 57.759526645,
+      "python_broker": 58.419476015,
+      "rust_broker": 60.533742542,
+      "vs_python_pct": 3.6191124454062695,
+      "vs_overlaybd_pct": 4.803044723774841,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-prettier",
+      "metric": "snapshot_ms",
+      "overlaybd": 1287.4007995,
+      "python_broker": 1020.248711,
+      "rust_broker": 1046.1088675,
+      "vs_python_pct": 2.5346914160423895,
+      "vs_overlaybd_pct": -18.742565026657797,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-prettier",
+      "metric": "file_cache_mib",
+      "overlaybd": 369.876953125,
+      "python_broker": 200.921875,
+      "rust_broker": 202.205078125,
+      "vs_python_pct": 0.6386577494361889,
+      "vs_overlaybd_pct": -45.331798476055695,
+      "non_regression": false
+    },
+    {
+      "cell": "b1-late",
+      "metric": "cgroup_peak_mib",
+      "overlaybd": 4770.91796875,
+      "python_broker": 3446.091796875,
+      "rust_broker": 3469.16015625,
+      "vs_python_pct": 0.6694064097746644,
+      "vs_overlaybd_pct": -27.28526922966705,
+      "non_regression": false
+    }
+  ],
+  "b3_historical_increases": [
+    {
+      "generation": 1,
+      "metric": "native_disk_mib",
+      "python_historical": 32.6484375,
+      "rust": 32.66015625,
+      "delta_pct": 0.0358937544867155,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 1,
+      "metric": "body_pfn_mib",
+      "python_historical": 28.19921875,
+      "rust": 28.4375,
+      "delta_pct": 0.8449923812162252,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 2,
+      "metric": "native_disk_mib",
+      "python_historical": 65.01953125,
+      "rust": 65.056640625,
+      "delta_pct": 0.057074196455397797,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 2,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.212890625,
+      "rust": 45.44921875,
+      "delta_pct": 0.522700764611872,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 2,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.2884815,
+      "rust": 0.293133,
+      "delta_pct": 1.6124084213372303,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 3,
+      "metric": "native_disk_mib",
+      "python_historical": 65.193359375,
+      "rust": 65.197265625,
+      "delta_pct": 0.005991791245985034,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 3,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.275390625,
+      "rust": 45.515625,
+      "delta_pct": 0.5306069625986787,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 3,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.37968525,
+      "rust": 0.382394,
+      "delta_pct": 0.7134198655333712,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 4,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.3203125,
+      "rust": 45.5625,
+      "delta_pct": 0.5343906223064909,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 4,
+      "metric": "fork_ms",
+      "python_historical": 575.2074485,
+      "rust": 592.914947,
+      "delta_pct": 3.078454311775114,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 4,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.455258,
+      "rust": 0.46321775,
+      "delta_pct": 1.7484042015736057,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 5,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.33984375,
+      "rust": 45.58203125,
+      "delta_pct": 0.5341604204359474,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 6,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.359375,
+      "rust": 45.6015625,
+      "delta_pct": 0.5339304168102021,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 6,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.586767,
+      "rust": 0.6144265,
+      "delta_pct": 4.713881319160751,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 7,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.37890625,
+      "rust": 45.62109375,
+      "delta_pct": 0.5337006111732823,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 7,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.626386,
+      "rust": 0.6766712500000001,
+      "delta_pct": 8.027837467631782,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 8,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.3984375,
+      "rust": 45.640625,
+      "delta_pct": 0.5334710032696588,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 8,
+      "metric": "fork_ms",
+      "python_historical": 623.5471405000001,
+      "rust": 660.6897925000001,
+      "delta_pct": 5.956671049796913,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 8,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.6889215,
+      "rust": 0.72386825,
+      "delta_pct": 5.072675188682596,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 9,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.41796875,
+      "rust": 45.66015625,
+      "delta_pct": 0.5332415928442469,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 9,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.744227,
+      "rust": 0.7594045,
+      "delta_pct": 2.039364333731508,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 10,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.4375,
+      "rust": 45.6796875,
+      "delta_pct": 0.5330123796423614,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 10,
+      "metric": "fork_ms",
+      "python_historical": 613.618339,
+      "rust": 647.907827,
+      "delta_pct": 5.588080704348042,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 10,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.775207,
+      "rust": 0.8332505,
+      "delta_pct": 7.487483988147692,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 11,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.45703125,
+      "rust": 45.69921875,
+      "delta_pct": 0.5327833634098056,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 11,
+      "metric": "gc_step_median_ms",
+      "python_historical": 0.76156175,
+      "rust": 0.816607,
+      "delta_pct": 7.22794310507322,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 12,
+      "metric": "native_disk_mib",
+      "python_historical": 65.7421875,
+      "rust": 65.84375,
+      "delta_pct": 0.15448603683898554,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 12,
+      "metric": "body_pfn_mib",
+      "python_historical": 45.4765625,
+      "rust": 45.71875,
+      "delta_pct": 0.5325545438928048,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    },
+    {
+      "generation": 12,
+      "metric": "fork_ms",
+      "python_historical": 630.1924544999999,
+      "rust": 650.0623395,
+      "delta_pct": 3.152986815077785,
+      "comparison": "historical fork_compact F2; not a same-binary fresh A/B"
+    }
+  ],
+  "zero_regression_measured": false,
+  "previous_failures": [
+    {
+      "cell": "phase1-p2",
+      "reason": "Local registry was stopped before sandbox creation; restarted the existing container."
+    },
+    {
+      "cell": "combined-compact",
+      "reason": "C3 exposed GC registration outliving TempDir after async Drop; fixed by shutdown quiescence and avoiding deferred cleanup after successful stop."
+    }
+  ],
+  "note": "Every positive median delta is retained; two rounds do not establish statistical equivalence."
+}

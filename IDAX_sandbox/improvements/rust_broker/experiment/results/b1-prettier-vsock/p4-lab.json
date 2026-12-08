@@ -1,0 +1,43 @@
+{
+  "phase": "B1",
+  "task": "prettier-6604",
+  "identity": {
+    "task": "prettier-6604",
+    "image": "localhost:15000/idax/prettier-6604:fixture",
+    "base_commit": "affa24ce764bd14ac087abeef0603012f5c635d6",
+    "fixture": "idaxfs/build/sparse-agent-fixtures/prettier-6604/base.ext4",
+    "device": 64512,
+    "inode": 51556531,
+    "size": 6442450944,
+    "mtime_ns": 1795423399424661745,
+    "trajectory": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork",
+    "segment_action_counts": {
+      "backbone_finish": 5,
+      "core_patch": 7,
+      "core_verify": 6,
+      "early_1": 6,
+      "early_2": 6,
+      "early_3": 6,
+      "early_inspect": 4,
+      "late_1": 4,
+      "late_2": 4,
+      "late_3": 5,
+      "late_inspect": 4,
+      "read_repo": 5,
+      "read_typescript": 6
+    },
+    "environment": [
+      "PATH=/usr/local/nvm/versions/node/v16.20.2/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+      "TZ=Etc/UTC",
+      "NVM_DIR=/usr/local/nvm",
+      "NODE_VERSION=16.20.2",
+      "NODE_PATH=/usr/local/nvm/v16.20.2/lib/node_modules"
+    ],
+    "validation": "direct bytes and exit vectors; no digest gate"
+  },
+  "passed": false,
+  "snapshot_before_late": true,
+  "run": "improvements/rust_broker/experiment/results/b1-prettier-vsock/runs/lab-20261208-011618/results/runs/b1-prettier-6604-20261208-011637",
+  "runs": [],
+  "host": "owned nested KVM host with IDAX source mapping"
+}

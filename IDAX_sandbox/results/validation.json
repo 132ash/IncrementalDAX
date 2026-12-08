@@ -1,0 +1,64 @@
+{
+  "milestone": "M1.5",
+  "recorded_at": "2026-12-06T18:36:59.028218+08:00",
+  "checks": {
+    "agentenv_build": {
+      "passed": true,
+      "log": "improvements/M1.5_fork/experiment/results/agentenv-build.log"
+    },
+    "firecracker_build": {
+      "passed": true,
+      "log": "improvements/M1.5_fork/experiment/results/firecracker-build.log"
+    },
+    "ram_zero": {
+      "passed": true,
+      "log": "improvements/M1.5_fork/experiment/results/ram-zero-test.log"
+    },
+    "ram_image_offset": {
+      "passed": true,
+      "log": "improvements/M1.5_fork/experiment/results/ram-offset-test.log"
+    },
+    "reconnect_contract": {
+      "passed": true,
+      "log": "improvements/M1.5_fork/experiment/results/reconnect-tests.log"
+    }
+  },
+  "phases": {
+    "phase1": true,
+    "ab": true,
+    "budget-ab": true,
+    "regression": true,
+    "phase3": true
+  },
+  "git_history": {
+    "revision": "9f242d4c63082aba08835f8d159bb15097b95ff3",
+    "commits_checked": 55,
+    "index_checked": false,
+    "unique_blobs": 2172,
+    "unique_blob_bytes": 26687907,
+    "largest_blob_bytes": 662927,
+    "violations": 0,
+    "first_violations": []
+  },
+  "delivery_files": {
+    "count": 115,
+    "largest_bytes": 551802,
+    "violations": []
+  },
+  "python_and_shell_syntax": true,
+  "rustfmt": true,
+  "diff_check": true,
+  "source_identity": true,
+  "all_branch_patches_byte_equal": true,
+  "tool_exit_codes_equal": true,
+  "pytest_count_vectors_equal": true,
+  "verified_fast_reconnect_and_128k_budget_children": 12,
+  "cleanup": true,
+  "inherited_unchanged_checks": [
+    "M1 P0/P1/P2",
+    "native durable FLUSH/FUA"
+  ],
+  "passed": true,
+  "documentation_links": true,
+  "plot_preview": true
+}

@@ -1,0 +1,254 @@
+[
+  {
+    "metric": "\u51b7\u542f\u52a8 start (ms)",
+    "samples": {
+      "overlaybd": [
+        3714.518572,
+        2481.407183
+      ],
+      "idax": [
+        2686.846536,
+        2635.049719
+      ]
+    },
+    "medians": {
+      "overlaybd": 3097.9628775,
+      "idax": 2660.9481275
+    },
+    "change_percent": -14.106519906160509
+  },
+  {
+    "metric": "snapshot \u603b\u8017\u65f6 (ms)",
+    "samples": {
+      "overlaybd": [
+        1898.989753,
+        1765.740201
+      ],
+      "idax": [
+        967.092917,
+        979.6865
+      ]
+    },
+    "medians": {
+      "overlaybd": 1832.3649770000002,
+      "idax": 973.3897085000001
+    },
+    "change_percent": -46.87795713637458
+  },
+  {
+    "metric": "snapshot\uff1apause (ms)",
+    "samples": {
+      "overlaybd": [
+        0.348513,
+        0.334597
+      ],
+      "idax": [
+        0.304476,
+        0.328128
+      ]
+    },
+    "medians": {
+      "overlaybd": 0.341555,
+      "idax": 0.31630199999999997
+    },
+    "change_percent": -7.393538375957032
+  },
+  {
+    "metric": "snapshot\uff1a\u51c6\u5907\uff08\u542b\u51bb\u7ed3/\u5207\u6839/\u4ea4\u63a5/report\uff09(ms)",
+    "samples": {
+      "overlaybd": [
+        0.13028,
+        0.123213
+      ],
+      "idax": [
+        102.458125,
+        92.029844
+      ]
+    },
+    "medians": {
+      "overlaybd": 0.1267465,
+      "idax": 97.2439845
+    },
+    "change_percent": null
+  },
+  {
+    "metric": "snapshot\uff1a\u5176\u4e2d\u9875\u4ea4\u63a5 (ms)",
+    "samples": {
+      "overlaybd": [
+        0.0,
+        0.0
+      ],
+      "idax": [
+        65.907748,
+        53.325575
+      ]
+    },
+    "medians": {
+      "overlaybd": 0.0,
+      "idax": 59.6166615
+    },
+    "change_percent": null
+  },
+  {
+    "metric": "snapshot\uff1asave (ms)",
+    "samples": {
+      "overlaybd": [
+        551.208606,
+        516.484284
+      ],
+      "idax": [
+        249.659689,
+        256.42797
+      ]
+    },
+    "medians": {
+      "overlaybd": 533.846445,
+      "idax": 253.04382950000002
+    },
+    "change_percent": -52.599884878881234
+  },
+  {
+    "metric": "snapshot\uff1aGC\uff08\u5173\u95ed\uff09(ms)",
+    "samples": {
+      "overlaybd": [
+        0.0,
+        0.0
+      ],
+      "idax": [
+        0.0,
+        0.0
+      ]
+    },
+    "medians": {
+      "overlaybd": 0.0,
+      "idax": 0.0
+    },
+    "change_percent": null
+  },
+  {
+    "metric": "early fork \u4e09\u5b50\u5c31\u7eea (ms)",
+    "samples": {
+      "overlaybd": [
+        834.128837,
+        824.439743
+      ],
+      "idax": [
+        1017.695365,
+        1185.697142
+      ]
+    },
+    "medians": {
+      "overlaybd": 829.28429,
+      "idax": 1101.6962535
+    },
+    "change_percent": 32.849044264422275
+  },
+  {
+    "metric": "late fork \u4e09\u5b50\u5c31\u7eea (ms)",
+    "samples": {
+      "overlaybd": [
+        886.556832,
+        749.224838
+      ],
+      "idax": [
+        653.31904,
+        661.917284
+      ]
+    },
+    "medians": {
+      "overlaybd": 817.8908349999999,
+      "idax": 657.618162
+    },
+    "change_percent": -19.595851443915492
+  },
+  {
+    "metric": "\u603b\u7269\u7406 PFN \u5e76\u96c6\uff0c\u91c7\u6837\u6700\u5927\u503c (MiB)",
+    "samples": {
+      "overlaybd": [
+        4978.49609375,
+        4800.1015625
+      ],
+      "idax": [
+        3084.6171875,
+        3128.91015625
+      ]
+    },
+    "medians": {
+      "overlaybd": 4889.298828125,
+      "idax": 3106.763671875
+    },
+    "change_percent": -36.45788933980101
+  },
+  {
+    "metric": "\u6587\u4ef6\u7f13\u5b58 PFN \u5e76\u96c6\uff0c\u91c7\u6837\u6700\u5927\u503c (MiB)",
+    "samples": {
+      "overlaybd": [
+        1078.1640625,
+        1090.05078125
+      ],
+      "idax": [
+        349.140625,
+        348.96484375
+      ]
+    },
+    "medians": {
+      "overlaybd": 1084.107421875,
+      "idax": 349.052734375
+    },
+    "change_percent": -67.80275392162692
+  },
+  {
+    "metric": "cgroup memory.peak (MiB)",
+    "samples": {
+      "overlaybd": [
+        5869.1640625,
+        5655.41015625
+      ],
+      "idax": [
+        3929.83203125,
+        3984.27734375
+      ]
+    },
+    "medians": {
+      "overlaybd": 5762.287109375,
+      "idax": 3957.0546875
+    },
+    "change_percent": -31.3284011644953
+  },
+  {
+    "metric": "\u5de5\u5177\u7d2f\u8ba1\u5899\u949f (s)",
+    "samples": {
+      "overlaybd": [
+        231.906546828,
+        227.716131874
+      ],
+      "idax": [
+        227.806140963,
+        228.778597918
+      ]
+    },
+    "medians": {
+      "overlaybd": 229.81133935100002,
+      "idax": 228.2923694405
+    },
+    "change_percent": -0.6609638648770177
+  },
+  {
+    "metric": "\u5de5\u5177 CPU (s)",
+    "samples": {
+      "overlaybd": [
+        231.417118,
+        231.10647400000002
+      ],
+      "idax": [
+        233.211924,
+        234.20216
+      ]
+    },
+    "medians": {
+      "overlaybd": 231.261796,
+      "idax": 233.707042
+    },
+    "change_percent": 1.0573497405511834
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "owned_processes": [],
+  "running_owned_containers": [],
+  "owned_mounts": [],
+  "global_ublk_devices": [],
+  "owned_lab_directories": [],
+  "frequency_restored": true,
+  "ksm_restored": true,
+  "all_experiment_settings_restored": true,
+  "retained": "Stopped local registry; builds, caches and raw evidence retained for reproduction",
+  "passed": true
+}

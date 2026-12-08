@@ -1,0 +1,1746 @@
+{
+  "phase": "E4",
+  "task": "xarray-6992",
+  "identity": {
+    "task": "xarray-6992",
+    "image": "localhost:15000/idax/xarray-6992:fixture",
+    "base_commit": "45c0a114e2b7b27b83c9618bc05b36afac82183c",
+    "fixture": "idaxfs/build/sparse-agent-fixtures/xarray-6992/base.ext4",
+    "device": 64512,
+    "inode": 52343555,
+    "size": 6442450944,
+    "mtime_ns": 1795424444585776815,
+    "trajectory": "moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork",
+    "segment_action_counts": {
+      "backbone_finish": 6,
+      "core_patch": 9,
+      "core_verify": 7,
+      "early_1_finish": 7,
+      "early_1_inspect": 5,
+      "early_2_finish": 7,
+      "early_2_inspect": 5,
+      "early_3_finish": 7,
+      "early_3_inspect": 5,
+      "late_1_finish": 6,
+      "late_1_inspect": 5,
+      "late_2_finish": 6,
+      "late_2_inspect": 5,
+      "late_3_finish": 6,
+      "late_3_inspect": 5,
+      "read_repo": 6,
+      "trace_index_state": 7
+    },
+    "environment": [
+      "PATH=/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+      "PIP_NO_CACHE_DIR=0",
+      "TZ=Etc/UTC"
+    ],
+    "validation": "direct bytes and exit vectors; no digest gate"
+  },
+  "passed": true,
+  "run": "results/paper-eval/e4/ablations/results/runs/lab-20261206-130245/results/runs/e4-20261206-130303",
+  "all_branch_patches_byte_equal": true,
+  "tool_exit_codes_equal": true,
+  "test_counts_equal": true,
+  "test_outcomes": {
+    "backbone/backbone/core_verify/006.stdout": {
+      "counts": [
+        [
+          "5",
+          "passed"
+        ],
+        [
+          "368",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    },
+    "backbone/backbone/core_patch/006.stdout": {
+      "counts": [
+        [
+          "105",
+          "passed"
+        ],
+        [
+          "718",
+          "deselected"
+        ],
+        [
+          "2",
+          "warnings"
+        ]
+      ],
+      "jest": []
+    },
+    "backbone/backbone/core_patch/005.stdout": {
+      "counts": [
+        [
+          "2",
+          "passed"
+        ],
+        [
+          "371",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    },
+    "child_1/backbone/core_verify/006.stdout": {
+      "counts": [
+        [
+          "5",
+          "passed"
+        ],
+        [
+          "368",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    },
+    "child_1/backbone/core_patch/006.stdout": {
+      "counts": [
+        [
+          "105",
+          "passed"
+        ],
+        [
+          "718",
+          "deselected"
+        ],
+        [
+          "2",
+          "warnings"
+        ]
+      ],
+      "jest": []
+    },
+    "child_1/backbone/core_patch/005.stdout": {
+      "counts": [
+        [
+          "2",
+          "passed"
+        ],
+        [
+          "371",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    },
+    "child_2/backbone/core_verify/006.stdout": {
+      "counts": [
+        [
+          "5",
+          "passed"
+        ],
+        [
+          "368",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    },
+    "child_2/backbone/core_patch/006.stdout": {
+      "counts": [
+        [
+          "105",
+          "passed"
+        ],
+        [
+          "718",
+          "deselected"
+        ],
+        [
+          "2",
+          "warnings"
+        ]
+      ],
+      "jest": []
+    },
+    "child_2/backbone/core_patch/005.stdout": {
+      "counts": [
+        [
+          "2",
+          "passed"
+        ],
+        [
+          "371",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    },
+    "child_3/backbone/core_verify/006.stdout": {
+      "counts": [
+        [
+          "5",
+          "passed"
+        ],
+        [
+          "368",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    },
+    "child_3/backbone/core_patch/006.stdout": {
+      "counts": [
+        [
+          "105",
+          "passed"
+        ],
+        [
+          "718",
+          "deselected"
+        ],
+        [
+          "2",
+          "warnings"
+        ]
+      ],
+      "jest": []
+    },
+    "child_3/backbone/core_patch/005.stdout": {
+      "counts": [
+        [
+          "2",
+          "passed"
+        ],
+        [
+          "371",
+          "deselected"
+        ]
+      ],
+      "jest": []
+    }
+  },
+  "host": "owned nested KVM host with IDAX source mapping",
+  "runs": [
+    {
+      "mode": "idax",
+      "round": 1,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "fork_ns": [
+        822472872
+      ],
+      "fork_intervals": [
+        {
+          "generation": "ablation-fork",
+          "start_ns": 148525099992,
+          "end_ns": 149347572864,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-DHpIqR",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-psxBQT",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-BGTA0r",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-9hIRJT"
+          ]
+        }
+      ],
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 1017531560,
+          "pause_ns": 345640,
+          "prepare_ns": 1017185920,
+          "save_ns": 307556443,
+          "capture_ns": 1325088586,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b74-7117-74a3-99a6-b817f4f41045/01a24b75-5c42-71b0-b17e-6b5a6c65c419/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b74-7117-74a3-99a6-b817f4f41045/01a24b75-5c42-71b0-b17e-6b5a6c65c419/idax/image.json",
+            "freeze_ns": 31090216,
+            "seal_root_ns": 10334266,
+            "handoff_ns": 968926061,
+            "installed_pages": 21830,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b74-7117-74a3-99a6-b817f4f41045/01a24b75-5c42-71b0-b17e-6b5a6c65c419/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 375523,
+            "detected_zero_pages": 375523,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 43805,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 588824576,
+          "ram_layer_allocated_bytes": 588828672,
+          "operation": "repository-snapshot"
+        },
+        {
+          "prepare_pause_ns": 47251993,
+          "pause_ns": 290233,
+          "prepare_ns": 46961760,
+          "save_ns": 299786067,
+          "capture_ns": 347038615,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b74-7117-74a3-99a6-b817f4f41045/01a24b75-6470-7372-8de1-83f08508c186/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b74-7117-74a3-99a6-b817f4f41045/01a24b75-6470-7372-8de1-83f08508c186/idax/image.json",
+            "freeze_ns": 12954642,
+            "seal_root_ns": 5767378,
+            "handoff_ns": 22866625,
+            "installed_pages": 0,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b74-7117-74a3-99a6-b817f4f41045/01a24b75-6470-7372-8de1-83f08508c186/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 375523,
+            "detected_zero_pages": 375523,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 43805,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 588824576,
+          "ram_layer_allocated_bytes": 588828672,
+          "operation": "ablation-fork"
+        }
+      ],
+      "passed": true,
+      "variant": "full",
+      "probe_bytes": 33554432,
+      "start_ns": 3297926406,
+      "base_source_inodes": [
+        [
+          64784,
+          786994
+        ],
+        [
+          64784,
+          787004
+        ]
+      ],
+      "snapshot": "01a24b75-6182-7f81-864f-600f12b7133e",
+      "snapshot_ns": 2094745486,
+      "sharing": {
+        "pages_per_child": 8192,
+        "child_count": 3,
+        "fully_shared_pages": 8192,
+        "file_pfn_union_bytes": 33554432,
+        "bytes_compared": true,
+        "ordinary_ram_pages_per_child": [
+          0,
+          0,
+          0
+        ],
+        "new_source_inode_verified": true,
+        "first_touch_ns": [
+          19533748654,
+          8551700278,
+          11065498192
+        ],
+        "evidence": [
+          "incremental-child-0.csv",
+          "incremental-child-1.csv",
+          "incremental-child-2.csv"
+        ]
+      },
+      "all_probe_bytes_equal": true,
+      "tool_wall_seconds": 48.449070442,
+      "tool_cpu_seconds": 48.851102000000004,
+      "tool_command_count": 29,
+      "cgroup_memory_peak_bytes": 3315716096,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 2523533312,
+      "file_cache_union_bytes": 346750976,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152139776,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288043008,
+        "unique_inodes": 45
+      },
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e4-20261206-130303/r1-full",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 845635584,
+          "file_cache_union_bytes": 346750976,
+          "regular_guest_cache_bytes": 117940224,
+          "source_body_cache_bytes": 228810752,
+          "source_index_cache_bytes": 4079616,
+          "cgroup_memory_peak_bytes": 1254981632,
+          "cgroup_memory_current_bytes": 1246814208,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "before-snapshot",
+          "monotonic_ns": 146428811126,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 2295029760,
+          "file_cache_union_bytes": 271450112,
+          "regular_guest_cache_bytes": 39153664,
+          "source_body_cache_bytes": 232296448,
+          "source_index_cache_bytes": 5365760,
+          "cgroup_memory_peak_bytes": 2974892032,
+          "cgroup_memory_current_bytes": 2974359552,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 155096400471,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 2523533312,
+          "file_cache_union_bytes": 305577984,
+          "regular_guest_cache_bytes": 39677952,
+          "source_body_cache_bytes": 265900032,
+          "source_index_cache_bytes": 5365760,
+          "cgroup_memory_peak_bytes": 3265970176,
+          "cgroup_memory_current_bytes": 3265970176,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "after-first-touch",
+          "monotonic_ns": 218905763540,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "gc_pass_summary": {
+        "count": 0,
+        "collected": 0,
+        "freed_bytes": 0,
+        "gc_ns": [],
+        "final": null
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "gc_enabled": false,
+      "zeroed_enabled": false,
+      "handoff_enabled": true,
+      "fork_ns": [
+        1500498478
+      ],
+      "fork_intervals": [
+        {
+          "generation": "ablation-fork",
+          "start_ns": 297874261312,
+          "end_ns": 299374759790,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-iM8crw",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-ymQZj4",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-fDxIPP",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-acpqxQ"
+          ]
+        }
+      ],
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 584257665,
+          "pause_ns": 362522,
+          "prepare_ns": 583895143,
+          "save_ns": 1003196850,
+          "capture_ns": 1587455108,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b76-9457-77a3-b832-54d6b3a2b0f0/01a24b77-9b19-79c1-88d8-9cafc125fe1b/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b76-9457-77a3-b832-54d6b3a2b0f0/01a24b77-9b19-79c1-88d8-9cafc125fe1b/idax/image.json",
+            "freeze_ns": 17710559,
+            "seal_root_ns": 9703797,
+            "handoff_ns": 547358871,
+            "installed_pages": 21829,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b76-9457-77a3-b832-54d6b3a2b0f0/01a24b77-9b19-79c1-88d8-9cafc125fe1b/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 0,
+            "detected_zero_pages": 372694,
+            "zeroed_enabled": false,
+            "skipped_zero_pages": 53290,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 2129817600,
+          "ram_layer_allocated_bytes": 2129821696,
+          "operation": "repository-snapshot"
+        },
+        {
+          "prepare_pause_ns": 59447110,
+          "pause_ns": 341164,
+          "prepare_ns": 59105946,
+          "save_ns": 946864759,
+          "capture_ns": 1006312482,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b76-9457-77a3-b832-54d6b3a2b0f0/01a24b77-abd5-7353-8454-bc10d521309e/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b76-9457-77a3-b832-54d6b3a2b0f0/01a24b77-abd5-7353-8454-bc10d521309e/idax/image.json",
+            "freeze_ns": 13278687,
+            "seal_root_ns": 7121213,
+            "handoff_ns": 32148870,
+            "installed_pages": 0,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b76-9457-77a3-b832-54d6b3a2b0f0/01a24b77-abd5-7353-8454-bc10d521309e/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 0,
+            "detected_zero_pages": 0,
+            "zeroed_enabled": false,
+            "skipped_zero_pages": 425984,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 2129817600,
+          "ram_layer_allocated_bytes": 2129821696,
+          "operation": "ablation-fork"
+        }
+      ],
+      "passed": true,
+      "variant": "zeroed-off",
+      "probe_bytes": 33554432,
+      "start_ns": 2654158396,
+      "base_source_inodes": [
+        [
+          64784,
+          786994
+        ],
+        [
+          64784,
+          787004
+        ]
+      ],
+      "snapshot": "01a24b77-a177-7bf3-bdcb-3cb738729271",
+      "snapshot_ns": 4285895113,
+      "sharing": {
+        "pages_per_child": 8192,
+        "child_count": 3,
+        "fully_shared_pages": 8192,
+        "file_pfn_union_bytes": 33554432,
+        "bytes_compared": true,
+        "ordinary_ram_pages_per_child": [
+          0,
+          0,
+          0
+        ],
+        "new_source_inode_verified": true,
+        "first_touch_ns": [
+          8446708909,
+          5877933447,
+          19452023888
+        ],
+        "evidence": [
+          "incremental-child-0.csv",
+          "incremental-child-1.csv",
+          "incremental-child-2.csv"
+        ]
+      },
+      "all_probe_bytes_equal": true,
+      "tool_wall_seconds": 49.05361627,
+      "tool_cpu_seconds": 49.33904,
+      "tool_command_count": 29,
+      "cgroup_memory_peak_bytes": 6486888448,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 5605896192,
+      "file_cache_union_bytes": 347004928,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152217600,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288120832,
+        "unique_inodes": 49
+      },
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e4-20261206-130303/r1-zeroed-off",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 860684288,
+          "file_cache_union_bytes": 347004928,
+          "regular_guest_cache_bytes": 117940224,
+          "source_body_cache_bytes": 229064704,
+          "source_index_cache_bytes": 4071424,
+          "cgroup_memory_peak_bytes": 1279500288,
+          "cgroup_memory_current_bytes": 1263718400,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "before-snapshot",
+          "monotonic_ns": 293587232858,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 5404786688,
+          "file_cache_union_bytes": 272068608,
+          "regular_guest_cache_bytes": 39518208,
+          "source_body_cache_bytes": 232550400,
+          "source_index_cache_bytes": 5292032,
+          "cgroup_memory_peak_bytes": 6175395840,
+          "cgroup_memory_current_bytes": 6169829376,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 306813950413,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 5605896192,
+          "file_cache_union_bytes": 306192384,
+          "regular_guest_cache_bytes": 40075264,
+          "source_body_cache_bytes": 266117120,
+          "source_index_cache_bytes": 5292032,
+          "cgroup_memory_peak_bytes": 6425374720,
+          "cgroup_memory_current_bytes": 6425210880,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "after-first-touch",
+          "monotonic_ns": 368180006812,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "gc_pass_summary": {
+        "count": 0,
+        "collected": 0,
+        "freed_bytes": 0,
+        "gc_ns": [],
+        "final": null
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": false,
+      "fork_ns": [
+        824560331
+      ],
+      "fork_intervals": [
+        {
+          "generation": "ablation-fork",
+          "start_ns": 452460509906,
+          "end_ns": 453285070237,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-iSNeYS",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-hfduib",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-xP8Y4s",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-jEFV8a"
+          ]
+        }
+      ],
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 61221984,
+          "pause_ns": 333639,
+          "prepare_ns": 60888345,
+          "save_ns": 321861293,
+          "capture_ns": 383083839,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b78-ddd6-7791-8a65-8ce722b30655/01a24b7a-0317-7e42-b1f2-a073496078a6/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b78-ddd6-7791-8a65-8ce722b30655/01a24b7a-0317-7e42-b1f2-a073496078a6/idax/image.json",
+            "freeze_ns": 42681326,
+            "seal_root_ns": 10563217,
+            "handoff_ns": 105199,
+            "installed_pages": 0,
+            "handoff_enabled": false
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b78-ddd6-7791-8a65-8ce722b30655/01a24b7a-0317-7e42-b1f2-a073496078a6/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 369537,
+            "detected_zero_pages": 369537,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 50815,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 612511744,
+          "ram_layer_allocated_bytes": 612515840,
+          "operation": "repository-snapshot"
+        },
+        {
+          "prepare_pause_ns": 30890837,
+          "pause_ns": 279969,
+          "prepare_ns": 30610868,
+          "save_ns": 316210122,
+          "capture_ns": 347101524,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b78-ddd6-7791-8a65-8ce722b30655/01a24b7a-07b0-7dd3-8999-ab0904752817/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b78-ddd6-7791-8a65-8ce722b30655/01a24b7a-07b0-7dd3-8999-ab0904752817/idax/image.json",
+            "freeze_ns": 17254199,
+            "seal_root_ns": 6744178,
+            "handoff_ns": 107444,
+            "installed_pages": 0,
+            "handoff_enabled": false
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b78-ddd6-7791-8a65-8ce722b30655/01a24b7a-07b0-7dd3-8999-ab0904752817/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 369537,
+            "detected_zero_pages": 369537,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 50815,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 612511744,
+          "ram_layer_allocated_bytes": 612515840,
+          "operation": "ablation-fork"
+        }
+      ],
+      "passed": true,
+      "variant": "handoff-off",
+      "probe_bytes": 33554432,
+      "start_ns": 2634062149,
+      "base_source_inodes": [
+        [
+          64784,
+          786994
+        ],
+        [
+          64784,
+          787004
+        ]
+      ],
+      "snapshot": "01a24b7a-04ae-7101-8fe9-4bb8e365ce03",
+      "snapshot_ns": 1177570599,
+      "sharing": {
+        "pages_per_child": 8192,
+        "child_count": 3,
+        "fully_shared_pages": 7926,
+        "file_pfn_union_bytes": 34643968,
+        "bytes_compared": true,
+        "ordinary_ram_pages_per_child": [
+          8192,
+          8192,
+          8192
+        ],
+        "new_source_inode_verified": false,
+        "first_touch_ns": [
+          2758156566,
+          3215970730,
+          16035012944
+        ],
+        "evidence": [
+          "incremental-child-0.csv",
+          "incremental-child-1.csv",
+          "incremental-child-2.csv"
+        ]
+      },
+      "all_probe_bytes_equal": true,
+      "tool_wall_seconds": 49.27024258,
+      "tool_cpu_seconds": 49.468735,
+      "tool_command_count": 29,
+      "cgroup_memory_peak_bytes": 3276300288,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 2659291136,
+      "file_cache_union_bytes": 418992128,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152283136,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288186368,
+        "unique_inodes": 49
+      },
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e4-20261206-130303/r1-handoff-off",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 883408896,
+          "file_cache_union_bytes": 346726400,
+          "regular_guest_cache_bytes": 117940224,
+          "source_body_cache_bytes": 228786176,
+          "source_index_cache_bytes": 4091904,
+          "cgroup_memory_peak_bytes": 1310932992,
+          "cgroup_memory_current_bytes": 1285992448,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "before-snapshot",
+          "monotonic_ns": 451281856073,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 2390511616,
+          "file_cache_union_bytes": 363118592,
+          "regular_guest_cache_bytes": 133484544,
+          "source_body_cache_bytes": 229634048,
+          "source_index_cache_bytes": 5394432,
+          "cgroup_memory_peak_bytes": 3083636736,
+          "cgroup_memory_current_bytes": 3082838016,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 459154035581,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 2659291136,
+          "file_cache_union_bytes": 418992128,
+          "regular_guest_cache_bytes": 189358080,
+          "source_body_cache_bytes": 229634048,
+          "source_index_cache_bytes": 5394432,
+          "cgroup_memory_peak_bytes": 3259355136,
+          "cgroup_memory_current_bytes": 3259088896,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "after-first-touch",
+          "monotonic_ns": 486240727023,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "gc_pass_summary": {
+        "count": 0,
+        "collected": 0,
+        "freed_bytes": 0,
+        "gc_ns": [],
+        "final": null
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": false,
+      "fork_ns": [
+        779422932
+      ],
+      "fork_intervals": [
+        {
+          "generation": "ablation-fork",
+          "start_ns": 555659250482,
+          "end_ns": 556438673414,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-8uDcxW",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-4Lyrfy",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-6OHKsV",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Fny1Pv"
+          ]
+        }
+      ],
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 51063931,
+          "pause_ns": 322191,
+          "prepare_ns": 50741740,
+          "save_ns": 288494965,
+          "capture_ns": 339559446,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7a-a6f2-7202-9344-a880107a10c2/01a24b7b-96ad-7080-b9ab-02dd680b5528/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7a-a6f2-7202-9344-a880107a10c2/01a24b7b-96ad-7080-b9ab-02dd680b5528/idax/image.json",
+            "freeze_ns": 33031750,
+            "seal_root_ns": 9738135,
+            "handoff_ns": 162924,
+            "installed_pages": 0,
+            "handoff_enabled": false
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7a-a6f2-7202-9344-a880107a10c2/01a24b7b-96ad-7080-b9ab-02dd680b5528/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 386307,
+            "detected_zero_pages": 386307,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 38653,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 547954688,
+          "ram_layer_allocated_bytes": 547958784,
+          "operation": "repository-snapshot"
+        },
+        {
+          "prepare_pause_ns": 31394070,
+          "pause_ns": 331955,
+          "prepare_ns": 31062115,
+          "save_ns": 283062665,
+          "capture_ns": 314457264,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7a-a6f2-7202-9344-a880107a10c2/01a24b7b-9ace-7b63-9bc9-5a797f80254b/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7a-a6f2-7202-9344-a880107a10c2/01a24b7b-9ace-7b63-9bc9-5a797f80254b/idax/image.json",
+            "freeze_ns": 17259866,
+            "seal_root_ns": 7016303,
+            "handoff_ns": 103427,
+            "installed_pages": 0,
+            "handoff_enabled": false
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7a-a6f2-7202-9344-a880107a10c2/01a24b7b-9ace-7b63-9bc9-5a797f80254b/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 386307,
+            "detected_zero_pages": 386307,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 38653,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 547954688,
+          "ram_layer_allocated_bytes": 547958784,
+          "operation": "ablation-fork"
+        }
+      ],
+      "passed": true,
+      "variant": "handoff-off",
+      "probe_bytes": 33554432,
+      "start_ns": 2649284257,
+      "base_source_inodes": [
+        [
+          64784,
+          786994
+        ],
+        [
+          64784,
+          787004
+        ]
+      ],
+      "snapshot": "01a24b7b-9817-78d3-9545-117da015cce9",
+      "snapshot_ns": 1058685146,
+      "sharing": {
+        "pages_per_child": 8192,
+        "child_count": 3,
+        "fully_shared_pages": 8056,
+        "file_pfn_union_bytes": 34111488,
+        "bytes_compared": true,
+        "ordinary_ram_pages_per_child": [
+          8192,
+          8192,
+          8192
+        ],
+        "new_source_inode_verified": false,
+        "first_touch_ns": [
+          13681094987,
+          9629897422,
+          12983261316
+        ],
+        "evidence": [
+          "incremental-child-0.csv",
+          "incremental-child-1.csv",
+          "incremental-child-2.csv"
+        ]
+      },
+      "all_probe_bytes_equal": true,
+      "tool_wall_seconds": 48.348778743,
+      "tool_cpu_seconds": 48.466938000000006,
+      "tool_command_count": 29,
+      "cgroup_memory_peak_bytes": 3075325952,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 2441383936,
+      "file_cache_union_bytes": 415649792,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152360960,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288264192,
+        "unique_inodes": 53
+      },
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e4-20261206-130303/r2-handoff-off",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 839979008,
+          "file_cache_union_bytes": 347000832,
+          "regular_guest_cache_bytes": 117940224,
+          "source_body_cache_bytes": 229060608,
+          "source_index_cache_bytes": 4067328,
+          "cgroup_memory_peak_bytes": 1251995648,
+          "cgroup_memory_current_bytes": 1241624576,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "before-snapshot",
+          "monotonic_ns": 554599485038,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 2228654080,
+          "file_cache_union_bytes": 370147328,
+          "regular_guest_cache_bytes": 140238848,
+          "source_body_cache_bytes": 229908480,
+          "source_index_cache_bytes": 5255168,
+          "cgroup_memory_peak_bytes": 2859044864,
+          "cgroup_memory_current_bytes": 2858512384,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 562305220721,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 2441383936,
+          "file_cache_union_bytes": 415649792,
+          "regular_guest_cache_bytes": 185741312,
+          "source_body_cache_bytes": 229908480,
+          "source_index_cache_bytes": 5255168,
+          "cgroup_memory_peak_bytes": 3054526464,
+          "cgroup_memory_current_bytes": 3054206976,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "after-first-touch",
+          "monotonic_ns": 603515020348,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "gc_pass_summary": {
+        "count": 0,
+        "collected": 0,
+        "freed_bytes": 0,
+        "gc_ns": [],
+        "final": null
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "gc_enabled": false,
+      "zeroed_enabled": false,
+      "handoff_enabled": true,
+      "fork_ns": [
+        1557518755
+      ],
+      "fork_intervals": [
+        {
+          "generation": "ablation-fork",
+          "start_ns": 677011152707,
+          "end_ns": 678568671462,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-cMC4VA",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-LgkBJN",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-aqEYhv",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-Ojqd8B"
+          ]
+        }
+      ],
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 1420829387,
+          "pause_ns": 403571,
+          "prepare_ns": 1420425816,
+          "save_ns": 1001438436,
+          "capture_ns": 2422268383,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7c-712e-7473-9221-4141f2cb7cef/01a24b7d-6073-72b2-8557-d260d6c0712f/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7c-712e-7473-9221-4141f2cb7cef/01a24b7d-6073-72b2-8557-d260d6c0712f/idax/image.json",
+            "freeze_ns": 36784583,
+            "seal_root_ns": 10471468,
+            "handoff_ns": 1364706106,
+            "installed_pages": 21831,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7c-712e-7473-9221-4141f2cb7cef/01a24b7d-6073-72b2-8557-d260d6c0712f/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 0,
+            "detected_zero_pages": 361851,
+            "zeroed_enabled": false,
+            "skipped_zero_pages": 60549,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 2128740352,
+          "ram_layer_allocated_bytes": 2128744448,
+          "operation": "repository-snapshot"
+        },
+        {
+          "prepare_pause_ns": 100359871,
+          "pause_ns": 320413,
+          "prepare_ns": 100039458,
+          "save_ns": 944601587,
+          "capture_ns": 1044962139,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7c-712e-7473-9221-4141f2cb7cef/01a24b7d-74d6-7f91-b292-7175dbe8ce5d/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7c-712e-7473-9221-4141f2cb7cef/01a24b7d-74d6-7f91-b292-7175dbe8ce5d/idax/image.json",
+            "freeze_ns": 13037924,
+            "seal_root_ns": 6548639,
+            "handoff_ns": 23743479,
+            "installed_pages": 0,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7c-712e-7473-9221-4141f2cb7cef/01a24b7d-74d6-7f91-b292-7175dbe8ce5d/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 0,
+            "detected_zero_pages": 0,
+            "zeroed_enabled": false,
+            "skipped_zero_pages": 422400,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 2128748544,
+          "ram_layer_allocated_bytes": 2128752640,
+          "operation": "ablation-fork"
+        }
+      ],
+      "passed": true,
+      "variant": "zeroed-off",
+      "probe_bytes": 33554432,
+      "start_ns": 2642073894,
+      "base_source_inodes": [
+        [
+          64784,
+          786994
+        ],
+        [
+          64784,
+          787004
+        ]
+      ],
+      "snapshot": "01a24b7d-6a02-7412-923b-aaf5af17096c",
+      "snapshot_ns": 5220691133,
+      "sharing": {
+        "pages_per_child": 8192,
+        "child_count": 3,
+        "fully_shared_pages": 8192,
+        "file_pfn_union_bytes": 33554432,
+        "bytes_compared": true,
+        "ordinary_ram_pages_per_child": [
+          0,
+          0,
+          0
+        ],
+        "new_source_inode_verified": true,
+        "first_touch_ns": [
+          18574368580,
+          12499825735,
+          17121771695
+        ],
+        "evidence": [
+          "incremental-child-0.csv",
+          "incremental-child-1.csv",
+          "incremental-child-2.csv"
+        ]
+      },
+      "all_probe_bytes_equal": true,
+      "tool_wall_seconds": 48.790800338,
+      "tool_cpu_seconds": 48.94352,
+      "tool_command_count": 29,
+      "cgroup_memory_peak_bytes": 6437093376,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 5572542464,
+      "file_cache_union_bytes": 346779648,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152426496,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288329728,
+        "unique_inodes": 53
+      },
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e4-20261206-130303/r2-zeroed-off",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 853925888,
+          "file_cache_union_bytes": 346779648,
+          "regular_guest_cache_bytes": 117940224,
+          "source_body_cache_bytes": 228839424,
+          "source_index_cache_bytes": 4079616,
+          "cgroup_memory_peak_bytes": 1274998784,
+          "cgroup_memory_current_bytes": 1257611264,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "before-snapshot",
+          "monotonic_ns": 671789265707,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 5399068672,
+          "file_cache_union_bytes": 272293888,
+          "regular_guest_cache_bytes": 39968768,
+          "source_body_cache_bytes": 232325120,
+          "source_index_cache_bytes": 5378048,
+          "cgroup_memory_peak_bytes": 6175387648,
+          "cgroup_memory_current_bytes": 6164213760,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 686122249335,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 5572542464,
+          "file_cache_union_bytes": 306532352,
+          "regular_guest_cache_bytes": 40640512,
+          "source_body_cache_bytes": 265891840,
+          "source_index_cache_bytes": 5378048,
+          "cgroup_memory_peak_bytes": 6395695104,
+          "cgroup_memory_current_bytes": 6395355136,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "after-first-touch",
+          "monotonic_ns": 778114810684,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "gc_pass_summary": {
+        "count": 0,
+        "collected": 0,
+        "freed_bytes": 0,
+        "gc_ns": [],
+        "final": null
+      }
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "gc_enabled": false,
+      "zeroed_enabled": true,
+      "handoff_enabled": true,
+      "fork_ns": [
+        840829425
+      ],
+      "fork_intervals": [
+        {
+          "generation": "ablation-fork",
+          "start_ns": 847524965597,
+          "end_ns": 848365795022,
+          "parent_work": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-pVCeKA",
+          "children": [
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-oALUeQ",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-JfgfLc",
+            "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/agentenv-fc-niKHFF"
+          ]
+        }
+      ],
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 815062084,
+          "pause_ns": 335792,
+          "prepare_ns": 814726292,
+          "save_ns": 321859938,
+          "capture_ns": 1136922614,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7f-1d7e-7c10-9bc1-651f850eb832/01a24b80-075c-79b3-a9ca-f012b221dbcb/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7f-1d7e-7c10-9bc1-651f850eb832/01a24b80-075c-79b3-a9ca-f012b221dbcb/idax/image.json",
+            "freeze_ns": 36580690,
+            "seal_root_ns": 9446732,
+            "handoff_ns": 759693284,
+            "installed_pages": 21830,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7f-1d7e-7c10-9bc1-651f850eb832/01a24b80-075c-79b3-a9ca-f012b221dbcb/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 369087,
+            "detected_zero_pages": 369087,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 57409,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 616701952,
+          "ram_layer_allocated_bytes": 616706048,
+          "operation": "repository-snapshot"
+        },
+        {
+          "prepare_pause_ns": 47103563,
+          "pause_ns": 300947,
+          "prepare_ns": 46802616,
+          "save_ns": 311184862,
+          "capture_ns": 358288985,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7f-1d7e-7c10-9bc1-651f850eb832/01a24b80-0ee8-7e21-a293-a8e2edfe443b/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7f-1d7e-7c10-9bc1-651f850eb832/01a24b80-0ee8-7e21-a293-a8e2edfe443b/idax/image.json",
+            "freeze_ns": 12620563,
+            "seal_root_ns": 5909179,
+            "handoff_ns": 22732500,
+            "installed_pages": 0,
+            "handoff_enabled": true
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24b7f-1d7e-7c10-9bc1-651f850eb832/01a24b80-0ee8-7e21-a293-a8e2edfe443b/capture-timing.json",
+          "ram_export": {
+            "zero_pages": 369087,
+            "detected_zero_pages": 369087,
+            "zeroed_enabled": true,
+            "skipped_zero_pages": 57409,
+            "memory_size": 2147483648
+          },
+          "ram_layer_logical_bytes": 616701952,
+          "ram_layer_allocated_bytes": 616706048,
+          "operation": "ablation-fork"
+        }
+      ],
+      "passed": true,
+      "variant": "full",
+      "probe_bytes": 33554432,
+      "start_ns": 2651221157,
+      "base_source_inodes": [
+        [
+          64784,
+          786994
+        ],
+        [
+          64784,
+          787004
+        ]
+      ],
+      "snapshot": "01a24b80-0be1-7790-a581-1d96c77b4ea5",
+      "snapshot_ns": 1933199909,
+      "sharing": {
+        "pages_per_child": 8192,
+        "child_count": 3,
+        "fully_shared_pages": 8192,
+        "file_pfn_union_bytes": 33554432,
+        "bytes_compared": true,
+        "ordinary_ram_pages_per_child": [
+          0,
+          0,
+          0
+        ],
+        "new_source_inode_verified": true,
+        "first_touch_ns": [
+          11567666651,
+          16471460938,
+          4606322639
+        ],
+        "evidence": [
+          "incremental-child-0.csv",
+          "incremental-child-1.csv",
+          "incremental-child-2.csv"
+        ]
+      },
+      "all_probe_bytes_equal": true,
+      "tool_wall_seconds": 48.954041633,
+      "tool_cpu_seconds": 49.282408999999994,
+      "tool_command_count": 29,
+      "cgroup_memory_peak_bytes": 3327713280,
+      "cgroup_memory_events": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0,
+        "sock_throttled": 0
+      },
+      "physical_union_bytes": 2556379136,
+      "file_cache_union_bytes": 348360704,
+      "disk_after_destroy": {
+        "work_allocated_bytes": 0,
+        "cache_allocated_bytes": 4152504320,
+        "native_base_allocated_bytes": 4135903232,
+        "total_allocated_bytes": 8288407552,
+        "unique_inodes": 57
+      },
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "cgroup_removed": true,
+      "raw_directory": "results/runs/e4-20261206-130303/r2-full",
+      "body_direct_io_verified": true,
+      "observations": [
+        {
+          "physical_union_bytes": 859807744,
+          "file_cache_union_bytes": 348360704,
+          "regular_guest_cache_bytes": 117940224,
+          "source_body_cache_bytes": 230420480,
+          "source_index_cache_bytes": 4075520,
+          "cgroup_memory_peak_bytes": 1269891072,
+          "cgroup_memory_current_bytes": 1262751744,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "before-snapshot",
+          "monotonic_ns": 845590614398,
+          "sandbox_count": 1
+        },
+        {
+          "physical_union_bytes": 2358181888,
+          "file_cache_union_bytes": 273076224,
+          "regular_guest_cache_bytes": 39170048,
+          "source_body_cache_bytes": 233906176,
+          "source_index_cache_bytes": 5357568,
+          "cgroup_memory_peak_bytes": 3012206592,
+          "cgroup_memory_current_bytes": 3012206592,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "fork-ready",
+          "monotonic_ns": 854049076798,
+          "sandbox_count": 4
+        },
+        {
+          "physical_union_bytes": 2556379136,
+          "file_cache_union_bytes": 307122176,
+          "regular_guest_cache_bytes": 39636992,
+          "source_body_cache_bytes": 267485184,
+          "source_index_cache_bytes": 5357568,
+          "cgroup_memory_peak_bytes": 3264102400,
+          "cgroup_memory_current_bytes": 3264061440,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "after-first-touch",
+          "monotonic_ns": 921168721477,
+          "sandbox_count": 4
+        }
+      ],
+      "action_exit_vectors": [
+        {
+          "branch": "backbone",
+          "segment": "read_repo",
+          "codes": [
+            1,
+            0,
+            127,
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "trace_index_state",
+          "codes": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_patch",
+          "codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "branch": "backbone",
+          "segment": "core_verify",
+          "codes": [
+            1,
+            1,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "gc_pass_summary": {
+        "count": 0,
+        "collected": 0,
+        "freed_bytes": 0,
+        "gc_ns": [],
+        "final": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+cell,round,variant,report_passed,run_passed,cleanup_zero,hot_duplicate_mib,copied_mib,live_mib,compact_ms,capture_ms,old_new_hot_shared_pages,new_hot_shared_pages,coexist_pfn_mib,after_exit_pfn_mib,coexist_native_disk_mib,after_exit_native_disk_mib
+f3,1,selective,True,True,True,0.0,0.08984375,0.08984375,12.364447,213.386592,16384,16384,2080.36328125,1816.01171875,193.91796875,129.30078125
+f3,1,full-suffix,True,True,True,64.0,128.45703125,128.45703125,241.268946,471.093094,0,16384,2241.63671875,1932.625,258.84375,129.2578125
+f3,2,full-suffix,True,True,True,64.0,128.453125,128.453125,257.963546,490.166435,0,16384,2295.546875,1944.0078125,258.62890625,129.0703125
+f3,2,selective,True,True,True,0.0,0.08984375,0.08984375,13.798802,251.827803,16384,16384,2239.59765625,2006.4765625,193.93359375,129.44140625

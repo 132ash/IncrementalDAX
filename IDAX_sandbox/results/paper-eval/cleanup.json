@@ -1,0 +1,10 @@
+{
+  "owned_processes": [],
+  "owned_mounts": [],
+  "running_registry": [],
+  "lab_directories": [],
+  "ublk_devices": [],
+  "frequency_restored": true,
+  "ksm_restored": true,
+  "passed": true
+}

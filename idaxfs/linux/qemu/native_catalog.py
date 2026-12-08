@@ -369,6 +369,22 @@ class NativeCatalog:
         if batch:yield batch
 
     def handoff(self):
+        guest=self.bindings.guest
+        if not getattr(guest,'lightweight_features',{}).get('handoff_lazy_windows',False):
+            return self._handoff()
+        started=time.perf_counter_ns()
+        qmp=guest.vm.qmp
+        previous=qmp.execute('x-idax-window-policy',dict(eager=False))
+        try:
+            result=self._handoff()
+        finally:
+            # _handoff drains its source worker before returning or raising.
+            # Restore runtime policy before the caller resumes or saves the VM.
+            qmp.execute('x-idax-window-policy',dict(eager=previous['eager']))
+        result['elapsed_ns']=time.perf_counter_ns()-started
+        return result
+
+    def _handoff(self):
         if self.range_query:return self.handoff_ranges()
         started=time.perf_counter_ns()
         guest=self.bindings.guest
@@ -487,16 +503,22 @@ class NativeCatalog:
         ranges=merge_ranges([dict(index=e['binding'],generation=e['generation'],offset=e['offset'],length=e['length'])
             for row in files for e in row['extents']])
         ranges_done=time.perf_counter_ns()
+        guest=self.bindings.guest
+        source_only=(getattr(guest,'prefault_fd',False) and
+            getattr(guest,'lightweight_features',{}).get('handoff_source_only',False))
         def prepare():
             begin=time.perf_counter_ns()
             from native_memory import prefault
-            value=prefault(self.bindings.guest,ranges)
-            return dict(result=value,elapsed_ns=time.perf_counter_ns()-begin)
-        installed=dict(rows=[],elapsed_ns=0,batches=0,handle_opens=0)
+            value=prefault(guest,ranges,source_only=source_only)
+            return dict(result=value,source_only=source_only,elapsed_ns=time.perf_counter_ns()-begin)
+        installed=dict(rows=[],elapsed_ns=0,batches=0,handle_opens=0,profiles=[])
         with ThreadPoolExecutor(max_workers=1) as executor:
             pending=executor.submit(prepare)
             for batch in self.batches(files):
+                tick=time.perf_counter_ns()
                 value=self.bindings.guest.call('catalog-range-handoff',files=batch,epoch=epoch)
+                installed['profiles'].append(dict(host_ns=time.perf_counter_ns()-tick,
+                    **{k:v for k,v in value.items() if k!='rows'}))
                 installed['rows'].extend(value['rows'])
                 installed['elapsed_ns']+=value['elapsed_ns'];installed['batches']+=1
             prepared=pending.result()

@@ -1,0 +1,61 @@
+{
+  "passed": true,
+  "recorded_at": "2026-12-06T16:38:27.594730+08:00",
+  "checks": {
+    "storage_build": {
+      "passed": true,
+      "log": "results/runs/setup/storage-delivery-build.log"
+    },
+    "agentenv_build": {
+      "passed": true,
+      "log": "results/runs/setup/agentenv-delivery-build.log"
+    },
+    "helper_build": {
+      "passed": true,
+      "log": "results/runs/setup/helper-delivery-build.log"
+    },
+    "firecracker_build": {
+      "passed": true,
+      "log": "results/runs/setup/firecracker-delivery-build.log"
+    },
+    "ram_zero": {
+      "passed": true,
+      "log": "results/runs/setup/ram-zero-test.log"
+    },
+    "ram_image_offset": {
+      "passed": true,
+      "log": "results/runs/setup/ram-offset-test.log"
+    },
+    "native_durability": {
+      "passed": true,
+      "log": "results/runs/setup/native-durability-test.log"
+    }
+  },
+  "git_history": {
+    "revision": "dea72df414c7d04e15886cd8995439c93da65ba3",
+    "commits_checked": 54,
+    "unique_blobs": 2005,
+    "unique_blob_bytes": 21643060,
+    "largest_blob_bytes": 662927,
+    "violations": 0,
+    "first_violations": []
+  },
+  "new_files": {
+    "count": 99,
+    "largest_bytes": 551800,
+    "all_below_1_mib": true,
+    "scope": "Untracked non-ignored delivery files; existing Git history checked separately"
+  },
+  "python_and_shell_syntax": true,
+  "rustfmt": true,
+  "milestones": {
+    "p0": true,
+    "p1": true,
+    "p2": true,
+    "p3": true,
+    "p4": true
+  },
+  "documentation_links": true,
+  "source_identity": true,
+  "cleanup": true
+}

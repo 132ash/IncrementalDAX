@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "files_byte_equal": 35,
+  "scripts": [
+    "apply-storage.py",
+    "apply-agentenv.py",
+    "apply-guest.py"
+  ]
+}

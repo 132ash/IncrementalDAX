@@ -1,0 +1,1038 @@
+{
+  "phase": "P4",
+  "passed": true,
+  "run": "results/runs/lab-20261206-082134/results/runs/p4-20261206-082152",
+  "task": "pydata__xarray-6992",
+  "agent": "existing deepseek-chat tool trajectory replay",
+  "concurrent_sandboxes": 4,
+  "total_branch_paths": 7,
+  "all_branch_patches_byte_equal": true,
+  "tool_exit_codes_equal": true,
+  "host": "owned nested KVM host with IDAX source mapping",
+  "raw_run": "results/runs/lab-20261206-082134/results/runs/p4-20261206-082152",
+  "runs": [
+    {
+      "mode": "overlaybd",
+      "round": 1,
+      "fork_ns": [
+        783013226,
+        862255979
+      ],
+      "passed": true,
+      "start_ns": 3522188783,
+      "snapshot_ns": 1886769673,
+      "snapshot": "01a24a74-080f-7661-bbb9-e30073e2c89c",
+      "tool_wall_seconds": 232.694209906,
+      "tool_cpu_seconds": 231.762,
+      "cgroup_memory_peak_bytes": 6270959616,
+      "physical_union_bytes": 5319241728,
+      "file_cache_union_bytes": 1132048384,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 334262,
+          "pause_ns": 252904,
+          "prepare_ns": 81358,
+          "save_ns": 472430422,
+          "capture_ns": 472765604,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a72-e9a6-7ea0-85e3-f488a00e8111/01a24a73-444f-7e12-bf70-6912f0dc141b/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 466852,
+          "pause_ns": 349340,
+          "prepare_ns": 117512,
+          "save_ns": 544674443,
+          "capture_ns": 545142301,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a72-e9a6-7ea0-85e3-f488a00e8111/01a24a74-05ed-75b0-86d9-51bfc4760372/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 528896,
+          "pause_ns": 416764,
+          "prepare_ns": 112132,
+          "save_ns": 559786708,
+          "capture_ns": 560316376,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a72-e9a6-7ea0-85e3-f488a00e8111/01a24a74-0d4a-75e1-8a56-6ff5a081297f/capture-timing.json"
+        }
+      ],
+      "observations": [
+        {
+          "physical_union_bytes": 933662720,
+          "file_cache_union_bytes": 474218496,
+          "regular_guest_cache_bytes": 474206208,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1331949568,
+          "cgroup_memory_current_bytes": 1322160128,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix"
+        },
+        {
+          "physical_union_bytes": 2036572160,
+          "file_cache_union_bytes": 493953024,
+          "regular_guest_cache_bytes": 493920256,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 16384,
+          "cgroup_memory_peak_bytes": 2678296576,
+          "cgroup_memory_current_bytes": 2678296576,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-fork-ready"
+        },
+        {
+          "physical_union_bytes": 3376959488,
+          "file_cache_union_bytes": 1132048384,
+          "regular_guest_cache_bytes": 1132015616,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 98304,
+          "cgroup_memory_peak_bytes": 4281643008,
+          "cgroup_memory_current_bytes": 4273885184,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-tasks-complete"
+        },
+        {
+          "physical_union_bytes": 4294209536,
+          "file_cache_union_bytes": 622501888,
+          "regular_guest_cache_bytes": 609079296,
+          "source_body_cache_bytes": 13422592,
+          "source_index_cache_bytes": 32768,
+          "cgroup_memory_peak_bytes": 5048549376,
+          "cgroup_memory_current_bytes": 5038854144,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-fork-ready"
+        },
+        {
+          "physical_union_bytes": 5319241728,
+          "file_cache_union_bytes": 881803264,
+          "regular_guest_cache_bytes": 868380672,
+          "source_body_cache_bytes": 13422592,
+          "source_index_cache_bytes": 32768,
+          "cgroup_memory_peak_bytes": 6270959616,
+          "cgroup_memory_current_bytes": 6233255936,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-tasks-complete"
+        }
+      ],
+      "body_direct_io_verified": true,
+      "actions": 104,
+      "nonzero_exits": [
+        {
+          "segment": "read_repo",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "003",
+          "exit_code": 127
+        },
+        {
+          "segment": "read_repo",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "trace_index_state",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_patch",
+          "step": "008",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_1_inspect",
+          "step": "004",
+          "exit_code": 141
+        },
+        {
+          "segment": "early_1_finish",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_inspect",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 1,
+      "fork_ns": [
+        2210671049,
+        2778090369
+      ],
+      "passed": true,
+      "start_ns": 2656004528,
+      "snapshot_ns": 1209729551,
+      "snapshot": "01a24a75-d036-7fe1-a2cd-306426976119",
+      "tool_wall_seconds": 227.209266654,
+      "tool_cpu_seconds": 232.941519,
+      "cgroup_memory_peak_bytes": 4048777216,
+      "physical_union_bytes": 3225108480,
+      "file_cache_union_bytes": 367984640,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 287438627,
+          "pause_ns": 340703,
+          "prepare_ns": 287097924,
+          "save_ns": 220246038,
+          "capture_ns": 507685189,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-0a4f-7190-a85b-2bcc952a3df1/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-0a4f-7190-a85b-2bcc952a3df1/idax/image.json",
+            "freeze_ns": 138801552,
+            "seal_root_ns": 7695617,
+            "handoff_ns": 132738491,
+            "installed_pages": 11792
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-0a4f-7190-a85b-2bcc952a3df1/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 290255097,
+          "pause_ns": 274830,
+          "prepare_ns": 289980267,
+          "save_ns": 252116001,
+          "capture_ns": 542371597,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-cdd5-73c2-b3d4-aef3ec514253/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-cdd5-73c2-b3d4-aef3ec514253/idax/image.json",
+            "freeze_ns": 31489829,
+            "seal_root_ns": 7960420,
+            "handoff_ns": 243498799,
+            "installed_pages": 1927
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-cdd5-73c2-b3d4-aef3ec514253/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 48496697,
+          "pause_ns": 233094,
+          "prepare_ns": 48263603,
+          "save_ns": 244157695,
+          "capture_ns": 292654921,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-d28d-78c2-8460-da280d8604af/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-d28d-78c2-8460-da280d8604af/idax/image.json",
+            "freeze_ns": 13274746,
+            "seal_root_ns": 5866525,
+            "handoff_ns": 23342640,
+            "installed_pages": 0
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a74-c110-7c30-b182-ab1118e0fd51/01a24a75-d28d-78c2-8460-da280d8604af/capture-timing.json"
+        }
+      ],
+      "observations": [
+        {
+          "physical_union_bytes": 661934080,
+          "file_cache_union_bytes": 241205248,
+          "regular_guest_cache_bytes": 72933376,
+          "source_body_cache_bytes": 168271872,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1064210432,
+          "cgroup_memory_current_bytes": 1064210432,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix"
+        },
+        {
+          "physical_union_bytes": 1343193088,
+          "file_cache_union_bytes": 216723456,
+          "regular_guest_cache_bytes": 35037184,
+          "source_body_cache_bytes": 181686272,
+          "source_index_cache_bytes": 4706304,
+          "cgroup_memory_peak_bytes": 1947045888,
+          "cgroup_memory_current_bytes": 1946771456,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-fork-ready"
+        },
+        {
+          "physical_union_bytes": 2264498176,
+          "file_cache_union_bytes": 367984640,
+          "regular_guest_cache_bytes": 91045888,
+          "source_body_cache_bytes": 276938752,
+          "source_index_cache_bytes": 4710400,
+          "cgroup_memory_peak_bytes": 3174100992,
+          "cgroup_memory_current_bytes": 3100319744,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-tasks-complete"
+        },
+        {
+          "physical_union_bytes": 2446790656,
+          "file_cache_union_bytes": 319881216,
+          "regular_guest_cache_bytes": 39727104,
+          "source_body_cache_bytes": 280154112,
+          "source_index_cache_bytes": 5218304,
+          "cgroup_memory_peak_bytes": 3174100992,
+          "cgroup_memory_current_bytes": 3110195200,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-fork-ready"
+        },
+        {
+          "physical_union_bytes": 3225108480,
+          "file_cache_union_bytes": 345706496,
+          "regular_guest_cache_bytes": 57094144,
+          "source_body_cache_bytes": 288612352,
+          "source_index_cache_bytes": 5218304,
+          "cgroup_memory_peak_bytes": 4048777216,
+          "cgroup_memory_current_bytes": 4030406656,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-tasks-complete"
+        }
+      ],
+      "body_direct_io_verified": true,
+      "actions": 104,
+      "nonzero_exits": [
+        {
+          "segment": "read_repo",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "003",
+          "exit_code": 127
+        },
+        {
+          "segment": "read_repo",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "trace_index_state",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_patch",
+          "step": "008",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_1_inspect",
+          "step": "004",
+          "exit_code": 141
+        },
+        {
+          "segment": "early_1_finish",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_inspect",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        }
+      ]
+    },
+    {
+      "mode": "idax",
+      "round": 2,
+      "fork_ns": [
+        2215855503,
+        2853013102
+      ],
+      "passed": true,
+      "start_ns": 2619008696,
+      "snapshot_ns": 1096981018,
+      "snapshot": "01a24a77-9046-7ba2-a062-567cfd7cae65",
+      "tool_wall_seconds": 228.874497423,
+      "tool_cpu_seconds": 234.044381,
+      "cgroup_memory_peak_bytes": 4291944448,
+      "physical_union_bytes": 3389022208,
+      "file_cache_union_bytes": 367448064,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 252580395,
+          "pause_ns": 279290,
+          "prepare_ns": 252301105,
+          "save_ns": 256377000,
+          "capture_ns": 508957883,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a76-cbf9-7dc0-9634-2f303fa18115/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a76-cbf9-7dc0-9634-2f303fa18115/idax/image.json",
+            "freeze_ns": 142218083,
+            "seal_root_ns": 7857562,
+            "handoff_ns": 95183088,
+            "installed_pages": 11793
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a76-cbf9-7dc0-9634-2f303fa18115/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 105245245,
+          "pause_ns": 289140,
+          "prepare_ns": 104956105,
+          "save_ns": 266016172,
+          "capture_ns": 371261967,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-8e91-73d3-bcaf-e02adcca48e4/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-8e91-73d3-bcaf-e02adcca48e4/idax/image.json",
+            "freeze_ns": 20069117,
+            "seal_root_ns": 8455707,
+            "handoff_ns": 69759046,
+            "installed_pages": 1931
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-8e91-73d3-bcaf-e02adcca48e4/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 48727998,
+          "pause_ns": 274387,
+          "prepare_ns": 48453611,
+          "save_ns": 259157349,
+          "capture_ns": 307885863,
+          "gc_enabled": false,
+          "idax": {
+            "metadata": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-92d9-7cf0-b22a-43df6c1547a3/idax/idax.json",
+            "image": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-92d9-7cf0-b22a-43df6c1547a3/idax/image.json",
+            "freeze_ns": 13307084,
+            "seal_root_ns": 6263775,
+            "handoff_ns": 23118188,
+            "installed_pages": 0
+          },
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a76-8107-7e51-9a36-aa7735d4e7d0/01a24a77-92d9-7cf0-b22a-43df6c1547a3/capture-timing.json"
+        }
+      ],
+      "observations": [
+        {
+          "physical_union_bytes": 732459008,
+          "file_cache_union_bytes": 241434624,
+          "regular_guest_cache_bytes": 72933376,
+          "source_body_cache_bytes": 168501248,
+          "source_index_cache_bytes": 4042752,
+          "cgroup_memory_peak_bytes": 1135603712,
+          "cgroup_memory_current_bytes": 1135579136,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix"
+        },
+        {
+          "physical_union_bytes": 1462263808,
+          "file_cache_union_bytes": 217174016,
+          "regular_guest_cache_bytes": 35254272,
+          "source_body_cache_bytes": 181919744,
+          "source_index_cache_bytes": 4710400,
+          "cgroup_memory_peak_bytes": 2087350272,
+          "cgroup_memory_current_bytes": 2087084032,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-fork-ready"
+        },
+        {
+          "physical_union_bytes": 2373701632,
+          "file_cache_union_bytes": 367448064,
+          "regular_guest_cache_bytes": 90275840,
+          "source_body_cache_bytes": 277172224,
+          "source_index_cache_bytes": 4710400,
+          "cgroup_memory_peak_bytes": 3214954496,
+          "cgroup_memory_current_bytes": 3195088896,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-tasks-complete"
+        },
+        {
+          "physical_union_bytes": 2599604224,
+          "file_cache_union_bytes": 319213568,
+          "regular_guest_cache_bytes": 38809600,
+          "source_body_cache_bytes": 280403968,
+          "source_index_cache_bytes": 5218304,
+          "cgroup_memory_peak_bytes": 3284701184,
+          "cgroup_memory_current_bytes": 3284692992,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-fork-ready"
+        },
+        {
+          "physical_union_bytes": 3389022208,
+          "file_cache_union_bytes": 344276992,
+          "regular_guest_cache_bytes": 55414784,
+          "source_body_cache_bytes": 288862208,
+          "source_index_cache_bytes": 5218304,
+          "cgroup_memory_peak_bytes": 4291944448,
+          "cgroup_memory_current_bytes": 4245991424,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-tasks-complete"
+        }
+      ],
+      "body_direct_io_verified": true,
+      "actions": 104,
+      "nonzero_exits": [
+        {
+          "segment": "read_repo",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "003",
+          "exit_code": 127
+        },
+        {
+          "segment": "read_repo",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "trace_index_state",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_patch",
+          "step": "008",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_1_inspect",
+          "step": "004",
+          "exit_code": 141
+        },
+        {
+          "segment": "early_1_finish",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_inspect",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        }
+      ]
+    },
+    {
+      "mode": "overlaybd",
+      "round": 2,
+      "fork_ns": [
+        878555153,
+        788525769
+      ],
+      "passed": true,
+      "start_ns": 2466213188,
+      "snapshot_ns": 1862023768,
+      "snapshot": "01a24a79-4857-7c81-ac96-b40327a58b53",
+      "tool_wall_seconds": 229.676493613,
+      "tool_cpu_seconds": 233.174996,
+      "cgroup_memory_peak_bytes": 6272593920,
+      "physical_union_bytes": 5254254592,
+      "file_cache_union_bytes": 1139695616,
+      "cleanup": {
+        "new_processes": [],
+        "new_devices": [],
+        "new_native_server_fds": []
+      },
+      "capture_timings": [
+        {
+          "prepare_pause_ns": 368918,
+          "pause_ns": 283588,
+          "prepare_ns": 85330,
+          "save_ns": 480853568,
+          "capture_ns": 481223395,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a78-4224-7270-96a2-079ab4072aae/01a24a78-84bd-79d0-bf4e-022fd1a89b97/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 472922,
+          "pause_ns": 347835,
+          "prepare_ns": 125087,
+          "save_ns": 540450988,
+          "capture_ns": 540924592,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a78-4224-7270-96a2-079ab4072aae/01a24a79-463a-78d0-bce5-ed38398bf451/capture-timing.json"
+        },
+        {
+          "prepare_pause_ns": 502348,
+          "pause_ns": 397985,
+          "prepare_ns": 104363,
+          "save_ns": 539966547,
+          "capture_ns": 540469905,
+          "gc_enabled": false,
+          "idax": null,
+          "path": "/mnt/IDAX_sandbox/runtime/aenv/firecracker-work/managed-snapshots/01a24a78-4224-7270-96a2-079ab4072aae/01a24a79-4d7e-7a32-ad76-b89ca0ec9401/capture-timing.json"
+        }
+      ],
+      "observations": [
+        {
+          "physical_union_bytes": 930562048,
+          "file_cache_union_bytes": 474218496,
+          "regular_guest_cache_bytes": 474206208,
+          "source_body_cache_bytes": 12288,
+          "source_index_cache_bytes": 8192,
+          "cgroup_memory_peak_bytes": 1319165952,
+          "cgroup_memory_current_bytes": 1319165952,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "prefix"
+        },
+        {
+          "physical_union_bytes": 1985814528,
+          "file_cache_union_bytes": 494927872,
+          "regular_guest_cache_bytes": 494895104,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 16384,
+          "cgroup_memory_peak_bytes": 2628595712,
+          "cgroup_memory_current_bytes": 2628313088,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-fork-ready"
+        },
+        {
+          "physical_union_bytes": 3319783424,
+          "file_cache_union_bytes": 1139695616,
+          "regular_guest_cache_bytes": 1139662848,
+          "source_body_cache_bytes": 32768,
+          "source_index_cache_bytes": 94208,
+          "cgroup_memory_peak_bytes": 4250890240,
+          "cgroup_memory_current_bytes": 4221427712,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "early-tasks-complete"
+        },
+        {
+          "physical_union_bytes": 4261560320,
+          "file_cache_union_bytes": 620531712,
+          "regular_guest_cache_bytes": 607158272,
+          "source_body_cache_bytes": 13373440,
+          "source_index_cache_bytes": 32768,
+          "cgroup_memory_peak_bytes": 5040185344,
+          "cgroup_memory_current_bytes": 5038153728,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-fork-ready"
+        },
+        {
+          "physical_union_bytes": 5254254592,
+          "file_cache_union_bytes": 856035328,
+          "regular_guest_cache_bytes": 842661888,
+          "source_body_cache_bytes": 13373440,
+          "source_index_cache_bytes": 32768,
+          "cgroup_memory_peak_bytes": 6272593920,
+          "cgroup_memory_current_bytes": 6187765760,
+          "scope": "L1 host PFN union: cgroup processes plus resident runtime backing; file cache = guest regular-file cache plus rootfs source bodies",
+          "stage": "late-tasks-complete"
+        }
+      ],
+      "body_direct_io_verified": true,
+      "actions": 104,
+      "nonzero_exits": [
+        {
+          "segment": "read_repo",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "003",
+          "exit_code": 127
+        },
+        {
+          "segment": "read_repo",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "read_repo",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "trace_index_state",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_patch",
+          "step": "008",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "core_verify",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_1_inspect",
+          "step": "004",
+          "exit_code": 141
+        },
+        {
+          "segment": "early_1_finish",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_2_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "early_3_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "backbone_finish",
+          "step": "006",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_inspect",
+          "step": "004",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_1_finish",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "002",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_2_inspect",
+          "step": "005",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "001",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "003",
+          "exit_code": 1
+        },
+        {
+          "segment": "late_3_inspect",
+          "step": "005",
+          "exit_code": 1
+        }
+      ]
+    }
+  ],
+  "pytest_count_vectors_equal": true
+}

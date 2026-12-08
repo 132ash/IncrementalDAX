@@ -1,0 +1,9 @@
+{
+  "base_commit": "9f242d4c63082aba08835f8d159bb15097b95ff3",
+  "phase1": "Timing-only AgentENV and broker spans; original reconnect and restore-ready implementation.",
+  "reconnect_ab": "Fast vs legacy reconnect; original 16 MiB restore budget, with per-attempt failures recorded.",
+  "budget_ab": "Fast reconnect in both samples; 16 MiB vs 128 KiB total prefault budget, with VMM internal timing.",
+  "formal": "Fast reconnect + 128 KiB; R1 OverlayBD then IDAX, R2 IDAX then OverlayBD.",
+  "unchanged": "Kernel, tools/guest helper, storage durability and RAM export logic.",
+  "content_validation": "Direct bytes, inodes, PFNs and result vectors; no added artifact hash gate."
+}
