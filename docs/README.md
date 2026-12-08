@@ -24,6 +24,7 @@ docs/
 ├── README.md                                  # 本页：项目总览、核心收益速览与阅读导航
 ├── design/                                    # 【第一部分】系统设计（论文式结构，由浅入深）
 │   ├── README.md                              # 设计部分导读与逻辑主线
+│   ├── 00-story-and-key-ideas.md              # ★ 核心思路全景（观察 → 核心思想 → 三大机制挑战与解法 → 权衡与边界 → 实验结果）
 │   ├── 01-motivation.md                       # 1. 研究背景、动机实验（Exp1–Exp3）与核心 Insight
 │   ├── 02-challenges-and-architecture.md      # 2. 核心挑战、设计原则、整体架构与演进脉络
 │   ├── 03-core-mechanisms.md                  # 3. 主要技术点、核心数据结构与迭代优化（Round 1–3 / M1.5）
@@ -44,8 +45,8 @@ docs/
 
 ### 按角色推荐阅读路径
 
-- **初次接触项目 / 想快速建立全局认知**：
-  [1. 研究动机](design/01-motivation.md) → [2. 挑战与整体架构](design/02-challenges-and-architecture.md) → [7. 实验结果速览](design/07-evaluation-results.md)
+- **初次接触项目 / 10 分钟抓住核心挑战、解法与最新结果（推荐首读）**：
+  [★ 核心思路全景（RASK 论文式导读）](design/00-story-and-key-ideas.md) → [7. 完整实验结果](design/07-evaluation-results.md)
 - **深入理解系统设计与论文写作素材**：
   按顺序通读 [design/](design/README.md) 全部 7 章（从动机到局限，完整对应论文的 Motivation → Design → Implementation → Evaluation）。
 - **接手代码开发 / 编译运行 / 接入新实验**：

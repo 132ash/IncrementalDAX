@@ -24,6 +24,7 @@ flowchart LR
 
 | 章节 | 文件 | 核心回答的问题 |
 | :--- | :--- | :--- |
+| **★ 核心导读** | [00-story-and-key-ideas.md](00-story-and-key-ideas.md) | **一文读懂（参考 RASK 论文写法）**：从实证观察到核心思想，聚焦三大机制挑战与对应解法、核心权衡与边界，以及最新端到端实验结果。 |
 | **第 1 章** | [01-motivation.md](01-motivation.md) | 有状态 Agent 沙箱的内存瓶颈究竟在哪里？为什么 `O_DIRECT`、drop cache、ballooning 和静态 DAX 都无法彻底解决？Exp1–Exp3 动机实验揭示了什么？ |
 | **第 2 章** | [02-challenges-and-architecture.md](02-challenges-and-architecture.md) | 在独立 VM 强隔离下实现增量文件缓存共享面临哪五大核心挑战？IDAX 如何通过六层组件和三级地址映射化解它们？架构是如何从 A1 演进到最新 Firecracker 移植版的？ |
 | **第 3 章** | [03-core-mechanisms.md](03-core-mechanisms.md) | 四大核心机制如何协同工作（按需 Radix 块索引、混合页缓存与双窗口、`ext4` 写时私有化、原生 Checkpoint/交接/恢复）？Round 1–3 与 M1.5 如何通过根因剖面逐层击破瓶颈（包括哪些被否决的方案）？ |
