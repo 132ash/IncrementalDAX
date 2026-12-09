@@ -1,0 +1,34 @@
+--- a/idaxfs/linux/idax/native_read.inc
++++ b/idaxfs/linux/idax/native_read.inc
+@@ -3,6 +3,9 @@
+ #define NATIVE_READ_WINDOWS 4096
+ static bool short_read;
+ module_param(short_read, bool, 0444);
++static unsigned long short_read_max = SZ_512K;
++module_param(short_read_max, ulong, 0644);
++MODULE_PARM_DESC(short_read_max, "Exclusive file-size limit for short reads, in bytes");
+ static bool tail_read;
+ module_param(tail_read, bool, 0444);
+ static bool tail_small_files;
+--- a/idaxfs/linux/idax/native_short_read.inc
++++ b/idaxfs/linux/idax/native_short_read.inc
+@@ -36,7 +36,7 @@
+             position + count <= (cached & U32_MAX) << PAGE_SHIFT)
+             return -ENODATA;
+     }
+-    if (!short_read || !c || size >= (512 << 10) || (!tail_read && (size & (PAGE_SIZE - 1))) ||
++    if (!short_read || !c || size >= READ_ONCE(short_read_max) || (!tail_read && (size & (PAGE_SIZE - 1))) ||
+         position < 0 || position >= size ||
+         (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_NOIO)) || !iov_iter_count(to) ||
+         (READ_ONCE(mapping->nrpages) || READ_ONCE(mapping->nr_shared))) return ret;
+--- a/idaxfs/linux/idax/native_block.inc
++++ b/idaxfs/linux/idax/native_block.inc
+@@ -111,7 +111,7 @@
+     unsigned int count = 0, capacity = 16, n, nofs;
+     int ret = 0;
+     if (!c || !READ_ONCE(c->block) || !inode->i_op->idax_map || first >= last) return 0;
+-    if (i_size_read(inode) < SZ_512K) {
++    if (i_size_read(inode) < max_t(u64, SZ_512K, READ_ONCE(short_read_max))) {
+         begin = 0; end = ALIGN(i_size_read(inode), PAGE_SIZE);
+     }
+     end = min3(end, ALIGN((u64)i_size_read(inode), PAGE_SIZE), begin + SZ_64M);

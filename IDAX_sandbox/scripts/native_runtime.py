@@ -10,6 +10,12 @@ def install(root):
         if source.count(old)!=1:raise SystemExit('Non-unique native runtime anchor: '+old[:100])
         source=source.replace(old,new)
     edit('#[path = "native_sources.rs"]','#[path = "../../../idaxfs/src/bin/support/native_sources.rs"]')
+    edit('''                            Some("checkpoint") => runtime.block_on(async {''','''                            Some("flush") => runtime.block_on(async {
+                                let _guard = target.barrier.write().await;
+                                target.image.sync().await?;
+                                Ok(json!({"private_upper_flushed":true,"incremental_seal":false}).into())
+                            }),
+                            Some("checkpoint") => runtime.block_on(async {''')
     signature='fn initialize_mode(directory: &Path, length: u64, lowers: &[String], mode: UpperMode) -> Result<()> {'
     edit(signature,signature+'''
     initialize_mode_engine(directory,length,lowers,mode,0)

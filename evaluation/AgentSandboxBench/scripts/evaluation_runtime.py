@@ -1,0 +1,632 @@
+"""Owned AgentENV/IDAX service and CLI adapter for the common rollout engine."""
+import asyncio
+from contextlib import contextmanager,asynccontextmanager
+import contextvars
+import functools
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import tarfile
+import time
+import tomllib
+import urllib.request
+import uuid
+
+from backend_profiles import get_profile, ksm_lease, parameter_lease
+from experiment_disk_guard import RESERVE_BYTES, writer_lock
+from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
+from kernel_capabilities import load_kernel_profile,verify_kernel_artifact,verify_census_helper
+from monitor_profiles import MonitorPolicy, collect_audit
+from rollout_engine import RolloutEngine
+
+
+def write_json(path,value):
+    path=Path(path);temporary=path.with_suffix(path.suffix+'.pending')
+    with temporary.open('w') as stream:
+        json.dump(value,stream,indent=2);stream.write('\n');stream.flush();os.fsync(stream.fileno())
+    temporary.replace(path)
+
+
+async def owned_blocking(function,*args,**kwargs):
+    """Cancellation must join owned probes/collectors before lifecycle cleanup."""
+    task=asyncio.create_task(asyncio.to_thread(function,*args,**kwargs))
+    try:return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.shield(task)
+        raise
+
+
+def toml_text(value, prefix=''):
+    lines=[]
+    if prefix:lines.append('['+prefix+']')
+    for key,item in value.items():
+        if not isinstance(item,dict):lines.append(key+' = '+json.dumps(item))
+    for key,item in value.items():
+        if isinstance(item,dict):lines.append(toml_text(item,prefix+'.'+key if prefix else key))
+    return '\n'.join(lines)+'\n'
+
+
+def registry_environment(target):
+    """Explicit registry transport settings also survive sudo's clean environment."""
+    path=target.get('regctl_config')
+    return {'REGCTL_CONFIG':str(Path(path).resolve(strict=True))} if path else {}
+
+
+def service_group(target):
+    # ublk drops DAC capabilities before exec: retain workspace group traversal
+    # (e.g. /home/user mode 0750) without changing directory permissions.
+    return Path(target['idax_root']).stat().st_gid if os.geteuid()==0 else None
+
+
+def ksm_launcher(binary,output):
+    """PR_SET_MEMORY_MERGE survives exec and enrolls only this owned VMM."""
+    path=Path(output)/'firecracker-ksm'
+    path.write_text('''#!/usr/bin/python3
+import ctypes,os,sys
+c=ctypes.CDLL(None,use_errno=True)
+if c.prctl(67,1,0,0,0):raise OSError(ctypes.get_errno(),'PR_SET_MEMORY_MERGE')
+if c.prctl(68,0,0,0,0)!=1:raise RuntimeError('KSM process enrollment readback failed')
+binary='''+repr(str(binary))+'''
+os.execv(binary,[binary,*sys.argv[1:]])
+''')
+    path.chmod(0o755);return str(path)
+
+
+def ksm_process_state(pid,enabled,proc_root=Path('/proc')):
+    fields={k.rstrip(':'):v for k,v in (line.split() for line in (proc_root/str(pid)/'ksm_stat').read_text().splitlines())}
+    expected='yes' if enabled else 'no'
+    if fields.get('ksm_merge_any')!=expected or (enabled and fields.get('ksm_mergeable')!='yes'):
+        raise ValueError('VMM KSM enrollment differs from backend profile')
+    return fields
+
+
+def service_config(target, profile, kernel, output):
+    root=Path(target['idax_root']).resolve();output=Path(output).resolve()
+    if target.get('service_template'):
+        value=tomllib.loads(Path(target['service_template']).read_text())
+    else:
+        value=dict(virtualization_mode='kvm',deps_path=str(root/'build/assets'),
+            tools=dict(version=(root/'config/tools-version').read_text().strip(),drive_path=str(root/'build/tools.ext4')),
+            firecracker=dict(binary_path=str(root/'build/firecracker-target/x86_64-unknown-linux-musl/release/firecracker'),socket_timeout_secs=15),
+            ublk=dict(daemon_binary_path=str(root/'build/cargo/release/uvm-ublk-daemon'),daemon_metrics_listen_addr='',
+                      overlaybd=dict(runtime_upper_mode='hybridLogStructured',download_enable=False)),
+            memory_snapshot=dict(track_dirty_pages=True,compression_enabled=False,background_download=dict(enable=False)))
+    value.update(home_path=str(output/'service'),runtime_path=str(output/'sockets'))
+    fc=value.setdefault('firecracker',{})
+    args=re.sub(r'\s*damon_reclaim.enabled=\S+','',fc.get('boot_args','console=ttyS0 reboot=k panic=1 pci=off mitigations=off init=/init'))
+    fc.update(storage_mode=profile['storage_mode'],idax_broker=str(root/'scripts/broker.py'),
+              idax_native=str(root/'build/cargo/release/idax-native'),idax_cache=str(output/'native-cache'),
+              idax_require_kvm_source=True,free_page_reporting=True,
+              boot_args=args+' '+profile['boot_args_append'])
+    if 'IDAX_SHORT_READ_MAX' in profile['env']:
+        maximum=int(profile['env']['IDAX_SHORT_READ_MAX'])
+        if not 4096<=maximum<=64*2**20:raise ValueError('short-read sensitivity bound must be 4 KiB..64 MiB')
+        fc['boot_args']+=' native_cache.short_read=1 native_cache.short_read_max='+str(maximum)
+    value['kernel']=dict(image_path=kernel['guest_kernel_path'])
+    value.setdefault('ublk',{}).setdefault('overlaybd',{})['body_direct_io']=True
+    value['pool']=dict(firecracker=dict(enabled=False,startup_prewarm=False),block=dict(enabled=False,startup_prewarm=False),network=dict(maintenance_enabled=False))
+    value['p2p']=dict(enabled=False);value['observability']=dict(enabled=False)
+    value.setdefault('image',{}).setdefault('cache',{})['gc']=dict(enabled=True,interval_secs=1,min_age_secs=0)
+    return value
+
+
+class ServiceSession:
+    """Create a fresh experiment cgroup; never stop or clean up an existing service."""
+    def __init__(self,target,profile,kernel,output):
+        self.target,self.profile,self.kernel=target,profile,kernel
+        self.output=Path(output).resolve();self.process=None;self.log=None;self.binding=None
+        self.cgroup=None;self.created_cgroup=None;self.credentials=None;self.cleanup={}
+        self.process_identity=None
+        self.short_path=None
+
+    def start(self):
+        self.output.mkdir(parents=True,exist_ok=True)
+        if shutil.disk_usage(self.output).free<=RESERVE_BYTES:raise RuntimeError('20 GiB host reserve reached')
+        parent=Path(self.target.get('cgroup_parent','/sys/fs/cgroup')).resolve()
+        if not parent.is_relative_to(Path('/sys/fs/cgroup')):raise ValueError('cgroup parent outside cgroupfs')
+        self.cgroup=parent/('asb-eval-'+uuid.uuid4().hex);self.cgroup.mkdir()
+        self.created_cgroup=(self.cgroup.stat().st_dev,self.cgroup.stat().st_ino)
+        for name in ('cpu.stat','memory.current','memory.max','memory.peak'):
+            if not (self.cgroup/name).exists():raise RuntimeError('delegate CPU/memory cgroup controllers before running')
+        self.config=service_config(self.target,self.profile,self.kernel,self.output)
+        if self.profile['ksm']:
+            self.config['firecracker']['binary_path']=ksm_launcher(self.config['firecracker']['binary_path'],self.output)
+        self.short_path=Path('/tmp')/('asb-'+uuid.uuid4().hex[:12])
+        self.short_path.symlink_to(self.output,target_is_directory=True)
+        self.config.update(home_path=str(self.short_path/'service'),runtime_path=str(self.short_path/'sockets'))
+        self.config['firecracker']['idax_cache']=str(self.short_path/'native-cache')
+        path=self.output/'service.toml';path.write_text(toml_text(self.config))
+        token=secrets.token_urlsafe(36)
+        # Reserve a local port until just before launching; bind failures remain failures.
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
+        self.url='http://127.0.0.1:'+str(port)
+        credentials_root=self.output/'credentials';(credentials_root/'aenv').mkdir(parents=True)
+        self.credentials=credentials_root/'aenv/credentials'
+        fd=os.open(self.credentials,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,'w') as stream:stream.write(toml_text(dict(url=self.url,api_key=token)))
+        inherited={k:v for k,v in os.environ.items() if not k.startswith('IDAX_')}
+        self.env=dict(inherited,**self.profile['env'],API_ADDR=f'127.0.0.1:{port}',AENV_API_KEY=token,
+                      XDG_CONFIG_HOME=str(credentials_root),IDAX_IMAGE_GC='on',
+                      IDAX_GC_TRACE=str(Path(self.config['home_path'])/'native-gc-trace.jsonl'))
+        self.env.update(registry_environment(self.target))
+        self.log=(self.output/'server.log').open('xb')
+        command=self.target.get('server',str(Path(self.target['idax_root'])/'build/cargo/release/server'))
+        def enter():(self.cgroup/'cgroup.procs').write_text(str(os.getpid()))
+        self.process=subprocess.Popen([command,'--config',str(path)],env=self.env,stdout=self.log,stderr=subprocess.STDOUT,
+                                      preexec_fn=enter,group=service_group(self.target))
+        self.process_identity=identity(self.process.pid)
+        write_json(self.output/'service-identity.json',dict(pid=self.process.pid,cgroup=str(self.cgroup),
+            cgroup_identity=list(self.created_cgroup),identity=self.process_identity,profile=self.profile,ready=False))
+        self.binding=Binding.from_target(dict(cgroup_path=str(self.cgroup),service_pid=self.process.pid),self.output)
+        deadline=time.monotonic()+60
+        while True:
+            if self.process.poll() is not None:raise RuntimeError('owned service exited; see server.log')
+            try:
+                request=urllib.request.Request(self.url+'/sandboxes',headers={'X-API-Key':token})
+                with urllib.request.urlopen(request,timeout=.5) as response:
+                    if response.status==200:break
+            except OSError:
+                if time.monotonic()>deadline:raise TimeoutError('owned service readiness')
+                time.sleep(.1)
+        write_json(self.output/'service-identity.json',dict(pid=self.process.pid,cgroup=str(self.cgroup),
+            cgroup_identity=list(self.created_cgroup),identity=self.process_identity,profile=self.profile,ready=True))
+        return self
+
+    def close(self):
+        errors=[]
+        try:
+            if self.process and self.process.poll() is None:
+                if not self.process_identity or identity(self.process.pid)!=self.process_identity or (self.binding and not self.binding.owned(self.process.pid)):
+                    raise RuntimeError('service ownership changed; refusing signal')
+                self.process.terminate()
+                try:self.process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    if identity(self.process.pid)!=self.process_identity:raise RuntimeError('service PID reused')
+                    self.process.kill();self.process.wait(timeout=5)
+        except Exception as exc:errors.append(repr(exc))
+        finally:
+            if self.log:self.log.close()
+            if self.credentials:self.credentials.unlink(missing_ok=True)
+        remaining=[]
+        if self.cgroup and self.cgroup.exists() and self.created_cgroup:
+            if (self.cgroup.stat().st_dev,self.cgroup.stat().st_ino)!=self.created_cgroup:
+                errors.append('cgroup identity changed')
+            else:
+                remaining=sorted({int(p) for f in self.cgroup.rglob('cgroup.procs') for p in f.read_text().split()})
+                # A cancelled CLI can leave a child not yet returned to the engine.
+                # Only members of this newly created, inode-checked cgroup qualify.
+                owned={}
+                for pid in remaining:
+                    try:owned[pid]=identity(pid)
+                    except FileNotFoundError:pass
+                for sig,seconds in ((signal.SIGTERM,2),(signal.SIGKILL,2)):
+                    for pid,expected in owned.items():
+                        try:
+                            members={int(p) for f in self.cgroup.rglob('cgroup.procs') for p in f.read_text().split()}
+                            if pid in members and identity(pid)==expected:os.kill(pid,sig)
+                        except ProcessLookupError:pass
+                        except OSError as exc:errors.append(repr(exc))
+                    deadline=time.monotonic()+seconds
+                    while time.monotonic()<deadline:
+                        remaining=sorted({int(p) for f in self.cgroup.rglob('cgroup.procs') for p in f.read_text().split()})
+                        if not remaining:break
+                        time.sleep(.05)
+                    if not remaining:break
+                if not remaining:
+                    try:
+                        for group in sorted((p for p in self.cgroup.rglob('*') if p.is_dir()),key=lambda p:len(p.parts),reverse=True):group.rmdir()
+                        self.cgroup.rmdir()
+                    except OSError as exc:errors.append(repr(exc))
+        self.cleanup=dict(processes=remaining,errors=errors,credentials_removed=not self.credentials or not self.credentials.exists())
+        if not remaining and self.short_path and self.short_path.is_symlink():
+            if self.short_path.resolve()==self.output:self.short_path.unlink()
+            else:errors.append('owned runtime alias changed; retained')
+        write_json(self.output/'service-cleanup.json',self.cleanup)
+        return self.cleanup
+
+
+def owned_operation(function):
+    @functools.wraps(function)
+    async def call(self,*args,**kwargs):
+        if self.operation_depth.get():return await function(self,*args,**kwargs)
+        async with self.condition:
+            await self.condition.wait_for(lambda:not self.observing)
+            self.active_operations+=1
+        token=self.operation_depth.set(1)
+        try:return await function(self,*args,**kwargs)
+        finally:
+            self.operation_depth.reset(token)
+            async with self.condition:
+                self.active_operations-=1;self.condition.notify_all()
+    return call
+
+
+class CommandBackend:
+    def __init__(self,session,output):
+        self.session=session;self.output=Path(output);self.live={};self.snapshots={};self.counter=0
+        self.cli=session.target.get('cli',str(Path(session.target['idax_root'])/'build/cargo/release/aenv'))
+        self.kernel_releases=set();self.capabilities=[];self.observations=[];self.ksm_states=[]
+        self.owned_devices=set();self.max_live=0
+        self.condition=asyncio.Condition();self.active_operations=0;self.observing=False
+        self.operation_depth=contextvars.ContextVar('asb_operation_depth',default=0)
+        self.host_monitor=None
+        from sandbox_runtime_monitor import RuntimeMonitor as GuestMonitor
+        guest_output=self.output/'guest';guest_output.mkdir()
+        def cli(label,*args,timeout=1800):
+            value=subprocess.run([self.cli,*map(str,args)],env=self.session.env,capture_output=True,text=True,timeout=timeout)
+            if value.returncode:raise RuntimeError('guest monitor '+label+' failed: '+value.stderr[-1000:])
+            return value.stdout
+        self.guest_monitor=GuestMonitor(guest_output,cli,light=True,max_seconds=14400,
+            damon_observe=getattr(self.session,'kernel',{}).get('damon_supported',False))
+
+    @asynccontextmanager
+    async def observation_window(self):
+        async with self.condition:
+            await self.condition.wait_for(lambda:not self.observing)
+            self.observing=True
+            try:await self.condition.wait_for(lambda:self.active_operations==0)
+            except BaseException:
+                self.observing=False;self.condition.notify_all();raise
+        try:yield
+        finally:
+            async with self.condition:self.observing=False;self.condition.notify_all()
+
+    async def command(self,*args,check=True,timeout=1800):
+        process=await asyncio.create_subprocess_exec(self.cli,*map(str,args),env=self.session.env,
+            stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
+        try:
+            stdout,stderr=await asyncio.wait_for(process.communicate(),timeout)
+        except BaseException:
+            if process.returncode is None:process.kill()
+            await process.wait();raise
+        result=dict(exit_code=process.returncode,stdout=stdout.decode(errors='replace'),stderr=stderr.decode(errors='replace'))
+        if check and process.returncode:raise RuntimeError('aenv '+str(args[0])+' failed: '+result['stderr'][-2000:])
+        return result
+
+    @owned_operation
+    async def create(self,workload):
+        spec=workload['spec'];image=spec['image']
+        override=self.session.target.get('images',{}).get(spec['task_id'])
+        reference=override['reference'] if override else image['reference']
+        if override and override.get('source_digest')!=image['digest']:raise ValueError('image mapping source digest mismatch')
+        if '@sha256:' not in reference:
+            raise ValueError('runtime image requires a manifest digest; supply a pinned local images mapping')
+        result=await self.command('start','--cold','-d','--timeout','14400','--cpu','2','--memory',spec['memory_mib'],reference)
+        sid=result['stdout'].strip();uuid.UUID(sid)
+        self.live[sid]=workload
+        self.max_live=max(self.max_live,len(self.live))
+        try:
+            kernel=(await self.command('exec',sid,'--','uname','-r'))['stdout'].strip()
+            if not kernel.startswith(self.session.kernel['expected_release_prefix']):raise ValueError('guest kernel differs from profile')
+            self.kernel_releases.add(kernel)
+            await self.command('exec',sid,'--','mkdir','-p','/opt/asb-input','/probe/input','/probe/work')
+            for upload in workload.get('uploads',[]):await self.command('upload',sid,upload['source'],upload['destination'])
+            census=self.session.target.get('guest_census_helper')
+            if census:
+                census=verify_census_helper(self.session.target,self.session.kernel)
+                await self.command('upload',sid,census,'/opt/asb-input/agent_cache.py')
+            if workload.get('files'):
+                directory=self.output/('inputs-'+sid);directory.mkdir()
+                for name,content in workload['files'].items():
+                    if Path(name).name!=name:raise ValueError('unsafe replay filename')
+                    (directory/name).write_text(content)
+                bundle=directory.with_suffix('.tar')
+                with tarfile.open(bundle,'w') as archive:
+                    for path in sorted(directory.iterdir()):archive.add(path,arcname=path.name)
+                await self.command('upload',sid,bundle,'/opt/asb-input/replay.tar')
+                await self.command('exec',sid,'--','bash','-c','tar -C /probe/input -xf /opt/asb-input/replay.tar && rm /opt/asb-input/replay.tar')
+            for command in workload.get('bootstrap',[]):await self.command('exec',sid,'--','bash','-c',command)
+            parameters=self.session.profile['damon_parameters']
+            if parameters:
+                if not self.session.profile['damon']:raise ValueError('DAMON parameters require DAMON backend')
+                for name,value in parameters.items():
+                    if name not in ('min_age','quota_ms','quota_sz','wmarks_high','wmarks_mid','wmarks_low'):raise ValueError('unsupported DAMON parameter')
+                    await self.command('exec',sid,'--','sh','-c','printf %s '+shlex.quote(str(int(value)))+' > /sys/module/damon_reclaim/parameters/'+name)
+                await self.command('exec',sid,'--','sh','-c','printf Y > /sys/module/damon_reclaim/parameters/commit_inputs')
+            probe='''# ASB_CAPABILITIES
+import json
+from pathlib import Path
+p=Path('/sys/module/damon_reclaim/parameters/enabled');worker=p.with_name('kdamond_pid')
+print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().strip() if p.is_file() else 'N',
+    kdamond_pid=int(worker.read_text()) if worker.is_file() else -1,
+    has_asb_pagecache=Path('/proc/asb_pagecache').exists(),has_kcore=Path('/proc/kcore').exists())))
+'''
+            capabilities=json.loads((await self.command('exec',sid,'--','python3','-c',probe))['stdout'])
+            enabled=capabilities['damon_enabled']
+            if enabled!=('Y' if self.session.profile['damon'] else 'N'):raise ValueError('guest DAMON state mismatch')
+            if (capabilities['kdamond_pid']>0)!=(enabled=='Y'):raise ValueError('guest DAMON worker state mismatch')
+            if 'IDAX_SHORT_READ_MAX' in self.session.profile['env']:
+                result=await self.command('exec',sid,'--','sh','-c',
+                    'cat /sys/module/native_cache/parameters/short_read /sys/module/native_cache/parameters/short_read_max',check=False)
+                expected=['Y',str(int(self.session.profile['env']['IDAX_SHORT_READ_MAX']))]
+                if result['exit_code'] or result['stdout'].split()!=expected:
+                    raise ValueError('Guest lacks the requested short-read knob; apply patches/idax-short-read-max.patch and rebuild/attest the Guest kernel')
+                capabilities['short_read_max']=int(expected[1]);capabilities['short_read_enabled']=True
+            self.capabilities.append(dict(sandbox_id=sid,guest_kernel_release=kernel,**capabilities))
+            await owned_blocking(self.guest_monitor.start,sid,sid,'ready')
+            self.remember_devices(sid);return sid
+        except BaseException:
+            await self.delete(sid);raise
+
+    @owned_operation
+    async def exec(self,sid,step):
+        if sid not in self.live:raise ValueError('exec outside owned sandbox')
+        if self.host_monitor:self.host_monitor.sample('before_tool:'+sid)
+        # Guest child CPU excludes the controller and contains all command descendants.
+        program='''import json,os,resource,subprocess,time
+s=STEP
+for name in s.get('unset_env',[]):os.environ.pop(name,None)
+os.environ.update(s.get('env',{}))
+a=resource.getrusage(resource.RUSAGE_CHILDREN);t=time.monotonic_ns()
+argv=['bash']+(['-o','pipefail'] if s.get('pipefail',True) else [])+['-c',s['command']]
+p=subprocess.run(argv,cwd=s.get('cwd'),capture_output=True,text=True)
+b=resource.getrusage(resource.RUSAGE_CHILDREN)
+r=dict(exit_code=p.returncode,stdout=p.stdout,stderr=p.stderr,tool_wall_ns=time.monotonic_ns()-t,guest_tool_cpu_s=b.ru_utime+b.ru_stime-a.ru_utime-a.ru_stime)
+for line in p.stdout.splitlines():
+ if line.startswith('ASB_RESULT='):r['validation']=json.loads(line.split('=',1)[1])
+print(json.dumps(r))
+'''.replace('STEP',repr(step),1)
+        raw=await self.command('exec',sid,'--','python3','-c',program,timeout=step.get('timeout',1800))
+        value=json.loads(raw['stdout']);self.counter+=1
+        if self.host_monitor:self.host_monitor.sample('after_tool:'+sid)
+        write_json(self.output/f'tool-{self.counter:06}.json',dict(sandbox_id=sid,step=step,value=value))
+        return value
+
+    @owned_operation
+    async def snapshot(self,sid):
+        if sid not in self.live:raise ValueError('snapshot outside owned sandbox')
+        await owned_blocking(self.guest_monitor.stop,sid)
+        try:value=await self.command('snapshot','create',sid)
+        except BaseException as error:
+            try:await owned_blocking(self.guest_monitor.start,sid,sid,'after_snapshot')
+            except BaseException as restart:error.add_note('guest monitor restart failed: '+repr(restart))
+            raise
+        else:await owned_blocking(self.guest_monitor.start,sid,sid,'after_snapshot')
+        match=re.search(r'^Created snapshot (\S+)',value['stdout'],re.MULTILINE)
+        if not match:raise ValueError('snapshot ID missing from CLI response')
+        snap=match[1];self.snapshots[snap]=self.live[sid];return snap
+
+    @owned_operation
+    async def fork(self,snapshot):
+        if snapshot not in self.snapshots:raise ValueError('fork outside owned snapshot')
+        value=await self.command('start','-d','--timeout','14400',snapshot)
+        sid=value['stdout'].strip();uuid.UUID(sid);self.live[sid]=self.snapshots[snapshot]
+        self.max_live=max(self.max_live,len(self.live))
+        try:
+            await owned_blocking(self.guest_monitor.start,sid,sid,'fork_ready')
+            self.remember_devices(sid)
+        except BaseException:
+            await self.delete(sid);raise
+        return sid
+
+    def remember_devices(self,sid):
+        for path in Path(self.session.config['home_path']).rglob('ublk.json'):
+            value=json.loads(path.read_text())
+            if value.get('device'):self.owned_devices.add(value['device'])
+        if getattr(self.session,'binding',None):
+            from host_prefix_compare import drives_for_vm
+            vm=self.session.binding.resolve(sid)
+            self.ksm_states.append(dict(sandbox_id=sid,pid=vm['pid'],
+                **ksm_process_state(vm['pid'],self.session.profile['ksm'],self.session.binding.proc_root)))
+            for drive in drives_for_vm(vm):
+                if drive['block_device']:
+                    path=Path(drive['path']).resolve()
+                    if path.name.startswith('ublkb'):self.owned_devices.add(str(path))
+        write_json(self.output/'owned-devices.json',sorted(self.owned_devices))
+
+    @owned_operation
+    async def delete(self,sid):
+        if sid not in self.live:raise ValueError('delete outside owned sandbox')
+        try:
+            if sid in self.guest_monitor.active:await owned_blocking(self.guest_monitor.stop,sid)
+            if self.host_monitor:self.host_monitor.sample('before_delete:'+sid)
+        finally:
+            await self.command('delete',sid);del self.live[sid]
+
+    @owned_operation
+    async def delete_snapshot(self,snapshot):
+        if snapshot not in self.snapshots:raise ValueError('delete outside owned snapshot')
+        # AgentENV exposes snapshot repository deletion through its template API.
+        await self.command('template','delete',snapshot);del self.snapshots[snapshot]
+
+    async def calibrate(self,label):
+        active=[sid for sid in self.live if sid in self.guest_monitor.active]
+        try:
+            for sid in active:await owned_blocking(self.guest_monitor.stop,sid,'calibration')
+            return await self._calibrate(label)
+        finally:
+            for sid in active:
+                if sid in self.live:await owned_blocking(self.guest_monitor.start,sid,sid,'after_calibration')
+
+    async def _calibrate(self,label):
+        from host_backing_pfn_batch import parallel_calibration
+        vms={sid:self.session.binding.resolve(sid) for sid in self.live}
+        paused=[];censuses={};mappings={}
+        def vm_api(vm,method,path,body=None):
+            connection=UnixHTTP(vm['api_socket'])
+            try:
+                connection.request(method,path,None if body is None else json.dumps(body),headers={'Content-Type':'application/json'})
+                response=connection.getresponse();data=response.read()
+                if response.status not in (200,204):raise RuntimeError('Firecracker calibration API failed')
+                return json.loads(data) if data else None
+            finally:connection.close()
+        if self.session.target.get('guest_census_helper'):
+            for sid,vm in vms.items():
+                result=await self.command('exec',sid,'--','python3','-c','import sys,json;sys.path.insert(0,"/opt/asb-input");from agent_cache import census;print(json.dumps(census()))')
+                censuses[sid]=json.loads(result['stdout'])
+                mappings[sid]=vm_api(vm,'GET','/vm/guest-memory-regions')
+        root=Path(self.session.config['home_path']);configs=[]
+        for name in ('image.json','mem_image.json'):
+            for path in root.rglob(name):
+                value=json.loads(path.read_text())
+                if isinstance(value,dict) and ('nativeIndex' in value or isinstance(value.get('lowers'),list)):configs.append(path)
+        # Committed snapshots need not have a materialized mem_image.json until
+        # their first restore. Their catalog still names every retained RAM layer.
+        configs.extend(p for p in root.glob('**/catalog/records/*.json') if json.loads(p.read_text()).get('committed') is not None)
+        configs=sorted(set(configs))
+        def pause():
+            for vm in vms.values():
+                vm_api(vm,'PATCH','/vm',dict(state='Paused'));paused.append(vm)
+        def resume():
+            failures=[]
+            for vm in reversed(paused):
+                try:vm_api(vm,'PATCH','/vm',dict(state='Resumed'))
+                except Exception as exc:failures.append(repr(exc))
+            if failures:raise RuntimeError('VM resume failed: '+str(failures))
+        def guest_pages():
+            if not self.session.target.get('guest_census_helper'):return None
+            from vmm_page_evidence import guest_file_pfn_set
+            pages=set()
+            for sid,vm in vms.items():
+                pages.update(guest_file_pfn_set(vm['pid'],censuses[sid]['regular_file_ranges'],mappings[sid],self.live[sid]['spec']['memory_mib']))
+            return pages
+        result=await owned_blocking(parallel_calibration,self.session.binding,configs,
+            self.output/('pfn-'+label),guest_file_pfns=guest_pages,pause=pause,resume=resume)
+        # Large raw guest ranges stay in the ignored per-observation artifact.
+        write_json(self.output/('pfn-'+label)/'guest-census.json',censuses)
+        result['guest_census_file']='pfn-'+label+'/guest-census.json'
+        self.observations.append(dict(label=label,**result));return result
+
+
+class RuntimeMonitor(MonitorPolicy):
+    def __init__(self,profile,backend):
+        super().__init__(profile);self.backend=backend
+
+    async def milestone(self,label):
+        from monitor_profiles import is_milestone
+        if self.profile=='light' or not is_milestone(label) or label in self.seen:return None
+        self.seen.add(label);start=time.monotonic_ns()
+        async with self.backend.observation_window():
+            collection_started=time.monotonic_ns()
+            value=await self.backend.calibrate(label)
+            receipt=dict(label=label,calibration=value,monitor_pause_ns=value['monitor_pause_ns'])
+            if self.profile=='audit':
+                from page_chain_audit import collect
+                evidence=await collect(self.backend,self.backend.output/('audit-'+label)/'pages')
+                receipt['audit']=collect_audit(self.backend.session.config['home_path'],self.backend.output/('audit-'+label),page_evidence=evidence)
+                receipt['monitor_pause_ns']+=evidence['monitor_pause_ns']
+            receipt['observer_ns']=time.monotonic_ns()-collection_started
+        receipt['observation_blocked_ns']=time.monotonic_ns()-start
+        self.records.append(receipt);return receipt
+
+
+def prefault_readback(path,budget):
+    rows=[json.loads(line) for line in Path(path).read_text().splitlines()]
+    rows=[row for row in rows if row.get('event')=='child_restore_windows']
+    if not rows or any(row.get('budget_bytes')!=budget or
+            type(row.get('prefault_bytes')) is not int or not 0<=row['prefault_bytes']<=budget for row in rows):
+        raise ValueError('restore prefault budget readback mismatch or missing restore evidence')
+    return [dict(budget_bytes=row['budget_bytes'],prefault_bytes=row['prefault_bytes']) for row in rows]
+
+
+async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None):
+    profile=get_profile(case['backend'],ksm=case.get('ksm',target.get('ksm_policy','default')),
+                        damon=case.get('damon',target.get('damon_parameters') if case['backend']=='overlaybd-damon' else None))
+    profile['env'].update(case.get('env',{}))
+    kernel=load_kernel_profile(target['kernel_profile']);output=Path(output);output.mkdir(parents=True,exist_ok=True)
+    if case.get('monitor_profile')=='audit' or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
+        profile['env']['IDAX_FORK_TIMELINE']=str(output.resolve()/'fork-timeline.jsonl')
+    if case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax':
+        profile['env']['IDAX_NATIVE_GC_TRACE']=str(output.resolve()/'native-runtime-gc.jsonl')
+    write_json(output/'request.json',dict(case=case,workload=workload,plan=plan))
+    members=[g['workload'] for g in plan['groups']] if plan['mode']=='cluster-mix' else [workload]
+    identities=[dict(w['spec'],input_digest=w.get('input_digest'),trace_normalization=w.get('trace_normalization')) for w in members]
+    memory_tiers={w['memory_mib'] for w in identities};branch_types={w['branch_type'] for w in identities}
+    verify_kernel_artifact(kernel)
+    session=ServiceSession(target,profile,kernel,output);monitor=None;backend=None
+    result=dict(status='FAIL');cap=None
+    loop=asyncio.get_running_loop();previous_term=signal.getsignal(signal.SIGTERM)
+    loop.add_signal_handler(signal.SIGTERM,asyncio.current_task().cancel)
+    try:
+        with writer_lock(),ksm_lease(profile) as saved_ksm:
+            write_json(output/'host-settings-before.json',dict(ksm=saved_ksm))
+            if target.get('drop_host_caches',True):
+                os.sync();Path('/proc/sys/vm/drop_caches').write_text('3\n')
+            settings={Path(p):v for p,v in target.get('cpu_frequency_settings',{}).items()}
+            with parameter_lease(settings) as saved_frequency:
+                write_json(output/'host-settings-before.json',dict(ksm=saved_ksm,cpu_frequency=saved_frequency))
+                session.start()
+                if memory_cap_gib is not None:
+                    from host_density import MemoryCap
+                    cap=MemoryCap(session.cgroup,memory_cap_gib,disable_swap=True);cap.__enter__()
+                backend=CommandBackend(session,output)
+                monitor=CgroupMonitor(session.binding,output/'monitor',include_ksmd=profile['ksm'])
+                backend.host_monitor=monitor
+                policy=RuntimeMonitor(case.get('monitor_profile','calibrated'),backend)
+                engine=RolloutEngine(backend,think_time=case.get('think_time','none'),monitor=policy,
+                                     retire_on_finish=plan.get('retire_on_finish',True))
+                if plan.get('convergence_seconds') is not None:
+                    from run_sensitivity_and_isolation import convergence_series
+                    from host_sandbox_monitor import cpu_snapshot
+                    def sample():
+                        cpu=cpu_snapshot(session.cgroup,include_ksmd=True)
+                        ticks=sum(p['ticks'] for p in cpu['processes'].values() if p['category']=='ksmd')
+                        return dict(memory_current=int((session.cgroup/'memory.current').read_text()),
+                                    ksmd_cpu_usec=ticks*1e6/cpu['clock_ticks'],pages_sharing=int(Path('/sys/kernel/mm/ksm/pages_sharing').read_text()))
+                    async def hold():
+                        backend.convergence=await convergence_series(sample,seconds=plan['convergence_seconds'])
+                    engine.before_cleanup=hold
+                task=asyncio.create_task(engine.run(workload,plan))
+                try:
+                    while not task.done():
+                        if shutil.disk_usage(output).free<=RESERVE_BYTES:
+                            task.cancel();raise RuntimeError('20 GiB host reserve reached during rollout')
+                        await asyncio.wait({task},timeout=.25)
+                    result=await task
+                finally:
+                    if not task.done():task.cancel()
+                    await asyncio.gather(task,return_exceptions=True)
+                result.update(monitor.stop());monitor=None
+                result.update(backend=case['backend'],workload=case.get('workload',','.join(w['task_id'] for w in identities)),
+                    workloads=identities,memory_mib=next(iter(memory_tiers)) if len(memory_tiers)==1 else None,
+                    branch_type=next(iter(branch_types)) if len(branch_types)==1 else 'mixed',
+                    image=workload['spec']['image'] if len(identities)==1 else {},input_digest=workload.get('input_digest') if len(identities)==1 else None,
+                    guest_kernel_release=next(iter(backend.kernel_releases)) if len(backend.kernel_releases)==1 else None,
+                    guest_kernel_sha256=kernel['sha256'],
+                    body_direct_io=True,durable_flush=True,monitor_profile=case.get('monitor_profile','calibrated'),
+                    observations=backend.observations,guest_capabilities=backend.capabilities)
+                result['vmm_ksm_states']=backend.ksm_states
+                result['monitor_records']=policy.records
+                result['observer_elapsed_ns']=sum(r['observer_ns'] for r in policy.records)
+                result['elapsed_excluding_observer_ns']=max(0,result['elapsed_ns']-result['observer_elapsed_ns'])
+                result['ksm_policy']=profile['ksm_policy'];result['backend_profile']=profile
+                result['peak_live']=backend.max_live
+                result['convergence']=getattr(backend,'convergence',[])
+                if result['status']=='PASS' and 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
+                    result['parameter_readback']=prefault_readback(output/'fork-timeline.jsonl',int(profile['env']['IDAX_RESTORE_PREFAULT_BYTES']))
+    except (Exception,asyncio.CancelledError) as exc:result.update(status='FAIL',error=repr(exc))
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM);signal.signal(signal.SIGTERM,previous_term)
+        if monitor:
+            try:result.update(monitor.stop())
+            except Exception as exc:result['monitor_error']=repr(exc)
+        if cap:
+            try:
+                result['memory_events']=cap.events_delta()
+                result['memory_limits']={name:(cap.group/name).read_text().strip() for name in ('memory.max','memory.swap.max')}
+            except Exception as exc:result.update(status='FAIL',memory_events_error=repr(exc))
+            finally:
+                try:cap.__exit__(None,None,None)
+                except Exception as exc:result.update(status='FAIL',memory_restore_error=repr(exc))
+        result['service_cleanup']=session.close()
+        result['service_cleanup']['ublk']=[p for p in (backend.owned_devices if backend else []) if Path(p).exists()]
+        result['service_cleanup']['source_fds']=[] if not result['service_cleanup']['processes'] else None
+        result['service_cleanup']['unreleased_sandbox_handles']=list(backend.live) if backend else []
+        unexpected=[]
+        for pid in result['service_cleanup']['processes']:
+            try:
+                if Path('/proc',str(pid),'comm').read_text().strip()=='firecracker':unexpected.append(pid)
+            except FileNotFoundError:pass
+        result['service_cleanup']['unexpected_vms']=unexpected
+        result['service_cleanup']['verified']=not any(result['service_cleanup'].get(k) for k in ('processes','ublk','unexpected_vms','errors'))
+        if not result['service_cleanup']['verified']:result['status']='FAIL'
+        write_json(output/'result.json',result)
+    return result

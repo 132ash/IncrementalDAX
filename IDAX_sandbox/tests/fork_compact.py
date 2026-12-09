@@ -14,6 +14,33 @@ from observe import backing_files
 
 
 class CaptureTests(unittest.TestCase):
+    def test_static_capture_flushes_without_sealing_or_handoff_and_forks_private_upper(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);b=broker.Broker.__new__(broker.Broker)
+            b.work=root;b.device=root/'device';b.config=dict(size=4096)
+            b.bindings=[];b.binding_generations={};b.native_dir=root/'native';b.native_dir.mkdir()
+            for name in ('data','index'):(b.native_dir/name).write_bytes(name.encode())
+            (b.native_dir/'image.json').write_text(json.dumps(dict(upper={k:str(b.native_dir/k) for k in ('data','index')})))
+            b.last_root=root/'root.json';b.last_root.write_text('{"sources":[],"nodes":[],"generation":1}')
+            b.connect=lambda:None;b.fault=lambda _:None;b.root=lambda:{}
+            b.retire_bindings=lambda:dict(retired_bindings_released=0,pinned_retired_bindings=[])
+            calls=[]
+            def native(op):calls.append(op);return {},[]
+            b.call_native=native
+            class Guest:
+                def call(self,op,**_):calls.append(op);return {}
+            b.guest=Guest()
+            with patch.dict(os.environ,IDAX_INCREMENTAL_SEAL='off',IDAX_CAPTURE_HANDOFF='on',IDAX_FORK_TIMELINE=''),patch.object(broker,'command',return_value={}):
+                value=b.capture(root/'capture')
+            self.assertIn('flush',calls);self.assertNotIn('checkpoint',calls);self.assertNotIn('handoff',calls)
+            self.assertFalse(value['handoff_enabled']);self.assertFalse(value['incremental_seal'])
+            saved=json.loads(Path(value['metadata']).read_text())
+            (b.native_dir/'data').write_bytes(b'parent changed')
+            self.assertEqual(Path(saved['private_upper']['data']).read_bytes(),b'data')
+            child=root/'child';child.mkdir()
+            copied=broker.copy_private_upper(saved['private_upper'],child)
+            self.assertNotEqual(Path(copied['data']).stat().st_ino,Path(saved['private_upper']['data']).stat().st_ino)
+
     def test_observer_distinguishes_stale_restore_input_from_live_root(self):
         with tempfile.TemporaryDirectory() as temp:
             work=Path(temp);native=work/'native';native.mkdir()

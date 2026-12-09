@@ -1,4 +1,5 @@
 //! Internal native runtime. SandboxBackend and the external HTTP/CLI stay intact.
+use super::broker::static_upper;
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -381,6 +382,13 @@ pub(crate) fn validate_bundle(metadata: &Path) -> Result<PathBuf> {
         source_file(row)?;
     }
     let image = json_path(&value, "image")?;
+    if let Some(upper) = value.get("private_upper") {
+        ensure!(read_json(&image)?["upper"] == *upper, "private upper/image mismatch");
+        for key in ["data", "index"] {
+            let st = json_path(upper, key)?.metadata()?;
+            ensure!(st.is_file() && st.permissions().mode() & 0o222 == 0, "snapshot private upper must be read-only");
+        }
+    }
     ensure!(
         json_path(&read_json(&image)?, "nativeIndex")? == json_path(&value, "root")?,
         "IDAX image/root mismatch"
@@ -405,6 +413,7 @@ pub(crate) fn publish_bundle(metadata: &Path, destination: &Path) -> Result<Path
     let mut value = read_json(metadata)?;
     let mut root = read_json(&json_path(&value, "root")?)?;
     std::fs::create_dir_all(destination)?;
+    let destination = std::fs::canonicalize(destination)?;
     let mut links = BTreeMap::new();
     for row in value["bindings"].as_array_mut().context("IDAX bindings")? {
         let source = json_path(row, "path")?;
@@ -446,10 +455,15 @@ pub(crate) fn publish_bundle(metadata: &Path, destination: &Path) -> Result<Path
     let output = destination.join("idax.json");
     value["root"] = json!(root_path);
     value["image"] = json!(image);
+    let upper = if let Some(upper) = value.get("private_upper") {
+        let copied = static_upper::copy_upper(upper, &destination)?;
+        value["private_upper"] = copied.clone();
+        copied
+    } else { json!({}) };
     durable_json(&root_path, &root)?;
     durable_json(
         &image,
-        &json!({"lowers":[],"upper":{},"nativeIndex":root_path,"idaxMetadata":output}),
+        &json!({"lowers":[],"upper":upper,"nativeIndex":root_path,"idaxMetadata":output}),
     )?;
     durable_json(&output, &value)?;
     validate_bundle(&output)?;
@@ -480,6 +494,13 @@ fn lease_files(configs: &[PathBuf]) -> Result<Vec<File>> {
                 files.push(file);
                 for row in bundle["bindings"].as_array().context("IDAX bindings")? {
                     files.push(source_file(row)?);
+                }
+                if let Some(upper) = bundle.get("private_upper") {
+                    for key in ["data", "index"] {
+                        let file = File::open(json_path(upper, key)?)?;
+                        lease(&file)?;
+                        files.push(file);
+                    }
                 }
             }
         }

@@ -1,0 +1,23 @@
+{
+  "task_id": "reshard-c4-data",
+  "category": "data-io",
+  "tier": 1,
+  "image": {
+    "reference": "docker.io/alexgshaw/reshard-c4-data@sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "digest_type": "manifest"
+  },
+  "memory_mib": 8192,
+  "branch_type": "same_path_fanout",
+  "setup_checkpoint_step": 0,
+  "incremental_layer_profile": [],
+  "validator": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "Original 9898-file sample roundtrip, shard constraints, structure comparison and syntax check; no official hidden verifier"
+  },
+  "adapter": {
+    "kind": "external-trace",
+    "config": "configs/external-c4-light.json"
+  }
+}

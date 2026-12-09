@@ -20,3 +20,11 @@ __pycache__/
 # Slides and generated document exports are local artifacts.
 *.pptx
 *.pdf
+
+# Local evaluation payloads and kernel-check raw runs.
+.artifacts/
+/evaluation/AgentSandboxBench/.cache/
+/evaluation/AgentSandboxBench/runtime/
+/evaluation/AgentSandboxBench/results/
+/evaluation/AgentSandboxBench/disk-guard.jsonl
+/IDAX_sandbox/improvements/IDAX_kernel_check/experiment/runs/

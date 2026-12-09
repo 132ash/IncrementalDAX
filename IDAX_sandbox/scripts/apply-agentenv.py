@@ -191,7 +191,7 @@ def main():
     shutil.copy2(ROOT/'src/agentenv/idax.rs',TREE/base/'idax.rs')
     shutil.copy2(ROOT/'src/agentenv/native_gc.rs',TREE/base/'native_gc.rs')
     shutil.copy2(ROOT/'src/agentenv/fork_timing.rs',TREE/base/'fork_timing.rs')
-    for name in ('broker.rs','broker_io.rs','broker_capture.rs','broker_tests.rs'):
+    for name in ('broker.rs','broker_io.rs','broker_capture.rs','broker_tests.rs','static_upper.rs'):
         shutil.copy2(ROOT/'src/agentenv'/name,TREE/base/name)
     (ROOT/'patches/agentenv.patch').write_text(''.join(patches))
 

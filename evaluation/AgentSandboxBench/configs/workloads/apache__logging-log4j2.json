@@ -1,0 +1,33 @@
+{
+  "task_id": "apache__logging-log4j2",
+  "category": "env-build",
+  "tier": 1,
+  "image": {
+    "reference": "localhost/asbp-log4j2:204d8251295d",
+    "digest": "sha256:9c6aca2ed1f81bbe68f2119af7e4b16d576e0686540ff0c5a0c57081061dbd5d",
+    "digest_type": "config"
+  },
+  "memory_mib": 8192,
+  "branch_type": "setup_prefix_grpo",
+  "setup_checkpoint_step": 1,
+  "incremental_layer_profile": [
+    "/opt/asb-work/jdk",
+    "/opt/asb-work/maven-repo",
+    "/opt/asb-work/project/target"
+  ],
+  "validator": {
+    "kind": "jvm",
+    "exit_code": 0,
+    "scope": "offline Maven Surefire tests, Java 17"
+  },
+  "adapter": {
+    "kind": "incremental",
+    "assets": [
+      "jdk.tar",
+      "maven.tar",
+      "maven-repo.tar",
+      "project.tar"
+    ],
+    "recorded_config": "configs/external-apache__logging-log4j2-measured.json"
+  }
+}

@@ -22,6 +22,13 @@
 ```text
 docs/
 ├── README.md                                  # 本页：项目总览、核心收益速览与阅读导航
+├── vs-agentenv/                               # ★【论文写作与全栈对比专刊】相对原版 AgentENV 的逐层设计与流程详解
+│   ├── README.md                              # 总览：六层差异速查表、主要机制 vs 次要优化分界原则
+│   ├── 01-architecture-diff.md                # 1. 自顶向下全栈架构对比（两张完整架构图 + 六层 Diff + 内存布局）
+│   ├── 02-lifecycle-flows.md                  # 2. 全生命周期端到端流程图对比（Start / Read / Write / Fork / GC）
+│   ├── 03-primary-mechanisms.md               # 3. 四大主要核心机制详述（论文 §3 System Design 主体）
+│   ├── 04-secondary-optimizations-and-tradeoffs.md # 4. 四项次要工程优化、4 项实证否决方案与设计权衡（论文 §4 & §6）
+│   └── 05-paper-writing-blueprint.md          # 5. 论文 §1–§6 写作蓝图、审稿人拷问应答与全量实验证据索引
 ├── design/                                    # 【第一部分】系统设计（论文式结构，由浅入深）
 │   ├── README.md                              # 设计部分导读与逻辑主线
 │   ├── 00-story-and-key-ideas.md              # ★ 核心思路全景（观察 → 核心思想 → 三大机制挑战与解法 → 权衡与边界 → 实验结果）
@@ -45,7 +52,9 @@ docs/
 
 ### 按角色推荐阅读路径
 
-- **初次接触项目 / 10 分钟抓住核心挑战、解法与最新结果（推荐首读）**：
+- **准备写论文 / 自顶向下与原版 AgentENV 逐层对齐（强烈推荐）**：
+  按顺序通读 [vs-agentenv/](vs-agentenv/README.md) 全部 5 篇（架构对比 → 全生命周期流程图 → 四大主要机制 → 次要工程优化与权衡 → 论文 §1–§6 写作蓝图与证据总表）。
+- **初次接触项目 / 10 分钟抓住核心挑战、解法与最新结果**：
   [★ 核心思路全景（RASK 论文式导读）](design/00-story-and-key-ideas.md) → [7. 完整实验结果](design/07-evaluation-results.md)
 - **深入理解系统设计与论文写作素材**：
   按顺序通读 [design/](design/README.md) 全部 7 章（从动机到局限，完整对应论文的 Motivation → Design → Implementation → Evaluation）。

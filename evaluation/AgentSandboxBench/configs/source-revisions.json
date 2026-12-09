@@ -1,0 +1,13 @@
+{
+  "AgentENV": {
+    "url": "https://github.com/kvcache-ai/AgentENV.git",
+    "commit": "2f48c9c78ec58e4d73c49aa07cb81d984a4a4184"
+  },
+  "IncrementalDAX_moti": {
+    "url": "https://github.com/132ash/IncrementalDAX_moti.git",
+    "commit": "a9bc7deadb68a6e24b7242eab343dfedf953ea38",
+    "submodules": {
+      "baselines/AgentENV": "6c67f92afb8e697bd4d5eb1715864119c1e10c5d"
+    }
+  }
+}

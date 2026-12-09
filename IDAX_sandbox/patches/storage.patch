@@ -229,7 +229,19 @@
                  for stream in listener.incoming() {
                      let mut stream = stream?;
                      let mut line = String::new();
-@@ -1080,3 +1101,7 @@
+@@ -418,6 +439,11 @@
+                             Some("block-root") => runtime.block_on(async {
+                                 let _guard = target.barrier.write().await;
+                                 sources::block_root(&target.image, &request).await
++                            }),
++                            Some("flush") => runtime.block_on(async {
++                                let _guard = target.barrier.write().await;
++                                target.image.sync().await?;
++                                Ok(json!({"private_upper_flushed":true,"incremental_seal":false}).into())
+                             }),
+                             Some("checkpoint") => runtime.block_on(async {
+                                 let _guard = target.barrier.write().await;
+@@ -1080,3 +1106,7 @@
              })
      }
  }

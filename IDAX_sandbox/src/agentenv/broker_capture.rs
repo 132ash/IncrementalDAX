@@ -190,7 +190,9 @@ impl Broker {
         }
         self.fault("seal")?;
         let tick = Instant::now();
-        let sealed = self.native("checkpoint", json!({}))?.0;
+        let incremental = enabled("IDAX_INCREMENTAL_SEAL", true)?;
+        let sealed = self.native(if incremental { "checkpoint" } else { "flush" }, json!({}))?.0;
+        detail["incremental_seal"] = json!(incremental);
         detail["native_checkpoint_ns"] = json!(ns(tick));
         let tick = Instant::now();
         let root = self.root()?;
@@ -200,7 +202,7 @@ impl Broker {
         detail["guest_root_ns"] = json!(ns(tick));
         self.fault("root")?;
         let rooted = Instant::now();
-        let handoff = enabled("IDAX_CAPTURE_HANDOFF", true)?;
+        let handoff = incremental && enabled("IDAX_CAPTURE_HANDOFF", true)?;
         let batch = enabled("IDAX_HANDOFF_BATCH", true)?;
         for key in [
             "ranges_vsock_ns",
@@ -244,6 +246,7 @@ impl Broker {
         let publish_started = Instant::now();
         let bundle = destination.join("idax");
         fs::create_dir(&bundle)?;
+        let bundle = fs::canonicalize(bundle)?;
         let mut links = BTreeMap::new();
         let mut bindings = self.bindings.clone();
         for b in &mut bindings {
@@ -281,11 +284,18 @@ impl Broker {
         let mut metadata = json!({"version":1,"root":root_path,"bindings":bindings,"tx":self.tx,
             "binding_generations":self.binding_generations,"image":image,"image_bytes":self.config.size,
             "sealed":sealed,"reuse_probe":reuse_result,"metrics":detail});
+        let upper = if incremental { json!({}) } else {
+            let config = read_json(&self.native_dir.join("image.json"))?;
+            ensure!(rows(&root, "sources")?.iter().skip(1).all(Value::is_null), "Static-DAX permits only base source slot 0");
+            let upper = static_upper::copy_upper(&config["upper"], &bundle)?;
+            metadata["private_upper"] = upper.clone();
+            upper
+        };
         publish_json(&[
             (root_path.clone(), root),
             (
                 image.clone(),
-                json!({"lowers":[],"upper":{},"nativeIndex":root_path,"idaxMetadata":output}),
+                json!({"lowers":[],"upper":upper,"nativeIndex":root_path,"idaxMetadata":output}),
             ),
             (output.clone(), metadata.clone()),
         ])?;

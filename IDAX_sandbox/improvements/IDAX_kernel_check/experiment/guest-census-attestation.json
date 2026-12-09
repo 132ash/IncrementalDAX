@@ -1,0 +1,58 @@
+{
+  "kernelrelease": "6.19.9-idax-asb-guest",
+  "vmlinux_sha256": "125992f97999997b6140ec60b073c6badbea490c85137be684c50dd566c36f53",
+  "config_sha256": "9232cbbb798ebda1867c602ccb9358abdb3eca1884cb34166526a65d3cbe7694",
+  "helper_path": "idaxfs/benchmarks/support/agent_cache.py",
+  "helper_sha256": "2b1f29b7663bcc469510da95ee5c3a0aa01174af94093390ee686be078a76e5d",
+  "measured": {
+    "sizeof_page": 64,
+    "page_mapping": 24,
+    "address_space_host": 0,
+    "inode_i_mode": 0,
+    "KPF_LRU": 5,
+    "KPF_ANON": 12,
+    "KPF_SWAPBACKED": 14,
+    "KPF_COMPOUND_TAIL": 16
+  },
+  "required_config": {
+    "CONFIG_PROC_KCORE": "y",
+    "CONFIG_PROC_PAGE_MONITOR": "y",
+    "CONFIG_KALLSYMS": "y",
+    "CONFIG_DAMON": "y"
+  },
+  "vmemmap_base": "ffffffff82508210 D vmemmap_base",
+  "checked_at": "2026-12-10T00:26:19.586122+08:00",
+  "method": "External Kbuild layout.o against existing Guest build; objcopy .asb_layout <8Q; nm vmlinux; no kernel rebuild",
+  "probe_source_sha256": "52a338a8ea95d6f2309a903d387f76b8c460c79001a7522a2342f261528eac7e",
+  "invocation": "python3 -B IDAX_sandbox/improvements/IDAX_kernel_check/experiment/verify_guest_census_layout.py",
+  "live_validation": {
+    "status": "PASS",
+    "guest_kernelrelease": "6.19.9-idax-asb-guest",
+    "file_bytes": 4194304,
+    "checks": [
+      {
+        "label": "after_fork_ready",
+        "regular_pages": 10050,
+        "file_pages": 1024,
+        "host_pfn_intersection": 1024,
+        "file_cache_pfn_bytes": 4172906496,
+        "census_ns": 192314539
+      },
+      {
+        "label": "all_done",
+        "regular_pages": 10278,
+        "file_pages": 1024,
+        "host_pfn_intersection": 1024,
+        "file_cache_pfn_bytes": 4173840384,
+        "census_ns": 192958900
+      }
+    ],
+    "proc_readability": [
+      "/proc/kcore",
+      "/proc/kpageflags",
+      "/proc/kallsyms"
+    ],
+    "cleanup_verified": true,
+    "raw_artifacts": "evaluation/AgentSandboxBench/.artifacts/kernel-check/census-attempt-05"
+  }
+}

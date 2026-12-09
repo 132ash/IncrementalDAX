@@ -1,0 +1,26 @@
+{
+  "task_id": "prettier__prettier-6604",
+  "category": "swe",
+  "tier": 1,
+  "image": {
+    "reference": "ghcr.io/timesler/swe-polybench.eval.x86_64.prettier__prettier-6604@sha256:8159d38fcbd6d5f09402d93d3e15cf2a891058ddd835a224f1d6b3357a87cc94",
+    "digest": "sha256:8159d38fcbd6d5f09402d93d3e15cf2a891058ddd835a224f1d6b3357a87cc94",
+    "digest_type": "manifest"
+  },
+  "memory_mib": 4096,
+  "branch_type": "divergent_sampled",
+  "setup_checkpoint_step": 2,
+  "incremental_layer_profile": [
+    "/testbed"
+  ],
+  "validator": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "sampled exit vector and task-specific patch/test oracle"
+  },
+  "adapter": {
+    "kind": "swe-trace",
+    "config": "configs/prettier6604-backbone.json",
+    "recorded_source_image": "mixfs/prettier-6604:exp2"
+  }
+}

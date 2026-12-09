@@ -29,7 +29,7 @@ SUFFIXES = (
 def excluded(path):
     """Return the publication exclusion reason for a project repository path."""
     parts = path.split("/")
-    if any(p in {".aws", ".agents", ".codex", "__pycache__", "raw", "diagnostics"} for p in parts):
+    if any(p in {".aws", ".agents", ".codex", ".artifacts", ".cache", "__pycache__", "raw", "diagnostics"} for p in parts):
         return "local configuration or raw measurement"
     if parts[-1] == "deepseekAPI" or parts[-1] == ".env" or parts[-1].startswith(".env."):
         return "local credential configuration"
@@ -39,11 +39,18 @@ def excluded(path):
         return "detailed motivation measurement"
     if path.startswith(("incremental-dax/", "motivation/")):
         return "obsolete repository layout"
+    if path.startswith("evaluation/"):
+        if any(p in {"runs", "build", "target", "vendor", "runtime", "results"} for p in parts[1:-1]):
+            return "generated evaluation tree"
+        if (path.endswith(SUFFIXES + (".bin", ".elf", ".a", ".so")) or ".tar." in path or
+                ".so." in parts[-1] or parts[-1] in {"vmlinux", "bzImage", "disk-guard.jsonl", "credentials"}):
+            return "evaluation binary artifact, credential or diagnostic log"
+        return None
     if path.startswith("IDAX_sandbox/"):
         rel = path[len("IDAX_sandbox/"):]
         if any(part in {"build", "target", "vendor", "runtime"} for part in parts[1:-1]):
             return "generated sandbox tree"
-        if any(parts[i:i+2] == ["results", "runs"] for i in range(len(parts)-1)):
+        if "runs" in parts[1:-1]:
             return "raw sandbox experiment"
         if rel.endswith(SUFFIXES + (".bin", ".elf", ".a", ".so")) or ".tar." in rel or ".so." in parts[-1]:
             return "sandbox binary artifact, archive or diagnostic log"
@@ -124,8 +131,8 @@ def main():
         for row in result.stdout.splitlines():
             oid, value = row.split()
             sizes[oid] = int(value)
-            if int(value) > MAX_BLOB:
-                failures.update((path, "blob exceeds 1 MiB") for path in blobs[oid])
+            if int(value) >= MAX_BLOB:
+                failures.update((path, "blob must be smaller than 1 MiB") for path in blobs[oid])
     print(json.dumps({
         "revision": rev, "commits_checked": len(commits),
         "index_checked": args.index,
