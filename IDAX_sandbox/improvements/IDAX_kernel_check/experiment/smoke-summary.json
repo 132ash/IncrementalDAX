@@ -1,414 +1,514 @@
 {
   "status": "PASS",
-  "checked_at": "2026-12-10T01:35:33.935668+08:00",
-  "scope": "one-round functional smoke; not a large-scale performance or density conclusion",
-  "host_kernel": "6.19.9-idax-asb-host",
-  "guest_attestation": "guest-census-attestation.json",
-  "input_digest": "ff52484e09f2f73e26a7ffd69187c7163a93454e8ce0f3bb697cd85de05fecdd",
-  "rollout_plans_sha256": "90cf3894a31ad7ee996526da60e174ebb323d5e31185fa819e48b459aea269b1",
-  "image_provenance": {
-    "source_image": "ghcr.io/epoch-research/swe-bench.eval.x86_64.pydata__xarray-6992@sha256:c05101ef7105599eca1b7d15279a2928ac5453876cd2b83008deb9165d752655",
-    "local_manifest": "sha256:b2c1df8ab4a1a4396a27e6123a7d746bd37c592f85d2642e67a0dde1f2adde8b",
-    "method": "existing readonly ext4 fixture import from prepare-workload.sh; source-fixture.json provenance",
-    "manifest": {
-      "schemaVersion": 2,
-      "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
-      "config": {
-        "mediaType": "application/vnd.docker.container.image.v1+json",
-        "size": 933,
-        "digest": "sha256:c94e0a448edd59da2093fd17d2be1b6ca3bed276226649488f94e91ea72cdf9c"
-      },
-      "layers": [
-        {
-          "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
-          "size": 1644704938,
-          "digest": "sha256:e8298876828d110030cf9446203dfa70067951132eb4c6bbf1f753f6e597d73a"
-        }
-      ]
-    }
-  },
-  "tests": {
-    "rust": 42,
-    "python_fork": 7,
-    "source_identity": "PASS",
-    "platform_unittest": 269,
-    "platform_offline": "PASS"
-  },
   "cold": {
     "overlaybd-preserve": {
       "status": "PASS",
-      "elapsed_ns": 164380135912,
+      "elapsed_ns": 126214554301,
+      "elapsed_excluding_observer_ns": 121647808186,
+      "memory_peak_bytes": 2426560512,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 724824,
+      "pfn_pool_prewarm_ns": 5727139815,
+      "image_cache_reused": true,
       "completed_rollouts": 2,
-      "host_cpu_usec": 112961947.0,
-      "ksmd_cpu_usec": 0.0,
+      "terminal_sample_policy": "completed_cold_group_before_retire",
       "cpu_complete": true,
-      "memory_peak_bytes": 10793271296,
-      "observations": [
-        {
-          "label": "after_fork_ready",
-          "total_host_pfn_bytes": 4570558464,
-          "file_cache_pfn_bytes": 4202340352,
-          "idax_native_body_pfn_bytes": 0,
-          "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 4511151180,
-          "preparation_ns": 3600854564,
-          "calibration_ns": 8827837535,
-          "within_one_second": false
-        },
-        {
-          "label": "all_done",
-          "total_host_pfn_bytes": 80281600,
-          "file_cache_pfn_bytes": null,
-          "idax_native_body_pfn_bytes": 0,
-          "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 18488458,
-          "preparation_ns": 433086,
-          "calibration_ns": 18926793,
-          "within_one_second": true
-        }
-      ],
       "cleanup_verified": true,
-      "attempt": 2,
-      "damon_enabled": [
-        "N"
-      ],
-      "kdamond_pids": [
-        -1
-      ]
-    },
-    "overlaybd-damon": {
-      "status": "PASS",
-      "elapsed_ns": 169290202502,
-      "completed_rollouts": 2,
-      "host_cpu_usec": 113597994.0,
+      "host_cpu_usec": 81876437.0,
       "ksmd_cpu_usec": 0.0,
-      "cpu_complete": true,
-      "memory_peak_bytes": 10793115648,
       "observations": [
         {
           "label": "after_fork_ready",
-          "total_host_pfn_bytes": 4573212672,
-          "file_cache_pfn_bytes": 4202340352,
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 459030528,
+          "file_cache_pfn_bytes": 70606848,
           "idax_native_body_pfn_bytes": 0,
           "idax_native_index_pfn_bytes": 0,
           "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 4621465861,
-          "preparation_ns": 3583318374,
-          "calibration_ns": 9120612206,
-          "within_one_second": false
+          "monitor_pause_ns": 87768833,
+          "preparation_ns": 850972,
+          "census_to_pause_ns": 1006226,
+          "calibration_ns": 1261203799,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "before_final_retire",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 2060759040,
+          "file_cache_pfn_bytes": 1150611456,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 444666057,
+          "preparation_ns": 808379,
+          "census_to_pause_ns": 981094,
+          "calibration_ns": 1602296980,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
         },
         {
           "label": "all_done",
-          "total_host_pfn_bytes": 80244736,
-          "file_cache_pfn_bytes": null,
-          "idax_native_body_pfn_bytes": 0,
-          "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 18303088,
-          "preparation_ns": 427304,
-          "calibration_ns": 18736030,
-          "within_one_second": true
-        }
-      ],
-      "cleanup_verified": true,
-      "attempt": 3,
-      "damon_enabled": [
-        "Y"
-      ],
-      "kdamond_pids": [
-        47
-      ]
-    },
-    "idax-static-base": {
-      "status": "PASS",
-      "elapsed_ns": 183833153746,
-      "completed_rollouts": 2,
-      "host_cpu_usec": 111491470.0,
-      "ksmd_cpu_usec": 0.0,
-      "cpu_complete": true,
-      "memory_peak_bytes": 10792648704,
-      "observations": [
-        {
-          "label": "after_fork_ready",
-          "total_host_pfn_bytes": 429486080,
-          "file_cache_pfn_bytes": 45056000,
-          "idax_native_body_pfn_bytes": 12566528,
-          "idax_native_index_pfn_bytes": 4087808,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 3948015700,
-          "preparation_ns": 9006734425,
-          "calibration_ns": 13971048230,
-          "within_one_second": false
-        },
-        {
-          "label": "all_done",
-          "total_host_pfn_bytes": 78516224,
-          "file_cache_pfn_bytes": null,
-          "idax_native_body_pfn_bytes": 0,
-          "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 19287749,
-          "preparation_ns": 831615,
-          "calibration_ns": 20124593,
-          "within_one_second": true
-        }
-      ],
-      "cleanup_verified": true,
-      "attempt": 5,
-      "damon_enabled": [
-        "N"
-      ],
-      "kdamond_pids": [
-        -1
-      ]
-    },
-    "idax-full": {
-      "status": "PASS",
-      "elapsed_ns": 178467575104,
-      "completed_rollouts": 2,
-      "host_cpu_usec": 110837643.0,
-      "ksmd_cpu_usec": 0.0,
-      "cpu_complete": true,
-      "memory_peak_bytes": 10791956480,
-      "observations": [
-        {
-          "label": "after_fork_ready",
-          "total_host_pfn_bytes": 434372608,
-          "file_cache_pfn_bytes": 45592576,
-          "idax_native_body_pfn_bytes": 10842112,
-          "idax_native_index_pfn_bytes": 4087808,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 4083623444,
-          "preparation_ns": 8374425417,
-          "calibration_ns": 13423629383,
-          "within_one_second": false
-        },
-        {
-          "label": "all_done",
-          "total_host_pfn_bytes": 79486976,
-          "file_cache_pfn_bytes": null,
-          "idax_native_body_pfn_bytes": 0,
-          "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 18654566,
-          "preparation_ns": 431601,
-          "calibration_ns": 19091211,
-          "within_one_second": true
-        }
-      ],
-      "cleanup_verified": true,
-      "attempt": 6,
-      "damon_enabled": [
-        "N"
-      ],
-      "kdamond_pids": [
-        -1
-      ]
-    },
-    "overlaybd-ksm": {
-      "status": "PASS",
-      "elapsed_ns": 167301223561,
-      "completed_rollouts": 2,
-      "host_cpu_usec": 115356506.0,
-      "ksmd_cpu_usec": 900000.0,
-      "cpu_complete": true,
-      "memory_peak_bytes": 10792497152,
-      "observations": [
-        {
-          "label": "after_fork_ready",
-          "total_host_pfn_bytes": 4572573696,
-          "file_cache_pfn_bytes": 4202340352,
-          "idax_native_body_pfn_bytes": 0,
-          "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 4596500396,
-          "preparation_ns": 3523398739,
-          "calibration_ns": 8935661998,
-          "within_one_second": false
-        },
-        {
-          "label": "all_done",
-          "total_host_pfn_bytes": 79597568,
+          "live_vm_count": 0,
+          "total_host_pfn_bytes": 81215488,
           "file_cache_pfn_bytes": 0,
           "idax_native_body_pfn_bytes": 0,
           "idax_native_index_pfn_bytes": 0,
           "ram_snapshot_backing_pfn_bytes": 0,
-          "monitor_pause_ns": 30655134,
-          "preparation_ns": 458428,
-          "calibration_ns": 31119126,
-          "within_one_second": true
+          "monitor_pause_ns": 19795300,
+          "preparation_ns": 450151,
+          "census_to_pause_ns": 570762,
+          "calibration_ns": 20388469,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
         }
       ],
+      "ready_overlaybd_commit_resident_bytes": 8192
+    },
+    "overlaybd-damon": {
+      "status": "PASS",
+      "elapsed_ns": 127579902033,
+      "elapsed_excluding_observer_ns": 123039403199,
+      "memory_peak_bytes": 2433425408,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 947943,
+      "pfn_pool_prewarm_ns": 5650184746,
+      "image_cache_reused": true,
+      "completed_rollouts": 2,
+      "terminal_sample_policy": "completed_cold_group_before_retire",
+      "cpu_complete": true,
       "cleanup_verified": true,
-      "attempt": 7,
-      "damon_enabled": [
-        "N"
-      ],
-      "kdamond_pids": [
-        -1
-      ],
-      "ksm_enrollment_verified": true,
-      "ksm_live": [
+      "host_cpu_usec": 83381871.0,
+      "ksmd_cpu_usec": 0.0,
+      "observations": [
         {
-          "pid": 297169,
-          "ksm_stat": "ksm_rmap_items 73965\nksm_zero_pages 0\nksm_merging_pages 4557\nksm_process_profit 13931712\nksm_merge_any: yes\nksm_mergeable: yes\n"
+          "label": "after_fork_ready",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 436510720,
+          "file_cache_pfn_bytes": 70606848,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 75518921,
+          "preparation_ns": 878099,
+          "census_to_pause_ns": 1030395,
+          "calibration_ns": 1242115837,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
         },
         {
-          "pid": 297186,
-          "ksm_stat": "ksm_rmap_items 47664\nksm_zero_pages 0\nksm_merging_pages 0\nksm_process_profit -3050496\nksm_merge_any: yes\nksm_mergeable: yes\n"
+          "label": "before_final_retire",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 2042105856,
+          "file_cache_pfn_bytes": 1150623744,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 436483352,
+          "preparation_ns": 984269,
+          "census_to_pause_ns": 1204523,
+          "calibration_ns": 1599725563,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "all_done",
+          "live_vm_count": 0,
+          "total_host_pfn_bytes": 80044032,
+          "file_cache_pfn_bytes": 0,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 21843654,
+          "preparation_ns": 465476,
+          "census_to_pause_ns": 610055,
+          "calibration_ns": 22455249,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        }
+      ],
+      "ready_overlaybd_commit_resident_bytes": 8192
+    },
+    "overlaybd-ksm": {
+      "status": "PASS",
+      "elapsed_ns": 128317126417,
+      "elapsed_excluding_observer_ns": 123621390045,
+      "memory_peak_bytes": 2285953024,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 962802,
+      "pfn_pool_prewarm_ns": 5768740548,
+      "image_cache_reused": true,
+      "completed_rollouts": 2,
+      "terminal_sample_policy": "completed_cold_group_before_retire",
+      "cpu_complete": true,
+      "cleanup_verified": true,
+      "host_cpu_usec": 82385702.0,
+      "ksmd_cpu_usec": 930000.0,
+      "observations": [
+        {
+          "label": "after_fork_ready",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 447516672,
+          "file_cache_pfn_bytes": 70606848,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 95566781,
+          "preparation_ns": 870718,
+          "census_to_pause_ns": 1036388,
+          "calibration_ns": 1295664355,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "before_final_retire",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 1906876416,
+          "file_cache_pfn_bytes": 1088106496,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 505148183,
+          "preparation_ns": 1320874,
+          "census_to_pause_ns": 1655853,
+          "calibration_ns": 1681259747,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "all_done",
+          "live_vm_count": 0,
+          "total_host_pfn_bytes": 80023552,
+          "file_cache_pfn_bytes": 0,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 25085685,
+          "preparation_ns": 375397,
+          "census_to_pause_ns": 487791,
+          "calibration_ns": 25717033,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        }
+      ],
+      "ready_overlaybd_commit_resident_bytes": 8192
+    },
+    "idax-static-base": {
+      "status": "PASS",
+      "elapsed_ns": 124003447321,
+      "elapsed_excluding_observer_ns": 119280335767,
+      "memory_peak_bytes": 1721905152,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 3637355,
+      "pfn_pool_prewarm_ns": 5732781390,
+      "image_cache_reused": true,
+      "completed_rollouts": 2,
+      "terminal_sample_policy": "completed_cold_group_before_retire",
+      "cpu_complete": true,
+      "cleanup_verified": true,
+      "host_cpu_usec": 78034595.0,
+      "ksmd_cpu_usec": 0.0,
+      "observations": [
+        {
+          "label": "after_fork_ready",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 428277760,
+          "file_cache_pfn_bytes": 45584384,
+          "idax_native_body_pfn_bytes": 10833920,
+          "idax_native_index_pfn_bytes": 4018176,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 119164803,
+          "preparation_ns": 981289,
+          "census_to_pause_ns": 1137224,
+          "calibration_ns": 1334417762,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "before_final_retire",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 1326985216,
+          "file_cache_pfn_bytes": 393105408,
+          "idax_native_body_pfn_bytes": 223973376,
+          "idax_native_index_pfn_bytes": 4034560,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 618272132,
+          "preparation_ns": 973907,
+          "census_to_pause_ns": 1114339,
+          "calibration_ns": 1803384520,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "all_done",
+          "live_vm_count": 0,
+          "total_host_pfn_bytes": 78413824,
+          "file_cache_pfn_bytes": 0,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 19915314,
+          "preparation_ns": 388700,
+          "census_to_pause_ns": 501960,
+          "calibration_ns": 20443989,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        }
+      ]
+    },
+    "idax-full": {
+      "status": "PASS",
+      "elapsed_ns": 125324937512,
+      "elapsed_excluding_observer_ns": 120541087535,
+      "memory_peak_bytes": 1737490432,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 1993066,
+      "pfn_pool_prewarm_ns": 5688403349,
+      "image_cache_reused": true,
+      "completed_rollouts": 2,
+      "terminal_sample_policy": "completed_cold_group_before_retire",
+      "cpu_complete": true,
+      "cleanup_verified": true,
+      "host_cpu_usec": 79956923.0,
+      "ksmd_cpu_usec": 0.0,
+      "observations": [
+        {
+          "label": "after_fork_ready",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 426160128,
+          "file_cache_pfn_bytes": 45494272,
+          "idax_native_body_pfn_bytes": 10743808,
+          "idax_native_index_pfn_bytes": 274432,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 115231019,
+          "preparation_ns": 1069326,
+          "census_to_pause_ns": 1241907,
+          "calibration_ns": 1334228943,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "before_final_retire",
+          "live_vm_count": 2,
+          "total_host_pfn_bytes": 1361186816,
+          "file_cache_pfn_bytes": 393093120,
+          "idax_native_body_pfn_bytes": 223952896,
+          "idax_native_index_pfn_bytes": 4034560,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 622583359,
+          "preparation_ns": 998900,
+          "census_to_pause_ns": 1161775,
+          "calibration_ns": 1831600077,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
+        },
+        {
+          "label": "all_done",
+          "live_vm_count": 0,
+          "total_host_pfn_bytes": 78417920,
+          "file_cache_pfn_bytes": 0,
+          "idax_native_body_pfn_bytes": 0,
+          "idax_native_index_pfn_bytes": 0,
+          "ram_snapshot_backing_pfn_bytes": 0,
+          "monitor_pause_ns": 19965087,
+          "preparation_ns": 442935,
+          "census_to_pause_ns": 575413,
+          "calibration_ns": 20557129,
+          "within_one_second": true,
+          "raw_binary_bytes": 0
         }
       ]
     }
   },
   "tree": {
     "idax-static-base": {
-      "attempt": 4,
       "status": "PASS",
-      "elapsed_ns": 124754032142,
+      "elapsed_ns": 43264605058,
+      "elapsed_excluding_observer_ns": 33182955696,
+      "memory_peak_bytes": 3007606784,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 1176200,
+      "pfn_pool_prewarm_ns": 5436961174,
+      "image_cache_reused": true,
       "completed_rollouts": 2,
-      "host_cpu_usec": 87511393.0,
-      "ksmd_cpu_usec": 0.0,
+      "terminal_sample_policy": "finish_order",
       "cpu_complete": true,
-      "memory_peak_bytes": 10794569728,
+      "cleanup_verified": true,
+      "host_cpu_usec": 51732361.0,
+      "ksmd_cpu_usec": 0.0,
       "observations": [
         {
           "label": "after_setup_ckpt",
-          "total_host_pfn_bytes": 1114312704,
-          "file_cache_pfn_bytes": 235675648,
-          "idax_native_body_pfn_bytes": 162918400,
-          "idax_native_index_pfn_bytes": 4091904,
-          "ram_snapshot_backing_pfn_bytes": 423833600,
-          "monitor_pause_ns": 4810017733,
-          "preparation_ns": 4374279910,
-          "calibration_ns": 10250822534,
-          "within_one_second": false
+          "live_vm_count": 1,
+          "total_host_pfn_bytes": 1254256640,
+          "file_cache_pfn_bytes": 235880448,
+          "idax_native_body_pfn_bytes": 163151872,
+          "idax_native_index_pfn_bytes": 4038656,
+          "ram_snapshot_backing_pfn_bytes": 503754752,
+          "monitor_pause_ns": 798294372,
+          "preparation_ns": 1237196,
+          "census_to_pause_ns": 1413110,
+          "calibration_ns": 2002962850,
+          "within_one_second": true,
+          "raw_binary_bytes": 7198976
         },
         {
           "label": "after_fork_ready",
-          "total_host_pfn_bytes": 1353224192,
-          "file_cache_pfn_bytes": 256339968,
-          "idax_native_body_pfn_bytes": 165138432,
-          "idax_native_index_pfn_bytes": 4100096,
-          "ram_snapshot_backing_pfn_bytes": 423833600,
-          "monitor_pause_ns": 4991387964,
-          "preparation_ns": 3938678678,
-          "calibration_ns": 9996460737,
-          "within_one_second": false
+          "live_vm_count": 3,
+          "total_host_pfn_bytes": 1515565056,
+          "file_cache_pfn_bytes": 255934464,
+          "idax_native_body_pfn_bytes": 165191680,
+          "idax_native_index_pfn_bytes": 4046848,
+          "ram_snapshot_backing_pfn_bytes": 503754752,
+          "monitor_pause_ns": 847453462,
+          "preparation_ns": 1565834,
+          "census_to_pause_ns": 1735735,
+          "calibration_ns": 2108508387,
+          "within_one_second": true,
+          "raw_binary_bytes": 7359264
         },
         {
           "label": "all_done",
-          "total_host_pfn_bytes": 1992065024,
-          "file_cache_pfn_bytes": 392343552,
-          "idax_native_body_pfn_bytes": 245886976,
-          "idax_native_index_pfn_bytes": 4100096,
-          "ram_snapshot_backing_pfn_bytes": 423833600,
-          "monitor_pause_ns": 5151857313,
-          "preparation_ns": 3936762467,
-          "calibration_ns": 10155133889,
-          "within_one_second": false
+          "live_vm_count": 3,
+          "total_host_pfn_bytes": 2170327040,
+          "file_cache_pfn_bytes": 392421376,
+          "idax_native_body_pfn_bytes": 245940224,
+          "idax_native_index_pfn_bytes": 4046848,
+          "ram_snapshot_backing_pfn_bytes": 503754752,
+          "monitor_pause_ns": 826304431,
+          "preparation_ns": 2721478,
+          "census_to_pause_ns": 2844927,
+          "calibration_ns": 2057401887,
+          "within_one_second": true,
+          "raw_binary_bytes": 8176576
         }
-      ],
-      "cleanup_verified": true
+      ]
     },
     "idax-full": {
-      "attempt": 6,
       "status": "PASS",
-      "elapsed_ns": 122790149389,
+      "elapsed_ns": 42534258492,
+      "elapsed_excluding_observer_ns": 32777935225,
+      "memory_peak_bytes": 2737463296,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 1233354,
+      "pfn_pool_prewarm_ns": 5967043865,
+      "image_cache_reused": true,
       "completed_rollouts": 2,
-      "host_cpu_usec": 86412915.0,
-      "ksmd_cpu_usec": 0.0,
+      "terminal_sample_policy": "finish_order",
       "cpu_complete": true,
-      "memory_peak_bytes": 10792202240,
+      "cleanup_verified": true,
+      "host_cpu_usec": 51312730.0,
+      "ksmd_cpu_usec": 0.0,
       "observations": [
         {
           "label": "after_setup_ckpt",
-          "total_host_pfn_bytes": 1255444480,
-          "file_cache_pfn_bytes": 190287872,
-          "idax_native_body_pfn_bytes": 165572608,
-          "idax_native_index_pfn_bytes": 4755456,
-          "ram_snapshot_backing_pfn_bytes": 504332288,
-          "monitor_pause_ns": 4919214292,
-          "preparation_ns": 4346298335,
-          "calibration_ns": 10332389243,
-          "within_one_second": false
+          "live_vm_count": 1,
+          "total_host_pfn_bytes": 1112170496,
+          "file_cache_pfn_bytes": 190435328,
+          "idax_native_body_pfn_bytes": 165732352,
+          "idax_native_index_pfn_bytes": 4710400,
+          "ram_snapshot_backing_pfn_bytes": 438423552,
+          "monitor_pause_ns": 662687513,
+          "preparation_ns": 1259515,
+          "census_to_pause_ns": 1433623,
+          "calibration_ns": 1871469966,
+          "within_one_second": true,
+          "raw_binary_bytes": 6561344
         },
         {
           "label": "after_fork_ready",
-          "total_host_pfn_bytes": 1457917952,
-          "file_cache_pfn_bytes": 203579392,
-          "idax_native_body_pfn_bytes": 167841792,
-          "idax_native_index_pfn_bytes": 4763648,
-          "ram_snapshot_backing_pfn_bytes": 504332288,
-          "monitor_pause_ns": 4866558892,
-          "preparation_ns": 3974677573,
-          "calibration_ns": 9958126417,
-          "within_one_second": false
+          "live_vm_count": 3,
+          "total_host_pfn_bytes": 1339813888,
+          "file_cache_pfn_bytes": 203882496,
+          "idax_native_body_pfn_bytes": 167858176,
+          "idax_native_index_pfn_bytes": 4718592,
+          "ram_snapshot_backing_pfn_bytes": 438423552,
+          "monitor_pause_ns": 736643585,
+          "preparation_ns": 1881317,
+          "census_to_pause_ns": 2038929,
+          "calibration_ns": 1970947450,
+          "within_one_second": true,
+          "raw_binary_bytes": 6569664
         },
         {
           "label": "all_done",
-          "total_host_pfn_bytes": 2077442048,
-          "file_cache_pfn_bytes": 335187968,
-          "idax_native_body_pfn_bytes": 266309632,
-          "idax_native_index_pfn_bytes": 4763648,
-          "ram_snapshot_backing_pfn_bytes": 504332288,
-          "monitor_pause_ns": 5084953783,
-          "preparation_ns": 3943293575,
-          "calibration_ns": 10094936188,
-          "within_one_second": false
+          "live_vm_count": 3,
+          "total_host_pfn_bytes": 1945677824,
+          "file_cache_pfn_bytes": 334757888,
+          "idax_native_body_pfn_bytes": 266334208,
+          "idax_native_index_pfn_bytes": 4718592,
+          "ram_snapshot_backing_pfn_bytes": 438423552,
+          "monitor_pause_ns": 849183092,
+          "preparation_ns": 1880530,
+          "census_to_pause_ns": 2054604,
+          "calibration_ns": 2085428473,
+          "within_one_second": true,
+          "raw_binary_bytes": 7509696
         }
-      ],
-      "cleanup_verified": true
+      ]
     },
     "overlaybd-preserve": {
-      "attempt": 7,
       "status": "PASS",
-      "elapsed_ns": 121498932523,
+      "elapsed_ns": 44952197399,
+      "elapsed_excluding_observer_ns": 35529314603,
+      "memory_peak_bytes": 3786985472,
+      "pre_run_backing_resident_bytes": 0,
+      "image_prewarm_elapsed_ns": 2314913,
+      "pfn_pool_prewarm_ns": 5872320543,
+      "image_cache_reused": true,
       "completed_rollouts": 2,
-      "host_cpu_usec": 89773112.0,
-      "ksmd_cpu_usec": 0.0,
+      "terminal_sample_policy": "finish_order",
       "cpu_complete": true,
-      "memory_peak_bytes": 10791051264,
+      "cleanup_verified": true,
+      "host_cpu_usec": 55300529.0,
+      "ksmd_cpu_usec": 0.0,
       "observations": [
         {
           "label": "after_setup_ckpt",
-          "total_host_pfn_bytes": 5854449664,
-          "file_cache_pfn_bytes": 4608401408,
+          "live_vm_count": 1,
+          "total_host_pfn_bytes": 1843351552,
+          "file_cache_pfn_bytes": 476672000,
           "idax_native_body_pfn_bytes": 0,
           "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 838864896,
-          "monitor_pause_ns": 5335900982,
-          "preparation_ns": 15087744287,
-          "calibration_ns": 21289197095,
-          "within_one_second": false
+          "ram_snapshot_backing_pfn_bytes": 872599552,
+          "monitor_pause_ns": 411381006,
+          "preparation_ns": 1049883,
+          "census_to_pause_ns": 1214729,
+          "calibration_ns": 1594087194,
+          "within_one_second": true,
+          "raw_binary_bytes": 6894944
         },
         {
           "label": "after_fork_ready",
-          "total_host_pfn_bytes": 6083227648,
-          "file_cache_pfn_bytes": 4648173568,
+          "live_vm_count": 3,
+          "total_host_pfn_bytes": 2077638656,
+          "file_cache_pfn_bytes": 514981888,
           "idax_native_body_pfn_bytes": 0,
           "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 838864896,
-          "monitor_pause_ns": 6688788524,
-          "preparation_ns": 3928367710,
-          "calibration_ns": 11683525615,
-          "within_one_second": false
+          "ram_snapshot_backing_pfn_bytes": 872599552,
+          "monitor_pause_ns": 476933978,
+          "preparation_ns": 1523430,
+          "census_to_pause_ns": 1679257,
+          "calibration_ns": 1670647928,
+          "within_one_second": true,
+          "raw_binary_bytes": 6895136
         },
         {
           "label": "all_done",
-          "total_host_pfn_bytes": 6938398720,
-          "file_cache_pfn_bytes": 5071855616,
+          "live_vm_count": 3,
+          "total_host_pfn_bytes": 2896007168,
+          "file_cache_pfn_bytes": 949936128,
           "idax_native_body_pfn_bytes": 0,
           "idax_native_index_pfn_bytes": 0,
-          "ram_snapshot_backing_pfn_bytes": 838864896,
-          "monitor_pause_ns": 7206632254,
-          "preparation_ns": 3951584086,
-          "calibration_ns": 12174997763,
-          "within_one_second": false
+          "ram_snapshot_backing_pfn_bytes": 872599552,
+          "monitor_pause_ns": 704607543,
+          "preparation_ns": 1547034,
+          "census_to_pause_ns": 1736387,
+          "calibration_ns": 1879547288,
+          "within_one_second": true,
+          "raw_binary_bytes": 6895136
         }
-      ],
-      "cleanup_verified": true
+      ]
     }
   },
   "branch_acceptance": {
@@ -416,7 +516,7 @@
     "final_patches_byte_identical": true,
     "backends": {
       "idax-static-base": {
-        "attempt": 4,
+        "attempt": 1,
         "status": "PASS",
         "peak_live": 3,
         "marker_values": [
@@ -433,7 +533,7 @@
         "shared_base_pages": 64,
         "base_same_inode_and_pfn": true,
         "incremental_seal": false,
-        "capture_ns": 306345036,
+        "capture_ns": 282960336,
         "ram_export_memory_bytes": 2147483648,
         "final_patch_sha256": {
           "node-2": "a56b4df23ea7b095e12e5689585ae0c4005cb8477bb0ea84c3de04479f6b27f7",
@@ -441,7 +541,7 @@
         }
       },
       "idax-full": {
-        "attempt": 6,
+        "attempt": 2,
         "status": "PASS",
         "peak_live": 3,
         "marker_values": [
@@ -458,7 +558,7 @@
         "shared_base_pages": 64,
         "base_same_inode_and_pfn": true,
         "incremental_seal": true,
-        "capture_ns": 342479530,
+        "capture_ns": 257085949,
         "ram_export_memory_bytes": 2147483648,
         "final_patch_sha256": {
           "node-2": "a56b4df23ea7b095e12e5689585ae0c4005cb8477bb0ea84c3de04479f6b27f7",
@@ -466,7 +566,7 @@
         }
       },
       "overlaybd-preserve": {
-        "attempt": 7,
+        "attempt": 3,
         "status": "PASS",
         "peak_live": 3,
         "marker_values": [
@@ -488,10 +588,8 @@
     },
     "native_gc": {
       "errors": 0,
-      "collections": 98,
-      "removed_files": 5,
-      "live_root_pins": 1577,
-      "binding_pins": 0
+      "collections": 53,
+      "removed_files": 5
     }
   },
   "density": {
@@ -515,39 +613,66 @@
           "sock_throttled": 0
         },
         "status": "PASS",
-        "elapsed_ns": 114811280315,
+        "elapsed_ns": 53302168614,
+        "elapsed_excluding_observer_ns": 48639278989,
+        "memory_peak_bytes": 1240928256,
+        "pre_run_backing_resident_bytes": 0,
+        "image_prewarm_elapsed_ns": 1609065,
+        "pfn_pool_prewarm_ns": 5570693524,
+        "image_cache_reused": true,
         "completed_rollouts": 1,
-        "host_cpu_usec": 81783682.0,
-        "ksmd_cpu_usec": 0.0,
+        "terminal_sample_policy": "completed_cold_group_before_retire",
         "cpu_complete": true,
-        "memory_peak_bytes": 10792288256,
+        "cleanup_verified": true,
+        "host_cpu_usec": 49127299.0,
+        "ksmd_cpu_usec": 0.0,
         "observations": [
           {
             "label": "after_fork_ready",
-            "total_host_pfn_bytes": 262606848,
-            "file_cache_pfn_bytes": 27189248,
-            "idax_native_body_pfn_bytes": 12075008,
-            "idax_native_index_pfn_bytes": 4087808,
+            "live_vm_count": 1,
+            "total_host_pfn_bytes": 252407808,
+            "file_cache_pfn_bytes": 28053504,
+            "idax_native_body_pfn_bytes": 10678272,
+            "idax_native_index_pfn_bytes": 274432,
             "ram_snapshot_backing_pfn_bytes": 0,
-            "monitor_pause_ns": 3576382647,
-            "preparation_ns": 3580716208,
-            "calibration_ns": 7873123968,
-            "within_one_second": false
+            "monitor_pause_ns": 112896226,
+            "preparation_ns": 672367,
+            "census_to_pause_ns": 775752,
+            "calibration_ns": 1306893972,
+            "within_one_second": true,
+            "raw_binary_bytes": 0
+          },
+          {
+            "label": "before_final_retire",
+            "live_vm_count": 1,
+            "total_host_pfn_bytes": 877711360,
+            "file_cache_pfn_bytes": 307974144,
+            "idax_native_body_pfn_bytes": 223580160,
+            "idax_native_index_pfn_bytes": 4034560,
+            "ram_snapshot_backing_pfn_bytes": 0,
+            "monitor_pause_ns": 571711264,
+            "preparation_ns": 682903,
+            "census_to_pause_ns": 819186,
+            "calibration_ns": 1805501258,
+            "within_one_second": true,
+            "raw_binary_bytes": 0
           },
           {
             "label": "all_done",
-            "total_host_pfn_bytes": 76832768,
+            "live_vm_count": 0,
+            "total_host_pfn_bytes": 76214272,
             "file_cache_pfn_bytes": 0,
             "idax_native_body_pfn_bytes": 0,
             "idax_native_index_pfn_bytes": 0,
             "ram_snapshot_backing_pfn_bytes": 0,
-            "monitor_pause_ns": 17990701,
-            "preparation_ns": 384982,
-            "calibration_ns": 18381469,
-            "within_one_second": true
+            "monitor_pause_ns": 19691946,
+            "preparation_ns": 398084,
+            "census_to_pause_ns": 519582,
+            "calibration_ns": 20229263,
+            "within_one_second": true,
+            "raw_binary_bytes": 0
           }
-        ],
-        "cleanup_verified": true
+        ]
       },
       {
         "concurrency": 2,
@@ -565,170 +690,74 @@
           "sock_throttled": 0
         },
         "status": "PASS",
-        "elapsed_ns": 113961813297,
+        "elapsed_ns": 53559249142,
+        "elapsed_excluding_observer_ns": 48785306935,
+        "memory_peak_bytes": 1758740480,
+        "pre_run_backing_resident_bytes": 0,
+        "image_prewarm_elapsed_ns": 2789369,
+        "pfn_pool_prewarm_ns": 5953318315,
+        "image_cache_reused": true,
         "completed_rollouts": 2,
-        "host_cpu_usec": 111806260.0,
-        "ksmd_cpu_usec": 0.0,
+        "terminal_sample_policy": "completed_cold_group_before_retire",
         "cpu_complete": true,
-        "memory_peak_bytes": 10793443328,
+        "cleanup_verified": true,
+        "host_cpu_usec": 79294924.0,
+        "ksmd_cpu_usec": 0.0,
         "observations": [
           {
             "label": "after_fork_ready",
-            "total_host_pfn_bytes": 424624128,
-            "file_cache_pfn_bytes": 45490176,
-            "idax_native_body_pfn_bytes": 10739712,
-            "idax_native_index_pfn_bytes": 4087808,
+            "live_vm_count": 2,
+            "total_host_pfn_bytes": 418271232,
+            "file_cache_pfn_bytes": 45723648,
+            "idax_native_body_pfn_bytes": 10973184,
+            "idax_native_index_pfn_bytes": 274432,
             "ram_snapshot_backing_pfn_bytes": 0,
-            "monitor_pause_ns": 4077719568,
-            "preparation_ns": 9718169323,
-            "calibration_ns": 14812928025,
-            "within_one_second": false
+            "monitor_pause_ns": 124975248,
+            "preparation_ns": 1162739,
+            "census_to_pause_ns": 1350650,
+            "calibration_ns": 1309533111,
+            "within_one_second": true,
+            "raw_binary_bytes": 0
+          },
+          {
+            "label": "before_final_retire",
+            "live_vm_count": 2,
+            "total_host_pfn_bytes": 1382793216,
+            "file_cache_pfn_bytes": 392441856,
+            "idax_native_body_pfn_bytes": 223989760,
+            "idax_native_index_pfn_bytes": 4063232,
+            "ram_snapshot_backing_pfn_bytes": 0,
+            "monitor_pause_ns": 678461730,
+            "preparation_ns": 1103320,
+            "census_to_pause_ns": 1301346,
+            "calibration_ns": 1880858416,
+            "within_one_second": true,
+            "raw_binary_bytes": 0
           },
           {
             "label": "all_done",
-            "total_host_pfn_bytes": 78237696,
+            "live_vm_count": 0,
+            "total_host_pfn_bytes": 77889536,
             "file_cache_pfn_bytes": 0,
             "idax_native_body_pfn_bytes": 0,
             "idax_native_index_pfn_bytes": 0,
             "ram_snapshot_backing_pfn_bytes": 0,
-            "monitor_pause_ns": 18956345,
-            "preparation_ns": 434171,
-            "calibration_ns": 19395941,
-            "within_one_second": true
+            "monitor_pause_ns": 19587731,
+            "preparation_ns": 450761,
+            "census_to_pause_ns": 580156,
+            "calibration_ns": 20175189,
+            "within_one_second": true,
+            "raw_binary_bytes": 0
           }
-        ],
-        "cleanup_verified": true
+        ]
       }
     ]
   },
-  "sensitivity": [
-    {
-      "attempt": 1,
-      "parameter": "IDAX_RESTORE_PREFAULT_BYTES",
-      "requested_bytes": 0,
-      "readback": [
-        {
-          "budget_bytes": 0,
-          "prefault_bytes": 0
-        },
-        {
-          "budget_bytes": 0,
-          "prefault_bytes": 0
-        }
-      ],
-      "status": "PASS",
-      "elapsed_ns": 133341248529,
-      "completed_rollouts": 2,
-      "host_cpu_usec": 105306671.0,
-      "ksmd_cpu_usec": 0.0,
-      "cpu_complete": true,
-      "memory_peak_bytes": 10792529920,
-      "observations": [
-        {
-          "label": "after_setup_ckpt",
-          "total_host_pfn_bytes": 1095798784,
-          "file_cache_pfn_bytes": 190423040,
-          "idax_native_body_pfn_bytes": 165715968,
-          "idax_native_index_pfn_bytes": 4771840,
-          "ram_snapshot_backing_pfn_bytes": 422756352,
-          "monitor_pause_ns": 4861378316,
-          "preparation_ns": 4419545960,
-          "calibration_ns": 10298993847,
-          "within_one_second": false
-        },
-        {
-          "label": "after_fork_ready",
-          "total_host_pfn_bytes": 894472192,
-          "file_cache_pfn_bytes": 177655808,
-          "idax_native_body_pfn_bytes": 167530496,
-          "idax_native_index_pfn_bytes": 4775936,
-          "ram_snapshot_backing_pfn_bytes": 422756352,
-          "monitor_pause_ns": 4710868513,
-          "preparation_ns": 3933543058,
-          "calibration_ns": 9710926642,
-          "within_one_second": false
-        },
-        {
-          "label": "all_done",
-          "total_host_pfn_bytes": 776998912,
-          "file_cache_pfn_bytes": 267911168,
-          "idax_native_body_pfn_bytes": 267911168,
-          "idax_native_index_pfn_bytes": 4767744,
-          "ram_snapshot_backing_pfn_bytes": 422756352,
-          "monitor_pause_ns": 4141494071,
-          "preparation_ns": 3409107038,
-          "calibration_ns": 8466426396,
-          "within_one_second": false
-        }
-      ],
-      "cleanup_verified": true
-    },
-    {
-      "attempt": 2,
-      "parameter": "IDAX_RESTORE_PREFAULT_BYTES",
-      "requested_bytes": 131072,
-      "readback": [
-        {
-          "budget_bytes": 131072,
-          "prefault_bytes": 131072
-        },
-        {
-          "budget_bytes": 131072,
-          "prefault_bytes": 131072
-        }
-      ],
-      "status": "PASS",
-      "elapsed_ns": 134199975682,
-      "completed_rollouts": 2,
-      "host_cpu_usec": 105588828.0,
-      "ksmd_cpu_usec": 0.0,
-      "cpu_complete": true,
-      "memory_peak_bytes": 10792730624,
-      "observations": [
-        {
-          "label": "after_setup_ckpt",
-          "total_host_pfn_bytes": 1103663104,
-          "file_cache_pfn_bytes": 190394368,
-          "idax_native_body_pfn_bytes": 165699584,
-          "idax_native_index_pfn_bytes": 4739072,
-          "ram_snapshot_backing_pfn_bytes": 432373760,
-          "monitor_pause_ns": 4714310548,
-          "preparation_ns": 4630276199,
-          "calibration_ns": 10462561879,
-          "within_one_second": false
-        },
-        {
-          "label": "after_fork_ready",
-          "total_host_pfn_bytes": 906895360,
-          "file_cache_pfn_bytes": 178003968,
-          "idax_native_body_pfn_bytes": 167755776,
-          "idax_native_index_pfn_bytes": 4743168,
-          "ram_snapshot_backing_pfn_bytes": 432373760,
-          "monitor_pause_ns": 4787111318,
-          "preparation_ns": 3937027415,
-          "calibration_ns": 9790123748,
-          "within_one_second": false
-        },
-        {
-          "label": "all_done",
-          "total_host_pfn_bytes": 786141184,
-          "file_cache_pfn_bytes": 267829248,
-          "idax_native_body_pfn_bytes": 267829248,
-          "idax_native_index_pfn_bytes": 4734976,
-          "ram_snapshot_backing_pfn_bytes": 432373760,
-          "monitor_pause_ns": 4113481963,
-          "preparation_ns": 3406423294,
-          "calibration_ns": 8435679015,
-          "within_one_second": false
-        }
-      ],
-      "cleanup_verified": true
-    }
-  ],
   "paper": {
     "status": "PASS",
     "failures": [],
-    "records": 18,
+    "records": 10,
+    "unstarted_attempts": 0,
     "gates": [
       "kernel_consistency",
       "io_consistency",
@@ -738,10 +767,10 @@
       "cleanup_and_failures"
     ],
     "inventory": {
-      "expected_cases": 12,
-      "observed_cases": 12,
-      "total_attempts": 18,
-      "failed_attempts": 6,
+      "expected_cases": 10,
+      "observed_cases": 10,
+      "total_attempts": 10,
+      "failed_attempts": 0,
       "density": [
         {
           "source": "density/density.json",
@@ -773,70 +802,148 @@
     "residual_ublk": [],
     "residual_cgroups": [],
     "residual_short_paths": [],
-    "verified_run_cleanups": 23,
+    "verified_run_cleanups": 10,
     "guest_kernel_sha256": "125992f97999997b6140ec60b073c6badbea490c85137be684c50dd566c36f53",
     "helper_sha256": "2b1f29b7663bcc469510da95ee5c3a0aa01174af94093390ee686be078a76e5d",
-    "disk_free_bytes": 112536969216
+    "disk_free_bytes": 96148905984
   },
-  "failed_attempts": [
-    {
-      "phase": "cold",
-      "attempt": 1,
-      "backend": "overlaybd-preserve",
-      "error": "RuntimeError('tool exit mismatch at backbone/trace_index_state/002: 141')"
-    },
-    {
-      "phase": "cold",
-      "attempt": 4,
-      "backend": "overlaybd-ksm",
-      "error": "Invalidated: host KSM switch was enabled but VMM memory was not enrolled; ksmd CPU = 0. Re-run with PR_SET_MEMORY_MERGE and per-VMM readback."
-    },
-    {
-      "phase": "tree",
-      "attempt": 1,
-      "backend": "idax-static-base",
-      "error": "RuntimeError('aenv start failed: Error: HTTP 500: sandbox 01a25bbe-2d2a-7dd0-b20b-98ce2fc56124 operation Start failed: fresh upper outside native directory: fresh upper outside native directory\\n')"
-    },
-    {
-      "phase": "tree",
-      "attempt": 2,
-      "backend": "idax-static-base",
-      "error": "RuntimeError('aenv start failed: Error: HTTP 500: sandbox 01a25bc1-f4fa-7b43-b0cc-ab0152089ef7 operation Start failed: native process exited; see native.log: native process exited; see native.log\\n')"
-    },
-    {
-      "phase": "tree",
-      "attempt": 3,
-      "backend": "idax-static-base",
-      "error": "RuntimeError('aenv start failed: Error: HTTP 500: sandbox 01a25bca-11df-78f1-b284-b1fdd27caaba operation Start failed: native process exited (exit status: 1): Error: body source differs from shared index root\\n: native process exited (exit status: 1): Error: body source differs from shared index root\\n\\n')"
-    },
-    {
-      "phase": "tree",
-      "attempt": 5,
-      "backend": "idax-full",
-      "error": "RuntimeError('guest monitor monitor-upload-bundle failed: Error: HTTP 404: sandbox 01a25bcf-e5d3-7071-a46c-76d58ecb45f5 not found\\n')"
-    },
-    {
-      "phase": "census-attempt-01",
-      "error": "RuntimeError('parameter restoration failed: parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy99/scaling_max_freq; parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy99/scaling_min_freq; parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy98/scaling_max_freq; parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy98/scaling_min_freq; parameter "
-    },
-    {
-      "phase": "census-attempt-02",
-      "error": "RuntimeError('parameter restoration failed: parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy10/scaling_max_freq; parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy10/scaling_min_freq; parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy1/scaling_max_freq; parameter restoration readback differs: /sys/devices/system/cpu/cpufreq/policy1/scaling_min_freq; parameter re"
-    },
-    {
-      "phase": "census-attempt-03",
-      "error": "ValueError('one kernel GNU build-ID required for io_uring evidence')"
-    },
-    {
-      "phase": "census-attempt-04",
-      "error": "RuntimeError('owned host-file probe attach failed')"
+  "tests": {
+    "platform_unittest": 283,
+    "platform_offline": "PASS"
+  },
+  "failed_attempts": [],
+  "checked_at": "2026-12-10T02:46:20.803124+08:00",
+  "scope": "one-round pydata__xarray-6992 smoke; performance/fairness hard gates, not saturation or a general ranking",
+  "host_kernel": "6.19.9-idax-asb-host",
+  "guest_attestation": "guest-census-attestation.json",
+  "input_digest": "ff52484e09f2f73e26a7ffd69187c7163a93454e8ce0f3bb697cd85de05fecdd",
+  "rollout_plans_sha256": "90cf3894a31ad7ee996526da60e174ebb323d5e31185fa819e48b459aea269b1",
+  "image_provenance": {
+    "source_image": "ghcr.io/epoch-research/swe-bench.eval.x86_64.pydata__xarray-6992@sha256:c05101ef7105599eca1b7d15279a2928ac5453876cd2b83008deb9165d752655",
+    "local_manifest": "sha256:b2c1df8ab4a1a4396a27e6123a7d746bd37c592f85d2642e67a0dde1f2adde8b",
+    "method": "existing readonly ext4 fixture import from prepare-workload.sh; source-fixture.json provenance",
+    "manifest": {
+      "schemaVersion": 2,
+      "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+      "config": {
+        "mediaType": "application/vnd.docker.container.image.v1+json",
+        "size": 933,
+        "digest": "sha256:c94e0a448edd59da2093fd17d2be1b6ca3bed276226649488f94e91ea72cdf9c"
+      },
+      "layers": [
+        {
+          "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+          "size": 1644704938,
+          "digest": "sha256:e8298876828d110030cf9446203dfa70067951132eb4c6bbf1f753f6e597d73a"
+        }
+      ]
     }
-  ],
+  },
+  "baseline": {
+    "summary": "smoke-summary-before-perf-fix.json",
+    "sha256": "12ffb8bd4ed32d531bdb33f006ac2e15521208e5b3f642d69e365185d9857e4b",
+    "raw_artifacts": "evaluation/AgentSandboxBench/.artifacts/kernel-check",
+    "implementation_revision": "60de6f012d84cc1b1396e1e894a3f6033d213aa5"
+  },
+  "raw_artifacts": "evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/optimized",
+  "raw_attempts_retained": true,
+  "initial_preparation": {
+    "overlaybd": {
+      "first_preparation_ns": 29399922730,
+      "preparation_cgroup": "/sys/fs/cgroup/asb-prep-931c14e27b12456ab65d5cbd09c9c12c",
+      "root": "/home/shao/IncrementalDAX/evaluation/AgentSandboxBench/.artifacts/prepared-caches/overlaybd/c9b2531272d9455e-0493081e7dad"
+    },
+    "idax": {
+      "first_preparation_ns": 48636270001,
+      "preparation_cgroup": "/sys/fs/cgroup/asb-prep-d7f5ed614a2349c4a537a7937123807c",
+      "root": "/home/shao/IncrementalDAX/evaluation/AgentSandboxBench/.artifacts/prepared-caches/idax/adf107de61a93e1d-7cb1e31d1580"
+    }
+  },
+  "development_history": {
+    "raw_artifacts": "evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix",
+    "rejected_attempts": [
+      {
+        "source": "evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/smoke-results/cold/matrix.json",
+        "attempt": 1,
+        "backend": "overlaybd-preserve",
+        "functional_status": "FAIL",
+        "error": "FileNotFoundError(2, 'No such file or directory')",
+        "pause_gate_exceeded": []
+      },
+      {
+        "source": "evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/smoke-results/cold/matrix.json",
+        "attempt": 2,
+        "backend": "overlaybd-preserve",
+        "functional_status": "FAIL",
+        "error": "FileNotFoundError(2, 'No such file or directory')",
+        "pause_gate_exceeded": []
+      },
+      {
+        "source": "evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/smoke-results/cold-matrix/matrix.json",
+        "attempt": 1,
+        "backend": "overlaybd-preserve",
+        "functional_status": "FAIL",
+        "error": "BlockingIOError(11, 'Resource temporarily unavailable')",
+        "pause_gate_exceeded": []
+      },
+      {
+        "source": "evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/smoke-results/tree/matrix.json",
+        "attempt": 1,
+        "backend": "idax-static-base",
+        "functional_status": "PASS",
+        "error": null,
+        "pause_gate_exceeded": [
+          {
+            "label": "after_fork_ready",
+            "monitor_pause_ns": 1000487742
+          },
+          {
+            "label": "all_done",
+            "monitor_pause_ns": 1261613734
+          }
+        ]
+      },
+      {
+        "source": "evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/smoke-results/tree/matrix.json",
+        "attempt": 2,
+        "backend": "idax-full",
+        "functional_status": "PASS",
+        "error": null,
+        "pause_gate_exceeded": [
+          {
+            "label": "all_done",
+            "monitor_pause_ns": 1133087630
+          }
+        ]
+      }
+    ],
+    "original_results_unchanged": true,
+    "paper_audit": "PASS"
+  },
+  "hard_gates": {
+    "status": "PASS",
+    "observations": 30,
+    "live_observations": 23,
+    "max_monitor_pause_ns": 849183092,
+    "max_audit_inclusive_pause_ns": 856475994,
+    "max_preparation_ns": 2721478,
+    "max_census_to_pause_ns": 2844927,
+    "max_cold_memory_peak_bytes": 2433425408,
+    "max_pre_run_backing_resident_bytes": 0,
+    "max_overlaybd_commit_ready_resident_bytes": 8192
+  },
   "measurement_limits": [
-    "PFN pause exceeds 1 second; measured timings retained",
-    "Early cold all_done samples with no live VM reported null; empty-set reporting is now 0, verified by regression and subsequent real runs",
-    "Frozen workload exit/test oracles include expected failures; PASS means exact replay validation"
+    "One smoke round; density counts 1 and 2 are a measured lower bound, not saturation.",
+    "Calibrated cold-grpo holds the completed group until before_final_retire; memory integrals must not be pooled with legacy early retirement.",
+    "PFN unions are non-atomic observations across a bounded paused window, not a continuous physical peak.",
+    "The strict 1 second pause gate passes; the optional 0.5 second target is not reached at every live milestone.",
+    "OverlayBD ready file-cache PFNs are below the estimated 100 MiB lower end; actual exact bytes are retained, without padding.",
+    "Frozen replay validators include expected nonzero tool exits."
   ],
-  "raw_artifacts": "evaluation/AgentSandboxBench/.artifacts/kernel-check",
-  "raw_attempts_retained": true
+  "git_hygiene": {
+    "index_checked": true,
+    "violations": 0,
+    "largest_blob_bytes": 991537,
+    "explicitly_staged_files": 20
+  }
 }

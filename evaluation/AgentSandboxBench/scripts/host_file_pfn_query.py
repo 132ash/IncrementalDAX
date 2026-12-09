@@ -4,8 +4,9 @@ Import/replay helpers do not attach probes. The CLI requires --live-query.
 SnapshotCache and its mincore-resident-only contract are unchanged.
 """
 import argparse
-from collections import Counter
 import ctypes
+import errno
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -25,7 +26,7 @@ from snapshot_cache_residency import BatchEntries, _query_clock, _query_cost
 from vmm_page_evidence import kernel_identity
 
 PAGE=4096
-MAX_CHUNK_PAGES=131072
+MAX_CHUNK_PAGES=65536
 RAW_BUDGET=2**30
 VERSION='host-file-pfn-query-v1'
 FOLIO=1<<63
@@ -63,20 +64,20 @@ def decode_rows(rows):
     """Rows: absolute file-page offset, mincore bit, return found, encoded result."""
     if rows.ndim!=2 or rows.shape[1]!=4 or len(rows)>MAX_CHUNK_PAGES:
         raise ValueError('invalid bounded host-file rows')
-    counts=Counter();pfns=set()
-    for offset,bit,found,code in map(lambda r:map(int,r),rows):
-        if bit not in (0,1) or found not in (0,1):raise ValueError('invalid mincore/found bit')
-        if not found:
-            if code:raise ValueError('missing return cannot carry a value')
-            state='MISSING_KERNEL_RETURN'
-        elif code==0:state='NO_FOLIO_OBSERVED' if not bit else 'NULL_MINCORE_CONFLICT'
-        elif code&~MASK==FOLIO:
-            pfns.add(code&MASK)
-            state='FOLIO_PRESENT_MINCORE_SET' if bit else 'FOLIO_PRESENT_MINCORE_CLEAR'
-        elif code&~MASK==EXCEPTION:state='XARRAY_EXCEPTION'
-        elif code==INVALID:state='INVALID_FOLIO'
-        else:state='INVALID_ENCODING'
-        counts[state]+=1
+    bits,found,codes=rows[:,1],rows[:,2],rows[:,3]
+    if np.any((bits!=0)&(bits!=1)) or np.any((found!=0)&(found!=1)):
+        raise ValueError('invalid mincore/found bit')
+    missing=found==0
+    if np.any(missing & (codes!=0)):raise ValueError('missing return cannot carry a value')
+    tags=codes & np.uint64((1<<64)-1-MASK)
+    null=(~missing)&(codes==0);folio=(~missing)&(tags==FOLIO)
+    exception=(~missing)&(tags==EXCEPTION);invalid=(~missing)&(codes==INVALID)
+    states={'MISSING_KERNEL_RETURN':missing,'NO_FOLIO_OBSERVED':null&(bits==0),
+        'NULL_MINCORE_CONFLICT':null&(bits==1),'FOLIO_PRESENT_MINCORE_SET':folio&(bits==1),
+        'FOLIO_PRESENT_MINCORE_CLEAR':folio&(bits==0),'XARRAY_EXCEPTION':exception,
+        'INVALID_FOLIO':invalid,'INVALID_ENCODING':~(missing|null|folio|exception|invalid)}
+    counts={name:int(mask.sum()) for name,mask in states.items() if np.any(mask)}
+    pfns=row_pfns(rows)
     known={'FOLIO_PRESENT_MINCORE_SET','FOLIO_PRESENT_MINCORE_CLEAR','NO_FOLIO_OBSERVED'}
     unknown=sum(v for k,v in counts.items() if k not in known)
     return dict(status='PARTIAL' if unknown else 'OBSERVED_NONATOMIC',pages=len(rows),
@@ -84,6 +85,47 @@ def decode_rows(rows):
         confirmed_pfn_union_bytes=len(pfns)*PAGE,
         complete_listed_pfn_union_bytes=None if unknown else len(pfns)*PAGE,
         snapshot_atomic=False,scope='PFNs observed during this chunk, not a simultaneous whole-file or sandbox total')
+
+
+def row_pfns(rows):
+    codes=rows[:,3]
+    folio=(rows[:,2]==1)&((codes & np.uint64((1<<64)-1-MASK))==FOLIO)
+    return set(map(int,np.unique(codes[folio]&MASK).tolist()))
+
+
+def resident_spans(vector, *, gap_pages=256):
+    """Merge only nearby resident offsets; no content is read or faulted."""
+    offsets=np.flatnonzero(np.asarray(vector,dtype=np.uint8)&1)
+    if not len(offsets):return []
+    splits=np.flatnonzero(np.diff(offsets)>gap_pages)+1
+    starts=offsets[np.r_[0,splits]];ends=offsets[np.r_[splits-1,len(offsets)-1]]+1
+    return [(int(a),int(b-a)) for a,b in zip(starts,ends)]
+
+
+def resident_vector(fd, size):
+    """Bare mincore with PROT_NONE: cannot fault data, including all-cold files.
+
+    The calibration pool detaches its filemap perf events during this pass.
+    CAP_FOWNER (or ownership) is required to avoid Linux's synthetic all-ones
+    answer. The descriptor stays pinned until the identity has been checked.
+    """
+    mincore_permission(fd,os.fstat(fd))
+    vector=np.zeros((size+PAGE-1)//PAGE,dtype=np.uint8)
+    libc=ctypes.CDLL(None,use_errno=True)
+    libc.mmap.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_long]
+    libc.mmap.restype=ctypes.c_void_p
+    libc.mincore.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p]
+    libc.munmap.argtypes=[ctypes.c_void_p,ctypes.c_size_t]
+    for first in range(0,len(vector),131072):
+        length=min(131072*PAGE,size-first*PAGE)
+        address=libc.mmap(None,length,0,1,fd,first*PAGE)
+        if address==ctypes.c_void_p(-1).value:raise OSError(ctypes.get_errno(),'resident mmap failed')
+        try:
+            if libc.mincore(address,length,vector[first:].ctypes.data):
+                raise OSError(ctypes.get_errno(),'resident mincore failed')
+        finally:
+            if libc.munmap(address,length):raise OSError(ctypes.get_errno(),'resident munmap failed')
+    return vector
 
 
 def probe_program(pid):
@@ -112,9 +154,42 @@ kretprobe:filemap_get_entry /@active[tid] && @pending[tid]/ {
  }
  @entries[$i-$c.4]=(@active[tid],$encoded); delete(@pending[tid]);
 }
-interval:s:900 { exit(); }
 END { clear(@active); clear(@pending); clear(@entries); clear(@context); }
 '''.replace('TARGET',str(pid))
+
+
+class PfnBatchEntries(BatchEntries):
+    """Drain a disarmed private result map straight into NumPy columns.
+
+    Keeping old tokens in a persistent HASH map makes each tiny resident span
+    rescan the largest previous chunk. Delete only this query's result entries
+    while retrieving them; SnapshotCache's non-mutating reader is unchanged.
+    """
+    def __init__(self,lib,fd,info):
+        super().__init__(lib,fd,info)
+        self.drain=lib.bpf_map_lookup_and_delete_batch
+        self.drain.argtypes=self.lookup.argtypes;self.drain.restype=ctypes.c_int
+
+    def read(self,ordered,token):
+        started=_query_clock();parts=[];total=0;calls=0
+        if not np.array_equal(ordered,np.arange(len(ordered),dtype='<u8')):
+            raise ValueError('host PFN batch requires contiguous chunk-relative keys')
+        while True:
+            count=ctypes.c_uint32(self.capacity);cursor=ctypes.c_uint64();calls+=1
+            rc=self.drain(self.fd,None,ctypes.byref(cursor),self.keys.ctypes.data,
+                self.values.ctypes.data,ctypes.byref(count),None)
+            if rc not in (0,-errno.ENOENT) or count.value>self.capacity:
+                raise RuntimeError(f'incomplete private PFN batch drain: {rc}, {count.value}')
+            total+=count.value
+            if total>self.capacity or (rc==0 and not count.value):
+                raise RuntimeError('private PFN map changed while disarmed')
+            keys=self.keys[:count.value];values=self.values[:count.value]
+            selected=(values[:,0]==token)&(keys<len(ordered))
+            parts.append((keys[selected].astype(np.intp),values[selected,1]))
+            if rc==-errno.ENOENT:break
+        self.last_statistics=dict(mode='batch-drain',returncode=rc,returned_entries=total,syscalls=calls)
+        self.last_costs=dict(batch_lookup_and_filter=_query_cost(started))
+        return (np.concatenate([p[0] for p in parts]),np.concatenate([p[1] for p in parts]))
 
 
 class HostFilePfnQuery:
@@ -125,28 +200,29 @@ class HostFilePfnQuery:
         return probe_program(self.pid)
 
     def make_reader(self, info):
-        return BatchEntries(self.lib,self.mapfds['entries'],info)
+        return PfnBatchEntries(self.lib,self.mapfds['entries'],info)
 
     def make_rows(self,first,pages,vector,entries):
-        return np.array([[first+i,int(vector[i])&1,int(i in entries),entries.get(i,0)] for i in range(pages)],dtype='<u8')
+        rows=np.zeros((pages,4),dtype='<u8');rows[:,0]=np.arange(first,first+pages,dtype='<u8')
+        rows[:,1]=np.ctypeslib.as_array(vector)&1
+        if isinstance(entries,tuple):
+            indices,codes=entries;rows[indices,2]=1;rows[indices,3]=codes
+        elif entries:
+            indices=np.fromiter(entries,dtype=np.intp,count=len(entries))
+            rows[indices,2]=1;rows[indices,3]=np.fromiter(entries.values(),dtype='<u8',count=len(entries))
+        return rows
 
     def summarize_rows(self,rows):
         return decode_rows(rows)
 
-    def __init__(self,path,directory,*,expected_identity):
-        self.path=Path(path);self.directory=Path(directory);self.fd=None;self.tracer=None;self.mapfds={}
+    def __init__(self,path,directory,*,expected_identity=None):
+        self.path=None;self.directory=Path(directory);self.fd=None;self.tracer=None;self.mapfds={}
         self.token=0;self.raw_bytes=0;self.records=[];self.pid=os.getpid();self.tid=threading.get_native_id()
-        self.lib=None;self.cleanup=None
+        self.lib=None;self.cleanup=None;self.perf_fds=[];self.program_fds={};self.query_events=[];self.reusable=False
         try:
-            self.fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
-            info=os.fstat(self.fd);self.initial=file_identity(info)
-            if not stat.S_ISREG(info.st_mode) or (info.st_dev,info.st_ino)!=tuple(expected_identity):
-                raise ValueError('pinned regular file differs from explicit device/inode')
-            self.magic=filesystem_magic(self.fd)
-            if self.magic in (0x01021994,0x958458f6):raise ValueError('TMPFS/hugetlb are separate, unsupported scopes')
+            if path is not None:self.bind(path,expected_identity=expected_identity)
             if os.sysconf('SC_PAGE_SIZE')!=PAGE or os.uname().machine!='x86_64':
                 raise ValueError('this query profile requires x86-64 and 4096-byte pages')
-            self.permission=self._permission(info)
             self.kernel=kernel_identity(Path('/proc'),Path('/sys'))
             self.libc=ctypes.CDLL(None,use_errno=True)
             self.libc.mmap.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_long]
@@ -160,8 +236,27 @@ class HostFilePfnQuery:
             if self.fd is not None:os.close(self.fd);self.fd=None
             raise
 
-    def _permission(self,info):
-        host=permission_evidence();thread=mincore_permission(self.fd,info)
+    def bind(self,path,*,expected_identity):
+        self._thread()
+        fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
+        try:
+            info=os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or (info.st_dev,info.st_ino)!=tuple(expected_identity):
+                raise ValueError('pinned regular file differs from explicit device/inode')
+            magic=filesystem_magic(fd)
+            if magic in (0x01021994,0x958458f6):raise ValueError('TMPFS/hugetlb are separate, unsupported scopes')
+            permission=self._permission(info,fd=fd)
+        except BaseException:os.close(fd);raise
+        if self.fd is not None:os.close(self.fd)
+        self.fd=fd;self.path=Path(path);self.initial=file_identity(info)
+        self.magic=magic;self.permission=permission
+
+    def unbind(self):
+        # Also used by the pool controller after joining every query task.
+        if self.fd is not None:os.close(self.fd);self.fd=None
+
+    def _permission(self,info,fd=None):
+        host=permission_evidence();thread=mincore_permission(self.fd if fd is None else fd,info)
         if thread['basis']!='HOST_CAP_FOWNER':raise PermissionError('query thread lacks host CAP_FOWNER')
         return dict(host=host,thread=thread)
 
@@ -208,14 +303,93 @@ class HostFilePfnQuery:
         if self.lib.bpf_map_update_elem(self.mapfds['context'],ctypes.byref(key),data,0):
             raise RuntimeError('owned query context publication failed')
 
-    def query_chunk(self,first,pages,*,before_write=None):
+    def prepare_reuse(self):
+        """Retain compiled programs/maps and own short-lived filemap attachments.
+
+        bpftrace's BEGIN/READY can precede the final kprobe attachment. A known
+        resident scratch page tests the actual return path before any census.
+        Disabling a kprobe perf event leaves the kernel breakpoint installed.
+        Transfer program/map FDs out of bpftrace instead: no recompilation is
+        needed, and closing our filemap event FDs really removes the cold-scan
+        overhead. The syscall tracepoints remain attached across milestones.
+        """
+        self._thread();scratch=self.directory/'ready.page'
+        scratch.write_bytes(bytes(PAGE));info=scratch.stat()
+        self.bind(scratch,expected_identity=(info.st_dev,info.st_ino))
+        deadline=time.monotonic()+20
+        try:
+            while True:
+                receipt,rows=self.query_chunk(0,1,persist=False)
+                if receipt['raw_summary']['state_counts']=={'FOLIO_PRESENT_MINCORE_SET':1}:break
+                if time.monotonic()>=deadline:raise RuntimeError('owned PFN probe readiness query failed')
+                time.sleep(.05)
+            programs=[p for p in json.loads(subprocess.check_output(['bpftool','-j','perf','show'],timeout=10))
+                      if p['pid']==self.tracer.pid]
+            if sorted(p['fd_type'] for p in programs)!=['kprobe','kretprobe','tracepoint','tracepoint']:
+                raise RuntimeError('unexpected owned PFN attachment layout')
+            pidfd=os.pidfd_open(self.tracer.pid)
+            try:
+                for program in programs:
+                    if program['fd_type']=='tracepoint':
+                        fd=self.libc.syscall(438,pidfd,program['fd'],0)  # x86-64 pidfd_getfd
+                        if fd<0:raise OSError(ctypes.get_errno(),'cannot retain owned syscall event')
+                        self.perf_fds.append(fd)
+                    else:
+                        if program.get('func')!='filemap_get_entry' or program.get('offset')!=0:
+                            raise RuntimeError('unexpected PFN probe target')
+                        fd=self.lib.bpf_prog_get_fd_by_id(program['prog_id'])
+                        if fd<0:raise OSError(ctypes.get_errno(),'cannot retain compiled PFN program')
+                        self.program_fds[program['fd_type']]=fd
+            finally:os.close(pidfd)
+            self.kprobe_type=int(Path('/sys/bus/event_source/devices/kprobe/type').read_text())
+            if Path('/sys/bus/event_source/devices/kprobe/format/retprobe').read_text().strip()!='config:0':
+                raise RuntimeError('unsupported kprobe PMU layout')
+            self.tracer.send_signal(signal.SIGINT);self.tracer.wait(timeout=10)
+            if self.tracer.returncode:raise RuntimeError('PFN compiler transfer failed')
+            self.reusable=True;self._context((0,)*7)
+            # Validate transferred programs on the actual query thread too.
+            self.enable_events(True)
+            try:
+                receipt,_=self.query_chunk(0,1,persist=False)
+                if receipt['raw_summary']['state_counts']!={'FOLIO_PRESENT_MINCORE_SET':1}:
+                    raise RuntimeError('transferred PFN programs failed readiness query')
+            finally:self.enable_events(False)
+        finally:
+            self.unbind();scratch.unlink()
+
+    def enable_events(self,enabled):
+        # Pool caller guarantees that no worker is querying during this change.
+        if not enabled:
+            for fd in self.query_events:os.close(fd)
+            self.query_events.clear();return
+        if self.query_events:return
+        try:
+            for kind,program in self.program_fds.items():
+                # perf_event_attr v7 (128 bytes), x86-64 perf_event_open.
+                attr=(ctypes.c_uint64*16)()
+                attr[0]=self.kprobe_type|(ctypes.sizeof(attr)<<32)
+                attr[1]=int(kind=='kretprobe');attr[2]=1;attr[5]=1  # disabled
+                function=ctypes.create_string_buffer(b'filemap_get_entry')
+                attr[7]=ctypes.addressof(function)
+                fd=self.libc.syscall(298,ctypes.byref(attr),self.tid,-1,-1,8)
+                if fd<0:raise OSError(ctypes.get_errno(),'owned PFN perf_event_open failed')
+                self.query_events.append(fd)
+                fcntl.ioctl(fd,0x40042408,program)  # PERF_EVENT_IOC_SET_BPF
+                fcntl.ioctl(fd,0x2400,0)  # PERF_EVENT_IOC_ENABLE
+        except BaseException:
+            self.enable_events(False);raise
+
+    def is_alive(self):
+        return bool(self.program_fds and self.mapfds) if self.reusable else self.tracer is not None and self.tracer.poll() is None
+
+    def query_chunk(self,first,pages,*,before_write=None,persist=True):
         self._thread();started=_query_clock();stages={}
         info=os.fstat(self.fd);before=file_identity(info)
         planned=list(chunks(first,pages,info.st_size))
-        if len(planned)!=1:raise ValueError('one query chunk must be <=131072 pages')
+        if len(planned)!=1:raise ValueError(f'one query chunk must be <={MAX_CHUNK_PAGES} pages')
         if before!=self.initial or file_identity(self.path.stat(follow_symlinks=False))!=before:
             raise ValueError('file/alias changed before query')
-        if self.tracer is None or self.tracer.poll() is not None:raise RuntimeError('owned probe is not live')
+        if not self.is_alive():raise RuntimeError('owned probe is not live')
         if self.raw_bytes+pages*self.row_bytes>=RAW_BUDGET:raise ValueError('query records exceed strict 1 GiB budget')
         permission=self._permission(info);first,pages,length=planned[0]
         address=self.libc.mmap(None,length,0,1,self.fd,first*PAGE)  # PROT_NONE, MAP_SHARED; never touch.
@@ -239,7 +413,7 @@ class HostFilePfnQuery:
         after=file_identity(os.fstat(self.fd));alias_error=None
         try:alias_after=file_identity(self.path.stat(follow_symlinks=False))
         except OSError as exc:alias_after=None;alias_error=repr(exc)
-        stable=before==after==alias_after;alive=self.tracer.poll() is None
+        stable=before==after==alias_after;alive=self.is_alive()
         index=len(self.records);binary=f'chunk-{index:04}.bin'
         record=dict(version=self.version,token=token,first_page=first,pages=pages,mapping_length=length,
             query_thread=self.tid,query_process=self.pid,identity_before=before,identity_after=after,alias_after=alias_after,
@@ -248,6 +422,10 @@ class HostFilePfnQuery:
             costs=_query_cost(started),stages=stages,binary=binary,raw_summary=summary,
             status='UNKNOWN_OBJECT_CHANGED' if not stable else summary['status'] if alive else 'UNKNOWN_PROBE_EXITED',
             accepted_pfn_union_bytes=summary['confirmed_pfn_union_bytes'] if stable and alive else None)
+        if not persist:
+            if not stable:raise ValueError('file changed during query; physical value unavailable')
+            if not alive:raise RuntimeError('probe exited during query; physical value unavailable')
+            return record,rows
         text=json.dumps(record,indent=2)+'\n';size=rows.nbytes+len(text.encode())
         if self.raw_bytes+size>=RAW_BUDGET:raise ValueError('query records exceed strict 1 GiB budget')
         if before_write is not None:before_write(size)
@@ -261,6 +439,11 @@ class HostFilePfnQuery:
     def close(self):
         error=None
         try:
+            self.enable_events(False)
+            for fd in self.perf_fds:os.close(fd)
+            self.perf_fds.clear()
+            for fd in self.program_fds.values():os.close(fd)
+            self.program_fds.clear()
             if self.tracer is not None and self.tracer.poll() is None:
                 try:
                     fields=(Path('/proc')/str(self.tracer.pid)/'stat').read_text().rsplit(')',1)[1].split()
@@ -271,12 +454,15 @@ class HostFilePfnQuery:
                 except subprocess.TimeoutExpired:self.tracer.kill();self.tracer.wait(timeout=5)
             self.cleanup=dict(tracer_returncode=self.tracer.returncode if self.tracer is not None else None,
                 owned_tracer_exited=self.tracer is None or self.tracer.poll() is not None,
+                compiled_programs_released=not self.program_fds,filemap_events_detached=not self.query_events,
+                syscall_events_detached=not self.perf_fds,
                 tracer_cpu_before_stop_ns=getattr(self,'tracer_cpu_ns',None))
         except BaseException as exc:error=exc
         finally:
             for fd in self.mapfds.values():os.close(fd)
             self.mapfds.clear()
             if self.fd is not None:os.close(self.fd);self.fd=None
+            if self.cleanup is not None:self.cleanup['owned_map_fds_closed']=not self.mapfds
         if error is not None:raise error
 
 

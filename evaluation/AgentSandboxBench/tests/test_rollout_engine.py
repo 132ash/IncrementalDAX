@@ -28,6 +28,19 @@ WORKLOAD=dict(spec=dict(task_id='fixture'),steps=[dict(id='a',command='a'),dict(
 
 
 class RolloutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cold_final_retire_is_observed_with_completed_live_guest(self):
+        backend=MockBackend();seen=[]
+        class Monitor:
+            async def milestone(self,label):
+                seen.append((label,{sid:list(steps) for sid,steps in backend.live.items()}))
+                return dict(monitor_pause_ns=1)
+        result=await RolloutEngine(backend,monitor=Monitor()).run(WORKLOAD,dict(mode='cold-grpo',group_size=2))
+        self.assertEqual(result['status'],'PASS')
+        labels=dict(seen);self.assertEqual(len(labels['after_fork_ready']),2)
+        self.assertEqual(len(labels['before_final_retire']),2)
+        self.assertTrue(all(steps==['a','b'] for steps in labels['before_final_retire'].values()))
+        self.assertEqual(labels['all_done'],{})
+
     async def run_mode(self,plan):
         backend=MockBackend();engine=RolloutEngine(backend);result=await engine.run(WORKLOAD,plan)
         self.assertEqual(result['status'],'PASS',result.get('error'))

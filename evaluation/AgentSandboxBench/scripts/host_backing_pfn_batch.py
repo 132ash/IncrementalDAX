@@ -62,18 +62,108 @@ def query_file_set(row, directory):
     finally:query.close()
 
 
-def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, workers=8,
-                         process_query=None, file_query=None, pause=None, resume=None):
-    """Prepare one reusable probe per worker before pausing; tear it down after resume.
+class PfnProbePool:
+    """A shared chunk queue; each worker owns one probe on a persistent thread."""
+    def __init__(self,output,workers=8):
+        from concurrent.futures import Future
+        from queue import Queue
+        from threading import Thread
+        if type(workers) is not int or not 1<=workers<=32:raise ValueError('invalid PFN worker count')
+        self.output=Path(output);self.output.mkdir(parents=True,exist_ok=False)
+        self.queue=Queue();self.queries=[];self.closed=False;self.threads=[]
+        self.ready=[Future() for _ in range(workers)];self.cleanup_errors=[]
+        for i in range(workers):
+            thread=Thread(target=self._worker,args=(i,),name=f'asb-pfn-{i}')
+            self.threads.append(thread);thread.start()
 
-    Each probe remains on its creating thread. The native-file queries and pagemap
-    scans run concurrently only after every probe has acknowledged readiness.
-    No payload read or mmap fault is used to manufacture file residency.
+    def _worker(self,index):
+        query=None
+        try:
+            directory=self.output/f'worker-{index:02}';directory.mkdir()
+            query=HostFilePfnQuery(None,directory)
+            query.attach();query.prepare_reuse();self.queries.append(query)
+            self.ready[index].set_result(True)
+            while True:
+                item=self.queue.get()
+                if item is None:break
+                function,future=item
+                try:future.set_result(function(query))
+                except BaseException as exc:future.set_exception(exc)
+        except BaseException as exc:
+            if not self.ready[index].done():self.ready[index].set_exception(exc)
+        finally:
+            if query:
+                try:query.close()
+                except BaseException as exc:self.cleanup_errors.append(repr(exc))
+
+    def wait_ready(self):
+        if self.closed:raise RuntimeError('PFN pool already closed')
+        for ready in self.ready:ready.result()
+        if any(not q.is_alive() for q in self.queries):raise RuntimeError('persistent PFN probe exited')
+
+    def enable_events(self,enabled):
+        # Called only while the shared queue is drained, before/after prefilter.
+        for query in self.queries:query.enable_events(enabled)
+
+    def submit(self,function):
+        from concurrent.futures import Future
+        if self.closed:raise RuntimeError('PFN pool already closed')
+        future=Future();self.queue.put((function,future));return future
+
+    def chunk(self,row,first,count,*,audit):
+        from host_file_pfn_query import row_pfns
+        def query_chunk(query):
+            if query.fd is None or str(query.path)!=row['path']:
+                query.bind(row['path'],expected_identity=(row['device'],row['inode']))
+            if any(query.initial[k]!=row[k] for k in ('device','inode','size','mtime_ns')):
+                raise ValueError('backing changed before chunk query')
+            receipt,rows=query.query_chunk(first,count,persist=False)
+            if receipt['status']!='OBSERVED_NONATOMIC':raise RuntimeError('incomplete backing PFN query')
+            return row_pfns(rows),receipt,rows if audit else None
+        return self.submit(query_chunk)
+
+    def release_files(self):
+        # Never keep observer FDs across VM resume/retirement or native GC.
+        for query in self.queries:query.unbind()
+
+    def close(self):
+        if self.closed:return
+        self.closed=True
+        for _ in self.threads:self.queue.put(None)
+        for thread in self.threads:thread.join()
+        (self.output/'cleanup.json').write_text(json.dumps(dict(
+            workers=[q.cleanup for q in self.queries],errors=self.cleanup_errors),indent=2)+'\n')
+        if self.cleanup_errors:raise RuntimeError('PFN pool cleanup failed: '+str(self.cleanup_errors))
+
+
+def prefilter_backing(row):
+    from host_file_pfn_query import resident_vector,resident_spans
+    started=time.monotonic_ns()
+    fd=os.open(row['path'],os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW)
+    try:
+        before=file_identity(os.fstat(fd))
+        if any(before[k]!=row[k] for k in ('device','inode','size','mtime_ns')):
+            raise ValueError('backing changed before resident prefilter')
+        vector=resident_vector(fd,row['size']);spans=resident_spans(vector)
+        if file_identity(os.fstat(fd))!=before or file_identity(Path(row['path']).stat(follow_symlinks=False))!=before:
+            raise ValueError('backing changed during resident prefilter')
+        return dict(resident_pages=int((vector&1).sum()),spans=spans,
+                    prefilter_ns=time.monotonic_ns()-started)
+    finally:os.close(fd)
+
+
+def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, workers=8,
+                         process_query=None, file_query=None, pause=None, resume=None,
+                         probe_pool=None, audit=False, census_done_ns=None):
+    """Bare mincore then shared span/chunk queries; all disk writes after resume.
+
+    A pool owned by CommandBackend survives milestones. Standalone callers get
+    an owned pool with the same before-pause/after-resume lifecycle guarantees.
+    Residency and PFNs remain non-atomic observations; skipped offsets are cold
+    in the prefilter, never inferred from absent probe returns.
     """
-    from concurrent.futures import ThreadPoolExecutor, Future
-    from threading import Event
-    import numpy as np
-    from host_file_pfn_query import FOLIO, MASK, MAX_CHUNK_PAGES
+    from concurrent.futures import ThreadPoolExecutor,wait
+    from host_file_pfn_query import MAX_CHUNK_PAGES
     from host_backing_pfn_plan import native_plan
     from vmm_page_evidence import process_pfn_set
     started=time.monotonic_ns();output=Path(output);output.mkdir(parents=True,exist_ok=False)
@@ -83,82 +173,88 @@ def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, work
     def owned_pids():
         return sorted({int(p) for f in binding.cgroup.rglob('cgroup.procs') for p in f.read_text().split()})
     process_query=process_query or (lambda p:process_pfn_set(p,binding.proc_root))
-    go,release=Event(),Event();aborted=Event()
-    batches=[list(enumerate(plan['targets']))[i::workers] for i in range(min(workers,len(plan['targets'])))]
-    ready=[Future() for _ in batches];answers=[Future() for _ in batches]
-    def file_worker(batch,ready,result):
-        query=None
-        try:
-            if file_query is None:
-                i,row=batch[0];directory=output/f'file-{i:04}';directory.mkdir()
-                query=HostFilePfnQuery(row['path'],directory,expected_identity=(row['device'],row['inode']))
-                # Attach even if the first file is empty: later files reuse this probe.
-                query.attach()
-            ready.set_result(True);go.wait()
-            if aborted.is_set():return
-            values=[]
-            for index,(i,row) in enumerate(batch):
-                directory=output/f'file-{i:04}'
-                if file_query is not None:
-                    values.append((row,file_query(row,directory)));continue
-                if index:
-                    directory.mkdir()
-                    replacement=HostFilePfnQuery(row['path'],directory,expected_identity=(row['device'],row['inode']))
-                    os.close(query.fd);query.fd=replacement.fd;replacement.fd=None
-                    query.path,replacement.path=replacement.path,query.path
-                    query.initial=replacement.initial;query.directory=directory
-                    query.records=[];query.raw_bytes=0
-                current=file_identity(os.fstat(query.fd))
-                if any(current[k]!=row[k] for k in ('device','inode','size','mtime_ns')):
-                    raise ValueError('backing changed during probe preparation')
-                query.initial=current;pages=set();count=(row['size']+PAGE-1)//PAGE
-                for first in range(0,count,MAX_CHUNK_PAGES):
-                    receipt=query.query_chunk(first,min(MAX_CHUNK_PAGES,count-first))
-                    if receipt['status']!='OBSERVED_NONATOMIC':raise RuntimeError('incomplete backing PFN query')
-                    data=np.fromfile(directory/receipt['binary'],dtype='<u8').reshape(-1,4)[:,3]
-                    pages.update(map(int,data[(data & FOLIO)!=0] & MASK))
-                values.append((row,pages))
-            result.set_result(values)
-        except BaseException as exc:
-            if not ready.done():ready.set_exception(exc)
-            if not result.done():result.set_exception(exc)
-        finally:
-            release.wait()
-            if query:query.close()
-    paused=False;pause_started=None;files=[];processes=[]
-    with ThreadPoolExecutor(max_workers=max(1,len(batches))) as pool:
-        jobs=[pool.submit(file_worker,batch,r,a) for batch,r,a in zip(batches,ready,answers)]
-        try:
-            for future in ready:future.result()
-            pids=owned_pids()
-            if not pids or not all(binding.owned(p) for p in pids):raise ValueError('empty or unowned cgroup')
-            prepared=time.monotonic_ns()
-            pause_started=prepared
-            paused=True
-            if pause:pause()
-            go.set()
-            with ThreadPoolExecutor(max_workers=workers) as process_pool:
-                process_jobs=[process_pool.submit(process_query,p) for p in pids]
-                processes=[job.result() for job in process_jobs]
-                files=[pair for future in answers for pair in future.result()]
-                guest=guest_file_pfns() if callable(guest_file_pfns) else guest_file_pfns
-            if owned_pids()!=pids or native_plan(configs)!=plan:
-                raise RuntimeError('cgroup or backing changed during calibration')
-            result=pfn_ledger(processes,files,guest_file_pfns=guest)
-        finally:
-            aborted.set();go.set()
+    own_pool=probe_pool is None and file_query is None and bool(plan['targets'])
+    if own_pool:probe_pool=PfnProbePool(output/'probes',workers)
+    paused=False;pause_started=None;jobs=[];receipts=[];files=[];stats=[];stages={}
+    try:
+        if probe_pool:probe_pool.wait_ready()
+        pids=owned_pids()
+        if not pids or not all(binding.owned(p) for p in pids):raise ValueError('empty or unowned cgroup')
+        prepared=time.monotonic_ns()
+        with ThreadPoolExecutor(max_workers=workers) as process_pool:
             try:
-                if paused and resume:resume()
+                pause_started=time.monotonic_ns();paused=True
+                if pause:pause()
+                stages['pause_api']=time.monotonic_ns()-pause_started
+                process_jobs=[process_pool.submit(process_query,p) for p in pids];jobs.extend(process_jobs)
+                guest_job=process_pool.submit(guest_file_pfns) if callable(guest_file_pfns) else None
+                if guest_job:jobs.append(guest_job)
+                if file_query is not None:
+                    file_jobs=[process_pool.submit(file_query,r,output/f'file-{i:04}') for i,r in enumerate(plan['targets'])]
+                    jobs.extend(file_jobs)
+                    files=[(r,j.result()) for r,j in zip(plan['targets'],file_jobs)]
+                else:
+                    scan_started=time.monotonic_ns()
+                    scans=[process_pool.submit(prefilter_backing,row) for row in plan['targets']]
+                    jobs.extend(scans)
+                    # Drain every scan before attaching the filemap hooks.
+                    wait(scans);stats=[job.result() for job in scans]
+                    stages['prefilter']=time.monotonic_ns()-scan_started
+                    queries_started=time.monotonic_ns()
+                    if probe_pool and any(stat['spans'] for stat in stats):probe_pool.enable_events(True)
+                    chunk_jobs=[]
+                    for i,(row,stat) in enumerate(zip(plan['targets'],stats)):
+                        stat['queried_pages']=0
+                        for first,count in stat['spans']:
+                            for offset in range(first,first+count,MAX_CHUNK_PAGES):
+                                length=min(MAX_CHUNK_PAGES,first+count-offset)
+                                future=probe_pool.chunk(row,offset,length,audit=audit)
+                                chunk_jobs.append((i,future));jobs.append(future);stat['queried_pages']+=length
+                        stat['cold_pages_skipped']=(row['size']+PAGE-1)//PAGE-stat['queried_pages']
+                    pages=[set() for _ in plan['targets']]
+                    for i,job in chunk_jobs:
+                        pfns,receipt,raw=job.result();pages[i].update(pfns);receipts.append((i,receipt,raw))
+                    files=list(zip(plan['targets'],pages))
+                    stages['file_queries']=time.monotonic_ns()-queries_started
+                union_started=time.monotonic_ns()
+                processes=[job.result() for job in process_jobs]
+                guest=guest_job.result() if guest_job else guest_file_pfns
+                if owned_pids()!=pids or native_plan(configs)!=plan:
+                    raise RuntimeError('cgroup or backing changed during calibration')
+                result=pfn_ledger(processes,files,guest_file_pfns=guest)
+                stages['remaining_reads_union_validation']=time.monotonic_ns()-union_started
             finally:
-                pause_ended=time.monotonic_ns();release.set()
-                for job in jobs:job.result()
-    duration=pause_ended-pause_started
-    result.update(status='OBSERVED_NONATOMIC',monitor_pause_ns=duration,
-                  preparation_ns=prepared-started,calibration_ns=time.monotonic_ns()-started,
-                  within_one_second=duration<10**9,pids=pids,files=plan['targets'],
-                  scope='owned cgroup process and declared backing PFN union over bounded observation window')
-    (output/'calibration.json').write_text(json.dumps(result,indent=2)+'\n')
-    return result
+                # Failed or cancelled queries cannot race resumed VM writes.
+                wait(jobs)
+                try:
+                    try:
+                        if probe_pool:probe_pool.release_files()
+                    finally:
+                        if paused and resume:resume()
+                finally:
+                    pause_ended=time.monotonic_ns()
+                    if probe_pool:probe_pool.enable_events(False)
+        duration=pause_ended-pause_started
+        result.update(status='OBSERVED_NONATOMIC',monitor_pause_ns=duration,
+            preparation_ns=prepared-started,within_one_second=duration<10**9,pids=pids,
+            census_done_ns=census_done_ns,pause_started_ns=pause_started,
+            census_to_pause_ns=None if census_done_ns is None else pause_started-census_done_ns,
+            files=[dict(row,**stat,pfn_bytes=len(pages)*PAGE) for (row,pages),stat in zip(files,stats)] if stats else plan['targets'],
+            raw_binary_bytes=0,raw_binary_policy='after_resume' if audit else 'disabled',
+            stages_ns=stages,
+            scope='owned cgroup process and declared backing PFN union over bounded observation window')
+        for index,(i,receipt,raw) in enumerate(receipts):
+            directory=output/f'file-{i:04}';directory.mkdir(exist_ok=True)
+            name=f'chunk-{index:04}';receipt=dict(receipt,binary=name+'.bin' if audit else None)
+            if audit:
+                with (directory/(name+'.bin')).open('xb') as stream:raw.tofile(stream)
+                result['raw_binary_bytes']+=raw.nbytes
+            (directory/(name+'.json')).write_text(json.dumps(receipt,indent=2)+'\n')
+        result['calibration_ns']=time.monotonic_ns()-started
+        (output/'calibration.json').write_text(json.dumps(result,indent=2)+'\n')
+        return result
+    finally:
+        if own_pool:probe_pool.close()
 
 
 class RecordBudget:

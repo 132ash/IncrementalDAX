@@ -24,6 +24,34 @@ class Guest:
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_probe_ready_precedes_concurrent_censuses_and_immediate_pause(self):
+        with tempfile.TemporaryDirectory() as temp,patch('sandbox_runtime_monitor.RuntimeMonitor',Guest):
+            root=Path(temp);events=[];active=0;maximum=0
+            session=SimpleNamespace(target=dict(idax_root=temp,guest_census_helper='attested'),
+                config=dict(home_path=temp),binding=SimpleNamespace(resolve=lambda sid:dict(api_socket=sid)))
+            backend=CommandBackend(session,root);backend.live={'one':{},'two':{}}
+            async def prepare():events.append('ready');backend.pfn_pool='ready pool'
+            async def command(*args,**kwargs):
+                nonlocal active,maximum
+                self.assertEqual(events[0],'ready');active+=1;maximum=max(maximum,active)
+                await asyncio.sleep(.005);active-=1;events.append('census')
+                return dict(stdout=json.dumps(dict(regular_file_ranges=[])))
+            class API:
+                def __init__(self,*_):pass
+                def request(self,method,*_args,**_kw):
+                    if method=='PATCH':events.append('pause_or_resume')
+                def getresponse(self):return SimpleNamespace(status=200,read=lambda:b'[]')
+                def close(self):pass
+            def calibrate(binding,configs,out,*,pause,resume,census_done_ns,probe_pool,**_):
+                import time
+                self.assertEqual(probe_pool,'ready pool');self.assertEqual(events,['ready','census','census'])
+                self.assertLess(time.monotonic_ns()-census_done_ns,100_000_000)
+                pause();resume();out.mkdir();return dict(monitor_pause_ns=1)
+            backend.prepare_pfn_pool=prepare;backend.command=command
+            with patch('evaluation_runtime.UnixHTTP',API),patch('host_backing_pfn_batch.parallel_calibration',calibrate):
+                await backend._calibrate('after_fork_ready')
+            self.assertEqual(maximum,2)
+
     async def test_snapshot_failure_survives_monitor_restart_failure(self):
         with tempfile.TemporaryDirectory() as temp,patch('sandbox_runtime_monitor.RuntimeMonitor',Guest):
             backend=CommandBackend(SimpleNamespace(target={'idax_root':temp}),Path(temp))

@@ -73,7 +73,7 @@ def process_pfn_set(pid, proc_root=Path('/proc')):
                 values = np.frombuffer(raw, dtype='<u8')
                 present = values[(values & PRESENT) != 0] & MASK
                 if np.any(present == 0):raise PermissionError('host PFNs are masked')
-                pages.update(map(int, present))
+                pages.update(np.unique(present).tolist())
     if process_identity(root) != before or (root/'maps').read_text() != maps:
         raise RuntimeError('process mappings changed during calibration')
     return pages
@@ -99,7 +99,7 @@ def guest_file_pfn_set(pid, ranges, mappings, memory_mib, proc_root=Path('/proc'
                 if len(raw)!=length//PAGE*8:raise RuntimeError('short guest-host pagemap read')
                 values=np.frombuffer(raw,dtype='<u8');present=values[(values&PRESENT)!=0]&MASK
                 if np.any(present==0):raise PermissionError('guest-host PFNs masked')
-                pages.update(map(int,present));address+=length
+                pages.update(np.unique(present).tolist());address+=length
     return pages
 
 

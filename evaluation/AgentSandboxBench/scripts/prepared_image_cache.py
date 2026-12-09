@@ -1,0 +1,149 @@
+"""Immutable image payloads, private per-run metadata, and cold-state evidence.
+
+Only an owned, stopped preparation session may populate this cache. Runtime
+GC sees private directory entries; it can never unlink the preparation tree.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+
+from host_file_pfn_query import resident_vector, PAGE
+
+VERSION='asb-prepared-images-v1'
+IDENTITY=('device','inode','size','mtime_ns')
+
+
+def identity(path):
+    info=Path(path).stat(follow_symlinks=False)
+    if not stat.S_ISREG(info.st_mode):raise ValueError('prepared cache requires regular files')
+    return dict(zip(IDENTITY,(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)))
+
+
+def image_reference(target,workload):
+    spec=workload['spec'];image=spec['image'];override=target.get('images',{}).get(spec['task_id'])
+    if override and override.get('source_digest')!=image['digest']:
+        raise ValueError('image mapping source digest mismatch')
+    reference=override['reference'] if override else image['reference']
+    if '@sha256:' not in reference:raise ValueError('runtime image requires a manifest digest; supply a pinned local images mapping')
+    return reference
+
+
+def cache_key(target,profile,kernel,workloads):
+    root=Path(target['idax_root'])
+    binaries=[Path(target.get('server',root/'build/cargo/release/server'))]
+    if profile['storage_mode']=='idax':binaries.append(root/'build/cargo/release/idax-native')
+    spec=dict(version=VERSION,storage_mode=profile['storage_mode'],guest_kernel_sha256=kernel['sha256'],
+        images=sorted({image_reference(target,w) for w in workloads}),
+        binaries={str(p.resolve()):identity(p) for p in binaries})
+    if target.get('service_template'):
+        spec['service_template_sha256']=hashlib.sha256(Path(target['service_template']).read_bytes()).hexdigest()
+    return hashlib.sha256(json.dumps(spec,sort_keys=True).encode()).hexdigest(),spec
+
+
+def cache_files(root):
+    root=Path(root)
+    for name in ('commits','configs','index'):
+        directory=root/'service/image-cache'/name
+        if directory.exists():
+            for path in sorted(directory.rglob('*')):
+                if path.is_symlink():raise ValueError('prepared cache cannot contain symlinks')
+                if path.is_file():yield path
+    directory=root/'native-cache'
+    if directory.exists():
+        for path in sorted(directory.rglob('*')):
+            if path.is_symlink():raise ValueError('prepared cache cannot contain symlinks')
+            if path.is_file() and path.name!='cache.lock':yield path
+
+
+def seal_cache(root,storage_mode):
+    root=Path(root);rows=[]
+    for path in cache_files(root):
+        # Metadata is copied and rebased; payload/index bytes are hardlinked.
+        metadata=path.suffix=='.json'
+        path.chmod(0o444)
+        row=dict(path=str(path.relative_to(root)),metadata=metadata,**identity(path))
+        if metadata:row['sha256']=hashlib.sha256(path.read_bytes()).hexdigest()
+        rows.append(row)
+    if not any(r['path'].endswith('/overlaybd.commit') for r in rows):
+        raise ValueError('preparation did not produce local OverlayBD commits')
+    if storage_mode=='idax' and not any(r['path'].startswith('native-cache/base-') and r['path'].endswith('/base.data') for r in rows):
+        raise ValueError('preparation did not produce a native base')
+    return rows
+
+
+def validate_cache(root,rows):
+    root=Path(root).resolve()
+    for row in rows:
+        path=root/row['path']
+        if not path.resolve().is_relative_to(root) or identity(path)!={k:row[k] for k in IDENTITY}:
+            raise ValueError('prepared cache identity changed: '+str(path))
+        if row['metadata'] and hashlib.sha256(path.read_bytes()).hexdigest()!=row['sha256']:
+            raise ValueError('prepared cache metadata changed: '+str(path))
+
+
+def install_cache(prepared,output):
+    """Hardlink immutable bytes; rebuild path/identity-bearing JSON privately."""
+    root=Path(prepared['root']).resolve();output=Path(output).resolve()
+    validate_cache(root,prepared['files'])
+    aliases=[str(root)]
+    if prepared.get('runtime_alias'):aliases.append(prepared['runtime_alias'])
+    def rebase(value):
+        if isinstance(value,str):
+            for alias in aliases:
+                if value==alias or value.startswith(alias+'/'):return str(output)+value[len(alias):]
+        elif isinstance(value,list):return [rebase(v) for v in value]
+        elif isinstance(value,dict):return {k:rebase(v) for k,v in value.items()}
+        return value
+    files=[]
+    for row in prepared['files']:
+        source=root/row['path'];dest=output/row['path'];dest.parent.mkdir(parents=True,exist_ok=True)
+        if row['metadata']:
+            with dest.open('x') as stream:json.dump(rebase(json.loads(source.read_text())),stream)
+        else:
+            # EXDEV is intentional: copying would lose page-cache identity.
+            os.link(source,dest,follow_symlinks=False)
+            if identity(dest)!=identity(source):raise ValueError('prepared hardlink identity mismatch')
+        files.append(dict(path=str(dest),shared=not row['metadata'],**identity(dest)))
+    catalog=output/'native-cache/catalog.json'
+    if catalog.exists():
+        entries=json.loads(catalog.read_text())
+        for entry in entries:
+            for item in entry['key']['files']:
+                path=Path(item['path'])
+                if not path.is_relative_to(output):raise ValueError('native cache key escapes experiment')
+                info=identity(path);item['identity']=[info[k] for k in IDENTITY]
+            if not Path(entry['root']).is_relative_to(output):raise ValueError('native root escapes experiment')
+        catalog.write_text(json.dumps(entries)+'\n')
+    return dict(root=str(root),files=files,
+        native_bases=sorted(p.name for p in (output/'native-cache').glob('base-*')))
+
+
+def backing_residency(installed, *, evict=False):
+    """No data reads; the call itself cannot warm the measured backing."""
+    rows=[];seen=set()
+    for row in installed['files']:
+        if not row['shared']:continue
+        key=(row['device'],row['inode'])
+        if key in seen:continue
+        seen.add(key);path=Path(row['path'])
+        if identity(path)!={k:row[k] for k in IDENTITY}:raise ValueError('prepared backing changed')
+        fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW)
+        try:
+            info=os.fstat(fd)
+            if (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)!=tuple(row[k] for k in IDENTITY):
+                raise ValueError('prepared backing replaced while opening')
+            if evict:os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)
+            resident=int((resident_vector(fd,row['size'])&1).sum())*PAGE
+            rows.append(dict(path=str(path),resident_bytes=resident,device=key[0],inode=key[1]))
+        finally:os.close(fd)
+    return dict(resident_bytes=sum(r['resident_bytes'] for r in rows),files=rows)
+
+
+def validate_installed(installed,output):
+    for row in installed['files']:
+        if row['shared'] and identity(row['path'])!={k:row[k] for k in IDENTITY}:
+            raise ValueError('runtime modified a prepared immutable backing')
+    if sorted(p.name for p in (Path(output)/'native-cache').glob('base-*'))!=installed['native_bases']:
+        raise ValueError('runtime reconverted a native base inside the measured cgroup')

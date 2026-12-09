@@ -1,5 +1,6 @@
 """Associate live user-rootfs lowers using metadata only; never read layer data."""
 import json
+import os
 from pathlib import Path
 import stat
 
@@ -67,7 +68,10 @@ def backing_inventory(configs, *, process=None):
         def resolve(name, relative=config):
             if proc is not None:return local_path(name, relative, proc)
             path = Path(name)
-            return path if path.is_absolute() else relative.parent/path
+            # Match OverlayBD's lexically_normalize_path before following the
+            # service's short runtime alias. Resolving '..' through the symlink
+            # instead can point at a different ancestor in the real workspace.
+            return Path(os.path.normpath(path if path.is_absolute() else relative.parent/path))
         before = file_identity(config); value = json.loads(config.read_text())
         refs = []
         is_memory=config.name=='mem_image.json' or config.parent.name=='memory'

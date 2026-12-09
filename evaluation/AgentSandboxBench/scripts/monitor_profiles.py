@@ -7,7 +7,7 @@ import time
 import re
 
 PROFILES = ('light','calibrated','audit')
-MILESTONES = ('after_setup_ckpt','after_fork_ready','all_done')
+MILESTONES = ('after_setup_ckpt','after_fork_ready','before_final_retire','all_done')
 AUDIT_FILES = ('capture-timing.json','ram-export.json','native-gc-trace.jsonl')
 
 

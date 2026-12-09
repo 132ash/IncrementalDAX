@@ -28,6 +28,15 @@ def collect_records(root):
         value=json.loads(path.read_text());covered.append(path.parent);expected+=len(value.get('cases',[]))
         for attempt in value['attempts']:
             result=dict(attempt.get('result',{}));case=attempt['case']
+            # Older lock-rejected attempts predate rollout_started. Keep their
+            # original receipt, and establish the unstarted scope from artifacts.
+            directory=path.parent/f"attempt-{attempt['attempt']:04}"
+            if (result.get('error')=="BlockingIOError(11, 'Resource temporarily unavailable')"
+                    and set(result)=={'status','error','service_cleanup'}
+                    and (directory/'request.json').is_file()
+                    and not (directory/'service-identity.json').exists()
+                    and json.loads((directory/'result.json').read_text())==result):
+                result.update(rollout_started=False,execution_scope_evidence='writer lock rejected before service creation')
             result.update({k:case[k] for k in ('backend','workload','round','rollout','parameter','parameter_value','case_id','think_time','ksm','noisy_siblings') if k in case})
             result.update(status=attempt['status'],source=str(path.relative_to(root)),attempt=attempt['attempt'])
             records.append(result)
@@ -46,7 +55,7 @@ def collect_records(root):
         value=json.loads(path.read_text())
         if isinstance(value,dict) and 'mode' in value and 'tools' in value:
             value=dict(value,source=str(path.relative_to(root)));records.append(value);expected+=1
-    return records,dict(expected_cases=expected,observed_cases=len({r.get('case_id',r['source']) for r in records}),
+    return records,dict(expected_cases=expected,observed_cases=len({(r['source'],r.get('case_id')) for r in records}),
                         total_attempts=len(records),failed_attempts=sum(r.get('status')!='PASS' for r in records),density=density)
 
 
@@ -54,6 +63,18 @@ def audit_records(records, inventory=None):
     failures=[];groups=defaultdict(list)
     def fail(code,index,detail):failures.append(dict(code=code,record=index,detail=detail))
     for i,row in enumerate(records):
+        cleanup=row.get('service_cleanup',{})
+        required=('processes','ublk','source_fds','unexpected_vms','errors')
+        if not cleanup.get('verified') or any(cleanup.get(k)!=[] for k in required):
+            fail('cleanup_and_failures',i,'missing verified zero residual process/ublk/source FD/VM state')
+        if row.get('status') not in ('PASS','FAIL'):
+            fail('cleanup_and_failures',i,'unfinished raw attempt')
+        if row.get('rollout_started') is False:
+            if row.get('status')!='FAIL' or any(row.get(k) for k in ('guest_kernel_release','tools','observations','guest_capabilities','completed_rollouts')):
+                fail('cleanup_and_failures',i,'unstarted attempt conflicts with observed rollout evidence')
+            # There is no observed Guest kernel/CPU sample to certify. This
+            # failure stays in measurements.csv and the raw attempt inventory.
+            continue
         group=(row.get('workload'),row.get('rollout',row.get('mode')),row.get('round',1))
         groups[group].append((i,row))
         if not row.get('guest_kernel_release'):fail('kernel_consistency',i,'missing observed guest release')
@@ -78,31 +99,30 @@ def audit_records(records, inventory=None):
                 else:positive=think.delay_ns('audit')>0
             except (TypeError,ValueError,AttributeError):positive=False
             if not positive:fail('think_time_recorded',i,'KSM/DAMON comparison needs nonzero recorded think time')
-        cleanup=row.get('service_cleanup',{})
-        required=('processes','ublk','source_fds','unexpected_vms','errors')
-        if not cleanup.get('verified') or any(cleanup.get(k)!=[] for k in required):
-            fail('cleanup_and_failures',i,'missing verified zero residual process/ublk/source FD/VM state')
-        if row.get('status') not in ('PASS','FAIL'):
-            fail('cleanup_and_failures',i,'unfinished raw attempt')
     for members in groups.values():
         if len({r.get('guest_kernel_release') for _,r in members})>1:
             for i,_ in members:fail('kernel_consistency',i,'guest kernels differ within comparison group')
         for key in ('body_direct_io','durable_flush'):
             if len({r.get(key) for _,r in members})>1:
                 for i,_ in members:fail('io_consistency',i,key+' differs within comparison group')
-    if not records:fail('cleanup_and_failures',None,'no raw measurements')
+    if not records or all(r.get('rollout_started') is False for r in records):
+        fail('cleanup_and_failures',None,'no raw measurements')
     if inventory:
         if inventory.get('total_attempts')!=len(records) or inventory.get('failed_attempts')!=sum(r.get('status')!='PASS' for r in records):
             fail('cleanup_and_failures',None,'raw failed samples silently omitted')
         if inventory.get('observed_cases',0)<inventory.get('expected_cases',0):
             fail('cleanup_and_failures',None,'planned cases remain unmeasured')
     return dict(status='FAIL' if failures else 'PASS',failures=failures,records=len(records),
+                unstarted_attempts=sum(r.get('rollout_started') is False for r in records),
                 gates=['kernel_consistency','io_consistency','host_cpu_complete','native_ram_split','think_time_recorded','cleanup_and_failures'])
 
 
 def flattened(row):
     value={k:row.get(k) for k in ('backend','workload','round','status','source','parameter','parameter_value','memory_mib','branch_type','monitor_profile','think_time','concurrency','memory_cap_gib','noisy_siblings','marginal_pfn_mib_per_vm','oom_kill')}
     value['rollout']=row.get('rollout',row.get('mode'))
+    value['execution_stage']='not_started' if row.get('rollout_started') is False else 'rollout'
+    value['terminal_sample_policy']=row.get('terminal_sample_policy','legacy')
+    value.update({k:row.get(k) for k in ('image_prewarm_elapsed_ns','pre_run_backing_resident_bytes','pfn_pool_prewarm_ns')})
     value['ksm_policy']=row.get('ksm',row.get('ksm_policy'))
     value['image_digest']=row.get('image',{}).get('digest')
     value['workload_config']=json.dumps(row.get('workloads',[]),sort_keys=True,separators=(',',':'))
@@ -185,7 +205,7 @@ def figure_rows(name,records):
 def aggregate_rows(rows):
     groups=defaultdict(list)
     keys=('backend','workload','rollout','memory_mib','branch_type','monitor_profile','think_time','workload_config',
-          'parameter','parameter_value','ksm_policy','concurrency','noisy_siblings')
+          'parameter','parameter_value','ksm_policy','concurrency','noisy_siblings','terminal_sample_policy')
     for row in rows:
         groups[tuple(row.get(k) for k in keys)].append(row)
     result=[]
@@ -202,7 +222,7 @@ def plot_figure(name,rows,output):
     import matplotlib.pyplot as plt
     from run_evaluation_matrix import percentile
     def label(row):
-        fields=('backend','workload','rollout','ksm_policy','noisy_siblings')
+        fields=('backend','workload','rollout','ksm_policy','noisy_siblings','terminal_sample_policy')
         return ' / '.join(str(row[k]) for k in fields if row.get(k) is not None)
     def empty(axis):
         axis.text(.5,.5,'No observations',ha='center',va='center',transform=axis.transAxes)

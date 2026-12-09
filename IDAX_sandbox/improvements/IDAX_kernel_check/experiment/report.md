@@ -2,7 +2,7 @@
 
 2026-12-10（Asia/Shanghai）。**计划四项任务完成，最终必跑用例全部 PASS。** 本轮只做小规模功能与观测验收，不作为性能排序或大规模论文结果。宿主仍为 `6.19.9-idax-asb-host`；未修改内核、GRUB，未重启。
 
-精简证据见 [smoke-summary.json](smoke-summary.json) 和 [guest-census-attestation.json](guest-census-attestation.json)。原始命令、target、输入映射、所有成功与失败记录保留在 `evaluation/AgentSandboxBench/.artifacts/kernel-check/`，不入 Git。
+修复前精简证据见 [smoke-summary-before-perf-fix.json](smoke-summary-before-perf-fix.json)，最新补充验收见文末及 [smoke-summary.json](smoke-summary.json)；内核证明见 [guest-census-attestation.json](guest-census-attestation.json)。原始命令、target、输入映射、所有成功与失败记录保留在 `evaluation/AgentSandboxBench/.artifacts/kernel-check/`，不入 Git。
 
 **内核与 Census。** 用既有 Guest 构建配置做独立 Kbuild `layout.o` 编译与常量提取；四项偏移断言为 `64/24/0/0`，KPF 位为 `5/12/14/16`，所需配置与 `vmemmap_base` 均已核验。可用 [verify_guest_census_layout.py](verify_guest_census_layout.py) 重复编译证明。Guest SHA256 固定为 `125992f97999997b6140ec60b073c6badbea490c85137be684c50dd566c36f53`；helper 内容与内核均强制哈希绑定，配置及 vmlinux 未被编译探针改变。
 
@@ -54,3 +54,37 @@
 导入前先保存 [PROVENANCE.md](../../../../evaluation/AgentSandboxBench/docs/adapt/PROVENANCE.md)，原 HEAD 为 `015c936a0baf00258a4ed77f41214351849338a9`。嵌套 `.git` 已迁入忽略的本地历史备份，原路径不存在，`evaluation/` 无 gitlink。只显式暂存授权路径；内容门禁 `--index` 零违规，所有入库文件严格小于 1 MiB。主分支 `sandbox` 的提交包含本报告；远端提交号以 Git 历史为准。
 
 所有用例服务清理已验证；最终无本轮 Firecracker、ublk、idax-native、实验 cgroup 或短路径残留。128 个 CPU policy 的 384 项设置及 KSM 原值恢复；本轮启动的 registry 已恢复 `exited`。临时服务、镜像缓存与 socket payload 已删除，原始日志及逐页证据保留；磁盘剩余 104.81 GiB。最终仓库仅保留原有 baselines 子模块脏状态，未暂存其改动。
+
+**2026-12-10 补充修复：缓存隔离与 PFN 暂停预算验收。** 最新核心矩阵的全部硬门禁 PASS。修复前摘要逐字节保存在 [smoke-summary-before-perf-fix.json](smoke-summary-before-perf-fix.json)，[smoke-summary.json](smoke-summary.json) 现为修复后的最终结果。用 `python3 IDAX_sandbox/improvements/IDAX_kernel_check/experiment/verify_perf_fairness.py evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/optimized` 可只读复核这些门禁。
+
+镜像转换移到独立 `asb-prep-*` cgroup；第一次 OverlayBD / IDAX 预备分别耗时 29.40 / 48.64 秒。之后按构建/镜像身份复用数据与索引的硬链接，为每轮生成私有 JSON、重建 native catalog 身份键。关闭预热服务后执行 sync、drop_caches、fadvise 及裸 mincore 验证，再创建被测 `asb-eval-*` cgroup。最终各轮启动前共享 backing 驻留均为 **0 B**，结束后共享 inode/版本及 NativeBlockGC 隔离检查通过。
+
+| 后端 | 2 VM memory.peak：修复前 → 后，GiB | 刚就绪 file_cache PFN：前 → 后，MiB | 本轮最大 PFN 暂停，ms |
+|---|---:|---:|---:|
+| overlaybd-preserve | 10.052 → 2.260 | 4007.66 → 67.34 | 444.67 |
+| overlaybd-damon | 10.052 → 2.266 | 4007.66 → 67.34 | 436.48 |
+| overlaybd-ksm | 10.051 → 2.129 | 4007.66 → 67.34 | 505.15 |
+| idax-static-base | 10.051 → 1.604 | 42.97 → 43.47 | 618.27 |
+| idax-full | 10.051 → 1.618 | 43.48 → 43.39 | 622.58 |
+
+OverlayBD 刚就绪的 `overlaybd.commit` 驻留最高 **8 KiB**，远低于 64 MiB 门禁；原始污染文件为 4,131,740,672 B（3,940.34 MiB）。表中的 MiB 均按 2²⁰ 换算：修复前 `file_cache_pfn_bytes=4,202,340,352` 对应 4,007.66 MiB。修复后的刚就绪并集约 67 MiB，低于计划中约 100–600 MiB 的估计下沿，按真实 PFN 如实保留；它与 IDAX 同处几十 MiB 量级，不再含整份转换写缓存。
+
+calibrated/audit 的 cold-grpo 在整组工具动作完成后、全部 VM 回收前采样 `before_final_retire`（每后端实际 2 VM）；之后 `all_done` 为已回收空集 0。`terminal_sample_policy` 明示这一生命周期变化，论文导出分组区分旧提前回收策略，不能直接混合内存时间积分。
+
+8 worker 复用已编译的 BPF 程序、映射和 syscall tracepoint。宿主禁用 perf event 后仍保留 kprobe 插桩，因此 filemap kprobe 仅在驻留区间查询时挂载、恢复后卸下，不在里程碑间重编。裸 mincore 预筛冷页，驻留区间按 256 页间距合并、65,536 页上限拆块，共享队列并发处理。私有结果表用批量读取并删除直接生成 NumPy 列，消除旧 token 全表重复扫描；8 种解码状态与原逐行实现逐字段相等。暂停期间只保留内存结果，JSON 和 audit 的 `.bin` 均在恢复后写入；calibrated 不写 `.bin`，观察者文件 FD 在恢复前释放。
+
+| 分支 audit 后端（1 父 + 2 子） | 修复前最大 PFN 暂停，ms | 修复后最大 PFN 暂停，ms | 逐页与最终输出校验 |
+|---|---:|---:|---|
+| idax-static-base | 5151.86 | 847.45 | PASS |
+| idax-full | 5084.95 | 849.18 | PASS |
+| overlaybd-preserve | 7206.63 | 704.61 | PASS |
+
+所有核心冒烟共 30 个 PFN 点，其中 23 个有存活 VM，全部 `within_one_second=true`。PFN 暂停最高 **849.18 ms**，连同逐页审计暂停最高 **856.48 ms**；复用后的 `preparation_ns` 最高 **2.72 ms**，`census_to_pause_ns` 最高 **2.84 ms**。首次探针预备单独计账，Census 在 READY 之后并发执行。硬门禁 <1 s 达标；可选 <0.5 s 目标并非每点达成。
+
+分支审计重新核验 Static-DAX 的 slot 0 共享与无增量 handoff、IDAX-full 的增量封层与实际 handoff、父子标记的独立 PFN，以及三个后端最终补丁逐字节一致。NativeBlockGC 共 53 次采样，错误 0，回收 5 个文件。密度在实际 `memory.max=16 GiB`、swap=0 下 N=1/2 均 PASS、OOM=0，仍只报告已测下界 2。`paper --audit` 收录最终矩阵 10 个样本，六类审计均 PASS，CSV 与图表保留在忽略目录。
+
+全量离线入口和 **283 项单元测试 PASS**。新增测试覆盖预热/清冷/cgroup/计时顺序、硬链接与私有元数据、全部解码状态、冷页跳过、单文件多 worker 分发、跨里程碑复用、恢复后写盘、并发 Census 与终态采样。最终宿主进程、ublk、实验/prep cgroup、短路径无残留；128 个 CPU policy 的 384 项设置和 KSM 原值恢复，registry 恢复 exited。
+
+开发期原始记录完整保留在 `evaluation/AgentSandboxBench/.artifacts/perf-fairness-fix/`：两次短路径解析失败、一例写入租约拒绝，以及尚未批量清空 BPF 表时的分支暂停超标（最高 1.262 s）。最终验收使用其 `optimized/` 下的全新五后端 cold、三后端 tree、density 与 paper 矩阵；旧记录未覆盖、未删除，最新摘要单列被拒绝的开发尝试。既有 `kernel-check/` 与本报告前半段仍是修复前对照。
+
+本次仅显式暂存修复、测试和验收文档共 20 个文件。`check_git_contents.py --index` 零违规，最大入库 blob 为 991,537 B（严格小于 1 MiB）；未暂存 `baselines/`、`.artifacts/` 或原有无关改动。共享只读预热缓存和全部原始证据保留在本地忽略目录，供后续复用与核查。

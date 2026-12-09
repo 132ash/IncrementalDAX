@@ -16,6 +16,7 @@ import subprocess
 import tarfile
 import time
 import tomllib
+import traceback
 import urllib.request
 import uuid
 
@@ -25,6 +26,8 @@ from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
 from kernel_capabilities import load_kernel_profile,verify_kernel_artifact,verify_census_helper
 from monitor_profiles import MonitorPolicy, collect_audit
 from rollout_engine import RolloutEngine
+from prepared_image_cache import (cache_key, image_reference, seal_cache, validate_cache,
+                                  install_cache, backing_residency, validate_installed)
 
 
 def write_json(path,value):
@@ -41,6 +44,14 @@ async def owned_blocking(function,*args,**kwargs):
     except asyncio.CancelledError:
         await asyncio.shield(task)
         raise
+
+
+async def joined_gather(coroutines):
+    """Join all owned guest operations before propagating an individual error."""
+    results=await asyncio.gather(*coroutines,return_exceptions=True)
+    for result in results:
+        if isinstance(result,BaseException):raise result
+    return results
 
 
 def toml_text(value, prefix=''):
@@ -113,25 +124,28 @@ def service_config(target, profile, kernel, output):
     value.setdefault('ublk',{}).setdefault('overlaybd',{})['body_direct_io']=True
     value['pool']=dict(firecracker=dict(enabled=False,startup_prewarm=False),block=dict(enabled=False,startup_prewarm=False),network=dict(maintenance_enabled=False))
     value['p2p']=dict(enabled=False);value['observability']=dict(enabled=False)
-    value.setdefault('image',{}).setdefault('cache',{})['gc']=dict(enabled=True,interval_secs=1,min_age_secs=0)
+    value.setdefault('image',{}).setdefault('cache',{}).update(
+        root_dir=str(output/'service/image-cache'),gc=dict(enabled=True,interval_secs=1,min_age_secs=0))
     return value
 
 
 class ServiceSession:
     """Create a fresh experiment cgroup; never stop or clean up an existing service."""
-    def __init__(self,target,profile,kernel,output):
+    def __init__(self,target,profile,kernel,output,*,purpose='eval'):
         self.target,self.profile,self.kernel=target,profile,kernel
         self.output=Path(output).resolve();self.process=None;self.log=None;self.binding=None
         self.cgroup=None;self.created_cgroup=None;self.credentials=None;self.cleanup={}
         self.process_identity=None
         self.short_path=None
+        if purpose not in ('eval','prep'):raise ValueError('unknown session purpose')
+        self.purpose=purpose
 
     def start(self):
         self.output.mkdir(parents=True,exist_ok=True)
         if shutil.disk_usage(self.output).free<=RESERVE_BYTES:raise RuntimeError('20 GiB host reserve reached')
         parent=Path(self.target.get('cgroup_parent','/sys/fs/cgroup')).resolve()
         if not parent.is_relative_to(Path('/sys/fs/cgroup')):raise ValueError('cgroup parent outside cgroupfs')
-        self.cgroup=parent/('asb-eval-'+uuid.uuid4().hex);self.cgroup.mkdir()
+        self.cgroup=parent/('asb-'+self.purpose+'-'+uuid.uuid4().hex);self.cgroup.mkdir()
         self.created_cgroup=(self.cgroup.stat().st_dev,self.cgroup.stat().st_ino)
         for name in ('cpu.stat','memory.current','memory.max','memory.peak'):
             if not (self.cgroup/name).exists():raise RuntimeError('delegate CPU/memory cgroup controllers before running')
@@ -141,7 +155,8 @@ class ServiceSession:
         self.short_path=Path('/tmp')/('asb-'+uuid.uuid4().hex[:12])
         self.short_path.symlink_to(self.output,target_is_directory=True)
         self.config.update(home_path=str(self.short_path/'service'),runtime_path=str(self.short_path/'sockets'))
-        self.config['firecracker']['idax_cache']=str(self.short_path/'native-cache')
+        # Cache keys persist canonical paths; short aliases are only for sockets.
+        self.config['firecracker']['idax_cache']=str(self.output/'native-cache')
         path=self.output/'service.toml';path.write_text(toml_text(self.config))
         token=secrets.token_urlsafe(36)
         # Reserve a local port until just before launching; bind failures remain failures.
@@ -233,6 +248,53 @@ class ServiceSession:
         return self.cleanup
 
 
+async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
+    """Prepare once in a separate owned service/cgroup, before any measured run.
+
+    Caller holds writer_lock through preparation, cold eviction and rollout.
+    Failed preparations retain their receipts and are never reused.
+    """
+    started=time.monotonic_ns();key,spec=cache_key(target,profile,kernel,workloads)
+    root=Path(target.get('image_cache_root',Path(__file__).resolve().parents[1]/'.artifacts/prepared-caches')).resolve()
+    root=root/profile['storage_mode'];root.mkdir(parents=True,exist_ok=True)
+    pointer=root/(key+'.json')
+    if pointer.exists():
+        prepared=json.loads(pointer.read_text())
+        if prepared['spec']!=spec:raise ValueError('prepared image specification differs')
+        validate_cache(prepared['root'],prepared['files'])
+        return dict(prepared,reused=True,image_prewarm_elapsed_ns=time.monotonic_ns()-started)
+    directory=root/(key[:16]+'-'+uuid.uuid4().hex[:12])
+    prep_profile=get_profile('idax-full' if profile['storage_mode']=='idax' else 'overlaybd-preserve')
+    session=ServiceSession(target,prep_profile,kernel,directory,purpose='prep')
+    backend=None;live=[];devices=set();failure=None
+    try:
+        session.start();backend=CommandBackend(session,directory)
+        for reference in spec['images']:
+            memory=max(w['spec']['memory_mib'] for w in workloads if image_reference(target,w)==reference)
+            response=await backend.command('start','--cold','-d','--timeout','300','--cpu','2','--memory',memory,reference)
+            sid=response['stdout'].strip();uuid.UUID(sid);live.append(sid)
+            for path in (directory/'service').rglob('ublk.json'):
+                device=json.loads(path.read_text()).get('device')
+                if device:devices.add(device)
+            await backend.command('delete',sid);live.remove(sid)
+    except BaseException as exc:
+        failure=exc;raise
+    finally:
+        for sid in live:
+            try:await backend.command('delete',sid)
+            except Exception as exc:
+                if failure:failure.add_note('prep sandbox cleanup: '+repr(exc))
+        cleanup=session.close();cleanup['ublk']=[p for p in devices if Path(p).exists()]
+        write_json(directory/'preparation-cleanup.json',cleanup)
+        if any(cleanup.get(k) for k in ('processes','errors','ublk')):
+            raise RuntimeError('preparation service cleanup incomplete: '+str(cleanup))
+    prepared=dict(spec=spec,root=str(directory),runtime_alias=str(session.short_path),
+        files=seal_cache(directory,profile['storage_mode']),cleanup=cleanup,
+        preparation_cgroup=str(session.cgroup),image_prewarm_elapsed_ns=time.monotonic_ns()-started)
+    write_json(directory/'prepared.json',prepared);write_json(pointer,prepared)
+    return dict(prepared,reused=False)
+
+
 def owned_operation(function):
     @functools.wraps(function)
     async def call(self,*args,**kwargs):
@@ -258,6 +320,7 @@ class CommandBackend:
         self.condition=asyncio.Condition();self.active_operations=0;self.observing=False
         self.operation_depth=contextvars.ContextVar('asb_operation_depth',default=0)
         self.host_monitor=None
+        self.pfn_pool=None;self.pfn_pool_prewarm_ns=0;self.monitor_profile='calibrated'
         from sandbox_runtime_monitor import RuntimeMonitor as GuestMonitor
         guest_output=self.output/'guest';guest_output.mkdir()
         def cli(label,*args,timeout=1800):
@@ -294,11 +357,7 @@ class CommandBackend:
     @owned_operation
     async def create(self,workload):
         spec=workload['spec'];image=spec['image']
-        override=self.session.target.get('images',{}).get(spec['task_id'])
-        reference=override['reference'] if override else image['reference']
-        if override and override.get('source_digest')!=image['digest']:raise ValueError('image mapping source digest mismatch')
-        if '@sha256:' not in reference:
-            raise ValueError('runtime image requires a manifest digest; supply a pinned local images mapping')
+        reference=image_reference(self.session.target,workload)
         result=await self.command('start','--cold','-d','--timeout','14400','--cpu','2','--memory',spec['memory_mib'],reference)
         sid=result['stdout'].strip();uuid.UUID(sid)
         self.live[sid]=workload
@@ -437,17 +496,34 @@ print(json.dumps(r))
         # AgentENV exposes snapshot repository deletion through its template API.
         await self.command('template','delete',snapshot);del self.snapshots[snapshot]
 
+    async def prepare_pfn_pool(self):
+        if self.pfn_pool is not None:
+            self.pfn_pool.wait_ready();return
+        from host_backing_pfn_batch import PfnProbePool
+        started=time.monotonic_ns()
+        self.pfn_pool=PfnProbePool(self.output/'pfn-probes')
+        await owned_blocking(self.pfn_pool.wait_ready)
+        self.pfn_pool_prewarm_ns=time.monotonic_ns()-started
+
+    async def close(self):
+        if self.pfn_pool is not None:
+            await owned_blocking(self.pfn_pool.close)
+
     async def calibrate(self,label):
         active=[sid for sid in self.live if sid in self.guest_monitor.active]
         try:
-            for sid in active:await owned_blocking(self.guest_monitor.stop,sid,'calibration')
+            await joined_gather(owned_blocking(self.guest_monitor.stop,sid,'calibration') for sid in active)
             return await self._calibrate(label)
+        except BaseException:
+            (self.output/('calibration-'+label+'-failure.txt')).write_text(traceback.format_exc())
+            raise
         finally:
-            for sid in active:
-                if sid in self.live:await owned_blocking(self.guest_monitor.start,sid,sid,'after_calibration')
+            await joined_gather(owned_blocking(self.guest_monitor.start,sid,sid,'after_calibration')
+                                for sid in active if sid in self.live and sid not in self.guest_monitor.active)
 
     async def _calibrate(self,label):
         from host_backing_pfn_batch import parallel_calibration
+        if self.live:await self.prepare_pfn_pool()
         vms={sid:self.session.binding.resolve(sid) for sid in self.live}
         paused=[];censuses={};mappings={}
         def vm_api(vm,method,path,body=None):
@@ -458,11 +534,6 @@ print(json.dumps(r))
                 if response.status not in (200,204):raise RuntimeError('Firecracker calibration API failed')
                 return json.loads(data) if data else None
             finally:connection.close()
-        if self.session.target.get('guest_census_helper'):
-            for sid,vm in vms.items():
-                result=await self.command('exec',sid,'--','python3','-c','import sys,json;sys.path.insert(0,"/opt/asb-input");from agent_cache import census;print(json.dumps(census()))')
-                censuses[sid]=json.loads(result['stdout'])
-                mappings[sid]=vm_api(vm,'GET','/vm/guest-memory-regions')
         root=Path(self.session.config['home_path']);configs=[]
         for name in ('image.json','mem_image.json'):
             for path in root.rglob(name):
@@ -488,11 +559,22 @@ print(json.dumps(r))
             for sid,vm in vms.items():
                 pages.update(guest_file_pfn_set(vm['pid'],censuses[sid]['regular_file_ranges'],mappings[sid],self.live[sid]['spec']['memory_mib']))
             return pages
+        # All probes, inventories and memory mappings are ready before census.
+        if self.session.target.get('guest_census_helper'):
+            for sid,vm in vms.items():mappings[sid]=vm_api(vm,'GET','/vm/guest-memory-regions')
+            async def census(sid):
+                result=await self.command('exec',sid,'--','python3','-c','import sys,json;sys.path.insert(0,"/opt/asb-input");from agent_cache import census;print(json.dumps(census()))')
+                censuses[sid]=json.loads(result['stdout'])
+            await joined_gather(census(sid) for sid in vms)
+        census_done_ns=time.monotonic_ns()
         result=await owned_blocking(parallel_calibration,self.session.binding,configs,
-            self.output/('pfn-'+label),guest_file_pfns=guest_pages,pause=pause,resume=resume)
+            self.output/('pfn-'+label),guest_file_pfns=guest_pages,pause=pause,resume=resume,
+            probe_pool=self.pfn_pool,audit=self.monitor_profile=='audit',census_done_ns=census_done_ns)
         # Large raw guest ranges stay in the ignored per-observation artifact.
         write_json(self.output/('pfn-'+label)/'guest-census.json',censuses)
         result['guest_census_file']='pfn-'+label+'/guest-census.json'
+        result['live_vm_count']=len(vms)
+        write_json(self.output/('pfn-'+label)/'calibration.json',result)
         self.observations.append(dict(label=label,**result));return result
 
 
@@ -542,14 +624,22 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None):
     memory_tiers={w['memory_mib'] for w in identities};branch_types={w['branch_type'] for w in identities}
     verify_kernel_artifact(kernel)
     session=ServiceSession(target,profile,kernel,output);monitor=None;backend=None
-    result=dict(status='FAIL');cap=None
+    result=dict(status='FAIL');cap=None;preparation={};installed=None;rollout_started=False
     loop=asyncio.get_running_loop();previous_term=signal.getsignal(signal.SIGTERM)
     loop.add_signal_handler(signal.SIGTERM,asyncio.current_task().cancel)
     try:
         with writer_lock(),ksm_lease(profile) as saved_ksm:
             write_json(output/'host-settings-before.json',dict(ksm=saved_ksm))
+            prepared=await ensure_prepared_image_caches(target,profile,kernel,members,output)
+            installed=install_cache(prepared,output)
+            preparation=dict(image_prewarm_elapsed_ns=prepared['image_prewarm_elapsed_ns'],
+                image_cache_reused=prepared['reused'],prepared_cache_root=prepared['root'],
+                preparation_cgroup=prepared['preparation_cgroup'])
+            write_json(output/'prepared-cache.json',dict(preparation,**installed))
             if target.get('drop_host_caches',True):
                 os.sync();Path('/proc/sys/vm/drop_caches').write_text('3\n')
+                cold=backing_residency(installed,evict=True)
+                if cold['resident_bytes']>=64*2**20:raise RuntimeError('prepared backing remains resident after cold eviction')
             settings={Path(p):v for p,v in target.get('cpu_frequency_settings',{}).items()}
             with parameter_lease(settings) as saved_frequency:
                 write_json(output/'host-settings-before.json',dict(ksm=saved_ksm,cpu_frequency=saved_frequency))
@@ -558,6 +648,13 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None):
                     from host_density import MemoryCap
                     cap=MemoryCap(session.cgroup,memory_cap_gib,disable_swap=True);cap.__enter__()
                 backend=CommandBackend(session,output)
+                # Measure cold state before any rollout or probe scratch activity.
+                cold=backing_residency(installed)
+                preparation['pre_run_backing_resident_bytes']=cold['resident_bytes']
+                write_json(output/'pre-run-backing-residency.json',cold)
+                backend.monitor_profile=case.get('monitor_profile','calibrated')
+                if backend.monitor_profile!='light':await backend.prepare_pfn_pool()
+                preparation['pfn_pool_prewarm_ns']=backend.pfn_pool_prewarm_ns
                 monitor=CgroupMonitor(session.binding,output/'monitor',include_ksmd=profile['ksm'])
                 backend.host_monitor=monitor
                 policy=RuntimeMonitor(case.get('monitor_profile','calibrated'),backend)
@@ -574,6 +671,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None):
                     async def hold():
                         backend.convergence=await convergence_series(sample,seconds=plan['convergence_seconds'])
                     engine.before_cleanup=hold
+                rollout_started=True
                 task=asyncio.create_task(engine.run(workload,plan))
                 try:
                     while not task.done():
@@ -600,6 +698,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None):
                 result['ksm_policy']=profile['ksm_policy'];result['backend_profile']=profile
                 result['peak_live']=backend.max_live
                 result['convergence']=getattr(backend,'convergence',[])
+                validate_installed(installed,output);validate_cache(prepared['root'],prepared['files'])
+                result['prepared_cache_verified']=True
                 if result['status']=='PASS' and 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
                     result['parameter_readback']=prefault_readback(output/'fork-timeline.jsonl',int(profile['env']['IDAX_RESTORE_PREFAULT_BYTES']))
     except (Exception,asyncio.CancelledError) as exc:result.update(status='FAIL',error=repr(exc))
@@ -616,6 +716,11 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None):
             finally:
                 try:cap.__exit__(None,None,None)
                 except Exception as exc:result.update(status='FAIL',memory_restore_error=repr(exc))
+        if backend:
+            try:await backend.close()
+            except Exception as exc:result.update(status='FAIL',probe_cleanup_error=repr(exc))
+        result.update(preparation)
+        result['rollout_started']=rollout_started
         result['service_cleanup']=session.close()
         result['service_cleanup']['ublk']=[p for p in (backend.owned_devices if backend else []) if Path(p).exists()]
         result['service_cleanup']['source_fds']=[] if not result['service_cleanup']['processes'] else None

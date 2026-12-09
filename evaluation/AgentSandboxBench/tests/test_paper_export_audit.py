@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from export_paper_artifacts import audit_records,export,FIGURES,LIMIT,collect_records,figure_rows
+from export_paper_artifacts import audit_records,export,FIGURES,LIMIT,collect_records,figure_rows,aggregate_rows,flattened
 
 
 def complete():
@@ -19,6 +19,39 @@ def complete():
 
 
 class ExportTests(unittest.TestCase):
+    def test_unstarted_failures_are_retained_without_inventing_guest_measurements(self):
+        failed=dict(status='FAIL',rollout_started=False,service_cleanup=complete()['service_cleanup'])
+        report=audit_records([complete(),failed])
+        self.assertEqual(report['status'],'PASS');self.assertEqual(report['unstarted_attempts'],1)
+        self.assertEqual(flattened(failed)['execution_stage'],'not_started')
+        self.assertEqual(audit_records([failed])['status'],'FAIL')
+        failed['observations']=complete()['observations']
+        self.assertEqual(audit_records([complete(),failed])['status'],'FAIL')
+        failed.pop('observations');failed['service_cleanup']['ublk']=['/dev/ublkb0']
+        self.assertEqual(audit_records([complete(),failed])['status'],'FAIL')
+
+    def test_matrix_case_ids_are_scoped_and_legacy_lock_receipt_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            for name in ('one','two'):
+                directory=root/name/'attempt-0001';directory.mkdir(parents=True)
+                result=dict(status='FAIL',error="BlockingIOError(11, 'Resource temporarily unavailable')",
+                    service_cleanup=complete()['service_cleanup'])
+                (directory/'request.json').write_text('{}')
+                original=json.dumps(result);(directory/'result.json').write_text(original)
+                (directory.parent/'matrix.json').write_text(json.dumps(dict(cases=[dict(case_id='same')],
+                    attempts=[dict(attempt=1,status='FAIL',case=dict(case_id='same'),result=result)])))
+            records,inventory=collect_records(root)
+            self.assertEqual(inventory['observed_cases'],inventory['expected_cases'])
+            self.assertTrue(all(r['rollout_started'] is False for r in records))
+            self.assertEqual((directory/'result.json').read_text(),original)
+
+    def test_terminal_sampling_policies_are_not_pooled(self):
+        rows=[dict(flattened(complete()),terminal_sample_policy=p) for p in ('finish_order','completed_cold_group_before_retire')]
+        values=aggregate_rows(rows)
+        self.assertEqual({v['terminal_sample_policy'] for v in values},{r['terminal_sample_policy'] for r in rows})
+        self.assertTrue(all(v['n']==1 for v in values))
+
     def test_ksm_host_switch_without_vmm_enrollment_cannot_pass(self):
         row=complete();row['vmm_ksm_states']=[]
         self.assertEqual({r['code'] for r in audit_records([row])['failures']},{'host_cpu_complete'})

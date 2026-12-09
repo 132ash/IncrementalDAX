@@ -13,6 +13,16 @@ from vmm_page_evidence import dax_aperture, layout
 
 
 class NativePfnTests(unittest.TestCase):
+    def test_overlaybd_relative_paths_use_runtime_alias_lexical_base(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);real=root/'deep/nested/service';real.mkdir(parents=True)
+            alias=root/'short';alias.symlink_to(real,target_is_directory=True)
+            body=root/'body';body.write_bytes(b'a'*4096)
+            config=alias/'image.json'
+            config.write_text(json.dumps(dict(lowers=[dict(file='../body')])))
+            rows=backing_inventory([config]);self.assertEqual(rows[0]['inode'],body.stat().st_ino)
+
     def test_ram_catalog_before_restore_and_parallel_pause_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);catalog=root/'repo/catalog/records';catalog.mkdir(parents=True)
@@ -46,16 +56,22 @@ class NativePfnTests(unittest.TestCase):
             binding=SimpleNamespace(cgroup=group,proc_root=root,owned=lambda _:True);events=[]
             class Query:
                 def __init__(self,path,directory,**_):
-                    self.path=Path(path);self.directory=Path(directory);self.fd=os.open(path,os.O_RDONLY);self.initial=file_identity(os.fstat(self.fd))
+                    self.directory=Path(directory);self.fd=None;self.cleanup={}
                 def attach(self):events.append('attach')
-                def query_chunk(self,first,pages):
+                def prepare_reuse(self):pass
+                def is_alive(self):return True
+                def enable_events(self,enabled):pass
+                def bind(self,path,**_):
+                    self.path=Path(path);self.fd=os.open(path,os.O_RDONLY);self.initial=file_identity(os.fstat(self.fd))
+                def unbind(self):
+                    if self.fd is not None:os.close(self.fd);self.fd=None
+                def query_chunk(self,first,pages,*,persist):
                     self_test.assertEqual(events,['attach','pause']);events.append('query')
-                    np.array([[first,1,1,FOLIO|9]],dtype='<u8').tofile(self.directory/'chunk.bin')
-                    return dict(status='OBSERVED_NONATOMIC',binary='chunk.bin')
-                def close(self):events.append('close');os.close(self.fd)
+                    return dict(status='OBSERVED_NONATOMIC',binary=None),np.array([[first,1,1,FOLIO|9]],dtype='<u8')
+                def close(self):events.append('close')
             self_test=self
             with patch('host_backing_pfn_batch.HostFilePfnQuery',Query):
-                parallel_calibration(binding,[config],root/'out',process_query=lambda p:{4},pause=lambda:events.append('pause'),resume=lambda:events.append('resume'))
+                parallel_calibration(binding,[config],root/'out',workers=1,process_query=lambda p:{4},pause=lambda:events.append('pause'),resume=lambda:events.append('resume'))
             self.assertEqual(events,['attach','pause','query','resume','close'])
 
     def test_live_roots_inode_union_and_aperture(self):

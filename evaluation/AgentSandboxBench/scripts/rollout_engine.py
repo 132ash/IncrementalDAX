@@ -124,6 +124,11 @@ class RolloutEngine:
         else:children=await self.parallel(self.create(workload) for _ in range(count))
         await self.milestone('after_fork_ready')
         variants=plan.get('variants',[])
+        terminal_group=(not setup and self.retire_on_finish and self.monitor is not None
+                        and getattr(self.monitor,'profile','calibrated')!='light')
+        self.terminal_sample_policy='completed_cold_group_before_retire' if terminal_group else 'finish_order'
+        remaining=set(children)
+        retire_lock=asyncio.Lock()
         async def run(i,sid):
             paths=plan.get('branch_steps')
             if setup and paths and any([step_key(s) for s in p[:split]]!=[step_key(s) for s in steps[:split]] for p in paths):
@@ -132,8 +137,18 @@ class RolloutEngine:
             if variants:
                 variant=variants[i%len(variants)]
                 suffix=[dict(step,env=dict(step.get('env',{}),**variant)) for step in suffix]
-            await self.execute(sid,suffix,f'branch-{i}',split);await self.retire(sid)
+            await self.execute(sid,suffix,f'branch-{i}',split)
+            if terminal_group:return
+            # Other modes retain finish-order retirement; sample the last live VM.
+            async with retire_lock:
+                remaining.remove(sid)
+                if self.retire_on_finish and not remaining:
+                    await self.milestone('before_final_retire')
+                await self.retire(sid)
         await self.parallel(run(i,sid) for i,sid in enumerate(children))
+        if terminal_group:
+            await self.milestone('before_final_retire')
+            await self.parallel(self.retire(sid) for sid in children)
         return count
 
     @staticmethod
@@ -294,4 +309,5 @@ class RolloutEngine:
                     completed_rollouts=completed,elapsed_ns=self.clock()-started,think_time=self.think.policy,
                     timing=self.ledger.summary(),events=self.ledger.events,tools=self.results,cache_hits=self.cache_hits,
                     peak_live=self.peak_live,cleanup=dict(sandboxes=list(self.live),snapshots=list(self.snapshots),errors=self.cleanup_errors),
+                    terminal_sample_policy=getattr(self,'terminal_sample_policy','finish_order'),
                     search_history=getattr(self,'search_history',[]),groups=getattr(self,'groups',[]))

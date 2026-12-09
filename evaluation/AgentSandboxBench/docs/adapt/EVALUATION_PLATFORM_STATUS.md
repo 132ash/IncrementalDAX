@@ -32,6 +32,10 @@
 
 执行真实实验需要已构建的 IDAX/AgentENV 可执行文件、KVM/ublk、可委派的 cgroup v2 CPU/memory 控制器，以及 PFN 查询需要的 host 权限、bpftrace、bpftool、libbpf。运行器创建自己的 cgroup、服务目录、凭据和短 Unix socket 路径，不连接或停止现有服务。每个案例持有磁盘写入租约并维持 20 GiB 宿主保留。
 
+镜像拉取与 OverlayBD/native 转换在独立 `asb-prep-*` cgroup 中完成。默认缓存位于 `.artifacts/prepared-caches/<storage_mode>/`，可用 target 的 `image_cache_root` 指定同文件系统目录。每轮硬链接不可变数据和索引，为 JSON 元数据生成私有副本并重建 native catalog 的路径/身份键；不共享可写的 GC 数据库或运行目录。跨文件系统硬链接会失败，需把缓存根移到输出所在文件系统。失败预热保留记录且不复用，成功缓存按镜像、构建产物和内核身份复用。
+
+顺序固定为：关闭预热服务 → 安装本轮缓存链接 → `sync`、`drop_caches=3`、`POSIX_FADV_DONTNEED` 和裸 `mincore` 验证 → 创建被测 cgroup/服务 → 启动前驻留量读回 → 预备 PFN 池 → 监控与 rollout 计时。`image_prewarm_elapsed_ns`、`pfn_pool_prewarm_ns` 独立于 `elapsed_ns`；`pre_run_backing_resident_bytes` 与逐文件的 `pre-run-backing-residency.json` 提供冷态证据。运行后检查共享 inode/版本不变且没有在被测 cgroup 中新建 `base-*`。删除本轮 `service/`、`native-cache/` 只会删除本轮目录项，保留共享预热基底。
+
 Static-DAX 修改位于 IDAX 源码与补丁生成器，更新 vendor/构建产物使用原构建流程：
 
 ```bash
@@ -147,7 +151,13 @@ bash scripts/use-platform.sh paper --results .artifacts/accepted-campaign \
 
 使用现用 Guest 时，可先指定 `--parameters IDAX_COMPACT_MIN_LIVENESS,IDAX_COMPACT_MAX_SOURCES,IDAX_RESTORE_PREFAULT_BYTES`。短读轴在各档统一显式开启 `native_cache.short_read=1`，再改变 `short_read_max`；其它轴沿用 full profile 默认行为。短读补丁从主仓库根目录 `git apply evaluation/AgentSandboxBench/patches/idax-short-read-max.patch` 应用到 `idaxfs/linux/idax/` 后，再按 runbook 构建 Guest；不能仅设置环境变量就声称完成该扫描。
 
-`light` 零 VM 暂停；`calibrated` 在 setup/fork/all_done 及 MCTS 各代边界观测；`audit` 增加捕获/GC 文件及逐页证据。探针编译/附着在暂停前，退出在恢复后。结果分别保存准备耗时、实际暂停耗时、完整观察耗时、`within_one_second`。新 IDAX/大并发路径的 `< 1 s` 性能尚需实机测量，不能引用历史 925 ms 作为新实现已达标的证据。
+`light` 零 VM 暂停；`calibrated` 在 setup/fork/all_done、GRPO 的 `before_final_retire` 及 MCTS 各代边界观测；`audit` 增加捕获/GC 文件及逐页证据。默认 calibrated/audit 的 cold-grpo 保留整组已完成 VM 至 `before_final_retire`，之后统一回收，`all_done` 记录空集 0。结果以 `terminal_sample_policy=completed_cold_group_before_retire` 明示这一口径；它会延长先完成分支的驻留时间。light 仍按完成顺序回收；`--no-retire-on-finish` 则保留至 `all_done`。其它模式保持各自的分支回收策略。
+
+每个 `CommandBackend` 只编译一次 8 worker 探针池，保留程序/映射及 syscall tracepoint 的 FD，服务结束时统一释放。当前内核禁用 perf event 仍有 kprobe 插桩开销，因此 filemap kprobe 仅在非空驻留区间查询时挂载，恢复 VM 后卸下，后续里程碑复用已编译程序。裸 `mincore(PROT_NONE)` 不读取内容，先跳过冷页、按 ≤256 页间距合并驻留区间，再按最多 65,536 页分块进入共享任务队列。全部状态用 NumPy 解码；JSON 摘要在恢复后写入，`.bin` 仅 audit 在恢复后写入。
+
+每个 worker 的私有 BPF 结果表在撤销查询上下文后用 `lookup_and_delete_batch` 读出 NumPy 列并清空，避免小区间反复扫描上一大块残留的条目；保留 token 与完整返回检查。文件 FD 只在本次暂停内复用，所有查询完成后、恢复 VM 前释放，不把 observer 句柄留给后续 GC。
+
+探针 READY、配置清单与 Guest 映射准备好后，并发执行各 Guest census，完成即进入暂停流程。结果记录 `preparation_ns`、`monitor_pause_ns`、`calibration_ns`、`census_done_ns`、`census_to_pause_ns`、`live_vm_count`、`within_one_second`，逐文件记录驻留/查询/跳过页数。当前小规模实机门禁与修复前对照见 [验收报告](../../../../IDAX_sandbox/improvements/IDAX_kernel_check/experiment/report.md)；大文件全热或大并发仍应依据各次实测判断预算。
 
 逐页审计默认检查 `/usr/bin/python3` 的前 64 个完整页，可在 target 的 `page_audit_paths[task_id]` 与 `page_audit_pages` 中指定实际热集文件和上限。它读取选定文件页，逐页比较前 16 字节并验证 offset→GPA→HVA→Host PFN；DAX source 元组与普通 RAM 分开记录。该模式会扰动缓存，仅用于证据校验。
 
@@ -155,11 +165,13 @@ PFN 是明确里程碑上的并集，不是未采样时刻的物理峰值。100 
 
 导出包含原始 attempt 对应的 `measurements.csv`、分组统计 `statistics.csv`、审计表和 8 组图表。Median/IQR/min/max/p50/p95/p99 不混合不同敏感性参数或 KSM 策略。失败与缺失数据可见；审计 PASS 表示公平性检查通过，不代表所有实验都成功或所有图都有实测点。
 
+统计同时按 `terminal_sample_policy` 分组，区分整组终态采样和旧版提前回收。启动前失败以 `execution_stage=not_started` 保留在 CSV 和失败总数中，继续检查零残留，但不虚构 Guest 内核或 CPU 观测；只有启动前失败、没有任何实际测量时审计仍失败。不同矩阵的相同 `case_id` 按来源分别计数。
+
 ## 验收记录
 
 执行并通过：
 
-- `bash scripts/check-platform-offline.sh`（包含卫生门禁与 255 项离线用例）；
+- `bash scripts/check-platform-offline.sh`（包含卫生门禁与 283 项离线用例）；
 - `python3 -B -m unittest discover -s tests -p 'test_*.py'`；
 - `cargo test --release --locked --offline --manifest-path IDAX_sandbox/Cargo.toml`（39 项，含真实私有 upper 写入/flush/恢复测试）；
 - AgentENV server 的 `cargo check --release --locked --offline`；
