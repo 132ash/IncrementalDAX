@@ -613,6 +613,9 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None):
     profile=get_profile(case['backend'],ksm=case.get('ksm',target.get('ksm_policy','default')),
                         damon=case.get('damon',target.get('damon_parameters') if case['backend']=='overlaybd-damon' else None))
     profile['env'].update(case.get('env',{}))
+    if profile['storage_mode']=='e2b':
+        from e2b_runtime import run_e2b_case
+        return await run_e2b_case(case,workload,plan,target,Path(output),profile,memory_cap_gib)
     kernel=load_kernel_profile(target['kernel_profile']);output=Path(output);output.mkdir(parents=True,exist_ok=True)
     if case.get('monitor_profile')=='audit' or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
         profile['env']['IDAX_FORK_TIMELINE']=str(output.resolve()/'fork-timeline.jsonl')
