@@ -14,12 +14,14 @@ FILES=('xarray/core/dataset.py','xarray/tests/test_dataset.py')
 SHELL_PATH='/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 PIPE_COMMAND_SHA='2fa29bcf6bd7967f3c258410094086895013329848ea329c2b659a3ff52a3299'
 PIPE_STDOUT_SHA='66a4fc50cddc48f5feac753a6dde7cc8f246d6ad6f9bcf74a60370ad04496f6d'
+EARLY_INSPECT_COMMAND_SHA='c787196907ee124f50cfb30602ed764645cc0c769849420eb80eeaed7634cb39'
+EARLY_INSPECT_STDOUT_SHA='819f69e2b65ff043ce9ccfe0bbeaa66485f4ec8faf1f77e509a0acd678605ecf'
 DRAIN_HEAD='head() { command head "$@"; local rc=$?; command cat >/dev/null; return "$rc"; }; '
 
 
-def deterministic_inspection(command):
-    """Drain the two finite cat pipelines; preserve pipefail and exact stdout."""
-    if hashlib.sha256(command.encode()).hexdigest()!=PIPE_COMMAND_SHA:
+def deterministic_inspection(command,expected_sha=PIPE_COMMAND_SHA):
+    """Drain a pinned finite pipeline; preserve pipefail and exact stdout."""
+    if hashlib.sha256(command.encode()).hexdigest()!=expected_sha:
         raise ValueError('unrecognized Xarray inspection command')
     return DRAIN_HEAD+command
 

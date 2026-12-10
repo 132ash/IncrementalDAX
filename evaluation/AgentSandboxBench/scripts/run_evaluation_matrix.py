@@ -184,7 +184,11 @@ def main(argv=None):
                  retire_on_finish=args.retire_on_finish,tcg_max_snapshots=args.tcg_max_snapshots,
                  workload_specs={t:registry[t] for t in tasks},input_digests={t:p.get('input_digest',p.get('asset_manifest')) for t,p in prepared.items()})
     from kernel_capabilities import load_kernel_profile
-    context['kernel_profile']=load_kernel_profile(target['kernel_profile'])
+    if any(get_profile(c['backend'])['storage_mode']!='e2b' for c in cases):
+        context['kernel_profile']=load_kernel_profile(target['kernel_profile'])
+    if any(c['backend']=='e2b' for c in cases):
+        from e2b_runtime import kernel_profile
+        context['e2b_kernel_profile']=kernel_profile(target['e2b'])
     result=asyncio.run(execute_matrix(cases,args.output,runner,context=context,resume=args.resume,retry_failed=args.retry_failed))
     print('status='+result['status']);return 0 if result['status']=='PASS' else 1
 

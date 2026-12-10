@@ -21,6 +21,19 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(run.stdout,b'x');self.assertEqual(run.returncode,code,run.stderr)
         with self.assertRaises(ValueError):deterministic_inspection('unrecognized command')
 
+    def test_xarray_early_inspect_drain_locks_command_output_and_exit(self):
+        from xarray6992_inputs import DRAIN_HEAD
+        from rollout_engine import RolloutEngine
+        inputs=Path(__file__).resolve().parents[3]/'moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork'
+        prepared=prepare_workload(load_registry()['pydata__xarray-6992'],inputs=inputs)
+        step,=[s for s in prepared['branches']['early_1'] if s['id']=='early_1/early_1_inspect/004']
+        self.assertEqual(step['command'],DRAIN_HEAD+'cd /testbed && grep -n "reset_index" -A 60 xarray/core/dataarray.py | head -80')
+        self.assertEqual(step['expected_exit_code'],0)
+        self.assertEqual(step['stdout_sha256'],'819f69e2b65ff043ce9ccfe0bbeaa66485f4ec8faf1f77e509a0acd678605ecf')
+        rec,=[x for x in prepared['trace_normalization']['pipeline_drains'] if x['step']==step['id']]
+        self.assertEqual((rec['original_exit_code'],rec['expected_exit_code']),(141,0))
+        with self.assertRaisesRegex(RuntimeError,'^tool stdout digest mismatch$'):RolloutEngine.validate_tool(step,dict(exit_code=0,stdout='wrong',stderr=''))
+
     def test_frozen_role_specific_inspect_actions_and_input_integrity(self):
         from prepare_prettier6604_rollouts import rows_for
         spec=load_registry()['prettier__prettier-6604']

@@ -216,6 +216,13 @@ def prepare_workload(spec, *, inputs=None, assets=None):
                     steps[-1].update(command=deterministic_inspection(row['command']),stdout_sha256=PIPE_STDOUT_SHA)
                     pipeline_normalizations.append(dict(role=role,step=steps[-1]['id'],
                         original_command_sha256=row['sha256'],reason='drain finite head pipelines; unchanged pipefail, exit oracle and exact stdout'))
+                elif spec['task_id']=='pydata__xarray-6992' and steps[-1]['id']=='early_1/early_1_inspect/004':
+                    from xarray6992_inputs import deterministic_inspection,EARLY_INSPECT_COMMAND_SHA,EARLY_INSPECT_STDOUT_SHA
+                    steps[-1].update(command=deterministic_inspection(row['command'],EARLY_INSPECT_COMMAND_SHA),
+                        expected_exit_code=0,stdout_sha256=EARLY_INSPECT_STDOUT_SHA)
+                    pipeline_normalizations.append(dict(role=role,step=steps[-1]['id'],original_command_sha256=row['sha256'],
+                        original_exit_code=action['exit_code'],expected_exit_code=0,stdout_sha256=EARLY_INSPECT_STDOUT_SHA,
+                        reason='drain finite grep | head; unchanged pipefail and exact stdout'))
         result['branches'][role]=steps
     result['trace_normalization']=dict(role_specific_segments=normalized,resampled=False,source='hash-pinned agent-sampling.json')
     if pipeline_normalizations:result['trace_normalization']['pipeline_drains']=pipeline_normalizations

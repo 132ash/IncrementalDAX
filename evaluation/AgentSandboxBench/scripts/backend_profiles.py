@@ -15,6 +15,10 @@ PROFILES = {
                              env=dict(FULL_ENV, IDAX_INCREMENTAL_SEAL='off')),
     'idax-full': dict(storage_mode='idax', damon=False, ksm=False, env=FULL_ENV),
 }
+EXTERNAL_PROFILES = {
+    'e2b': dict(storage_mode='e2b', isolation='microvm', external_baseline=True,
+                damon=False, ksm=False, ksm_settings={}, env={}),
+}
 ABLATIONS = {'idax-no-zeroed': {'IDAX_RAM_ZEROED': 'off'},
              'idax-no-handoff': {'IDAX_CAPTURE_HANDOFF': 'off'},
              'idax-full-suffix': {'IDAX_COMPACT_SELECTIVE': 'off'}}
@@ -23,6 +27,10 @@ KSM_SETTINGS = {'default': dict(pages_to_scan=100, sleep_millisecs=20),
 
 
 def get_profile(name, *, ksm='default', damon=None):
+    if name in EXTERNAL_PROFILES:
+        if damon or ksm != 'default':
+            raise ValueError('E2B does not support DAMON or KSM tuning')
+        return dict(deepcopy(EXTERNAL_PROFILES[name]), name=name)
     if name not in PROFILES and name not in ABLATIONS:
         raise ValueError('unknown MicroVM backend: ' + name)
     value = deepcopy(PROFILES['idax-full' if name in ABLATIONS else name])
