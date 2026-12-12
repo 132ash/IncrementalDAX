@@ -48,6 +48,34 @@ def live(backend, verify):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_resident_reads_excluded_even_with_direct_descriptors(self):
+        from evaluation.rollout.backends import IO_DIAGNOSTICS
+        from run_evaluation_matrix import planned_cases
+        a, b, c = sample(A), sample(B), sample(C)
+        for name in IO_DIAGNOSTICS:
+            with self.assertRaisesRegex(ValueError, '--campaign'):
+                planned_cases([name], ['test'], ['cold-grpo'])
+            self.assertFalse(paired_rows([a, sample(name)]))
+            self.assertFalse(figure_rows('fig2_macro_latency_cpu', [live(name, True)]))
+        b['effective']['resident_reads'] = True
+        b['guest_capabilities'] = [dict(root_readahead_kib=128, tools_readahead_kib=n) for n in (128, 8192)]
+        exported = flattened(b)
+        self.assertTrue(exported['resident_reads'])
+        self.assertEqual(exported['root_readahead_kib'], 128)
+        self.assertIsNone(exported['tools_readahead_kib'])
+        for rows in ([a, b], [b, c]):
+            pair, = paired_rows(rows)
+            self.assertEqual(pair['status'], 'EXCLUDED')
+            self.assertIn('resident reads', pair['reason'])
+
+    def test_same_stack_requires_consistent_guest_limits_when_collected(self):
+        limits = dict(tools_readahead_kib=128, root_readahead_kib=128, percpu_pagelist_high_fraction=128)
+        b = sample(B, guest_capabilities=[limits])
+        for caps in ([], [{}], [limits, dict(limits, root_readahead_kib=8192)]):
+            pair, = paired_rows([b, sample(C, guest_capabilities=caps)])
+            self.assertIn('guest limits', pair['reason'])
+        self.assertEqual(paired_rows([b, sample(C, guest_capabilities=[limits])])[0]['status'], 'PAIRED')
+
     def test_separate_verification_never_transfers_scores_or_durations(self):
         measured = [live(B, False), live(C, False)]
         orphan, = paired_rows(measured)

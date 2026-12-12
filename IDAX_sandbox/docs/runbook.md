@@ -28,6 +28,8 @@ A 使用未修改的上游提交与配套的内核、VMM、tools。B 和 C 共�
 
 从集成 tools `0.1.0-idax.11` 起，`idax-guest` 位于只读 tools 盘顶层。只有 `/agentenv` 子目录绑定进用户根盘。切换根目录后，`init` 在卸载旧根之前打开 helper，`pivot-init` 在 `/run` 就绪且存在 `/dev/idax-control` 时经该描述符启动常驻进程，随后关闭父进程的描述符。原生快照恢复沿用常驻进程并重新连接 VSOCK。构建清单检查两套盘在 `/agentenv` 和 `/agentenv/bin` 下的目录项。版本文件、启动脚本和运行中进程仍可反映实际构建差异。
 
+集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 设为 128，把 guest 的 `vm.percpu_pagelist_high_fraction` 设为 128。启动脚本写入并回读，矩阵另从 VM 内采集，连续性用例还会检查孙分支。旧集成盘需要重新构建。A 和宿主保持原配置。直接 I/O、暖缓存读取与缓冲 I/O 的选法和代价见[退化排查](../improvements/evaluation_setup/baseline_tuning.md)。
+
 [新矩阵入口](../../evaluation/rollout/README.md)读取冻结的 v2 事件。以下保留历史 M1 实验的调试步骤。
 
 ## 历史 M1 嵌套宿主验收

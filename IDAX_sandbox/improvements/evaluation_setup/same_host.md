@@ -4,6 +4,8 @@
 
 [阶段进度](progress_and_blockers.md) · [首轮试采](pilot.md) · [脱敏明细](examples.json) · [差值表](paired.csv) · [复算代码](examples.py)
 
+本页保留 tools `0.1.0-idax.11` 的首轮数据。后续版本及对照见[集成版 OverlayBD 退化排查](baseline_tuning.md)。
+
 ## Xarray 的环境差异和重测
 
 在三种新 VM 复查相同的 `e27` 命令。A 输出 168 字节，旧 B、C 都为 179 字节。conda 输出一致，差异仅为目录列表中多出的 `idax-guest` 及换行。集成版现将 helper 放在只读 tools 盘顶层。切换根目录前打开可执行文件，启动时用文件描述符 9 传给 helper，父进程关闭描述符。任务仍能正常访问 `/agentenv`。新的三方输出都为 168 字节，原命令与反馈未经过滤。

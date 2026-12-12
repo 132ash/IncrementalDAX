@@ -3,6 +3,19 @@ from copy import deepcopy
 
 UPSTREAM = 'agentenv-upstream'
 MAIN_BACKENDS = (UPSTREAM, 'overlaybd-preserve', 'idax-full')
+# Guest sysctls set by the integrated tools image before the user disk mount.
+GUEST_LIMITS = {
+    'tools_readahead_kib': ('/sys/block/vda/queue/read_ahead_kb', 128),
+    'root_readahead_kib': ('/sys/block/vdb/queue/read_ahead_kb', 128),
+    'percpu_pagelist_high_fraction': ('/proc/sys/vm/percpu_pagelist_high_fraction', 128),
+}
+# Diagnostic only. AgentENV uses the same ioEngine setting for the root disk,
+# RAM snapshots, image conversion and resize. Fork costs can include RAM I/O.
+OVERLAYBD_BUFFERED = 'overlaybd-buffered'
+# A separate warm-cache experiment. Read-only mappings can serve eligible
+# requests even though the payload file descriptors are opened O_DIRECT.
+OVERLAYBD_RESIDENT = 'overlaybd-resident'
+IO_DIAGNOSTICS = (OVERLAYBD_BUFFERED, OVERLAYBD_RESIDENT)
 
 
 def require_upstream(name):
@@ -17,6 +30,9 @@ FULL_ENV = dict(IDAX_INCREMENTAL_SEAL='on', IDAX_BROKER_IMPL='rust',
 PROFILES = {
     UPSTREAM: dict(storage_mode='overlaybd', damon=False, ksm=False, env={}),
     'overlaybd-preserve': dict(storage_mode='overlaybd', damon=False, ksm=False, env={}),
+    OVERLAYBD_BUFFERED: dict(storage_mode='overlaybd', damon=False, ksm=False, env={}),
+    OVERLAYBD_RESIDENT: dict(storage_mode='overlaybd', damon=False, ksm=False,
+                            env={'IDAX_RESIDENT_READS': '1'}),
     'overlaybd-damon': dict(storage_mode='overlaybd', damon=True, ksm=False, env={}),
     'overlaybd-ksm': dict(storage_mode='overlaybd', damon=False, ksm=True, env={}),
     'idax-static-base': dict(storage_mode='idax', damon=False, ksm=False,
@@ -37,7 +53,7 @@ def get_profile(name, *, ksm='default', damon=None):
     value['env'].update(ABLATIONS.get(name, {}))
     if ksm not in KSM_SETTINGS:
         raise ValueError('unknown KSM policy')
-    value.update(name=name, isolation='microvm', body_direct_io=True,ksm_policy=ksm,
+    value.update(name=name, isolation='microvm', body_direct_io=name != OVERLAYBD_BUFFERED, ksm_policy=ksm,
                  durable_flush=True, free_page_reporting='unknown',
                  ksm_settings=dict(KSM_SETTINGS[ksm]) if value['ksm'] else {},
                  damon_parameters=dict(damon or {}),

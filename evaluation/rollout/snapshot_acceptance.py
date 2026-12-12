@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 import time
 
-from .backends import MAIN_BACKENDS, UPSTREAM
+from .backends import GUEST_LIMITS, MAIN_BACKENDS, UPSTREAM
 from .events import load_campaign
 from .matrix import campaign_workload
 from .runtime import resolve_target
@@ -57,6 +57,9 @@ TOOLS = r"""
     test "$(ls -1 /agentenv/bin)" = busybox
 )
 """
+LIMITS = '( set -e\n' + ''.join(
+    f'test "$(cat {path})" = "{value}"\n' for path, value in GUEST_LIMITS.values()
+) + ')\n'
 HELPER = r"""
 (
     test -c /dev/idax-control && grep -Fxq 'IDAX helper ready' /run/idax-helper.log || exit 1
@@ -87,9 +90,12 @@ class Probe:
     async def run(self, workload, plan):
         start = time.monotonic_ns()
         native = self.vm.session.profile['storage_mode'] == 'idax'
+        integrated = self.vm.session.profile['build_flavor'] == 'integrated'
         try:
             parent = await self.vm.create(workload)
             await self.check(parent, 'tools directory', TOOLS)
+            if integrated:
+                await self.check(parent, 'guest limits', LIMITS)
             if native:
                 await self.check(parent, 'native helper', HELPER)
             await self.check(parent, 'setup', SETUP, '1\n')
@@ -106,6 +112,8 @@ class Probe:
             await self.vm.delete(first)
             grandchild = await self.vm.fork(descendant)
             await self.check(grandchild, 'restored tools directory', TOOLS)
+            if integrated:
+                await self.check(grandchild, 'restored guest limits', LIMITS)
             if native:
                 await self.check(grandchild, 'restored native helper', HELPER)
             await self.check(grandchild, 'grandchild', STEP + 'cat private\n', 'three 3\nfirst\n')

@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from evaluation.rollout.backends import MAIN_BACKENDS, get_profile
+from evaluation.rollout.backends import IO_DIAGNOSTICS, MAIN_BACKENDS, get_profile
 from evaluation.rollout.matrix import run_campaign, validate_receipt
 from evaluation_runtime import run_case, write_json
 from monitor_profiles import add_monitor_argument
@@ -36,6 +36,8 @@ def statistics_of(values):
 
 def planned_cases(backends,workloads,rollouts,rounds=3, *, think_time='none',monitor_profile='calibrated'):
     if rounds<1 or not backends or not workloads or not rollouts:raise ValueError('empty matrix or invalid rounds')
+    if set(backends).intersection(IO_DIAGNOSTICS):
+        raise ValueError('OverlayBD I/O diagnostics require --campaign')
     if len(set(backends))!=len(backends) or len(set(workloads))!=len(workloads):raise ValueError('duplicate matrix axis')
     for backend in backends:get_profile(backend)
     if set(rollouts)-set(MODES):raise ValueError('unknown rollout mode')

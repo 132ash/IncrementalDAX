@@ -24,6 +24,13 @@ class Guest:
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_diagnostics_require_manifest_entrypoint(self):
+        from evaluation.rollout.backends import IO_DIAGNOSTICS
+        from evaluation_runtime import run_case
+        for name in IO_DIAGNOSTICS:
+            with self.assertRaisesRegex(ValueError, 'v2 campaign'):
+                await run_case(dict(backend=name), {}, {}, {}, None)
+
     async def test_probe_ready_precedes_concurrent_censuses_and_immediate_pause(self):
         with tempfile.TemporaryDirectory() as temp,patch('sandbox_runtime_monitor.RuntimeMonitor',Guest):
             root=Path(temp);events=[];active=0;maximum=0
@@ -125,9 +132,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cli_lifecycle_guest_program_upload_and_sampler_quiescence(self):
         with tempfile.TemporaryDirectory() as temp,patch('sandbox_runtime_monitor.RuntimeMonitor',Guest),patch.dict(os.environ,{'ASB_TEST_UNSET':'inherited'}):
-            root=Path(temp);session=SimpleNamespace(target={'idax_root':temp},env=dict(os.environ),
+            root=Path(temp);session=SimpleNamespace(target={'idax_root':temp, 'manifest_path':'fixture'},env=dict(os.environ),
                 profile=get_profile('idax-full'),kernel={'expected_release_prefix':'6.19.9'},config={'home_path':temp})
             backend=CommandBackend(session,root);calls=[];number=0
+            limits = dict(tools_readahead_kib=128, root_readahead_kib=128, percpu_pagelist_high_fraction=128)
             async def command(*args,**kwargs):
                 nonlocal number
                 calls.append(args);text=''
@@ -138,7 +146,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                     if args[3:]==('uname','-r'):text='6.19.9-idax-asb-guest'
                     elif args[3:5]==('python3','-c'):
                         if args[5].startswith('# ASB_CAPABILITIES'):
-                            return dict(exit_code=0,stdout=json.dumps(dict(has_damon_reclaim=True,damon_enabled='N',kdamond_pid=-1)),stderr='')
+                            compile(args[5], '<guest-probe>', 'exec')
+                            return dict(exit_code=0,stdout=json.dumps(dict(has_damon_reclaim=True,damon_enabled='N',kdamond_pid=-1,**limits)),stderr='')
                         proc=await asyncio.create_subprocess_exec(sys.executable,'-c',args[5],stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
                         out,err=await proc.communicate();self.assertEqual(proc.returncode,0,err.decode());text=out.decode()
                     elif args[3]=='cat':text='N'
@@ -157,6 +166,12 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             bundle=next(root.glob('inputs-*.tar'))
             with tarfile.open(bundle) as archive:self.assertEqual(archive.getnames(),['001.payload'])
             self.assertTrue(any(c[0]=='upload' and str(c[-1])=='/opt/asb-input/replay.tar' for c in calls))
+            for key in list(limits):
+                for bad in (None, 8192):
+                    with self.subTest(key=key, bad=bad), patch.dict(limits, {key: bad}):
+                        with self.assertRaisesRegex(ValueError, key):
+                            await backend.create(workload)
+                        self.assertFalse(backend.live)
             session.profile['env']['IDAX_SHORT_READ_MAX']='65536'
             with self.assertRaisesRegex(ValueError,'short-read knob'):await backend.create(workload)
             self.assertFalse(backend.live)

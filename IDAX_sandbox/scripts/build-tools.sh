@@ -40,6 +40,21 @@ def inject(script, anchor, replacement):
         raise ValueError(f"Unexpected tools bootstrap in {script}")
     path.write_text(source.replace(anchor, replacement))
 
+# Linux 6.19 treats virtio-blk without topology as rotational. At a 4 MiB
+# request limit this sets 8 MiB of readahead even for small random imports.
+# Apply the upstream VM's 128 KiB window before mounting the user image.
+# Limit free pages held on per-CPU lists so the balloon can report them.
+mount = '$BB mount -n -o rw /dev/vdb /mnt/user'
+inject('init', mount, '''set_guest_limit() {
+    echo "$2" > "$1" || die "cannot set $1"
+    [ "$($BB cat "$1")" = "$2" ] || die "unexpected $1"
+}
+set_guest_limit /sys/block/vda/queue/read_ahead_kb 128
+set_guest_limit /sys/block/vdb/queue/read_ahead_kb 128
+set_guest_limit /proc/sys/vm/percpu_pagelist_high_fraction 128
+
+''' + mount)
+
 # Only /agentenv is bind-mounted into the user filesystem. Keep the helper
 # on the read-only tools drive, outside that directory. Hold the executable
 # across lazy unmount so launching it never races with detaching the old root.

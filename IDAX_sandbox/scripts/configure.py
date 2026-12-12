@@ -9,7 +9,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
-from evaluation.rollout.backends import MAIN_BACKENDS, UPSTREAM, get_profile
+from evaluation.rollout.backends import IO_DIAGNOSTICS, MAIN_BACKENDS, UPSTREAM, get_profile
 from IDAX_sandbox.scripts.build_manifest import load_manifest
 
 
@@ -26,7 +26,7 @@ def render_config(backend: str, manifest_path: Path, output: Path) -> dict:
     overlay = dict(runtime_upper_mode="hybridLogStructured", download_enable=False)
     if backend != UPSTREAM:
         fc.update(storage_mode=profile["storage_mode"])
-        overlay.update(body_direct_io=True)
+        overlay.update(body_direct_io=profile["body_direct_io"])
     if profile["storage_mode"] == "idax":
         fc.update(idax_native=paths["idax-native"], idax_cache=str(output / "native-cache"),
                   idax_require_kvm_source=True, idax_broker=str(ROOT / "scripts/broker.py"))
@@ -60,7 +60,8 @@ def toml_text(values, parent=""):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--backend", choices=MAIN_BACKENDS)
+    options.add_argument("--backend", choices=(*MAIN_BACKENDS, *IO_DIAGNOSTICS),
+                         help="buffered affects root and RAM snapshots. resident reuses hot immutable pages")
     options.add_argument("--mode", choices=["overlaybd", "idax"], help="legacy development setup")
     parser.add_argument("--allow-unpatched-host", action="store_true", help="legacy development only")
     args = parser.parse_args()

@@ -9,6 +9,7 @@ import textwrap
 
 from run_evaluation_matrix import statistics_of
 from think_time import ThinkTimeInjector
+from evaluation.rollout.backends import GUEST_LIMITS, IO_DIAGNOSTICS
 from evaluation.rollout.comparison import eligible, paired_rows, verification_index, verification_run
 from evaluation.rollout.events import identity
 from evaluation.rollout.matrix import validate_receipt
@@ -201,7 +202,11 @@ def flattened(row,index=None):
             for key in ('device', 'filesystem'):
                 value[name+'_'+key]=volume[key]
         value.update({k:row.get('io_delta',{}).get(k) for k in ('rbytes','wbytes')})
-        value.update({k:row.get('effective',{}).get(k) for k in ('envd','vmm_direct','vmm_cache','ksm','damon','free_page_reporting')})
+        value.update({k:row.get('effective',{}).get(k) for k in
+                      ('envd','vmm_direct','vmm_cache','ksm','damon','free_page_reporting','resident_reads')})
+        for key in GUEST_LIMITS:
+            observed = {guest.get(key) for guest in row.get('guest_capabilities', [])}
+            value[key] = next(iter(observed)) if len(observed) == 1 else None
         value['think_time_s']=timing['wait_actual_ns']/1e9 if 'wait_actual_ns' in timing else None
         value['lifecycle_s']=timing['lifecycle_ns']/1e9 if 'lifecycle_ns' in timing else None
         value['tool_wall_s']=timing['tool_wall_ns']/1e9 if 'tool_wall_ns' in timing else None
@@ -251,6 +256,7 @@ def figure_rows(name,records,index=None):
     rows=[]
     for raw in records:
         if raw.get('status')!='PASS':continue
+        if raw.get('backend') in IO_DIAGNOSTICS:continue
         if raw.get('trace_version')==2:
             if raw.get('source_split')!='live_llm' or not eligible(raw,index) or raw.get('monitor_profile')=='off':continue
             physical=name in ('fig1_macro_memory','fig5_multigen_compaction')
@@ -390,7 +396,11 @@ def export(records,output,*,audit=False,inventory=None):
     files.extend(write_csv_parts(output/'paired.csv',pairs))
     files.extend(write_csv_parts(output/'audit.csv',report['failures']))
     accepted=[flattened(r,index) for r in records if (eligible(r,index) if r.get('trace_version')==2 else r.get('status')=='PASS')]
-    files.extend(write_csv_parts(output/'statistics.csv',aggregate_rows(accepted)))
+    primary = [row for row in accepted if row.get('backend') not in IO_DIAGNOSTICS]
+    diagnostics = [row for row in accepted if row.get('backend') in IO_DIAGNOSTICS]
+    files.extend(write_csv_parts(output/'statistics.csv',aggregate_rows(primary)))
+    if diagnostics:
+        files.extend(write_csv_parts(output/'io-diagnostics.csv',aggregate_rows(diagnostics)))
     if inventory and inventory.get('density'):files.extend(write_csv_parts(output/'density-summary.csv',inventory['density']))
     manifest=dict(status=report['status'] if audit else 'UNAUDITED',records=len(records),failed_samples=sum(r.get('status')!='PASS' for r in records),figures={})
     for name in FIGURES:

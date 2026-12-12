@@ -21,6 +21,7 @@ import urllib.request
 import uuid
 
 from backend_profiles import get_profile, ksm_lease, parameter_lease
+from evaluation.rollout.backends import GUEST_LIMITS, IO_DIAGNOSTICS, OVERLAYBD_RESIDENT
 from evaluation.rollout.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
                                        observe_service, observe_vm, UPSTREAM)
 from evaluation.rollout.network import offline
@@ -145,7 +146,7 @@ def service_config(target, profile, kernel, output):
         if not 4096<=maximum<=64*2**20:raise ValueError('short-read sensitivity bound must be 4 KiB..64 MiB')
         fc['boot_args']+=' native_cache.short_read=1 native_cache.short_read_max='+str(maximum)
     value['kernel']=dict(image_path=kernel['guest_kernel_path'])
-    value.setdefault('ublk',{}).setdefault('overlaybd',{})['body_direct_io']=True
+    value.setdefault('ublk',{}).setdefault('overlaybd',{})['body_direct_io']=profile['body_direct_io']
     value['pool']=dict(firecracker=dict(enabled=False,startup_prewarm=False),block=dict(enabled=False,startup_prewarm=False),network=dict(maintenance_enabled=False))
     value['p2p']=dict(enabled=False);value['observability']=dict(enabled=False)
     value.setdefault('image',{}).setdefault('cache',{}).update(
@@ -231,6 +232,7 @@ class ServiceSession:
         return self
 
     def close(self):
+        import errno
         errors=[];forced_stop=False
         try:
             if self.process and self.process.poll() is None:
@@ -245,12 +247,18 @@ class ServiceSession:
         finally:
             if self.log:self.log.close()
             if self.credentials:self.credentials.unlink(missing_ok=True)
-        remaining=[]
+        def owns_group():
+            try:info=self.cgroup.stat()
+            except FileNotFoundError:return False
+            return (info.st_dev,info.st_ino)==self.created_cgroup
+        def group_members():
+            return {int(p) for f in self.cgroup.rglob('cgroup.procs') for p in f.read_text().split()}
+        remaining=[];remove_seed=False
         if self.cgroup and self.cgroup.exists() and self.created_cgroup:
-            if (self.cgroup.stat().st_dev,self.cgroup.stat().st_ino)!=self.created_cgroup:
+            if not owns_group():
                 errors.append('cgroup identity changed')
             else:
-                remaining=sorted({int(p) for f in self.cgroup.rglob('cgroup.procs') for p in f.read_text().split()})
+                remaining=sorted(group_members())
                 # A cancelled CLI can leave a child not yet returned to the engine.
                 # Only members of this newly created, inode-checked cgroup qualify.
                 owned={}
@@ -260,23 +268,35 @@ class ServiceSession:
                 for sig,seconds in ((signal.SIGTERM,2),(signal.SIGKILL,2)):
                     for pid,expected in owned.items():
                         try:
-                            members={int(p) for f in self.cgroup.rglob('cgroup.procs') for p in f.read_text().split()}
-                            if pid in members and identity(pid)==expected:os.kill(pid,sig)
+                            if pid in group_members() and identity(pid)==expected:os.kill(pid,sig)
                         except ProcessLookupError:pass
                         except OSError as exc:errors.append(repr(exc))
                     deadline=time.monotonic()+seconds
                     while time.monotonic()<deadline:
-                        remaining=sorted({int(p) for f in self.cgroup.rglob('cgroup.procs') for p in f.read_text().split()})
+                        remaining=sorted(group_members())
                         if not remaining:break
                         time.sleep(.05)
                     if not remaining:break
                 if not remaining:
-                    try:
-                        for group in sorted((p for p in self.cgroup.rglob('*') if p.is_dir()),key=lambda p:len(p.parts),reverse=True):group.rmdir()
-                        self.cgroup.rmdir()
-                    except OSError as exc:errors.append(repr(exc))
+                    # An empty cgroup can briefly remain busy after the last exit.
+                    # Directory removal errors must not leave an owned seed behind.
+                    remove_seed=not errors
+                    for attempt in range(6):
+                        try:
+                            children=(p for p in self.cgroup.rglob('*') if p.is_dir())
+                            for group in sorted(children,key=lambda p:len(p.parts),reverse=True):group.rmdir()
+                            self.cgroup.rmdir()
+                            break
+                        except OSError as exc:
+                            retry=exc.errno==errno.EBUSY and attempt<5
+                            if retry:time.sleep(.05)
+                            if not owns_group():
+                                remove_seed=False;errors.extend([repr(exc),'cgroup identity changed']);break
+                            remaining=sorted(group_members())
+                            if remaining or not retry:
+                                errors.append(repr(exc));break
         seed=self.output/'service/secrets/sandbox-access-token-hash-seed'
-        if self.process and not remaining and not errors:
+        if self.process and not remaining and remove_seed:
             try:
                 if seed.resolve().is_relative_to(self.output):
                     seed.unlink(missing_ok=True)
@@ -346,10 +366,14 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
             try:await backend.command('delete',sid)
             except Exception as exc:
                 if failure:failure.add_note('prep sandbox cleanup: '+repr(exc))
-        cleanup=session.close();cleanup['ublk']=[p for p in devices if Path(p).exists()]
-        write_json(directory/'preparation-cleanup.json',cleanup)
-        if any(cleanup.get(k) for k in ('processes','errors','ublk')):
-            raise RuntimeError('preparation service cleanup incomplete: '+str(cleanup))
+        try:
+            cleanup=session.close();cleanup['ublk']=[p for p in devices if Path(p).exists()]
+            write_json(directory/'preparation-cleanup.json',cleanup)
+            if any(cleanup.get(k) for k in ('processes','errors','mounts','ublk')):
+                raise RuntimeError('preparation service cleanup incomplete: '+str(cleanup))
+        except Exception as exc:
+            if failure is None:raise
+            failure.add_note('prep service cleanup: '+repr(exc))
     prepared=dict(spec=spec,root=str(directory),flush_audits=flush_audits,runtime_alias=str(session.short_path),
         files=seal_cache(directory,profile['storage_mode']),cleanup=cleanup,
         preparation_cgroup=str(session.cgroup),image_prewarm_elapsed_ns=time.monotonic_ns()-started)
@@ -440,11 +464,19 @@ class CommandBackend(AgentEnvRuntime):
 import json
 from pathlib import Path
 p=Path('/sys/module/damon_reclaim/parameters/enabled');worker=p.with_name('kdamond_pid')
+def read_int(name):
+    path=Path(name)
+    return int(path.read_text()) if path.is_file() else None
 print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().strip() if p.is_file() else 'N',
+    **{key: read_int(path) for key, path in %r.items()},
     kdamond_pid=int(worker.read_text()) if worker.is_file() else -1,
     has_asb_pagecache=Path('/proc/asb_pagecache').exists(),has_kcore=Path('/proc/kcore').exists())))
-'''
+''' % {key: path for key, (path, _) in GUEST_LIMITS.items()}
             capabilities=json.loads((await self.command('exec',sid,'--','python3','-c',probe))['stdout'])
+            if self.session.target.get('manifest_path') and self.session.profile['build_flavor']=='integrated':
+                for key, (_, expected) in GUEST_LIMITS.items():
+                    if capabilities.get(key) != expected:
+                        raise ValueError(f'guest {key} differs from integrated bootstrap')
             enabled=capabilities['damon_enabled']
             if enabled!=('Y' if self.session.profile['damon'] else 'N'):raise ValueError('guest DAMON state mismatch')
             if (capabilities['kdamond_pid']>0)!=(enabled=='Y'):raise ValueError('guest DAMON worker state mismatch')
@@ -691,6 +723,8 @@ def merge_monitor(result, measurements):
 
 
 async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engine_factory=None):
+    if engine_factory is None and case['backend'] in IO_DIAGNOSTICS:
+        raise ValueError('OverlayBD I/O diagnostics require a build-bound v2 campaign')
     profile=get_profile(case['backend'],ksm=case.get('ksm',target.get('ksm_policy','default')),
                         damon=case.get('damon',target.get('damon_parameters') if case['backend']=='overlaybd-damon' else None))
     profile['env'].update(case.get('env',{}))
@@ -795,6 +829,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     if confirmed_flush(prepared,session,effective['vmm_cache']):
                         effective['durable_flush']=True
                     if backend.vm_evidence:
+                        if profile['name'] == OVERLAYBD_RESIDENT:
+                            effective['resident_reads'] = True
                         effective['allow_internet_access']=False
                         effective['ksm']=any(row['ksm_merge_any']=='yes' for row in backend.ksm_states)
                         effective['damon']=any(row['damon_enabled']=='Y' for row in backend.capabilities)

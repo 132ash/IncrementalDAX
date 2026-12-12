@@ -3,7 +3,7 @@ from collections import defaultdict
 import json
 import re
 
-from .backends import MAIN_BACKENDS
+from .backends import GUEST_LIMITS, MAIN_BACKENDS
 
 A, B, C = MAIN_BACKENDS
 DIRECTIONS = ((A, C, "system"), (A, B, "integration"), (B, C, "same_stack"))
@@ -114,6 +114,8 @@ def eligible(row, index=None):
 
 def mismatch(left, right, scope, index=None):
     missing = (None, "", "unknown", "unsupported")
+    if any(r.get("effective", {}).get("resident_reads") for r in (left, right)):
+        return "resident reads are outside the main comparison"
     if not eligible(left, index) or not eligible(right, index):
         return "unverified replay, missing or ambiguous terminal verification, or cleanup failure"
     for key in ("events_sha256", "campaign_identity", "build_id", "host_id", "guest_kernel_release",
@@ -137,6 +139,13 @@ def mismatch(left, right, scope, index=None):
     if left["host_id"] == right["host_id"] and left.get("storage") != right.get("storage"):
         return "missing or different runtime and image cache devices"
     if scope == "same_stack":
+        # Keep historical pairs without these probes readable. Once reported,
+        # both systems must supply a complete, consistent readback for every VM.
+        guests = [row.get("guest_capabilities", []) for row in (left, right)]
+        if any(key in guest for group in guests for guest in group for key in GUEST_LIMITS):
+            if not all(guests) or any(guest.get(key) != expected for group in guests
+                                      for guest in group for key, (_, expected) in GUEST_LIMITS.items()):
+                return "missing or different integrated guest limits"
         for key in ("build_id", "guest_kernel_release", "body_direct_io", "durable_flush"):
             if left.get(key) in missing or left.get(key) != right.get(key):
                 return "missing or different " + key

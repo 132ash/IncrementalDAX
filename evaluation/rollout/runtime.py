@@ -7,7 +7,7 @@ import re
 import subprocess
 import time
 import uuid
-from .backends import get_profile, MAIN_BACKENDS, UPSTREAM
+from .backends import get_profile, IO_DIAGNOSTICS, MAIN_BACKENDS, OVERLAYBD_RESIDENT, UPSTREAM
 from .shell import ShellTransport
 
 SANDBOX = Path(__file__).resolve().parents[2] / 'IDAX_sandbox'
@@ -75,10 +75,13 @@ def resolve_target(backend, target):
 
 def validate_profile(profile):
     expected = get_profile(profile['name'])
-    if any(expected[k] != profile[k] for k in ('build_flavor', 'storage_mode', 'ksm', 'damon')):
+    if any(expected[k] != profile[k] for k in ('build_flavor', 'storage_mode', 'ksm', 'damon',
+                                               'body_direct_io', 'durable_flush')):
         raise ValueError('backend profile mismatch')
     if profile['name'] in MAIN_BACKENDS and profile['env'] != expected['env']:
         raise ValueError('main backend environment differs from profile')
+    if profile['name'] in IO_DIAGNOSTICS and profile != expected:
+        raise ValueError('I/O diagnostic differs from profile')
 
 
 def service_environment(profile, port, token, credentials_root, home):
@@ -246,6 +249,9 @@ def observe_service(session):
                          for kv in (proc/'environ').read_bytes().decode().split('\0') if kv.startswith('IDAX_')}
                 if flags != {k:v for k,v in session.env.items() if k.startswith('IDAX_')}:
                     raise ValueError('service environment mismatch')
+            elif session.profile['name'] == OVERLAYBD_RESIDENT:
+                if b'IDAX_RESIDENT_READS=1' not in (proc/'environ').read_bytes().split(b'\0'):
+                    raise ValueError('ublk daemon did not enable resident reads')
             seen[name] = dict(executable=files[name], pid=int(pid), config=args[args.index('--config')+1])
         except FileNotFoundError:
             continue
@@ -273,6 +279,53 @@ def body_io(pid, work):
         except FileNotFoundError:
             continue
     return rows
+
+
+def checked_body_io(rows, required):
+    """The buffered diagnostic needs positive evidence for every observed payload FD."""
+    if required is False and (not rows or any(row.get('direct') is not False for row in rows)):
+        raise ValueError('expected buffered I/O on all observed backing files')
+    direct = all(row.get('direct') is True for row in rows) if rows else 'unknown'
+    if required is True and direct is not True:
+        raise ValueError('integrated backing lacks direct I/O')
+    return direct
+
+
+def image_layers(session, work):
+    """Identify the sealed lower files of this root, excluding RAM and sibling images."""
+    directory = work / 'overlaybd'
+    config = json.loads((directory / 'image.json').read_text())
+    # AgentENV writes relative names against the short service path. Collapse
+    # '..' lexically there before resolving its symlink to the long work path.
+    alias = session.short_path / directory.relative_to(session.output)
+    cache = session.output / 'service/image-cache'
+    layers = set()
+    for entry in config['lowers']:
+        path = Path(os.path.normpath(alias / entry.get('file', '')))
+        if path.name != 'overlaybd.commit':
+            continue
+        path = path.resolve(strict=True)
+        if path.is_relative_to(cache):
+            info = path.stat()
+            if info.st_mode & 0o222:
+                raise ValueError('resident image layer is writable')
+            layers.add((os.major(info.st_dev), os.minor(info.st_dev), info.st_ino))
+    return layers
+
+
+def resident_mappings(maps, layers):
+    """A daemon can serve several images. Count shared mappings of this root only."""
+    count = 0
+    for line in maps.splitlines():
+        if not line.endswith('/overlaybd.commit') or '/image-cache/' not in line:
+            continue
+        _, mode, _, device, inode, _ = line.split(maxsplit=5)
+        major, minor = device.split(':')
+        if mode == 'r--s' and (int(major, 16), int(minor, 16), int(inode)) in layers:
+            count += 1
+    if not count:
+        raise ValueError('no read-only shared OverlayBD mapping for resident reads')
+    return count
 
 
 def observe_vm(session, vm, fc, services, *, cold):
@@ -328,10 +381,18 @@ def observe_vm(session, vm, fc, services, *, cold):
             raise ValueError('expected OverlayBD-backed user disk')
         storage_pid = services['uvm-ublk-daemon']['pid']
     rows = body_io(storage_pid, work)
-    direct = all(row['direct'] for row in rows) if rows else 'unknown'
-    if profile['body_direct_io'] is True and direct is not True:
-        raise ValueError('integrated backing lacks direct I/O')
+    direct = checked_body_io(rows, profile['body_direct_io'])
+    if profile['name'] in IO_DIAGNOSTICS and not any(r['file'] == 'upper.data' for r in rows):
+        raise ValueError('missing active OverlayBD upper descriptor')
+    evidence = {}
+    # During conversion commits are writable. seal_cache makes them eligible
+    # only after this separate preparation service has shut down.
+    if profile['name'] == OVERLAYBD_RESIDENT and session.purpose == 'eval':
+        # This attests eligibility, not a hit count. Never classify the
+        # hybrid path as pure direct I/O from fd flags alone.
+        mappings = (Path('/proc', str(storage_pid))/'maps').read_text()
+        evidence.update(resident_mappings=resident_mappings(mappings, image_layers(session, work)))
     return dict(pid=vm['pid'], storage_pid=storage_pid, device=str(device), backing=mode, broker=broker,
                 kernel=kernel or 'inherited', tools=str(tools), body_io_fds=rows, body_direct_io=direct,
                 vmm_direct=root.get('direct', 'unknown'), vmm_cache=root.get('cache_type','unknown'),
-                free_page_reporting=(fc.get('balloon') or {}).get('free_page_reporting','unknown'))
+                free_page_reporting=(fc.get('balloon') or {}).get('free_page_reporting','unknown'), **evidence)

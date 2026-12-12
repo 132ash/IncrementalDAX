@@ -63,6 +63,29 @@ python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py \
 - 仅确定性独立组可用 `--tvcache`。冻结前声明 `cache_policy.deterministic=true`，按需要设 `min_replay_ns` 及 `max_outputs`。缓存以组和完整调用历史隔离，轮末保存状态，部分命中时从最近的轮末快照重做缺失工具。缓存命中同样检查观测。
 - `--resume` 会核对稳定输入和清理凭据。使用 `--retry-failed` 重试已清理的失败尝试，原记录继续保留。遇到未确认的写操作或请求须先检查私有记录。
 
+## 在暖态使用集成版 OverlayBD
+
+默认 `overlaybd-preserve` 和 `idax-full` 保持正文直接 I/O 和 Writeback，使用同一集成构建。两者的 guest 将工具盘与根盘预读窗口设为 128 KiB，并限制每 CPU 空闲页列表。启动观测在 `guest_capabilities`，汇总表列出三项实测值。A 保留上游设置。
+
+如需复用宿主中已驻留的不可变镜像页，可显式选择 `overlaybd-resident`。下面沿用上文的变量和本地镜像，另开目录执行。对已冻结的真实轨迹，先单独终验再用同一输入计时。
+
+```bash
+io=evaluation/.artifacts/overlaybd-01
+for stage in verified light; do
+  flags=()
+  if [[ "$stage" == verified ]]; then flags+=(--verify); fi
+  sudo -n /usr/bin/python3 "$matrix" --campaign "$campaign" --target "$target" \
+    --backends overlaybd-resident --execute "${flags[@]}" --output "$io/$stage"
+done
+python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py \
+  --results "$io/light" --verification-results "$io/verified" --output "$io/tables" --audit
+```
+
+- `overlaybd-resident` 在 ublk 进程中启用 `IDAX_RESIDENT_READS=1`。对符合条件的只读层，至多 64 KiB 且全部页已驻留的读取可以从共享映射复制。未命中走直接读，写入和 FLUSH 路径保持原样。`body_direct_io` 只描述文件描述符，判断混合读路径要同时看 `resident_reads`。准备服务退出后才封存镜像。运行时核验守护进程开关和只读共享映射，映射数不代表命中数。
+- `overlaybd-buffered` 供定位 I/O 成本。将上例的后端名和输出目录一起替换即可。它关闭正文直接 I/O，根盘和 RAM 快照共用该策略，仍核验 Writeback 和 FLUSH。
+
+这两种配置只用于回放，各有独立镜像缓存。默认三方矩阵和主表差值保持 A、B、C 的定义。参见[实测和限制](../../IDAX_sandbox/improvements/evaluation_setup/baseline_tuning.md)。
+
 ## 从上游 VM 重新录制
 
 [固定回复采集](../workloads/tools/record_offline_smoke.py)调用与在线采样相同的组调度和事件写入逻辑。控制器在本地等待 3、2、7、5 秒并生成四次固定回复。A 实际执行指令、检查 setup、恢复和终验。新文件的 source 仍为 `fixture`，等待包含定时器唤醒误差，服务商请求数为 0。使用新的私有输出目录，采集脚本需要 workloads 的 Python 依赖。
