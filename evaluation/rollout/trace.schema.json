@@ -8,11 +8,23 @@
     "campaign": {
       "type": "object",
       "required": ["trace_version", "campaign_id", "task_id", "backend", "build_id", "source", "strategy", "image", "resources", "budgets", "sealed", "events_file", "events_sha256", "event_count"],
+      "dependentRequired": {"sampling_a_settings": ["sampling_config_id"]},
       "properties": {
         "trace_version": {"const": 2},
         "campaign_id": {"$ref": "#/$defs/id"},
         "task_id": {"$ref": "#/$defs/id"},
         "backend": {"const": "agentenv-upstream"},
+        "sampling_config_id": {"$ref": "#/$defs/id"},
+        "sampling_cold": {"type": "boolean"},
+        "sampling_a_settings": {
+          "type": "object",
+          "required": ["a_direct_io", "a_damon"],
+          "additionalProperties": false,
+          "properties": {
+            "a_direct_io": {"type": "boolean"},
+            "a_damon": {"type": "boolean"}
+          }
+        },
         "build_id": {"$ref": "#/$defs/id"},
         "source": {"enum": ["fixture", "live_llm"]},
         "feedback_policy": {"enum": ["strict", "shell-v1"]},

@@ -44,6 +44,7 @@ def cache_key(target,profile,kernel,workloads):
         binaries.append(root/'build/cargo/release/idax-native')
     spec=dict(version=VERSION,backend=profile['name'],build_id=target.get('build_id'),
         storage_mode=profile['storage_mode'],guest_kernel_sha256=kernel.get('sha256'),
+        lower_direct_io=profile.get('lower_direct_io'), damon=profile.get('damon'),
         tools_version=target.get('tools_version'), conversion_env={
             k:v for k,v in profile['env'].items() if k not in ('IDAX_FORK_TIMELINE','IDAX_NATIVE_GC_TRACE')},
         images=sorted({image_reference(target,w) for w in workloads}),

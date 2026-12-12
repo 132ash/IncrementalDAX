@@ -7,7 +7,8 @@ import re
 import subprocess
 import time
 import uuid
-from .backends import get_profile, IO_DIAGNOSTICS, MAIN_BACKENDS, OVERLAYBD_RESIDENT, UPSTREAM
+from .backends import IDAX, UPSTREAM, a_options, get_profile
+from .upstream_io import verify_daemon
 from .shell import ShellTransport
 
 SANDBOX = Path(__file__).resolve().parents[2] / 'IDAX_sandbox'
@@ -46,26 +47,30 @@ def storage_layout(backend, target):
 
 def resolve_target(backend, target):
     """Never complete a partial manifest from another tree."""
-    from IDAX_sandbox.scripts.configure import load_manifest
+    from IDAX_sandbox.scripts.configure import runtime_artifacts
     flavor = get_profile(backend)['build_flavor']
     root = Path(target.get('idax_root', SANDBOX)).resolve(strict=True)
     path = root / 'build' / flavor / 'build-manifest.json'
-    manifest = load_manifest(path, flavor)
+    manifest, paths = runtime_artifacts(backend, path)
     if target.get('backend', backend) != backend or target.get('build_id', manifest['build_id']) != manifest['build_id']:
         raise ValueError('target belongs to a different backend or build')
+    if 'damon_parameters' in target:
+        raise ValueError('use a_damon with the locked upstream parameters')
+    if type(target.get('drop_host_caches', False)) is not bool:
+        raise ValueError('drop_host_caches must be a JSON boolean')
     if target.get('service_template'):
         raise ValueError('manifest runs do not accept external service templates')
-    paths = {k: str(path.parent / v['path']) for k, v in manifest['artifacts'].items()}
     for key, name in [('server', 'server'), ('cli', 'aenv')]:
         if key in target and Path(target[key]).resolve() != Path(paths[name]):
             raise ValueError('binary override differs from manifest: ' + key)
     kernel = dict(guest_kernel_path=paths['kernel'], expected_release_prefix=manifest['expected_release_prefix'],
                   sha256=manifest['artifacts']['kernel']['sha256'],
-                  damon_supported=flavor == 'integrated', asb_pagecache_supported=False)
+                  damon_supported=True, asb_pagecache_supported=False)
     result = dict(target, backend=backend, build_id=manifest['build_id'], build_flavor=flavor,
                   manifest_path=str(path), artifacts=paths, idax_root=str(root), envd_version=manifest['envd_version'],
                   kernel_profile=kernel, tools_version=manifest['tools_version'],
                   server=paths['server'], cli=paths['aenv'])
+    result.update(a_options(target))
     result.update(storage_layout(backend, result))
     result.setdefault('drop_host_caches', False)
     for key in ('guest_census_helper', 'guest_census_kernel_sha256'):
@@ -73,22 +78,17 @@ def resolve_target(backend, target):
     return result
 
 
-def validate_profile(profile):
-    expected = get_profile(profile['name'])
-    if any(expected[k] != profile[k] for k in ('build_flavor', 'storage_mode', 'ksm', 'damon',
-                                               'body_direct_io', 'durable_flush')):
+def validate_profile(profile, target=None):
+    expected = get_profile(profile['name'], **a_options(target or {}))
+    if profile != expected:
         raise ValueError('backend profile mismatch')
-    if profile['name'] in MAIN_BACKENDS and profile['env'] != expected['env']:
-        raise ValueError('main backend environment differs from profile')
-    if profile['name'] in IO_DIAGNOSTICS and profile != expected:
-        raise ValueError('I/O diagnostic differs from profile')
 
 
 def service_environment(profile, port, token, credentials_root, home):
     allowed = ('PATH', 'LANG', 'LC_ALL', 'HOME', 'TMPDIR', 'RUST_LOG', 'TZ')
     env = {key: os.environ[key] for key in allowed if key in os.environ}
     env.update(API_ADDR=f'127.0.0.1:{port}', AENV_API_KEY=token, XDG_CONFIG_HOME=str(credentials_root))
-    if profile['name'] != UPSTREAM:
+    if profile['name'] == IDAX:
         env.update(profile['env'])
         env.update(IDAX_IMAGE_GC='on', IDAX_GC_TRACE=str(Path(home)/'native-gc-trace.jsonl'))
     elif profile['env']:
@@ -249,10 +249,9 @@ def observe_service(session):
                          for kv in (proc/'environ').read_bytes().decode().split('\0') if kv.startswith('IDAX_')}
                 if flags != {k:v for k,v in session.env.items() if k.startswith('IDAX_')}:
                     raise ValueError('service environment mismatch')
-            elif session.profile['name'] == OVERLAYBD_RESIDENT:
-                if b'IDAX_RESIDENT_READS=1' not in (proc/'environ').read_bytes().split(b'\0'):
-                    raise ValueError('ublk daemon did not enable resident reads')
             seen[name] = dict(executable=files[name], pid=int(pid), config=args[args.index('--config')+1])
+            if name == 'uvm-ublk-daemon' and session.profile['build_flavor'] == 'upstream':
+                seen[name]['root_io_engine'] = verify_daemon(args, session.output, session.profile['lower_direct_io'])
         except FileNotFoundError:
             continue
     if set(seen) != {'server', 'uvm-ublk-daemon'}:
@@ -269,7 +268,16 @@ def file_identity(info):
     return os.major(info.st_dev), os.minor(info.st_dev), info.st_ino
 
 
-def body_io(pid, work, layers=None):
+def native_layers(work):
+    """Restores alias sealed data. Only nativeIndex sources are disk payloads."""
+    directory = work / 'native'
+    image = json.loads((directory / 'image.json').read_text())
+    root = json.loads((directory / image['nativeIndex']).read_text())
+    return {file_identity(Path(source['path']).stat())
+            for source in root['sources'] if source is not None}
+
+
+def body_io(pid, work, layers=None, *, native=False):
     """Read only flags of backing payloads. Index and RAM descriptors are separate."""
     proc = Path('/proc', str(pid))
     rows = []
@@ -279,7 +287,11 @@ def body_io(pid, work, layers=None):
             path = Path(os.readlink(fd))
             name = path.name
             layer = None
-            if name == 'upper.data':
+            if native and path != work/'native/upper.data':
+                layer = file_identity(fd.stat())
+                if layer not in layers:
+                    continue
+            elif name == 'upper.data':
                 if path.parent not in (work/'overlaybd', work/'native'):
                     continue
             elif layers is not None:
@@ -289,28 +301,32 @@ def body_io(pid, work, layers=None):
                 if layer not in layers:
                     continue
                 name = 'overlaybd.commit'
-            elif name != 'base.data' and (name != 'overlaybd.commit' or 'image-cache' not in path.parts):
+            elif name != 'overlaybd.commit' or 'image-cache' not in path.parts:
                 continue
             flags = next(line.split()[1] for line in (proc/'fdinfo'/fd.name).read_text().splitlines()
                          if line.startswith('flags:'))
-            rows.append(dict(pid=int(pid), file=name, direct=bool(int(flags, 8) & os.O_DIRECT)))
+            role = 'upper' if layer is None and name == 'upper.data' else 'lower'
+            rows.append(dict(pid=int(pid), file=name, role=role, direct=bool(int(flags, 8) & os.O_DIRECT)))
             if layer is not None:
                 observed.add(layer)
         except FileNotFoundError:
             continue
     if layers is not None and (not layers or observed != layers):
-        raise ValueError('missing OverlayBD root layer descriptors')
+        raise ValueError('missing root layer descriptors')
     return rows
 
 
-def checked_body_io(rows, required):
-    """The buffered diagnostic needs positive evidence for every observed payload FD."""
-    if required is False and (not rows or any(row.get('direct') is not False for row in rows)):
-        raise ValueError('expected buffered I/O on all observed backing files')
-    direct = all(row.get('direct') is True for row in rows) if rows else 'unknown'
-    if required is True and direct is not True:
-        raise ValueError('integrated backing lacks direct I/O')
-    return direct
+def checked_body_io(rows, profile):
+    """The stock daemon always buffers upper.data, even with ioEngine=2."""
+    evidence = {}
+    for role in ('lower', 'upper'):
+        key = role + '_direct_io'
+        values = [r['direct'] for r in rows if r['role'] == role]
+        if not values or any(flag is not profile[key] for flag in values):
+            raise ValueError('missing or inconsistent root I/O evidence for ' + role)
+        evidence[key] = values[0]
+    evidence['body_direct_io'] = evidence['lower_direct_io'] and evidence['upper_direct_io']
+    return evidence
 
 
 def image_layers(session, work):
@@ -332,27 +348,9 @@ def image_layers(session, work):
             raise ValueError('unexpected OverlayBD root layer location')
         info = path.stat()
         if info.st_mode & 0o222:
-            raise ValueError('resident image layer is writable')
+            raise ValueError('prepared image layer is writable')
         layers.add(file_identity(info))
     return layers
-
-
-def resident_mappings(maps, layers):
-    """A daemon can serve several images. Count shared mappings of this root only."""
-    count = 0
-    for line in maps.splitlines():
-        if not line.endswith('overlaybd.commit'):
-            continue
-        _, mode, _, device, inode, name = line.split(maxsplit=5)
-        path = Path(name)
-        if not managed_layer(path) and not (path.name == 'overlaybd.commit' and 'image-cache' in path.parts):
-            continue
-        major, minor = device.split(':')
-        if mode == 'r--s' and (int(major, 16), int(minor, 16), int(inode)) in layers:
-            count += 1
-    if not count:
-        raise ValueError('no read-only shared OverlayBD mapping for resident reads')
-    return count
 
 
 def observe_vm(session, vm, fc, services, *, cold):
@@ -409,19 +407,13 @@ def observe_vm(session, vm, fc, services, *, cold):
         storage_pid = services['uvm-ublk-daemon']['pid']
     # The preparation service still owns writable commits. After sealing,
     # distinguish actual root lowers from RAM snapshots in the same daemon.
-    layers = (image_layers(session, work)
-              if profile['name'] in IO_DIAGNOSTICS and session.purpose == 'eval' else None)
-    rows = body_io(storage_pid, work, layers)
-    direct = checked_body_io(rows, profile['body_direct_io'])
-    if profile['name'] in IO_DIAGNOSTICS and not any(r['file'] == 'upper.data' for r in rows):
-        raise ValueError('missing active OverlayBD upper descriptor')
-    evidence = {}
-    if profile['name'] == OVERLAYBD_RESIDENT and layers is not None:
-        # This attests eligibility, not a hit count. Never classify the
-        # hybrid path as pure direct I/O from fd flags alone.
-        mappings = (Path('/proc', str(storage_pid))/'maps').read_text()
-        evidence.update(resident_mappings=resident_mappings(mappings, layers))
+    if broker:
+        layers = native_layers(work)
+    else:
+        layers = image_layers(session, work) if session.purpose == 'eval' else None
+    rows = body_io(storage_pid, work, layers, native=broker)
+    evidence = checked_body_io(rows, profile)
     return dict(pid=vm['pid'], storage_pid=storage_pid, device=str(device), backing=mode, broker=broker,
-                kernel=kernel or 'inherited', tools=str(tools), body_io_fds=rows, body_direct_io=direct,
+                kernel=kernel or 'inherited', tools=str(tools), body_io_fds=rows,
                 vmm_direct=root.get('direct', 'unknown'), vmm_cache=root.get('cache_type','unknown'),
                 free_page_reporting=(fc.get('balloon') or {}).get('free_page_reporting','unknown'), **evidence)

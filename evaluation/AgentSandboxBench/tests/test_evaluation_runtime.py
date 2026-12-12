@@ -13,6 +13,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from evaluation_runtime import CommandBackend,registry_environment,service_group,prefault_readback,ksm_launcher,ksm_process_state
 from rollout_engine import RolloutEngine
 from backend_profiles import get_profile
+from evaluation.rollout.backends import MAIN_BACKENDS, UPSTREAM
 
 
 class Guest:
@@ -24,12 +25,47 @@ class Guest:
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_diagnostics_require_manifest_entrypoint(self):
-        from evaluation.rollout.backends import IO_DIAGNOSTICS
+    async def test_upstream_requires_campaign_and_matching_settings(self):
         from evaluation_runtime import run_case
-        for name in IO_DIAGNOSTICS:
-            with self.assertRaisesRegex(ValueError, 'v2 campaign'):
-                await run_case(dict(backend=name), {}, {}, {}, None)
+        with self.assertRaises(ValueError):
+            await run_case(dict(backend=UPSTREAM), {}, {}, {}, None)
+        for name in MAIN_BACKENDS:
+            for key in ('a_direct_io', 'a_damon'):
+                with self.assertRaisesRegex(ValueError, 'A settings differ'):
+                    await run_case(dict(backend=name, **{key: False}), {}, {}, {key: True}, None,
+                                   engine_factory=object)
+
+    async def test_upstream_damon_requires_capability_and_matching_worker(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('sandbox_runtime_monitor.RuntimeMonitor', Guest):
+            session = SimpleNamespace(target=dict(idax_root=tmp, manifest_path='fixture'),
+                                      kernel=dict(expected_release_prefix='6.1.175'), config=dict(home_path=tmp))
+            backend = CommandBackend(session, Path(tmp))
+            workload = dict(spec=dict(task_id='test', memory_mib=1024,
+                                      image=dict(reference='local/test@sha256:'+'a'*64)))
+            caps = dict(has_damon_reclaim=True, percpu_pagelist_high_fraction=0)
+
+            async def command(*args, **kwargs):
+                text = ''
+                if args[0] == 'start':
+                    text = '00000000-0000-4000-8000-000000000001'
+                elif args[3:] == ('uname', '-r'):
+                    text = '6.1.175'
+                elif args[3:5] == ('python3', '-c'):
+                    text = json.dumps(caps)
+                return dict(exit_code=0, stdout=text, stderr='')
+
+            backend.command = command
+            for damon in (False, True):
+                session.profile = get_profile(UPSTREAM, a_damon=damon)
+                caps.update(damon_enabled='Y' if damon else 'N', kdamond_pid=37 if damon else -1)
+                sid = await backend.create(workload)
+                self.assertEqual(backend.capabilities[-1]['kdamond_pid'], caps['kdamond_pid'])
+                await backend.delete(sid)
+                for invalid in (dict(has_damon_reclaim=False), dict(damon_enabled='N' if damon else 'Y'),
+                                dict(kdamond_pid=-1 if damon else 37)):
+                    with patch.dict(caps, invalid), self.assertRaisesRegex(ValueError, 'DAMON'):
+                        await backend.create(workload)
+                    self.assertFalse(backend.live)
 
     async def test_probe_ready_precedes_concurrent_censuses_and_immediate_pause(self):
         with tempfile.TemporaryDirectory() as temp,patch('sandbox_runtime_monitor.RuntimeMonitor',Guest):

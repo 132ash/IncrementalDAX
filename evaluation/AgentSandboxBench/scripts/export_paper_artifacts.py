@@ -9,8 +9,8 @@ import textwrap
 
 from run_evaluation_matrix import statistics_of
 from think_time import ThinkTimeInjector
-from evaluation.rollout.backends import GUEST_LIMITS, IO_DIAGNOSTICS
-from evaluation.rollout.comparison import eligible, paired_rows, verification_index, verification_run
+from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, MAIN_BACKENDS
+from evaluation.rollout.comparison import eligible, paired_rows, policy_error, verification_index, verification_run
 from evaluation.rollout.events import identity
 from evaluation.rollout.matrix import validate_receipt
 
@@ -66,7 +66,7 @@ def collect_records(root,verification_results=None):
                             raise ValueError('different observed monitor profile')
                 except ValueError as exc:
                     result.update(receipt_error=str(exc),replay_equivalent=False)
-            result.update({k:case[k] for k in ('backend','workload','round','rollout','parameter','parameter_value','case_id','think_time','ksm','noisy_siblings') if k in case})
+            result.update({k:case[k] for k in ('backend','workload','round','rollout','parameter','parameter_value','case_id','think_time','ksm','noisy_siblings',*A_DEFAULTS) if k in case})
             if 'campaign_identity' in case:
                 result.update({k:case.get(k) for k in ('events_sha256','campaign_id','campaign_identity',
                     'resources','host_id','config_id','cold','verify','monitor_profile','memory_cap_gib')})
@@ -111,6 +111,8 @@ def audit_records(records, inventory=None):
             continue
         if row.get('trace_version')==2:
             if row.get('status')=='PASS':
+                error = policy_error(row)
+                if error:fail('campaign_evidence',i,error)
                 for k in ('run_id','host_id','config_id','events_sha256','build_id','guest_kernel_release','replay_equivalent'):
                     if not row.get(k):fail('campaign_evidence',i,'missing '+k)
                 if row.get('verify') and row.get('verified_rollouts')!=row.get('expected_rollouts'):
@@ -190,7 +192,7 @@ def flattened(row,index=None):
             'source_split','cache_enabled','cache_control_id','feedback_policy','strict_equivalent',
             'replay_equivalent','infra_status','expected_rollouts','completed_rollouts',
             'verified_rollouts','successful_rollouts','verify','cold','major_faults','guest_kernel_release',
-            'body_direct_io','durable_flush','receipt_error')})
+            'body_direct_io','durable_flush','receipt_error',*A_DEFAULTS)})
         if row.get('source_split')=='live_llm':
             run=verification_run(row,index)
             value.update(verification_run_id=run,
@@ -203,7 +205,7 @@ def flattened(row,index=None):
                 value[name+'_'+key]=volume[key]
         value.update({k:row.get('io_delta',{}).get(k) for k in ('rbytes','wbytes')})
         value.update({k:row.get('effective',{}).get(k) for k in
-                      ('envd','vmm_direct','vmm_cache','ksm','damon','free_page_reporting','resident_reads')})
+                      ('envd','vmm_direct','vmm_cache','ksm','damon','free_page_reporting','lower_direct_io','upper_direct_io')})
         for key in GUEST_LIMITS:
             observed = {guest.get(key) for guest in row.get('guest_capabilities', [])}
             value[key] = next(iter(observed)) if len(observed) == 1 else None
@@ -244,7 +246,7 @@ def write_csv_parts(path,rows):
 SERIES_KEYS=('host_id','build_id','config_id','source_split','campaign_identity','events_sha256',
              'verify','cold','cache_enabled','cache_control_id','memory_cap_gib','backend','workload','rollout',
              'memory_mib','branch_type','monitor_profile','think_time','workload_config',
-             'ksm_policy','noisy_siblings','terminal_sample_policy')
+             'ksm_policy','noisy_siblings','terminal_sample_policy',*A_DEFAULTS)
 
 
 def series_key(row):
@@ -256,7 +258,8 @@ def figure_rows(name,records,index=None):
     rows=[]
     for raw in records:
         if raw.get('status')!='PASS':continue
-        if raw.get('backend') in IO_DIAGNOSTICS:continue
+        if name in ('fig1_macro_memory','fig2_macro_latency_cpu','fig3_rollout_modes','fig5_multigen_compaction'):
+            if raw.get('backend') not in MAIN_BACKENDS:continue
         if raw.get('trace_version')==2:
             if raw.get('source_split')!='live_llm' or not eligible(raw,index) or raw.get('monitor_profile')=='off':continue
             physical=name in ('fig1_macro_memory','fig5_multigen_compaction')
@@ -271,7 +274,7 @@ def figure_rows(name,records,index=None):
         elif name=='fig4_density_pareto':
             if raw.get('experiment')=='density' and raw.get('concurrency'):rows.append(flat)
         elif name=='fig6_ablation':
-            if not raw.get('experiment') and raw.get('backend') in ('overlaybd-preserve','idax-static-base','idax-no-zeroed','idax-no-handoff','idax-full-suffix','idax-full'):rows.append(flat)
+            if not raw.get('experiment') and raw.get('backend') in ('idax-static-base','idax-no-zeroed','idax-no-handoff','idax-full-suffix','idax-full'):rows.append(flat)
         elif name=='fig5_multigen_compaction':
             if raw.get('mode')=='mcts-beam' or raw.get('multigeneration'):
                 for i,observation in enumerate(raw.get('observations',[])):
@@ -319,7 +322,7 @@ def plot_figure(name,rows,output):
             fields=('backend','workload','rollout','think_time','monitor_profile','ksm_policy',
                     'noisy_siblings','terminal_sample_policy')
             parts=[str(row[k]) for k in fields if row.get(k) is not None]
-            for field in ('campaign_id','source_split','host_id','build_id','cache_enabled','cache_control_id','memory_cap_gib','cold','verify'):
+            for field in ('campaign_id','source_split','host_id','build_id','cache_enabled','cache_control_id','memory_cap_gib','cold','verify',*A_DEFAULTS):
                 if row.get(field) is not None:
                     value=str(row[field])
                     parts.append(field+'='+(value[:10] if field in ('host_id','build_id','cache_control_id') else value))
@@ -395,12 +398,9 @@ def export(records,output,*,audit=False,inventory=None):
     pairs=paired_rows(records,index)
     files.extend(write_csv_parts(output/'paired.csv',pairs))
     files.extend(write_csv_parts(output/'audit.csv',report['failures']))
-    accepted=[flattened(r,index) for r in records if (eligible(r,index) if r.get('trace_version')==2 else r.get('status')=='PASS')]
-    primary = [row for row in accepted if row.get('backend') not in IO_DIAGNOSTICS]
-    diagnostics = [row for row in accepted if row.get('backend') in IO_DIAGNOSTICS]
-    files.extend(write_csv_parts(output/'statistics.csv',aggregate_rows(primary)))
-    if diagnostics:
-        files.extend(write_csv_parts(output/'io-diagnostics.csv',aggregate_rows(diagnostics)))
+    accepted=[flattened(r,index) for r in records if r.get('backend') in MAIN_BACKENDS and
+              (eligible(r,index) if r.get('trace_version')==2 else r.get('status')=='PASS')]
+    files.extend(write_csv_parts(output/'statistics.csv',aggregate_rows(accepted)))
     if inventory and inventory.get('density'):files.extend(write_csv_parts(output/'density-summary.csv',inventory['density']))
     manifest=dict(status=report['status'] if audit else 'UNAUDITED',records=len(records),failed_samples=sum(r.get('status')!='PASS' for r in records),figures={})
     for name in FIGURES:

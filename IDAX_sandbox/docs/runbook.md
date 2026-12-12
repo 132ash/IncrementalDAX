@@ -22,19 +22,21 @@ bash IDAX_sandbox/scripts/prepare-registry.sh
 bash IDAX_sandbox/scripts/prepare-workload.sh
 ```
 
-A 使用未修改的上游提交与配套的内核、VMM、tools。B 和 C 共用 `build/integrated` 下的服务、内核、VMM 与注入了 helper 的 tools。修改 helper 时同步递增 `config/tools-version`。源码和生成差异分别位于 `vendor/`、`build/integrated/patches/`。旧版 `agentenv-native-input.patch` 仅保留作历史记录。
+A 使用 `build/upstream` 中未修改的上游服务、内核、VMM 和 tools。C 使用 `build/integrated` 中的完整 IDAX 构建。暂缓测试的 B 采用上游构建，仅将 guest 内核换成 C 的内核。修改集成 helper 时同步递增 `config/tools-version`。
 
-在设置冷暖缓存和计时之前运行 `--verify`，按构建清单逐项复核产物的 SHA-256。旧清单与历史构建保留在原工作树，升级时从独立检出重新构建。真实轨迹复验时 A 的构建和配置必须与采样时一致。
+源码解压至 `IDAX_sandbox/vendor/`。集成构建先应用 [AgentENV 存储补丁](../../idaxfs/dependencies/agentenv.patch)，再由 `scripts/apply-*.py` 注入模块。构建自动导出 `IDAX_sandbox/build/integrated/patches/` 供审查，无需再次应用。
 
-从集成 tools `0.1.0-idax.11` 起，`idax-guest` 位于只读 tools 盘顶层。只有 `/agentenv` 子目录绑定进用户根盘。切换根目录后，`init` 在卸载旧根之前打开 helper，`pivot-init` 在 `/run` 就绪且存在 `/dev/idax-control` 时经该描述符启动常驻进程，随后关闭父进程的描述符。原生快照恢复沿用常驻进程并重新连接 VSOCK。构建清单检查两套盘在 `/agentenv` 和 `/agentenv/bin` 下的目录项。版本文件、启动脚本和运行中进程仍可反映实际构建差异。
+在设置冷暖缓存和计时之前运行 `--verify`，按构建清单逐项复核产物的 SHA-256。旧清单与历史构建保留在原工作树，升级时从独立检出重新构建。参考复验时 A 的构建和配置必须与采样时一致。
 
-集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 设为 128，把 guest 的 `vm.percpu_pagelist_high_fraction` 设为 128。启动脚本写入并回读，矩阵另从 VM 内采集，连续性用例还会检查孙分支。旧集成盘需要重新构建。A 和宿主保持原配置。直接 I/O、暖缓存读取与缓冲 I/O 的选法和代价见[退化排查](../improvements/evaluation_setup/baseline_tuning.md)。
+C 的 `idax-guest` 位于只读 tools 盘顶层，只有 `/agentenv` 子目录绑定进用户根盘。`init` 在卸载旧根之前打开 helper，`pivot-init` 在 `/run` 就绪且存在 `/dev/idax-control` 时经该描述符启动常驻进程，随后关闭父进程的描述符。原生快照恢复沿用常驻进程并重新连接 VSOCK。
 
-[新矩阵入口](../../evaluation/rollout/README.md)读取冻结的 v2 事件。以下保留历史 M1 实验的调试步骤。
+集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 和 guest 的 `vm.percpu_pagelist_high_fraction` 都设为 128。启动脚本写入并回读，矩阵在 VM 内核验，连续性用例检查孙分支。这些设置仅用于 C，原因见[历史实测](../improvements/evaluation_setup/report.md)。
+
+[回放矩阵](../../evaluation/rollout/README.md)默认运行 A/C。A 的根盘下层直接读默认关闭，DAMON 默认开启。可用 `--a-direct-io on`、`--a-damon off` 分别调整，具体范围和配置字段见[参数说明](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)。
 
 ## 历史 M1 嵌套宿主验收
 
-M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主三方矩阵](../../evaluation/rollout/README.md)。
+M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主 A/C 矩阵](../../evaluation/rollout/README.md)。
 
 ```bash
 sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p0

@@ -70,7 +70,7 @@ IncrementalDAX/
 
 ## 3. AgentENV / Firecracker 移植版 `IDAX_sandbox/` 源码地图
 
-`IDAX_sandbox/src/` 存放集成代码，`scripts/` 负责准备源码、构建、配置和历史实验。三后端使用同一套[采样和回放入口](../../evaluation/rollout/README.md)。下表路径相对于 `IDAX_sandbox/`。
+`IDAX_sandbox/src/` 存放集成代码，`scripts/` 负责准备源码、构建、配置和历史实验。[统一评测](../../evaluation/rollout/README.md)在原版 AgentENV（A）上采样，默认在 A 和完整 IDAX（C）上回放。下表路径相对于 `IDAX_sandbox/`。
 
 ### 3.1 核心新增模块（`IDAX_sandbox/src/`）
 
@@ -84,9 +84,9 @@ IncrementalDAX/
 | [src/agentenv/idax.rs](../../IDAX_sandbox/src/agentenv/idax.rs) + [broker.rs](../../IDAX_sandbox/src/agentenv/broker.rs) + [broker_io.rs](../../IDAX_sandbox/src/agentenv/broker_io.rs) + [broker_capture.rs](../../IDAX_sandbox/src/agentenv/broker_capture.rs) + [native_gc.rs](../../IDAX_sandbox/src/agentenv/native_gc.rs) + [fork_timing.rs](../../IDAX_sandbox/src/agentenv/fork_timing.rs) | `vendor/agentenv/src/sandbox/firecracker/` | 内部 `storage_mode` 配置校验、**默认进程内 Rust Broker（`spawn_blocking` + RAII `OwnedFd` + 轻量 `idax-broker.sock` 诊断监听 + 共享截止时间 VSOCK 重连，保留 `IDAX_BROKER_IMPL=python` 对照）**、`publish_bundle`/`validate_bundle`（同盘 hardlink）、`NATIVE_LEASES` 租约、**后台有界 `NativeBlockGC`（含 `stop` quiesce）** 与 `CLOCK_MONOTONIC` 时间线埋点 |
 | [src/measure/agent_replay.py](../../IDAX_sandbox/src/measure/agent_replay.py) + [layout.c](../../IDAX_sandbox/src/measure/layout.c) | 注入 guest `/run/` 与内核布局校验 | 冻结轨迹回放器（支持 `IDAX_REPLAY_DRAIN_HEAD=1`）与 guest `kcore`/`kpageflags` 内核结构体偏移验证 |
 
-### 3.2 补丁与注入脚本（`IDAX_sandbox/patches/` & `scripts/`）
-- [prepare.py](../../IDAX_sandbox/scripts/prepare.py) 按[来源锁](../../IDAX_sandbox/config/sources.lock.json)核验并解压归档。A 独占 `vendor/agentenv-upstream/`。B/C 共用 `vendor/agentenv/`，先应用 [idaxfs 存储补丁](../../idaxfs/dependencies/agentenv.patch)。
-- 集成构建运行 `apply-guest.py`、`apply-storage.py`、`apply-agentenv.py` 和 `apply-firecracker.py`。当次生成的补丁位于 `build/integrated/patches/`。版本库中的[补丁说明](../../IDAX_sandbox/patches/README.md)列出各文件用途。
+### 3.2 构建输入与集成脚本
+- [prepare.py](../../IDAX_sandbox/scripts/prepare.py) 按[来源锁](../../IDAX_sandbox/config/sources.lock.json)校验归档。A 使用 `vendor/agentenv-upstream/`。C 在独立的 `vendor/agentenv/` 中先应用一次 [AgentENV 存储补丁](../../idaxfs/dependencies/agentenv.patch)，再由 `scripts/apply-*.py` 集成驱动、服务与 VMM 改动。
+- 脚本自动导出 `IDAX_sandbox/build/integrated/patches/` 供检查。无需手动应用生成的差异。暂缓测试的 `idax-kernel`（B）使用上游构建和 C 的 guest 内核，不引入集成存储。
 - [build_manifest.py](../../IDAX_sandbox/scripts/build_manifest.py) 分别生成 `build/upstream/build-manifest.json` 和 `build/integrated/build-manifest.json`。[configure.py](../../IDAX_sandbox/scripts/configure.py) 的 `--backend` 选项按清单生成独立的 `service.toml` 和环境文件。历史 `--mode` 入口保留 `overlaybd.toml` 和 `idax.toml`。
 - [broker.py](../../IDAX_sandbox/scripts/broker.py) 保留 Python 版捕获事务控制器，[control.py](../../IDAX_sandbox/scripts/control.py) 提供 Unix `SCM_RIGHTS` 和 VSOCK 持久连接。
 - **实验与观测**：`scripts/lab.py`（启动嵌套 L1 KVM 宿主机执行 `p0`–`p4`）、`scripts/benchmark.py`（锁定 2 GHz / 关 KSM / 调度 `lab.py` / 恢复宿主配置）、`scripts/observe.py`（暂停采样宿主 PFN 并集、`cgroup`、guest 文件缓存与 `O_DIRECT` 核验）；

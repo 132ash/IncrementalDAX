@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from evaluation.rollout.backends import IO_DIAGNOSTICS, MAIN_BACKENDS, get_profile
+from evaluation.rollout.backends import IDAX, MAIN_BACKENDS, add_a_arguments
 from evaluation.rollout.matrix import run_campaign, validate_receipt
 from evaluation_runtime import run_case, write_json
 from monitor_profiles import add_monitor_argument
@@ -36,10 +36,9 @@ def statistics_of(values):
 
 def planned_cases(backends,workloads,rollouts,rounds=3, *, think_time='none',monitor_profile='calibrated'):
     if rounds<1 or not backends or not workloads or not rollouts:raise ValueError('empty matrix or invalid rounds')
-    if set(backends).intersection(IO_DIAGNOSTICS):
-        raise ValueError('OverlayBD I/O diagnostics require --campaign')
+    if set(backends) - {IDAX, 'overlaybd-ksm'}:
+        raise ValueError('Use --campaign for build-bound backends')
     if len(set(backends))!=len(backends) or len(set(workloads))!=len(workloads):raise ValueError('duplicate matrix axis')
-    for backend in backends:get_profile(backend)
     if set(rollouts)-set(MODES):raise ValueError('unknown rollout mode')
     result=[]
     groups=[(mode,[workloads] if mode=='cluster-mix' else [[w] for w in workloads]) for mode in rollouts]
@@ -187,6 +186,7 @@ def default_plan(mode,workloads, *, group_size=8):
 def build_parser():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backends')
+    add_a_arguments(parser)
     frozen=parser.add_mutually_exclusive_group()
     frozen.add_argument('--campaign',type=Path,help='sealed v2 campaign.json')
     frozen.add_argument('--cluster-mix',type=Path,help='ordered table of frozen v2 groups and arrivals')
@@ -217,7 +217,9 @@ def main(argv=None):
         except (ValueError,KeyError,OSError,RuntimeError) as exc:parser.error(str(exc))
     if not args.workloads or args.reference or args.wait or args.verify or args.tvcache or args.tvcache_control or args.memory_cap_gib:
         parser.error('use --campaign or --cluster-mix for v2, or --workloads for a historical regression')
-    args.backends=args.backends or ','.join(MAIN_BACKENDS[1:])
+    if args.a_direct_io or args.a_damon:
+        parser.error('A switches require --campaign or --cluster-mix')
+    args.backends=args.backends or IDAX
     if MAIN_BACKENDS[0] in args.backends.split(',') or args.monitor_profile=='off':
         parser.error('the upstream backend requires --campaign')
     args.rollouts=args.rollouts or 'cold-grpo'

@@ -3,12 +3,12 @@ from collections import defaultdict
 import json
 import re
 
-from .backends import GUEST_LIMITS, MAIN_BACKENDS
+from .backends import A_DEFAULTS, GUEST_LIMITS, MAIN_BACKENDS
 
-A, B, C = MAIN_BACKENDS
-DIRECTIONS = ((A, C, "system"), (A, B, "integration"), (B, C, "same_stack"))
+A, C = MAIN_BACKENDS
 MATCH = ("campaign_identity", "events_sha256", "source_split", "workload", "rollout", "resources", "think_time",
-         "cold", "monitor_profile", "round", "verify", "cache_enabled", "cache_control_id", "memory_cap_gib")
+         "cold", "monitor_profile", "round", "verify", "cache_enabled", "cache_control_id", "memory_cap_gib",
+         *A_DEFAULTS)
 VERIFY_MATCH = tuple(k for k in MATCH if k != "verify") + (
     "campaign_id", "backend", "host_id", "config_id", "build_id", "build_flavor", "guest_kernel_release",
     "guest_kernel_sha256", "workloads", "storage", "memory_limits", "effective", "body_direct_io",
@@ -19,9 +19,42 @@ METRICS = ("elapsed_ns", "memory_peak_bytes", "memory_gib_seconds", "completed_r
            "commit_ns", "executable_ready_ns")
 
 
+def policy_error(row):
+    """Validate the requested A settings against the observed backend, including standalone receipts."""
+    effective = row.get("effective") or {}
+    configured = any(k in row for k in A_DEFAULTS)
+    if configured and any(type(row.get(k)) is not bool for k in A_DEFAULTS):
+        return "missing or invalid A settings"
+    if row.get("backend") == A:
+        if not configured:
+            # Historical receipts predate both switches and per-layer readbacks.
+            if "lower_direct_io" in effective or "upper_direct_io" in effective:
+                return "missing A settings"
+            return None
+        if (row.get("body_direct_io") is not False
+                or ("body_direct_io" in effective and effective["body_direct_io"] is not False)
+                or effective.get("lower_direct_io") is not row["a_direct_io"]
+                or effective.get("upper_direct_io") is not False
+                or effective.get("damon") is not row["a_damon"]):
+            return "A lower, upper or DAMON readback differs from the requested settings"
+    if row.get("backend") == C:
+        if (row.get("body_direct_io") is not True or row.get("durable_flush") is not True
+                or any(k in effective and effective[k] is not True
+                       for k in ("lower_direct_io", "upper_direct_io", "body_direct_io", "durable_flush"))):
+            return "C requires direct I/O and durable FLUSH"
+        if configured and (effective.get("damon") is not False or
+                           any(effective.get(key) is not True for key in ("lower_direct_io", "upper_direct_io"))):
+            return "C lower, upper or DAMON readback differs from the integrated settings"
+        guests = row.get("guest_capabilities", [])
+        if any(key in guest for guest in guests for key in GUEST_LIMITS):
+            if any(guest.get(key) != expected for guest in guests for key, (_, expected) in GUEST_LIMITS.items()):
+                return "missing or different integrated guest limits"
+    return None
+
+
 def replay_ok(row):
     return (row.get("status") == "PASS" and row.get("replay_equivalent") is True and
-            row.get("infra_status") == "ok" and not row.get("receipt_error") and
+            row.get("infra_status") == "ok" and not row.get("receipt_error") and not policy_error(row) and
             type(row.get("expected_rollouts")) is int and
             row.get("service_cleanup", {}).get("verified") is True and
             row.get("expected_rollouts") == row.get("completed_rollouts") and
@@ -114,8 +147,13 @@ def eligible(row, index=None):
 
 def mismatch(left, right, scope, index=None):
     missing = (None, "", "unknown", "unsupported")
-    if any(r.get("effective", {}).get("resident_reads") for r in (left, right)):
-        return "resident reads are outside the main comparison"
+    if scope != "system" or (left.get("backend"), right.get("backend")) != MAIN_BACKENDS:
+        return "expected an A to C system comparison"
+    if any(left.get(k) is not right.get(k) for k in A_DEFAULTS):
+        return "different A settings"
+    error = policy_error(left) or policy_error(right)
+    if error:
+        return error
     if not eligible(left, index) or not eligible(right, index):
         return "unverified replay, missing or ambiguous terminal verification, or cleanup failure"
     for key in ("events_sha256", "campaign_identity", "build_id", "host_id", "guest_kernel_release",
@@ -134,28 +172,8 @@ def mismatch(left, right, scope, index=None):
         limits = {"memory.max": str(left["memory_cap_gib"] * 1024**3), "memory.swap.max": "0"}
         if any(r.get("memory_limits") != limits for r in (left, right)):
             return "memory limits were not confirmed"
-    if scope in ("integration", "same_stack") and left["host_id"] != right["host_id"]:
-        return "different hosts"
     if left["host_id"] == right["host_id"] and left.get("storage") != right.get("storage"):
         return "missing or different runtime and image cache devices"
-    if scope == "same_stack":
-        # Keep historical pairs without these probes readable. Once reported,
-        # both systems must supply a complete, consistent readback for every VM.
-        guests = [row.get("guest_capabilities", []) for row in (left, right)]
-        if any(key in guest for group in guests for guest in group for key in GUEST_LIMITS):
-            if not all(guests) or any(guest.get(key) != expected for group in guests
-                                      for guest in group for key, (_, expected) in GUEST_LIMITS.items()):
-                return "missing or different integrated guest limits"
-        for key in ("build_id", "guest_kernel_release", "body_direct_io", "durable_flush"):
-            if left.get(key) in missing or left.get(key) != right.get(key):
-                return "missing or different " + key
-        if left["body_direct_io"] is not True or left["durable_flush"] is not True:
-            return "direct I/O and durable FLUSH are required"
-        for key in ("ksm", "damon", "free_page_reporting", "vmm_direct", "vmm_cache", "envd",
-                    "allow_internet_access"):
-            values = [r.get("effective", {}).get(key) for r in (left, right)]
-            if values[0] in missing or values[0] != values[1]:
-                return "missing or different " + key
     return None
 
 
@@ -186,67 +204,71 @@ def paired_rows(records, index=None):
         index = verification_index(records)
     groups = defaultdict(lambda: defaultdict(list))
     for row in records:
-        if row.get("trace_version") != 2:
+        if row.get("trace_version") != 2 or row.get("backend") not in MAIN_BACKENDS:
             continue
         key = json.dumps([row.get(k) for k in MATCH], sort_keys=True)
         groups[key][row["backend"]].append(row)
     pairs = []
     for members in groups.values():
-        for src, dst, scope in DIRECTIONS:
-            if not members[src] or not members[dst]:
+        if not members[A] or not members[C]:
+            continue
+        for host in dict.fromkeys(r.get("host_id") for r in members[C]):
+            targets = [r for r in members[C] if r.get("host_id") == host]
+            refs = [r for r in members[A] if r.get("host_id") == host]
+            if not refs:
+                refs = members[A]
+            # A retained failed attempt isn't another independent repeat.
+            chosen = [[r for r in rows if eligible(r, index)] or rows for rows in (refs, targets)]
+            left, right = [rows[-1] for rows in chosen]
+            reason = mismatch(left, right, "system", index)
+            if any(len(rows) > 1 for rows in chosen):
+                reason = "ambiguous duplicate repeat"
+            header = dict(scope="system", reference=A, target=C, reference_host=left.get("host_id"),
+                          target_host=right.get("host_id"), reference_run=left.get("run_id"),
+                          target_run=right.get("run_id"), reference_build=left.get("build_id"),
+                          target_build=right.get("build_id"),
+                          reference_lower_direct_io=left.get("effective", {}).get("lower_direct_io"),
+                          reference_upper_direct_io=left.get("effective", {}).get("upper_direct_io"),
+                          reference_damon=left.get("effective", {}).get("damon"),
+                          target_body_direct_io=right.get("body_direct_io"),
+                          target_durable_flush=right.get("durable_flush"),
+                          reference_storage=left.get("storage"), target_storage=right.get("storage"),
+                          **{k: left.get(k) for k in MATCH})
+            if left.get("source_split") == "live_llm":
+                header.update(reference_verification_run=verification_run(left, index),
+                              target_verification_run=verification_run(right, index))
+            if reason:
+                pairs.append(dict(header, status="EXCLUDED", reason=reason))
                 continue
-            for host in dict.fromkeys(r.get("host_id") for r in members[dst]):
-                targets = [r for r in members[dst] if r.get("host_id") == host]
-                refs = [r for r in members[src] if r.get("host_id") == host]
-                if not refs:
-                    refs = members[src]
-                # A retained failed attempt isn't another independent repeat.
-                chosen = [[r for r in rows if eligible(r, index)] or rows for rows in (refs, targets)]
-                left, right = [rows[-1] for rows in chosen]
-                reason = mismatch(left, right, scope, index)
-                if any(len(rows) > 1 for rows in chosen):
-                    reason = "ambiguous duplicate repeat"
-                header = dict(scope=scope, reference=src, target=dst, reference_host=left.get("host_id"),
-                              target_host=right.get("host_id"), reference_run=left.get("run_id"),
-                              target_run=right.get("run_id"), reference_build=left.get("build_id"),
-                              target_build=right.get("build_id"),
-                              reference_storage=left.get("storage"), target_storage=right.get("storage"),
-                              **{k: left.get(k) for k in MATCH})
-                if left.get("source_split") == "live_llm":
-                    header.update(reference_verification_run=verification_run(left, index),
-                                  target_verification_run=verification_run(right, index))
-                if reason:
-                    pairs.append(dict(header, status="EXCLUDED", reason=reason))
-                    continue
-                if left["monitor_profile"] == "off":
-                    continue
-                metrics = METRICS if left["monitor_profile"] == "light" else ("total_host_pfn_bytes",)
-                for metric in metrics:
-                    if metric == "total_host_pfn_bytes":
-                        # Compare the same measured phase, never assume two maxima coincide.
-                        def phases(row):
-                            return {(o["group_id"], o["branch_id"], o["generation"],
-                                     re.sub(r"-[0-9]{6}$", "", o["label"])):
-                                    o.get("calibration", {}) for o in row.get("monitor_records", [])
-                                    if all(o.get(k) is not None for k in ("group_id", "branch_id", "generation", "label"))}
-                        a, b = phases(left), phases(right)
-                        points = []
-                        for k in sorted(a.keys() & b.keys()):
-                            x, y = a[k], b[k]
-                            live = x.get("live_vm_count")
-                            if (type(live) is not int or live != y.get("live_vm_count") or
-                                    x.get("scope") != y.get("scope") or x.get("status") != y.get("status")):
-                                pairs.append(dict(header, status="EXCLUDED", phase=str(k), metric=metric,
-                                                  reason="incompatible PFN coverage or live VM counts"))
-                                continue
-                            points.append((str(k), x.get(metric), y.get(metric), live))
-                    else:
-                        points = [(None, value(left, metric), value(right, metric), None)]
-                    for phase, x, y, live in points:
-                        if any(type(n) not in (int, float) for n in (x, y)):
+            if left["monitor_profile"] == "off":
+                continue
+            metrics = METRICS if left["monitor_profile"] == "light" else ("total_host_pfn_bytes",)
+            for metric in metrics:
+                if metric == "total_host_pfn_bytes":
+                    # Compare the same measured phase, never assume two maxima coincide.
+                    def phases(row):
+                        return {(o["group_id"], o["branch_id"], o["generation"],
+                                 re.sub(r"-[0-9]{6}$", "", o["label"])):
+                                o.get("calibration", {}) for o in row.get("monitor_records", [])
+                                if all(o.get(k) is not None for k in ("group_id", "branch_id", "generation", "label"))}
+                    a, b = phases(left), phases(right)
+                    points = []
+                    for k in sorted(a.keys() & b.keys()):
+                        x, y = a[k], b[k]
+                        live = x.get("live_vm_count")
+                        if (type(live) is not int or live != y.get("live_vm_count") or
+                                x.get("scope") != y.get("scope") or x.get("status") != y.get("status")):
+                            pairs.append(dict(header, status="EXCLUDED", phase=str(k), metric=metric,
+                                              reason="incompatible PFN coverage or live VM counts"))
                             continue
-                        pairs.append(dict(header, status="PAIRED", phase=phase, metric=metric, live_vm_count=live,
-                                          higher_is_better=metric.endswith("per_hour") or metric == "completed_rollouts",
-                                          before=x, after=y, difference=y-x,
-                                          percent_change=100*(y/x-1) if x else None))
+                        points.append((str(k), x.get(metric), y.get(metric), live))
+                else:
+                    points = [(None, value(left, metric), value(right, metric), None)]
+                for phase, x, y, live in points:
+                    if any(type(n) not in (int, float) for n in (x, y)):
+                        continue
+                    pairs.append(dict(header, status="PAIRED", phase=phase, metric=metric, live_vm_count=live,
+                                      higher_is_better=metric.endswith("per_hour") or metric == "completed_rollouts",
+                                      before=x, after=y, difference=y-x,
+                                      percent_change=100*(y/x-1) if x else None))
     return pairs

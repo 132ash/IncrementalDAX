@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import time
 
-from .backends import require_upstream
+from .backends import A_DEFAULTS, a_options, require_upstream
 from .feedback_policy import POLICIES, FIELDS, presentation
 
 KINDS = ("ARRIVE START MODEL_WAIT TOOL TURN_END SNAPSHOT FORK SELECT SCORE PRUNE "
@@ -157,6 +157,14 @@ class TraceState:
         if "output_guidance" in metadata:
             check(metadata["output_guidance"] == "reproducible-v1", "unsupported output guidance")
         require_upstream(metadata.get("backend"))
+        if "sampling_a_settings" in metadata:
+            settings = metadata["sampling_a_settings"]
+            check(isinstance(settings, dict) and settings.keys() == A_DEFAULTS.keys(),
+                  "incomplete A settings in capture")
+            a_options(settings)
+            identifier(metadata.get("sampling_config_id"), "sampling_config_id")
+        if "sampling_cold" in metadata:
+            check(type(metadata["sampling_cold"]) is bool, "invalid sampling cache state")
         for name in ("campaign_id", "task_id", "build_id"):
             identifier(metadata.get(name), name)
         check(metadata.get("source") in ("fixture", "live_llm"), "unsupported source")

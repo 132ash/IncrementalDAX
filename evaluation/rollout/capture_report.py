@@ -4,7 +4,8 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
-from .backends import UPSTREAM
+from .backends import A_DEFAULTS, UPSTREAM, a_options
+from .comparison import policy_error
 from .events import check, feedback_bytes, load_campaign, wait_components
 from .matrix import validate_receipt
 from .replay import wait_ns
@@ -81,6 +82,12 @@ def capture_summary(meta, events, measurement):
     for name, field in (("backend", "backend"), ("build_id", "build_id"), ("config_id", "sampling_config_id"),
                         ("workload", "task_id"), ("host_id", "host_id"), ("branch_type", "strategy")):
         check(measurement[name] == meta[field], "different capture " + name)
+    if "sampling_a_settings" in meta:
+        check(all(measurement.get(k) is meta["sampling_a_settings"][k] for k in A_DEFAULTS),
+              "different capture A settings")
+        error = policy_error(measurement)
+        if error:
+            raise ValueError(error)
     terminals = {(t["group"], t["branch"]): t for t in measurement["terminals"]}
     check(len(terminals) == len(measurement["terminals"]), "duplicate capture terminal")
     groups, paths = {}, defaultdict(list)
@@ -255,7 +262,7 @@ def compare_attempt(attempt, events, capture, policy="strict"):
     intervals = [(v["start_ns"], v["end_ns"]) for v in result["vm_lifetimes"]] if "vm_lifetimes" in result else None
     stats = timing(rows, result.get("elapsed_ns"), intervals)
     stats.update(fields(result.get("timing", {}), "wait_requested_ns wait_actual_ns"))
-    return dict(fields(case, "backend round case_id build_id config_id host_id think_time verify cache monitor_profile"),
+    return dict(fields(case, "backend round case_id build_id config_id host_id think_time verify cache monitor_profile a_direct_io a_damon"),
                 **fields(result, "run_id infra_status"), attempt=attempt["attempt"],
                 feedback_policy=policy, strict_equivalent=strict_equivalent, replay_equivalent=equivalent,
                 normalized_event_ids=normalized_ids,
@@ -287,8 +294,11 @@ def report(directory, matrices):
         for c in cases.values():
             check(all(c[k] == meta[k] for k in ("events_sha256", "campaign_id", "source")), "different matrix case")
             if c["backend"] == UPSTREAM:
-                check(c["build_id"] == meta["build_id"] and c["config_id"] == meta["sampling_config_id"],
-                      "upstream differs from sampling build or configuration")
+                check(c["build_id"] == meta["build_id"], "upstream differs from sampling build")
+                changed = ("sampling_a_settings" in meta and
+                           a_options(c) != meta["sampling_a_settings"])
+                check((c["config_id"] != meta["sampling_config_id"]) == changed,
+                      "upstream configuration does not match recorded A switches")
         attempts, missing = [], set(cases)
         for attempt in state["attempts"]:
             cid = attempt["case"]["case_id"]
@@ -297,7 +307,7 @@ def report(directory, matrices):
             attempts.append(compare_attempt(attempt, events, capture, policy))
         runs.append(dict(status=state["status"], attempts=attempts,
                          unattempted=[fields(cases[i], "case_id backend round") for i in sorted(missing)]))
-    return dict(fields(meta, "source campaign_id task_id strategy events_sha256 build_id host_id sampling_config_id"),
+    return dict(fields(meta, "source campaign_id task_id strategy events_sha256 build_id host_id sampling_config_id sampling_a_settings sampling_cold"),
                 feedback_policy=policy, synthetic=meta["source"] == "fixture", capture=capture, matrices=runs)
 
 

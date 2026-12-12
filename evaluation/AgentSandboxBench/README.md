@@ -1,10 +1,8 @@
 # AgentSandboxBench
 
-在真实沙箱里重放同一组工具动作，回答两个问题：**每个沙箱在宿主机上实际占了多少内存？少留文件缓存，换来多少读盘和等待？** 项目面向 AgentENV + IDAX 论文 Evaluation，统一运行入口支持 OverlayBD/IDAX 五类 MicroVM 后端、14 项注册任务及六种 rollout 模式。M1–M6 的软件实现与离线验收已完成，实机实验使用独立的输入、目标配置和结果目录。
+在真实沙箱内重放[统一任务库](../workloads/README.md)的冻结事件，比较内存、I/O 和工具耗时。[当前入口与示例](../rollout/README.md)默认运行原版 AgentENV（A）和完整 IDAX（C）。保留原版服务、仅替换 guest 内核的 B 暂缓测试。
 
-实施说明、配置及运行命令见[统一平台交付与使用](docs/adapt/EVALUATION_PLATFORM_STATUS.md)。
-
-2026-12-09 已将五任务分支的有效代码收拢到本地 `main`，移除旧后端、早期实验及一次性研究入口；`scripts/` 从 309 个文件减至 162 个；本轮增加 13 个公共模块并删除 4 个重复转发器，当前卫生门禁统计为 171 个。计划明确保留的清单已有 102 个文件，保留必要依赖后超过 80 的目标，经任务所有者确认接受。详见[精简验收记录](docs/adapt/CONSOLIDATION_STATUS.md)。
+本目录还保留早期固定任务的兼容入口。原始范围见 [M1–M6 交付记录](docs/adapt/EVALUATION_PLATFORM_STATUS.md)和[精简验收记录](docs/adapt/CONSOLIDATION_STATUS.md)。
 
 ## 先跑离线检查
 
@@ -25,9 +23,9 @@ third_party/   上游许可证
 docs/          指标定义、结果摘要及少数运行时依赖
 ```
 
-固定任务为 Prettier #6604、Xarray #6992、Sphinx #7590、Django #16819、C4 重分片、Cython 扩展构建、Matplotlib #24177、大规模文本编辑、Log4j2、HF 模型推理、PDF.js #20957、数据集 token 计数及 CompCert 编译；本轮新增 FastText 训练，并为 Log4j2/HF 提供离线增量热集适配。输入、运行入口和核心模块索引见[协作者指南](docs/COLLABORATOR_GUIDE.md)，新五任务的历史基线与预期非零退出说明见[外部任务摘要](docs/EXTERNAL_WORKLOADS_SUMMARY.md)。
+早期 14 项固定任务的输入、运行入口和核心模块见[协作者指南](docs/COLLABORATOR_GUIDE.md)，历史基线与预期非零退出说明见[外部任务摘要](docs/EXTERNAL_WORKLOADS_SUMMARY.md)。
 
-## 执行文档
+## 历史计划和实测
 
 - [仓库整合与精简计划](docs/adapt/REPO_CONSOLIDATION_AND_PRUNING_PLAN.md)
 - [内核升级手册](docs/adapt/KERNEL_UPGRADE_RUNBOOK.md)与[本机验收及长期默认记录](docs/adapt/KERNEL_BUILD_STATUS.md)

@@ -65,7 +65,7 @@ docs/
 
 ## 核心实测效果速览
 
-项目包含两套并行的实测实现：**生产形态沙箱移植版 `IDAX_sandbox/`（AgentENV + Firecracker，Linux 6.19.9，2.0 GHz）** 与 **独立文件系统原型 `idaxfs/`（QEMU + KVM，Linux 6.19.9，2.8 GHz）**。两者均与同栈 OverlayBD（均开启正文 `O_DIRECT` 与 durable `FLUSH`、关闭 KSM）进行严格公平对照：
+下表列出沙箱移植版 `IDAX_sandbox/` 与文件系统原型 `idaxfs/` 的阶段实验。表中的同栈 OverlayBD 沿用当时的直接 I/O 与持久化设置。当前[统一评测](../evaluation/rollout/README.md)默认对比上游 AgentENV 和完整 IDAX，配置与历史批次分开记录。
 
 | 平台与实验批次 | 代表场景与规模 | 物理 PFN 并集节省 | 文件缓存并集节省 | 快照 / 恢复表现 | 工具 CPU 变化 | 详细分析 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -86,5 +86,5 @@ docs/
 | [idaxfs/](../idaxfs/README.md) | 独立文件系统实现：Guest `ext4`/IDAX 内核补丁、Host KVM 扩展、QEMU 设备、Rust 存储服务、单测与 18 场景性能框架 |
 | [IDAX_sandbox/](../IDAX_sandbox/README.md) | AgentENV + Firecracker 沙箱移植版：Platform-MMIO 设备、显式 ZERO RAM 导出、Guest Helper、M1/M1.5 优化与 E1–E4 论文评估 |
 | [moti/](../moti/README.md) | 研究动机实验（Exp1 单应用、Exp2 多轮 C/R、Exp3 RL 分叉）、固定 Agent 轨迹与基线结果摘要 |
-| [evaluation/](../evaluation/rollout/README.md) | 上游、集成 OverlayBD 和 IDAX 的冻结事件回放 |
+| [evaluation/](../evaluation/rollout/README.md) | 原版 AgentENV（A）与完整 IDAX（C）的冻结事件回放 |
 | [docs/](README.md) | 本技术文档目录 |

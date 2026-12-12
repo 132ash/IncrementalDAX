@@ -17,7 +17,7 @@ from live_config import identifier
 from model_client import DEFAULT_PROFILE, OUTPUT_GUIDANCE, PROVIDERS, Provider, initial_messages, provider_config
 from sampling import DEFAULTS, Sampler, budgets
 from task_inputs import PUBLIC, admit, gaps
-from evaluation.rollout.backends import UPSTREAM, require_upstream
+from evaluation.rollout.backends import a_options, add_a_arguments, backend_options, UPSTREAM, require_upstream
 from evaluation.rollout.events import identity
 from evaluation.rollout.tvcache import validate_cache_policy
 from evaluation.rollout.feedback_policy import POLICIES
@@ -49,8 +49,7 @@ async def collect(args, task, campaign, limits, cfg):
     sys.path.insert(0, str(REPO / "evaluation/AgentSandboxBench/scripts"))
     from evaluation_runtime import run_case
     options = read_json(args.target) if args.target else {}
-    overrides = options.pop("backends", {})
-    target = resolve_target(UPSTREAM, {**options, **overrides.get(UPSTREAM, {})})
+    target = resolve_target(UPSTREAM, backend_options(options, UPSTREAM, args))
     meta = metadata(campaign, args.strategy, limits, cfg, task, target["build_id"],
                     output_guidance=args.output_guidance)
     if args.feedback_policy != "strict":
@@ -59,7 +58,8 @@ async def collect(args, task, campaign, limits, cfg):
         meta["cache_policy"] = args.cache_policy
     meta["sampling_config_id"] = target_identity(UPSTREAM, target, meta)
     directory = REPO / "evaluation/.artifacts/sampling" / meta["task_id"] / campaign
-    case = dict(backend=UPSTREAM, build_id=target["build_id"], workload=meta["task_id"],
+    meta.update(sampling_a_settings=a_options(target), sampling_cold=target["drop_host_caches"])
+    case = dict(**a_options(target), backend=UPSTREAM, build_id=target["build_id"], workload=meta["task_id"],
                 config_id=meta["sampling_config_id"], host_id=meta["host_id"], monitor_profile="light")
     workload = dict(spec=dict(task_id=meta["task_id"], image=meta["image"], branch_type=meta["strategy"],
                               **meta["resources"]), uploads=task["uploads"], bootstrap=meta["bootstrap"],
@@ -100,6 +100,7 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="continue after a confirmed clean group boundary")
     parser.add_argument("--pause-after-groups", type=int, help="drain after this many cumulative groups")
     parser.add_argument("--provider-profile", type=Path, default=DEFAULT_PROFILE)
+    add_a_arguments(parser)
     parser.add_argument("--target", type=Path)
     parser.add_argument("--feedback-policy", choices=POLICIES, default="strict",
                         help="Freeze comparison rules before sampling. Model inputs are always verbatim.")
@@ -134,8 +135,9 @@ def main(argv=None):
             # v1 directories can be inspected, but must be upgraded before admission.
             missing = gaps(task, cache=args.asset_cache, strategy=args.strategy) if \
                 (task / "prompt.json").exists() else ["v2 task contract"]
+            options = backend_options(read_json(args.target) if args.target else {}, UPSTREAM, args)
             print(json.dumps(dict(dry_run=True, task_id=task.name, backend=UPSTREAM, strategy=args.strategy,
-                                  budgets=limits, provider=config["provider"], feedback_policy=args.feedback_policy,
+                                  sampling_a_settings=a_options(options), budgets=limits, provider=config["provider"], feedback_policy=args.feedback_policy,
                                   output_guidance=args.output_guidance, missing=missing)))
             return 0
         contract = admit(task, args.strategy, args.asset_cache)

@@ -13,7 +13,7 @@ from statistics import median
 import sys
 from time import monotonic_ns
 
-from .backends import MAIN_BACKENDS
+from .backends import MAIN_BACKENDS, backend_options, diagnostic_args
 from .events import identity, load_campaign
 from .guest_shell import OUTPUT_LIMIT
 from .matrix import campaign_workload, host_identity, target_identity
@@ -101,9 +101,9 @@ async def main():
     parser.add_argument('--warmup', type=int, default=4)
     parser.add_argument('--backends', default=','.join(MAIN_BACKENDS))
     parser.add_argument('--profiles', default='off,light,audit')
-    args = parser.parse_args()
+    args = diagnostic_args(parser)
     backends, profiles = args.backends.split(','), args.profiles.split(',')
-    if not set(backends).issubset(MAIN_BACKENDS) or len(set(backends)) != len(backends):
+    if len(set(backends)) != len(backends):
         parser.error('expected distinct primary backends')
     if not set(profiles).issubset({'off','light','audit','calibrated'}) or len(set(profiles)) != len(profiles):
         parser.error('expected distinct observer profiles')
@@ -111,14 +111,13 @@ async def main():
         parser.error('samples must be positive and warmup non-negative')
     meta, _ = load_campaign(ROOT/'evaluation/workloads/campaigns/offline-smoke/campaign.json')
     target = json.loads(args.target.read_text()) if args.target else {}
-    overrides = target.pop('backends', {})
     args.output.mkdir(parents=True, exist_ok=False)
     host = host_identity()
     rows = []
     for index, profile in enumerate(profiles):
         shift = index % len(backends)
         for name in backends[shift:]+backends[:shift]:
-            current = resolve_target(name, {**target, **overrides.get(name, {}), 'drop_host_caches': False})
+            current = resolve_target(name, {**backend_options(target, name, args), 'drop_host_caches': False})
             case = dict(backend=name, monitor_profile=profile, build_id=current['build_id'],
                         host_id=identity(host), config_id=target_identity(name, current, meta))
             directory = args.output/f'{name}-{profile}'

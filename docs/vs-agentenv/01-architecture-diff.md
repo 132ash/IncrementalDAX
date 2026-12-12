@@ -13,7 +13,7 @@
 **原版 AgentENV 架构的两条正交管线及其结构性局限**：
 1. **块设备管线（磁盘层共享，内存层不共享）**：
    - `OverlayBD` 把镜像组织成多层不可变 LSMT 只读层 + 1 个可写 `upper`，经 `uvm-ublk-daemon` 暴露为 `/dev/ublkbN`，再以 `virtio-blk` 挂载给 Firecracker，Guest 在上面跑标准 `ext4`。
-   - 为避免“宿主机页缓存 + Guest 页缓存”双重缓存，原版对块数据文件打开 `O_DIRECT`。但这只消除了宿主/客机双重缓存，**7 个并发 VM 读同一个只读块文件，仍会各自读进自己的 Guest Page Cache，在宿主机物理内存中占 7 份独立物理页**（7 路 GRPO 文件缓存重复 **56%–73%**）。
+   - 原版 AgentENV 默认以缓冲方式打开 OverlayBD 正文文件。启用[下层直接读](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)后，根盘只读下层使用 `O_DIRECT`，可写层仍走缓冲。两种配置下，多个 VM 独立读取相同的块都可能分别填充各自的 guest 文件页缓存。
 2. **内存快照管线（只能按父 VM 历史 GPA 碰运气 CoW，且会被文件缓存撑爆）**：
    - 暂停/分叉时，原版先暂停 vCPU，用 `process_vm_readv` 导出脏页写进新的 OverlayBD memory LSMT 层；子 VM 恢复时把叠加后的 memory LSMT 挂成只读 `memory ublk`，让 Firecracker `mmap(MAP_PRIVATE)` 按需 CoW。
    - 局限在于：① **分叉后各子 VM 新读的文件**落在各自不同的 GPA，父 RAM 快照对它们零共享；② 父 VM 此前缓存的文件页被原封不动写进 RAM 快照文件，既在磁盘上存双份，又让增量 RAM 快照膨胀 **3.5×**、保存慢 **3.2×**。
@@ -38,7 +38,7 @@
 
 | 维度 | 原版 AgentENV | IncrementalDAX 改造 | 代码落点 | 性质 | 起到什么效果 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **捕获顺序 (`pause_to_dir`)** | 先暂停 vCPU，再做磁盘封层和 RAM 导出 | **重构公共捕获入口**：在 vCPU **运行中**完成冻结 → 存储封层 → 切根 → 页交接 → 空闲页上报，**然后才暂停 vCPU** 并导出静止态 RAM | `patches/agentenv.patch` (`sandbox.rs`) + `broker_capture.rs` | **主要机制** | 让 Guest 能在冻结态完成页交接与内存归还，避免先停 vCPU 导致 Guest 卡死 |
+| **捕获顺序 (`pause_to_dir`)** | 先暂停 vCPU，再做磁盘封层和 RAM 导出 | **重构公共捕获入口**：在 vCPU **运行中**完成冻结 → 存储封层 → 切根 → 页交接 → 空闲页上报，**然后才暂停 vCPU** 并导出静止态 RAM | `build/integrated/patches/agentenv.patch` (`sandbox.rs`) + `broker_capture.rs` | **主要机制** | 让 Guest 能在冻结态完成页交接与内存归还，避免先停 vCPU 导致 Guest 卡死 |
 | **产物发布与租约** | `artifacts.rs` 发布快照时允许跨盘静默 copy fallback；无只读来源 FD 租约 | 强制同文件系统 `hardlink`（跨盘返回 `EXDEV`，禁止静默复制）；在 `RuntimeArtifactSet` 挂接 `NATIVE_LEASES` 持有只读来源与节点 FD | `src/agentenv/idax.rs` + `image/cache/service.rs` | **主要机制** | 严格保证跨 VM 映射同一宿主机 `(st_dev, st_ino)` 真共享；删父沙箱不破坏子沙箱与快照 |
 | **后台空间回收** | 仅随快照删除清理磁盘层，未解耦活链中的退役只读文件 | 新增独立于 RAM 祖先链的后台有界 **`NativeBlockGC`**（每轮扫描 ≤ 64 候选，二次校验 inode + `flock` 安全 `unlink`） | `src/agentenv/native_gc.rs` | **主要机制** | 12–300 代连续演化下零积压回收退役层，单步仅 `0.61 ms` |
 | **每沙箱控制进程** | 直接通过 `UblkDaemonClient` 与全局守护进程通信 | 初期用每沙箱 `broker.py` 子进程；后期下沉为 AgentENV **进程内 Rust Broker**（`spawn_blocking` + RAII `OwnedFd`） | `src/agentenv/{broker,broker_io}.rs` | **次要优化** | 移除 4 个并发 Python 进程与 ~100–130 ms 冷启，内部启动压至 `29–36 ms` |
@@ -56,14 +56,14 @@
 
 | 维度 | 原版 AgentENV | IncrementalDAX 改造 | 代码落点 | 性质 | 起到什么效果 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **脏页导出语义** | 仅导出脏页数据块；未变脏区域省略为 `HOLE`（恢复时继承父层旧页）。**从不主动清零旧文件缓存** | 暂停静止屏障后，通过**三条件校验**（`discarded` 候选 ∧ 非 KVM/SW dirty ∧ `/proc/self/pagemap` 非 present/swapped），输出 `DirtyMemoryRange { zeroed: true }`，直接复用 OverlayBD 既有的 `SegmentMapping.zeroed` | `src/firecracker/dirty_ranges.inc` + `patches/agentenv.patch` (`overlaybd_snapshot.rs`) | **主要机制** | 在零数据丢失前提下把已交接文件页从增量 RAM 快照彻底清除（RAM 增量 **−71.7%**、save **−68.6%**、恢复 PFN **−56.9%**） |
+| **脏页导出语义** | 仅导出脏页数据块；未变脏区域省略为 `HOLE`（恢复时继承父层旧页）。**从不主动清零旧文件缓存** | 暂停静止屏障后，通过**三条件校验**（`discarded` 候选 ∧ 非 KVM/SW dirty ∧ `/proc/self/pagemap` 非 present/swapped），输出 `DirtyMemoryRange { zeroed: true }`，直接复用 OverlayBD 既有的 `SegmentMapping.zeroed` | `src/firecracker/dirty_ranges.inc` + `build/integrated/patches/agentenv.patch` (`overlaybd_snapshot.rs`) | **主要机制** | 在零数据丢失前提下把已交接文件页从增量 RAM 快照彻底清除（RAM 增量 **−71.7%**、save **−68.6%**、恢复 PFN **−56.9%**） |
 | **恢复链路** | 叠加 memory LSMT → 只读 `memory ublk` → File Backend `mmap(MAP_PRIVATE)` | **100% 复用原版恢复链路**（无需新内存格式，零页区直接返回零页） | 复用原版 | — | 降低维护与兼容性风险 |
 
 ### Layer 4 & Layer 5：Firecracker VMM 与 Host KVM
 
 | 维度 | 原版 AgentENV | IncrementalDAX 改造 | 代码落点 | 性质 | 起到什么效果 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **设备与地址空间** | 仅 `GuestMemory`（普通 RAM memslot）+ virtio-MMIO 设备，`pci=off` | 保持 `pci=off`，新增 **Platform-MMIO IDAX 设备**（128 KiB 控制区 + 高地址 **`64 GiB` 独立只读 KVM memslot**，不计入 `GuestMemory`、永不进 RAM 快照） | `src/firecracker/idax.rs` + `patches/firecracker.patch` | **主要机制 / 平台适配** | 为只读共享文件页提供零拷贝物理直通通道，且与普通 RAM 彻底隔离 |
+| **设备与地址空间** | 仅 `GuestMemory`（普通 RAM memslot）+ virtio-MMIO 设备，`pci=off` | 保持 `pci=off`，新增 **Platform-MMIO IDAX 设备**（128 KiB 控制区 + 高地址 **`64 GiB` 独立只读 KVM memslot**，不计入 `GuestMemory`、永不进 RAM 快照） | `src/firecracker/idax.rs` + `build/integrated/patches/firecracker.patch` | **主要机制 / 平台适配** | 为只读共享文件页提供零拷贝物理直通通道，且与普通 RAM 彻底隔离 |
 | **只读 FD 传入与安全隔离** | HTTP API 不支持传 FD；默认严格 seccomp | 新增每沙箱 `0600` Unix Socket 经 `SCM_RIGHTS` 传只读 FD（校验 `O_RDONLY` 与无写位）；保持 seccomp 开启仅增量放行 5 个最小 syscall；补齐 Linux 6.19 `IA32_XSS`/`IA32_XFD` MSR | `src/firecracker/idax.rs` + `msr.rs` + seccomp 补丁 | **平台适配** | 满足 Firecracker 安全模型与 Linux 6.19.9 完整状态恢复 |
 | **恢复与交接期页表预填** | 无只读共享页表预填 | Host KVM 新增 `KVM_IDAX_SOURCE` + 4,096 区间提示缓存 + 邻页预映射；Firecracker 新增 `prepare-source-batch`、交接期临时 `eager=false` 与 `128 KiB` 恢复预填预算 | `idaxfs/linux/host-kvm/` + `src/firecracker/idax.rs` | **次要优化** | 交接耗时降 **73.1%**；消除 `16 MiB` 同步预填导致的秒级 fork 长尾 |
 

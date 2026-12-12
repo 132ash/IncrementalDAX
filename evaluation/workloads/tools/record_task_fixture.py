@@ -10,7 +10,7 @@ from live_sample_rollouts import metadata
 from record_offline_smoke import FixedReplies
 from sampling import Sampler, budgets
 from task_inputs import PUBLIC, admit
-from evaluation.rollout.backends import UPSTREAM
+from evaluation.rollout.backends import a_options, add_a_arguments, backend_options, UPSTREAM
 from evaluation.rollout.matrix import target_identity
 from evaluation.rollout.runtime import resolve_target
 
@@ -174,14 +174,15 @@ async def record(args):
     strategy = STRATEGY[args.task]
     contract = admit(ROOT / "tasks" / args.task, strategy, args.asset_cache)
     replies = TaskReplies(args.task)
-    options = read_json(args.target)
-    overrides = options.pop("backends", {})
-    target = resolve_target(UPSTREAM, {**options, **overrides.get(UPSTREAM, {}), "drop_host_caches": False})
+    options = backend_options(read_json(args.target), UPSTREAM, args)
+    options["drop_host_caches"] = False
+    target = resolve_target(UPSTREAM, options)
     limits = budgets(strategy, dict(group_size=2, max_live_vms=2, max_snapshots=int(args.task == HF),
                                     max_tools=4, max_turns=4, step_timeout_sec=900))
     meta = metadata("fixture-" + args.task, strategy, limits, replies.cfg, contract, target["build_id"])
     meta.update(source="fixture", sampling_config_id=target_identity(UPSTREAM, target, meta))
-    case = dict(backend=UPSTREAM, build_id=target["build_id"], config_id=meta["sampling_config_id"],
+    meta.update(sampling_a_settings=a_options(target), sampling_cold=target["drop_host_caches"])
+    case = dict(**a_options(target), backend=UPSTREAM, build_id=target["build_id"], config_id=meta["sampling_config_id"],
                 host_id=meta["host_id"], workload=args.task, monitor_profile="light", source="fixture")
     workload = dict(spec=dict(task_id=args.task, image=meta["image"], branch_type=strategy, **meta["resources"]),
                     uploads=contract["uploads"], bootstrap=meta["bootstrap"], env=meta["env"],
@@ -202,6 +203,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=STRATEGY, required=True)
     parser.add_argument("--asset-cache", type=Path, default=PUBLIC)
+    add_a_arguments(parser)
     parser.add_argument("--target", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     sys.exit(asyncio.run(record(parser.parse_args())))

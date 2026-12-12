@@ -1,7 +1,6 @@
 # IDAX / AgentENV Firecracker 移植
 
-执行依据：[Milestone 1 计划](../docs/sandbox/idax_firecracker_agentenv_m1_plan.md)。
-[统一评测](../evaluation/rollout/README.md)从同一份[来源锁](config/sources.lock.json)独立构建上游和集成栈。运行 `bash IDAX_sandbox/scripts/build.sh --flavor all` 生成两份构建清单。
+[统一评测](../evaluation/rollout/README.md)默认比较原版 AgentENV（A）与完整 IDAX（C）。仅替换 guest 内核的 B 暂缓测试。两套构建共用[来源锁](config/sources.lock.json)，从仓库根目录运行 `bash IDAX_sandbox/scripts/build.sh --flavor all` 生成各自的清单。构建与运行见[操作手册](docs/runbook.md)，早期移植方案见 [M1 计划](../docs/sandbox/idax_firecracker_agentenv_m1_plan.md)。
 
 最新实现默认使用进程内 Rust broker 和合并 native 启动，保留 `IDAX_BROKER_IMPL=python` 与 `IDAX_NATIVE_COMBINED_START=off` 对照开关。实现、完整基准及未达标项见 [Rust broker 报告](improvements/rust_broker/experiment/report.md)，构建和复现见 [实验说明](improvements/rust_broker/experiment/README.md)。
 
@@ -13,14 +12,14 @@ Xarray #6992 正式两轮对照中，early/late 三子 fork 中位数为 **1101.
 | 目录 | 内容 |
 | --- | --- |
 | `src/` | Firecracker 设备、guest helper、存储及集成源码 |
-| `patches/` | 对固定上游工作树的集成补丁 |
+| `build/integrated/patches/` | 构建时导出的集成差异，供本地复查 |
 | `config/` | 同栈 guest 内核与实验配置 |
 | `scripts/` | 准备、构建、运行与测量入口 |
 | `tests/` | 共享路径与捕获正确性验证 |
 | `docs/` | 架构决策和运行说明 |
 | `improvements/` | 各优化阶段的实现计划、实验及报告 |
 | `results/` | 版本记录、验收与测量摘要 |
-| `vendor/`, `build/`, `runtime/`, `results/runs/` | 本地生成产物，不进入 Git |
+| `vendor/`, `build/`, `runtime/`, `results/runs/` | 本地生成的源码、制品、运行目录与记录 |
 
 验收状态以实际运行记录为准；编译通过不能替代 PFN 共享、恢复或端到端验收。
 

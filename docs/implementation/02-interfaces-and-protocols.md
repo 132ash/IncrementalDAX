@@ -137,7 +137,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 
 ### 6.1 AgentENV 外部与内部接口
 - **外部接口零变更**：标准 `aenv start` / `aenv exec` / `aenv upload` / `aenv download` / `aenv delete` / `aenv snapshot create` 及 `POST /sandboxes/<id>/fork` 保持完全原样。
-- **内部节点配置**由 [configure.py](../../IDAX_sandbox/scripts/configure.py) 根据构建清单生成。以下片段来自 `--backend idax-full` 的 C 配置。B 使用 `--backend overlaybd-preserve`，设置 `storage_mode = "overlaybd"` 并省去 `idax_*` 字段。A 使用 `--backend agentenv-upstream`，沿用上游协议，不写这两个扩展或 `body_direct_io`。
+- **内部节点配置**由 [configure.py](../../IDAX_sandbox/scripts/configure.py) 根据构建清单生成。以下片段来自 `--backend idax-full`（C）。`agentenv-upstream`（A）沿用上游协议，不写 `storage_mode`、`idax_*` 或 `body_direct_io`。`idax-kernel`（B）只替换上游构建的 guest 内核，暂缓测试。
   ```toml
   [firecracker]
   storage_mode = "idax"
@@ -147,9 +147,11 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
   idax_require_kvm_source = true
 
   [ublk.overlaybd]
-  body_direct_io = true              # B/C 要求正文 O_DIRECT
+  body_direct_io = true              # C 的正文文件使用 O_DIRECT
   ```
-  三种模式均从运行中的 VMM 核对空闲页报告状态，配置中不注入 `free_page_reporting`。启用 IDAX 时，`src/agentenv/idax.rs` 会显式拒绝 `pool.firecracker.enabled`、`pool.block.enabled` 或 `damon_reclaim.enabled=Y`。只有历史调试入口 `--mode idax` 接受 `--allow-unpatched-host`。
+  A 可通过 `--a-direct-io on` 将根盘只读下层切换至 `ioEngine=2`，可写上层仍走缓冲 I/O。A 默认启用 DAMON，可用 `--a-damon off` 关闭。详见[回放参数](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)。
+
+  空闲页报告状态从运行中的 VMM 核对，配置中不注入 `free_page_reporting`。C 会拒绝 `pool.firecracker.enabled`、`pool.block.enabled` 或 `damon_reclaim.enabled=Y`。只有历史调试入口 `--mode idax` 接受 `--allow-unpatched-host`。
 
 ### 6.2 每沙箱 Broker（`work/idax-broker.sock`）与 Guest Helper（`AF_VSOCK :10555`）
 - **Broker JSON 操作**：`fresh`（首次冻结并安装初始根）、`capture`（含 `destination`，执行冻结→封层→切根→交接→report→同盘 hardlink 打包）、`restore-ready`（绑定来源 FD + 恢复窗口/预填）、`thaw`（重连 VSOCK + `restore-transaction` 核验后解冻）、`metrics`、`probe-mmap`、`verify-reuse`、`stop`。
@@ -172,7 +174,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 | `IDAX_FORK_TIMELINE` | 绝对路径（`.jsonl`） | 可选跨进程 `CLOCK_MONOTONIC` 阶段时间线记录（未设置时不产生文件） |
 | `IDAX_GC_TRACE` | 绝对路径（`.jsonl`） | 可选记录 image-cache `run_gc` 扫描耗时与保留原因计数 |
 | `IDAX_REPLAY_DRAIN_HEAD` | `1` / 未设置 | 论文回放启用（`common.py`），让管道内 `head` 输出前缀后排空余量以消除 `SIGPIPE` 竞态 |
-| `IDAX_SANDBOX_RUN_ROOT` | 路径 | 历史 `--mode` 入口的工作根目录。三方矩阵通过 target 的 `runtime_root` 和 `image_cache_root` 选择同一挂载点下的目录 |
+| `IDAX_SANDBOX_RUN_ROOT` | 路径 | 历史 `--mode` 入口的工作根目录。回放矩阵通过 target 的 `runtime_root` 和 `image_cache_root` 选择同一挂载点下的目录 |
 | `IDAX_GUEST_REPLY_BATCH` | `on`（默认） / `off` | `guest-helper` 将 VSOCK JSON 响应序列化到有界缓冲后单次 `write_all` 发送（1,024 行从 26,632 次 `write()` 降至 1 次） |
 | `IDAX_HANDOFF_BATCH` | `on`（默认） / `off` | 批量 `prepare-source-batch`、1,024 条 VSOCK `ranges` 批次与单后台线程和 guest `handoff` 重叠执行 |
 | `IDAX_BUNDLE_BATCH_SYNC` | `on`（默认） / `off` | bundle 三个 JSON 文件先各自 `fsync`、按 `root/image/idax` 顺序 `rename` 后仅做单次目录 `fsync` |

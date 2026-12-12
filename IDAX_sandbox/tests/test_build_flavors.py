@@ -1,5 +1,6 @@
 """Offline checks for the build and runtime boundary. No real artifacts needed."""
 from hashlib import sha256
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -38,26 +39,51 @@ class BuildFlavors(unittest.TestCase):
         return path
 
     def test_build_pair_and_mode_isolation(self):
-        a, b, c = MAIN_BACKENDS
+        a, c = MAIN_BACKENDS
         upstream = self.make_manifest("upstream")
         integrated = self.make_manifest("integrated")
-        configs = [configure.render_config(mode, manifest, self.root / mode)
-                   for mode, manifest in ((a, upstream), (b, integrated), (c, integrated))]
-        for config in configs:
-            self.assertEqual(config, tomllib.loads(configure.toml_text(config)))
-            self.assertNotIn("free_page_reporting", config["firecracker"])
-        for name in ("idax_", "storage_mode", "body_direct_io"):
-            self.assertNotIn(name, configure.toml_text(configs[0]))
-        self.assertEqual(configs[1]["firecracker"]["storage_mode"], "overlaybd")
-        self.assertEqual(configs[2]["firecracker"]["storage_mode"], "idax")
-        self.assertNotIn("idax_native", configs[1]["firecracker"])
-        self.assertTrue(configs[2]["firecracker"]["idax_require_kvm_source"])
-        self.assertEqual(configs[1]["kernel"], configs[2]["kernel"])
-        self.assertEqual(configs[1]["tools"], configs[2]["tools"])
-        self.assertNotEqual(configs[0]["kernel"], configs[1]["kernel"])
-        self.assertEqual(len({c["home_path"] for c in configs}), 3)
-        with self.assertRaises(ValueError):
-            configure.render_config(a, integrated, self.root / a)
+        base = configure.render_config(a, upstream, self.root / a)
+        native = configure.render_config(c, integrated, self.root / c)
+        self.assertEqual(native, tomllib.loads(configure.toml_text(native)))
+        self.assertEqual(native["firecracker"]["storage_mode"], "idax")
+        self.assertTrue(native["firecracker"]["idax_require_kvm_source"])
+        self.assertTrue(native["ublk"]["overlaybd"]["body_direct_io"])
+        self.assertIn("damon_reclaim.enabled=N", native["firecracker"]["boot_args"])
+        self.assertNotIn("free_page_reporting", native["firecracker"])
+        for key in ("tools", "kernel", "home_path"):
+            self.assertNotEqual(base[key], native[key])
+        for mode, wrong in ((a, integrated), (c, upstream)):
+            with self.assertRaises(ValueError):
+                configure.render_config(mode, wrong, self.root / mode)
+
+    def test_a_switches_keep_pinned_kernel_tools_and_stock_config_keys(self):
+        a, c = MAIN_BACKENDS
+        upstream = self.make_manifest("upstream")
+        integrated = self.make_manifest("integrated")
+        base = configure.render_config(a, upstream, self.root / a)
+        native = configure.render_config(c, integrated, self.root / c)
+        for direct, damon in product((False, True), repeat=2):
+            output = self.root / f"run-{direct}-{damon}"
+            settings = dict(a_direct_io=direct, a_damon=damon)
+            config = configure.render_config(a, upstream, output, **settings)
+            serialized = configure.toml_text(config)
+            self.assertEqual(config, tomllib.loads(serialized))
+            for name in ("idax_", "storage_mode", "body_direct_io", "free_page_reporting"):
+                self.assertNotIn(name, serialized)
+            for key in ("kernel", "tools", "envd"):
+                self.assertEqual(config[key], base[key])
+            boot = config["firecracker"]["boot_args"]
+            self.assertEqual(boot, base["firecracker"]["boot_args"].replace(
+                "damon_reclaim.enabled=Y", "damon_reclaim.enabled=" + ("Y" if damon else "N")))
+            self.assertEqual(boot.count("damon_reclaim.enabled="), 1)
+            self.assertIn("damon_reclaim.min_age=60000000", boot)
+            daemon = Path(config["ublk"]["daemon_binary_path"])
+            self.assertTrue(daemon.is_file() and os.access(daemon, os.X_OK))
+            if direct:
+                self.assertEqual(daemon.parent, output)
+            else:
+                self.assertEqual(str(daemon), base["ublk"]["daemon_binary_path"])
+            self.assertEqual(configure.render_config(c, integrated, self.root / c, **settings), native)
 
     def test_swapped_binary_and_redirect_are_rejected(self):
         path = self.make_manifest("upstream")

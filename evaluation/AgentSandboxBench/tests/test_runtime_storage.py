@@ -20,7 +20,7 @@ from evaluation.AgentSandboxBench.tests.test_campaign_comparison import sample
 import evaluation_runtime as runtime
 from run_evaluation_matrix import main
 
-A, B, C = MAIN_BACKENDS
+A, C = MAIN_BACKENDS
 SMOKE = ROOT / "evaluation/workloads/campaigns/offline-smoke/campaign.json"
 
 
@@ -39,6 +39,7 @@ class StorageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(main(["--campaign", str(SMOKE), "--target", str(target),
                                "--output", str(self.root)]), 0)
         plan = json.loads((self.root / "plan.json").read_text())
+        self.assertEqual({case["backend"] for case in plan["cases"]}, {A, C})
         for case in plan["cases"]:
             storage = case["storage"]
             self.assertEqual(storage["runtime"], storage["image_cache"])
@@ -72,9 +73,10 @@ class StorageTests(unittest.IsolatedAsyncioTestCase):
         with patch("evaluation.rollout.runtime._volume", return_value=(7, dict(device="8:5", filesystem="xfs"))):
             second = storage_layout(A, self.target)
         self.assertNotEqual(target_identity(A, first, self.meta), target_identity(A, second, self.meta))
-        left, right = sample(B, storage=first["storage"]), sample(C, storage=second["storage"])
-        self.assertIn("devices", mismatch(left, right, "same_stack"))
-        self.assertIsNone(mismatch(left, dict(right, storage=first["storage"]), "same_stack"))
+        left, right = sample(A, storage=first["storage"]), sample(C, storage=second["storage"])
+        self.assertIn("devices", mismatch(left, right, "system"))
+        self.assertIsNone(mismatch(left, dict(right, storage=first["storage"]), "system"))
+        self.assertIsNone(mismatch(left, dict(right, host_id="different-host"), "system"))
         with self.assertRaisesRegex(ValueError, "storage"):
             validate_receipt(left, dict(left, storage=second["storage"]))
 

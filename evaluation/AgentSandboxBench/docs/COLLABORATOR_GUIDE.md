@@ -1,6 +1,6 @@
 # 从离线自检到真实任务
 
-平台面向 AgentENV + IDAX 论文 Evaluation。统一 registry 维护 14 个真实任务，Tier-1 为 8 项；新增控制器支持 OverlayBD/IDAX 五类 MicroVM 后端、连续轻测、Host PFN、六种 rollout 与密度/专项实验。先阅读[M1–M6 交付与使用](adapt/EVALUATION_PLATFORM_STATUS.md)，以下保留原固定实验的兼容入口。
+冻结轨迹的采样、回放和 A/C 对照见[统一评测入口](../../rollout/README.md)，任务定义见[统一任务库](../../workloads/README.md)。本页保留原固定实验的兼容入口，历史范围见 [M1–M6 交付记录](adapt/EVALUATION_PLATFORM_STATUS.md)。
 
 ## 离线验收
 

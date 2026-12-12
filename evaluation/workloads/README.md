@@ -42,6 +42,8 @@ python3 evaluation/workloads/tools/live_sample_rollouts.py \
   --max-total-tokens 100000 --max-cost-usd 2 --online
 ```
 
+采样始终使用原版 AgentENV（A），默认下层缓冲读、DAMON 开启。`--a-direct-io on` 仅为根盘只读下层启用 O_DIRECT，可写上层保持缓冲。`--a-damon off` 关闭 guest DAMON 回收。也可在 `--target` JSON 中设置 `a_direct_io` 和 `a_damon` 布尔值。新清单记录开关 `sampling_a_settings` 和缓存条件 `sampling_cold`，续采与参考复验沿用同一设置。详见[参数说明](../rollout/README.md#调整-a-的读取与回收策略)。
+
 一条命令只对应事件流中的一次工具调用。模型每轮等待一次，零工具终止轮也被记录。预算在并发请求发出前按序列化输入字节与输出上限保守预留，收到用量后结算。费用为配置估算值。只重试明确拒绝的 HTTP 429 和 503。请求状态不明时停止接纳，保留私有操作日志。
 
 `--max-cost-usd` 和 `--max-total-tokens` 是单个 campaign 的上限。多批次运行前按总预算拆分，未确认的请求保留预留额。上下文上限也按序列化字节保守估算，可能早于服务端限制停止生成。遇到上下文或费用上限，仍对健康 VM 做终态验收。供应商状态不明或工具超时的路径单列。
@@ -70,7 +72,7 @@ python3 evaluation/workloads/tools/live_sample_rollouts.py \
 
 使用 TVCache 前，在 `cold-grpo` 采样时以 `--cache-policy PATH` 冻结一份 JSON，例如 `{"deterministic":true,"allowed_commands":["pwd"]}`。只列入已确认在任务初态和相同历史下能确定性复现的命令。命令按原始字节匹配。第一次执行未登记命令后，该分支后续操作均在私有 VM 内执行。
 
-采样输出位于 `evaluation/.artifacts/sampling/<task>/<campaign>/`。不要提交该目录。私有日志不进入 `frozen/`。审查命令和凭据后，用 ASB 的 `--campaign .../frozen/campaign.json --reference --execute` 在全新 A 组上复验。三方测量使用同一清单，移除 `--reference`，按需要加 `--verify`。
+采样输出位于 `evaluation/.artifacts/sampling/<task>/<campaign>/`。不要提交该目录。私有日志不进入 `frozen/`。审查命令和凭据后，用 ASB 的 `--campaign .../frozen/campaign.json --reference --execute` 在全新 A 组上复验。使用同一清单移除 `--reference` 后，矩阵默认比较 A 和完整 IDAX（C）。真实回放分别执行 `--verify` 终验和轻量计时。
 
 ## 归档维护
 

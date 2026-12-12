@@ -16,7 +16,7 @@ QEMU 设备和 KVM 来源映射，支持文件 read/mmap、私有写入、增量
 | [idaxfs/](idaxfs/README.md) | 独立文件系统实现、Linux/QEMU/KVM 补丁、测试与 18 场景性能实验 |
 | [IDAX_sandbox/](IDAX_sandbox/README.md) | AgentENV / Firecracker 沙箱移植版、M1/M1.5 优化与 E1–E4 论文评估 |
 | [moti/](moti/README.md) | 研究动机实验、固定工作负载与结果摘要 |
-| [evaluation/](evaluation/rollout/README.md) | AgentENV 三种后端、统一任务库与冻结轨迹回放 |
+| [evaluation/](evaluation/rollout/README.md) | 统一任务库与冻结轨迹回放，默认比较原版 AgentENV（A）和完整 IDAX（C） |
 
 Git 根位于本目录。实验代码从自身位置解析项目路径；命令可从下文指定的目录执行。
 Rust crate 名称和 QEMU 设备名称仍为 `incremental-dax`，源码目录为 `idaxfs/`；Firecracker 移植工作区为 `IDAX_sandbox/`。
@@ -31,7 +31,7 @@ bash IDAX_sandbox/scripts/build.sh --flavor all
 /usr/bin/python3 idaxfs/dependencies/prepare_agentenv.py
 ```
 
-两套构建从同一份[源码锁](IDAX_sandbox/config/sources.lock.json)独立准备。上游构建保留原生 OverlayBD，集成构建供 OverlayBD 与 IDAX 共用。TrEnv-X 仅在[历史动机实验](moti/experiments/environment.md)中通过 `TRENVX_ROOT` 指定。
+两套构建从同一份[源码锁](IDAX_sandbox/config/sources.lock.json)独立准备。A 保留上游 OverlayBD，可配置根盘下层直接读和 DAMON。C 使用集成构建。仅替换内核的 B 暂缓测试。TrEnv-X 仅在[历史动机实验](moti/experiments/environment.md)中通过 `TRENVX_ROOT` 指定。
 
 构建需要 Linux x86_64、KVM/ublk、编译工具链和 Rust 1.94.0。
 独立 `idaxfs` 与 `IDAX_sandbox`（Firecracker + AgentENV）的完整编译步骤见[构建指南](docs/implementation/03-build-and-environment.md)。

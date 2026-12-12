@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from evaluation_runtime import RESERVE_BYTES, run_case
-from evaluation.rollout.backends import MAIN_BACKENDS
+from evaluation.rollout.backends import MAIN_BACKENDS, backend_options, diagnostic_args
 from evaluation.rollout.events import load_campaign
 from evaluation.rollout.matrix import campaign_workload
 from evaluation.rollout.runtime import resolve_target
@@ -58,11 +58,11 @@ async def main():
     parser.add_argument('--target', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--backends', default=','.join(MAIN_BACKENDS))
-    args = parser.parse_args()
+    args = diagnostic_args(parser)
     target = json.loads(args.target.read_text())
     meta, _ = load_campaign(Path(__file__).resolve().parents[2]/'workloads/campaigns/offline-smoke/campaign.json')
     for name in args.backends.split(','):
-        await exercise(name, target, campaign_workload(meta), args.output/name)
+        await exercise(name, backend_options(target, name, args), campaign_workload(meta), args.output/name)
 
 
 if __name__ == '__main__':

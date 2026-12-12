@@ -57,7 +57,7 @@ cargo test --features ublk --bin idax-overlaybd
 
 ## 2. AgentENV / Firecracker 移植版 `IDAX_sandbox/` 测试矩阵
 
-统一评测先按[构建指南](03-build-and-environment.md)校验两套构建清单，再运行[离线测试与三后端固定夹具](../../evaluation/rollout/README.md)。下列 M1 里程碑使用独立的历史实验编号和输入。
+统一评测先按[构建指南](03-build-and-environment.md)校验两套构建清单，再运行[离线测试与 A/C 固定夹具](../../evaluation/rollout/README.md)。下列 M1 里程碑使用独立的历史实验编号和输入。
 
 ### 2.1 M1 的 P0–P4 验收测试（从仓库根目录执行）
 `IDAX_sandbox/scripts/lab.py` 会自动创建隔离的嵌套 L1 宿主机（P0–P3 用 `8 GiB / 8 vCPU`，P4 用 `24 GiB / 16 vCPU` + `64 GiB` scratch），运行对应测试套件，结束后自动销毁外层 VM 与临时盘，并将结果与摘要保存至 `results/p*-lab.json`：
@@ -141,7 +141,7 @@ sudo -n python3 IDAX_sandbox/scripts/benchmark.py --env IDAX_NATIVE_COMBINED_STA
 构建阶段的 SHA-256 校验用于确认输入与产物身份。实验仍须按测量目标核对共享链路、结果、I/O、资源清理和发布内容。
 1. **完整共享链路铁证**：验证新文件页共享时，必须核对 `mmap` 的 **`文件偏移 → Guest PTE/GPA → VMM HVA → Host PFN`** 四元组逐页一致，不以 `read()` 匿名副本或 RSS 充数；
 2. **数据与执行一致性**：所有分支终态补丁（`git diff --binary`）逐字节相等，命令退出码向量与 pytest/Jest 计数一致；
-3. **存储 I/O 对齐核验**要求集成构建 B/C 在每个观测点核实正文 FD 的 `/proc/<pid>/fdinfo` 带有 `O_DIRECT` 标志。A 保持上游配置。逐轮记录三方的实测直接 I/O、VMM 缓存和持久 FLUSH 证据。仅在 B/C 的构建、宿主、缓存与持久性等条件对齐时分析根盘路径差异。
+3. **存储与回收核验。** 用根盘文件描述符的 `/proc/<pid>/fdinfo` 核对各层 `O_DIRECT`。A 的只读下层遵循 `a_direct_io`，可写上层始终缓冲，另核对 `a_damon` 与 guest 回读。C 需要正文直接 I/O 和持久 FLUSH 证据。分别记录 VMM 缓存和气球状态，A→C 仅报告系统整体差异。
 4. **宿主资源零残留**：每组销毁后，新增的 Firecracker / `idax-native` / `broker` 进程、`/dev/ublkb*` 设备、native 来源 FD 差集均为 `0`，服务 `cgroup` 清空并删除，物理机 cpufreq 与 KSM 恢复原状；
 5. **仓库合规检查**：提交前通过 `check_layout.py` 与 `check_git_contents.py --index`。
 

@@ -8,7 +8,7 @@ import sys
 from common import REPO, ROOT, read_json
 from model_client import Decision
 from sampling import Sampler, budgets
-from evaluation.rollout.backends import UPSTREAM
+from evaluation.rollout.backends import a_options, add_a_arguments, backend_options, UPSTREAM
 from evaluation.rollout.events import identity, load_campaign
 from evaluation.rollout.matrix import campaign_workload, host_identity, target_identity
 from evaluation.rollout.runtime import resolve_target
@@ -53,8 +53,7 @@ async def record(args):
 
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     options = read_json(args.target) if args.target else {}
-    overrides = options.pop("backends", {})
-    target = resolve_target(UPSTREAM, {**options, **overrides.get(UPSTREAM, {})})
+    target = resolve_target(UPSTREAM, backend_options(options, UPSTREAM, args))
     meta, events = load_campaign(ROOT / "campaigns/offline-smoke/campaign.json")
     workload = campaign_workload(meta)
     for field in ("event_count", "events_file", "events_sha256", "sealed"):
@@ -63,7 +62,8 @@ async def record(args):
     host = host_identity()
     meta.update(campaign_id="native-offline-smoke", budgets=limits, build_id=target["build_id"],
                 sampling_config_id=target_identity(UPSTREAM, target, meta), host_id=identity(host))
-    case = dict(backend=UPSTREAM, build_id=target["build_id"], config_id=meta["sampling_config_id"],
+    meta.update(sampling_a_settings=a_options(target), sampling_cold=target["drop_host_caches"])
+    case = dict(**a_options(target), backend=UPSTREAM, build_id=target["build_id"], config_id=meta["sampling_config_id"],
                 host_id=meta["host_id"], workload=meta["task_id"], monitor_profile="light")
     checks = {e["branch_id"]: e["payload"]["command"] for e in events if e["kind"] == "VERIFY"}
     contract = dict(prompt="Exercise native shell and descriptor inheritance.",
@@ -84,6 +84,7 @@ async def record(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    add_a_arguments(parser)
     parser.add_argument("--target", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     sys.exit(asyncio.run(record(parser.parse_args())))

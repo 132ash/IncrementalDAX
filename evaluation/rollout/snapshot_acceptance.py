@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 import time
 
-from .backends import GUEST_LIMITS, MAIN_BACKENDS, UPSTREAM
+from .backends import GUEST_LIMITS, MAIN_BACKENDS, UPSTREAM, backend_options, diagnostic_args
 from .events import load_campaign
 from .matrix import campaign_workload
 from .runtime import resolve_target
@@ -146,14 +146,14 @@ async def main():
     parser.add_argument('--target', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--backends', default=','.join((*MAIN_BACKENDS, UPSTREAM)))
-    args = parser.parse_args()
+    args = diagnostic_args(parser)
     target = json.loads(args.target.read_text())
-    target['drop_host_caches'] = False
     meta, _ = load_campaign(ROOT/'evaluation/workloads/campaigns/offline-smoke/campaign.json')
     for index, name in enumerate(args.backends.split(',')):
         case = dict(backend=name, monitor_profile='light')
         result = await run_case(case, campaign_workload(meta), dict(mode='diagnostic'),
-                                resolve_target(name, target), args.output/f'{index:02d}-{name}', engine_factory=Probe)
+                                resolve_target(name, dict(backend_options(target, name, args), drop_host_caches=False)),
+                                args.output/f'{index:02d}-{name}', engine_factory=Probe)
         print(name, result['status'], result.get('error', result.get('checks')), flush=True)
         if result['status'] != 'PASS':
             return 1

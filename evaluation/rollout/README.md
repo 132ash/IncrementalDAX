@@ -1,4 +1,6 @@
-# 从同一份冻结轨迹比较三个后端
+# 用同一份冻结轨迹比较 AgentENV 和 IDAX
+
+默认运行 A、C 两个后端。真实采样与参考复验只使用 A。B 仅替换 guest 内核，暂缓测试。参见[设计与评测范围](../../IDAX_sandbox/improvements/evaluation_setup/evaluation_setup_plan.md)和[历史实测](../../IDAX_sandbox/improvements/evaluation_setup/report.md)。
 
 [离线夹具](../workloads/campaigns/offline-smoke/campaign.json)有一个父分支和两个孩子。父分支在同一回复中改变目录、设置变量并打开文件，保留读取位置。两个子 VM 分别从原生快照恢复。验证器检查变量、文件偏移和写入隔离。夹具没有调用模型，不能用于估计论文中的收益。
 
@@ -15,22 +17,21 @@ python3 -m pytest -q evaluation/workloads/tools/tests
 python3 evaluation/workloads/tools/validate_workloads.py --strict --all
 ```
 
-`plan.json` 中每轮有三行。四次模型等待为 3、2、7、5 秒，累计 17 秒，理想关键路径 12 秒。真实工具、启动、恢复和清理另计。末轮没有工具时也等待。历史 `--workloads` 入口只供 v1 回归。
+`plan.json` 默认每轮包含 A、C 两项。四次模型等待为 3、2、7、5 秒，累计 17 秒，理想关键路径 12 秒。真实工具、启动、恢复和清理另计。末轮没有工具时也等待。历史 `--workloads` 入口只供 v1 回归。
 
 ## 准备 VM 和构建
 
 | 后端 | 构建 | 用途 |
 | --- | --- | --- |
-| `agentenv-upstream` | `upstream` | 原生 OverlayBD 与上游配套的内核、VMM、tools。采样与参考复验只允许这一项 |
-| `overlaybd-preserve` | `integrated` | 集成栈保留 OverlayBD 根盘 |
-| `idax-full` | 同一份 `integrated` | IDAX 根盘和 Rust broker，要求宿主支持 KVM 来源映射 |
+| A · `agentenv-upstream` | `upstream` | 原版 AgentENV、OverlayBD 和配套内核、VMM、tools |
+| B · `idax-kernel` | `upstream` + C 的 guest 内核 | 保留上游服务、OverlayBD、VMM 和 tools。单独记录组合构建身份，暂缓测试 |
+| C · `idax-full` | `integrated` | 完整 IDAX 根盘和 Rust broker，要求宿主支持 KVM 来源映射 |
 
 硬件和工具链见[构建指南](../../docs/implementation/03-build-and-environment.md)。使用具备 KVM、ublk、cgroup v2 和管理员权限的专用 x86-64 主机。物理页校准还需访问 pagemap。存储持久性校验需要 strace。每次运行预留至少 20 GiB，此外还要给镜像、转换和 VM 私有层留空间。
 
 ```bash
 bash IDAX_sandbox/scripts/build.sh --flavor all
 python3 IDAX_sandbox/scripts/configure.py --backend agentenv-upstream
-python3 IDAX_sandbox/scripts/configure.py --backend overlaybd-preserve
 python3 IDAX_sandbox/scripts/configure.py --backend idax-full
 ```
 
@@ -47,7 +48,7 @@ python3 IDAX_sandbox/scripts/configure.py --backend idax-full
 ```bash
 mkdir -p evaluation/.artifacts
 target=evaluation/.artifacts/target.json
-printf '{"regctl_config":"%s/IDAX_sandbox/runtime/regctl.json","drop_host_caches":false}\n' "$PWD" > "$target"
+printf '{"regctl_config":"%s/IDAX_sandbox/runtime/regctl.json","drop_host_caches":false,"a_direct_io":false,"a_damon":true}\n' "$PWD" > "$target"
 sudo -n /usr/bin/python3 "$matrix" --campaign "$campaign" --target "$target" \
   --execute --output evaluation/.artifacts/recorded-01
 sudo -n /usr/bin/python3 -m evaluation.rollout.snapshot_acceptance \
@@ -58,33 +59,30 @@ python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py \
 
 - `--reference` 强制使用 A、录制等待和终态验收。在线采样须另行提供密钥并显式启用，详见[任务和采样说明](../workloads/README.md)。
 - `--wait` 支持 `recorded`、`zero`、`request-only`、`scaled:0.5`、`fixed:4`。固定等待按轮注入。工具内的 sleep 原样执行。
-- `--rounds 6` 运行六种三方排列，`--seed` 控制顺序。默认单轮按指定后端顺序执行。使用 `--memory-cap-gib` 限制被测 cgroup 并关闭其 swap。
+- 默认一轮按 A→C 执行，`--rounds 2` 增加 C→A 反向轮。`--backends agentenv-upstream` 或 `--backends idax-full` 可指定单个后端。`--memory-cap-gib` 限制被测 cgroup 内存并关闭其 swap。
 - `--monitor-profile off` 关闭可选采集，`light` 为主测量，`calibrated` 增加阶段 PFN 校准，`audit` 额外收集可用的页链证据。重型验证用 `--verify` 或单独复验。校准与性能分开统计。
 - 仅确定性独立组可用 `--tvcache`。冻结前声明 `cache_policy.deterministic=true`，按需要设 `min_replay_ns` 及 `max_outputs`。缓存以组和完整调用历史隔离，轮末保存状态，部分命中时从最近的轮末快照重做缺失工具。缓存命中同样检查观测。
 - `--resume` 会核对稳定输入和清理凭据。使用 `--retry-failed` 重试已清理的失败尝试，原记录继续保留。遇到未确认的写操作或请求须先检查私有记录。
 
-## 在暖态使用集成版 OverlayBD
+## 调整 A 的读取与回收策略
 
-默认 `overlaybd-preserve` 和 `idax-full` 保持正文直接 I/O 和 Writeback，使用同一集成构建。两者的 guest 将工具盘与根盘预读窗口设为 128 KiB，并限制每 CPU 空闲页列表。启动观测在 `guest_capabilities`，汇总表列出三项实测值。A 保留上游设置。
+以下两项仅控制 A。可在采样、夹具录制和矩阵命令中指定。配置按命令行、target 的 `backends.agentenv-upstream`、target 顶层、默认值的顺序取值。JSON 必须使用布尔值。只运行 C 时请省略这两个命令行选项。
 
-如需复用宿主中已驻留的不可变镜像页，可显式选择 `overlaybd-resident`。下面沿用上文的变量和本地镜像，另开目录执行。对已冻结的真实轨迹，先单独终验再用同一输入计时。
+| 参数 | JSON 默认值 | 生效范围 |
+| --- | --- | --- |
+| `--a-direct-io off` 或 `on` | `"a_direct_io": false` | 上游 OverlayBD 根盘只读下层的 `ioEngine` 分别为 0 或 2。可写 upper 始终使用缓冲 I/O |
+| `--a-damon on` 或 `off` | `"a_damon": true` | 默认沿用上游 guest DAMON 回收设置。关闭时只改变启用标志 |
+
+例如，在新目录运行 A/C 夹具，同时将 A 切换为下层直接读并关闭 DAMON。若要区分两个因素的影响，分别只传入一个开关。
 
 ```bash
-io=evaluation/.artifacts/overlaybd-01
-for stage in verified light; do
-  flags=()
-  if [[ "$stage" == verified ]]; then flags+=(--verify); fi
-  sudo -n /usr/bin/python3 "$matrix" --campaign "$campaign" --target "$target" \
-    --backends overlaybd-resident --execute "${flags[@]}" --output "$io/$stage"
-done
-python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py \
-  --results "$io/light" --verification-results "$io/verified" --output "$io/tables" --audit
+sudo -n /usr/bin/python3 "$matrix" --campaign "$campaign" --target "$target" \
+  --a-direct-io on --a-damon off --execute --output evaluation/.artifacts/direct-01
 ```
 
-- `overlaybd-resident` 在 ublk 进程中启用 `IDAX_RESIDENT_READS=1`。对符合条件的只读层，至多 64 KiB 且全部页已驻留的读取可以从共享映射复制。未命中走直接读，写入和 FLUSH 路径保持原样。`body_direct_io` 只描述文件描述符，判断混合读路径要同时看 `resident_reads`。准备服务退出后才封存镜像。运行时核验守护进程开关和只读共享映射，映射数不代表命中数。
-- `overlaybd-buffered` 供定位 I/O 成本。将上例的后端名和输出目录一起替换即可。它关闭正文直接 I/O，根盘和 RAM 快照共用该策略，仍核验 Writeback 和 FLUSH。
+A 的服务启动时会重建全局配置。[启动脚本](upstream_io.py)在原版 ublk 守护进程加载之前切换根盘下层读模式，保留上游二进制。检查结果中的 `effective.lower_direct_io`、`effective.upper_direct_io` 和 `effective.damon`。A 即使开启下层直接读，`body_direct_io` 仍为 `false`。该开关也不改变 VMM 的缓存模式或持久化语义。
 
-这两种配置只用于回放，各有独立镜像缓存。默认三方矩阵和主表差值保持 A、B、C 的定义。参见[实测和限制](../../IDAX_sandbox/improvements/evaluation_setup/baseline_tuning.md)。
+C 使用正文直接 I/O 和 Writeback，核对持久 FLUSH，关闭 DAMON。集成 tools 对两个 virtio 盘设置 128 KiB 预读，并设置 `vm.percpu_pagelist_high_fraction=128`。实测值见 `guest_capabilities`。
 
 ## 从上游 VM 重新录制
 
@@ -128,11 +126,11 @@ sudo -n /usr/bin/python3 "$matrix" --campaign "$cold" --target "$target" \
 
 `matrix.json` 保留尝试账本，`attempt-*/result.json` 记录首个偏离、受影响路径、核验得分、时间、资源和清理证据。失败、未判分和零分分别处理。每轮原生资源仅在所属运行目录下使用。发布时使用审查后的摘要，不发布私有会话、句柄、运行日志和镜像。
 
-`paired.csv` 分列整套系统 A→C、集成影响 A→B 和同栈 B→C。共同输入、重复编号、等待、资源、冷暖、观测和验证条件须匹配。B→C 还要求同一构建和宿主、可确认的正文直接 I/O、持久性、气球和回收策略。缺证据时保留排除原因。未观测量留空，夹具数据从正式图中排除。
+`paired.csv` 仅比较 A→C 的整体系统差异。共同输入、A 的两个开关、重复编号、等待、资源、冷暖、观测和验证条件须匹配。保留排除原因，未观测量留空，夹具数据从正式图中排除。
 
 ## 核对真实采样和回放
 
-采样结束后，给同一批次分配新目录，用 A 的原始等待时间和真实验收器复验。以下命令不需要模型密钥。替换目录变量以对应本地 campaign，target 与采样一致。
+采样结束后，在全新 A 实例按原始等待复验并运行验收器。`--reference` 必须沿用采样时的构建、配置、冷暖状态和两个 A 开关。新清单分别用 `sampling_cold` 和 `sampling_a_settings` 记录缓存条件与开关。下例假设开关已写入 target。若采样时从命令行覆盖，复验也需传入相同参数。无需模型密钥。
 
 ```bash
 capture="evaluation/.artifacts/sampling/$task/$campaign_id"
@@ -144,11 +142,11 @@ sudo -n /usr/bin/python3 -m evaluation.rollout.capture_report \
   --capture "$capture" --matrix "$ref/matrix.json" --output "$ref/report.json"
 ```
 
-回放退出非零也要保留首次尝试并汇总。可多次指定 `--matrix`，如另附三方核对。报告给出请求、等待组成、并发曲线、重复路径、未判分数与首个偏离。每条路径分别计算 `strict_reproduced` 和按冻结规则的 `reproduced`。两者都要求真实终验。父快照之前的差异影响其派生路径，分叉后的差异不污染独立兄弟。累计事件时间可能包含并行区间，不等于墙钟。
+回放退出非零也要保留首次尝试并汇总。可多次指定 `--matrix`，附上 A/C 核对结果。报告给出请求、等待组成、并发曲线、重复路径、未判分数与首个偏离。每条路径分别计算 `strict_reproduced` 和按冻结规则的 `reproduced`。两者都要求真实终验。父快照之前的差异影响其派生路径，分叉后的差异不污染独立兄弟。累计事件时间可能包含并行区间，不等于墙钟。
 
 ### 分开计量任务和终验
 
-在确认新 A 的参考组完整复现后，保留相同的 campaign、挂载点、后端集合、等待、资源、重复编号和观测配置。以下目录互相独立。参考轮单独保存，避免同一编号重复引入 A。
+参考组完整复现后，保留相同的 campaign、挂载点、后端集合、等待、资源、重复编号和观测配置。若另测 A 的开关组合，使用新目录，终验与轻量轮传入相同的开关。参考轮单独保存，避免重复引入 A。
 
 ```bash
 campaign="$capture/frozen/campaign.json"

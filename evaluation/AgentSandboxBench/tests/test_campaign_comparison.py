@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parents[1] / 'scripts')]
-from evaluation.rollout.comparison import A, B, C, paired_rows
+from evaluation.rollout.backends import A_DEFAULTS
+from evaluation.rollout.comparison import A, C, paired_rows, verification_index, verification_run
 from evaluation.rollout.events import load_campaign
 from evaluation.rollout.matrix import campaign_cases, validate_receipt
 from evaluation_runtime import merge_monitor
@@ -21,24 +22,29 @@ from run_evaluation_matrix import execute_matrix, matrix_fingerprint
 def sample(backend, **changes):
     meta, _ = load_campaign(ROOT / 'evaluation/workloads/campaigns/offline-smoke/campaign.json')
     case, = campaign_cases(meta, [backend], 1, host={'kernel': 'host'}, verify=True)
-    case.update(trace_version=2, source_split='fixture', cache_enabled=False,
-                build_id='stock' if backend == A else 'shared', guest_kernel_release='guest',
+    options = {key: changes.pop(key, default) for key, default in A_DEFAULTS.items()}
+    case.update(**options, trace_version=2, source_split='fixture', cache_enabled=False,
+                build_id='stock' if backend == A else 'integrated',
+                guest_kernel_release='6.1.175' if backend == A else '6.19.9-idax-asb-guest',
                 run_id='run-' + backend, status='PASS', replay_equivalent=True, infra_status='ok',
                 service_cleanup=dict(verified=True, processes=[], errors=[], source_fds=[], unexpected_vms=[], ublk=[]),
                 completed_rollouts=2, expected_rollouts=2, verified_rollouts=2, successful_rollouts=1,
                 elapsed_ns=10**9, body_direct_io=backend != A, durable_flush='unknown' if backend == A else True,
-                effective=dict(ksm=False, damon=False, free_page_reporting=True, envd='version',
-                               allow_internet_access=False, vmm_direct=True, vmm_cache='Writeback'))
+                effective=dict(ksm=False, damon=backend == A and options['a_damon'],
+                               lower_direct_io=backend == C or options['a_direct_io'], upper_direct_io=backend == C,
+                               free_page_reporting=True, envd='version',
+                               allow_internet_access=False, vmm_direct=True,
+                               vmm_cache='Unsafe' if backend == A else 'Writeback'))
     case.update(changes)
     return case
 
 
-def live(backend, verify):
+def live(backend, verify, **options):
     row = sample(backend, source_split="live_llm", verify=verify,
                  run_id=("check-" if verify else "time-") + backend, elapsed_ns=9*10**9 if verify else 10**9,
                  verified_rollouts=2 if verify else 0, successful_rollouts=int(verify),
                  events=[dict(kind="MODEL_WAIT", status="PASS", event_id="e0", requested_ns=10)],
-                 timing=dict(wait_requested_ns=10), terminal=[])
+                 timing=dict(wait_requested_ns=10), terminal=[], **options)
     for i in range(2):
         branch = dict(group_id="g", branch_id=str(i))
         row["terminal"].append(dict(branch, sample=True, task_reward=i if verify else None, terminal_reason="stop"))
@@ -48,40 +54,80 @@ def live(backend, verify):
 
 
 class ComparisonTests(unittest.TestCase):
-    def test_resident_reads_excluded_even_with_direct_descriptors(self):
-        from evaluation.rollout.backends import IO_DIAGNOSTICS
-        from run_evaluation_matrix import planned_cases
-        a, b, c = sample(A), sample(B), sample(C)
-        for name in IO_DIAGNOSTICS:
-            with self.assertRaisesRegex(ValueError, '--campaign'):
-                planned_cases([name], ['test'], ['cold-grpo'])
-            self.assertFalse(paired_rows([a, sample(name)]))
-            self.assertFalse(figure_rows('fig2_macro_latency_cpu', [live(name, True)]))
-        b['effective']['resident_reads'] = True
-        b['guest_capabilities'] = [dict(root_readahead_kib=128, tools_readahead_kib=n) for n in (128, 8192)]
-        exported = flattened(b)
-        self.assertTrue(exported['resident_reads'])
-        self.assertEqual(exported['root_readahead_kib'], 128)
-        self.assertIsNone(exported['tools_readahead_kib'])
-        for rows in ([a, b], [b, c]):
-            pair, = paired_rows(rows)
-            self.assertEqual(pair['status'], 'EXCLUDED')
-            self.assertIn('resident reads', pair['reason'])
+    def test_a_settings_isolate_pairs_statistics_and_verification(self):
+        rows = []
+        for direct in (False, True):
+            for damon in (False, True):
+                opts = dict(a_direct_io=direct, a_damon=damon)
+                rows.extend(sample(name, **opts) for name in (A, C))
+                a, c = rows[-2:]
+                exported = flattened(a)
+                self.assertIs(exported['lower_direct_io'], direct)
+                self.assertIs(exported['upper_direct_io'], False)
+                self.assertIs(exported['damon'], damon)
+                self.assertIs(exported['body_direct_io'], False)
+                for key in opts:
+                    other = dict(opts, **{key: not opts[key]})
+                    self.assertFalse(paired_rows([a, sample(C, **other)]))
+                    self.assertNotEqual(series_key(flattened(c)), series_key(flattened(sample(C, **other))))
+                    checks = verification_index([live(C, True, **other)])
+                    self.assertIsNone(verification_run(live(C, False, **opts), checks))
+        elapsed = [p for p in paired_rows(rows) if p.get('metric') == 'elapsed_ns']
+        self.assertEqual(len(elapsed), 4)
+        for pair in elapsed:
+            self.assertIs(pair['reference_lower_direct_io'], pair['a_direct_io'])
+            self.assertIs(pair['reference_upper_direct_io'], False)
+            self.assertIs(pair['reference_damon'], pair['a_damon'])
+        stats = aggregate_rows([flattened(r) for r in rows])
+        self.assertEqual(len([s for s in stats if s['metric'] == 'elapsed_s']), 8)
 
-    def test_same_stack_requires_consistent_guest_limits_when_collected(self):
+    def test_legacy_settings_are_separate_from_explicit_off(self):
+        opts = dict(a_direct_io=False, a_damon=False)
+        a, c = [sample(name, **opts) for name in (A, C)]
+        old_a, old_c = copy.deepcopy([a, c])
+        for row in (old_a, old_c):
+            for key in opts:
+                row.pop(key)
+            row['effective'].pop('lower_direct_io')
+            row['effective'].pop('upper_direct_io')
+        self.assertFalse(paired_rows([old_a, c]))
+        self.assertFalse(paired_rows([a, old_c]))
+        self.assertNotEqual(series_key(flattened(old_c)), series_key(flattened(c)))
+        pairs = [r for r in paired_rows([old_a, old_c, a, c]) if r.get('metric') == 'elapsed_ns']
+        self.assertEqual({r['a_direct_io'] for r in pairs}, {None, False})
+        self.assertEqual({r['a_damon'] for r in pairs}, {None, False})
+
+    def test_incomplete_or_contradictory_switch_evidence_is_rejected(self):
+        row = live(A, True, a_direct_io=True, a_damon=False)
+        for key in ('lower_direct_io', 'upper_direct_io', 'damon'):
+            for value in (not row['effective'][key], 'unknown', None, int(row['effective'][key])):
+                bad = dict(row, effective=dict(row['effective'], **{key: value}))
+                self.assertFalse(verification_index([bad]))
+                self.assertFalse(figure_rows('fig2_macro_latency_cpu', [bad]))
+                self.assertEqual(audit_records([bad])['status'], 'FAIL')
+        for key in A_DEFAULTS:
+            partial = row.copy()
+            partial.pop(key)
+            self.assertFalse(verification_index([partial]))
+            self.assertFalse(verification_index([dict(row, **{key: int(row[key])})]))
+        self.assertFalse(verification_index([dict(row, body_direct_io=True)]))
+
+    def test_integrated_limits_are_checked_independently_of_upstream(self):
         limits = dict(tools_readahead_kib=128, root_readahead_kib=128, percpu_pagelist_high_fraction=128)
-        b = sample(B, guest_capabilities=[limits])
-        for caps in ([], [{}], [limits, dict(limits, root_readahead_kib=8192)]):
-            pair, = paired_rows([b, sample(C, guest_capabilities=caps)])
+        a = sample(A, guest_capabilities=[dict(limits, percpu_pagelist_high_fraction=0)])
+        self.assertEqual(paired_rows([a, sample(C, guest_capabilities=[limits])])[0]['status'], 'PAIRED')
+        for caps in ([limits, {}], [limits, dict(limits, root_readahead_kib=8192)]):
+            c = sample(C, guest_capabilities=caps)
+            pair, = paired_rows([a, c])
             self.assertIn('guest limits', pair['reason'])
-        self.assertEqual(paired_rows([b, sample(C, guest_capabilities=[limits])])[0]['status'], 'PAIRED')
+            self.assertIsNone(flattened(c)['root_readahead_kib'])
 
     def test_separate_verification_never_transfers_scores_or_durations(self):
-        measured = [live(B, False), live(C, False)]
+        measured = [live(A, False), live(C, False)]
         orphan, = paired_rows(measured)
         self.assertEqual(orphan['status'], 'EXCLUDED')
         self.assertFalse(figure_rows('fig2_macro_latency_cpu', measured))
-        checks = [live(B, True), live(C, True)]
+        checks = [live(A, True), live(C, True)]
         checks[0]['terminal'].reverse()
         failed = dict(checks[0], run_id='failed', status='FAIL')
         records = [failed, *measured, *checks]
@@ -113,8 +159,8 @@ class ComparisonTests(unittest.TestCase):
             measured, verified = Path(temp) / 'measure', Path(temp) / 'verify'
             for folder, verify in ((measured, False), (verified, True)):
                 folder.mkdir()
-                cases = campaign_cases(meta, [B, C], 1, verify=verify, host={'kernel': 'host'},
-                                       targets={k: dict(build_id='shared') for k in (B, C)})
+                cases = campaign_cases(meta, [A, C], 1, verify=verify, host={'kernel': 'host'},
+                                       targets={A: dict(build_id='stock'), C: dict(build_id='integrated')})
                 attempts = []
                 for i, case in enumerate(cases):
                     result = live(case['backend'], verify)
@@ -124,6 +170,8 @@ class ComparisonTests(unittest.TestCase):
                 (folder / 'matrix.json').write_text(json.dumps(state))
             records, inventory = collect_records(measured, verified)
             self.assertEqual(len(records), inventory['total_attempts'])
+            for row in records:
+                self.assertEqual({key: row[key] for key in A_DEFAULTS}, A_DEFAULTS)
             self.assertEqual(audit_records(records, inventory)['status'], 'PASS')
             self.assertEqual({p['verify'] for p in paired_rows(records) if p['status']=='PAIRED'}, {True, False})
             with self.assertRaisesRegex(ValueError, 'overlap'):
@@ -174,29 +222,39 @@ class ComparisonTests(unittest.TestCase):
         self.assertIsNone(flattened(sample(A))['strict_equivalent'])
 
     def test_scopes_and_zero_denominator(self):
-        a, b, c = sample(A, memory_peak_bytes=0), sample(B), sample(C, memory_peak_bytes=7)
-        pairs = paired_rows([a, b, c])
-        self.assertEqual({p['scope'] for p in pairs}, {'system', 'integration', 'same_stack'})
+        a, c = sample(A, memory_peak_bytes=0), sample(C, memory_peak_bytes=7)
+        pairs = paired_rows([a, c])
+        self.assertEqual({p['scope'] for p in pairs}, {'system'})
         p, = [r for r in pairs if r['metric'] == 'memory_peak_bytes']
         self.assertIsNone(p['percent_change'])
         self.assertEqual(p['difference'], 7)
         self.assertEqual({r['before'] for r in pairs if r['metric']=='verified_success_per_hour'}, {3600})
-        self.assertFalse(figure_rows('fig2_macro_latency_cpu', [a, b, c]))
+        self.assertFalse(figure_rows('fig2_macro_latency_cpu', [a, c]))
 
     def test_missing_inconsistent_and_unsupported_evidence(self):
-        b, c = sample(B), sample(C)
-        for changes in (dict(build_id='another'), dict(host_id='another'), dict(durable_flush='unknown'),
+        a, c = sample(A), sample(C)
+        for changes in (dict(build_id=''), dict(host_id=None), dict(durable_flush='unknown'),
                         dict(workloads=['unrelated']), dict(service_cleanup={}), dict(verified_rollouts=1),
-                        dict(effective=dict(c['effective'], vmm_direct=False)),
-                        dict(effective=dict(c['effective'], envd='unsupported'))):
+                        dict(body_direct_io=False), dict(effective=dict(c['effective'], upper_direct_io=False)),
+                        dict(effective=dict(c['effective'], durable_flush=False))):
             with self.subTest(changes=changes):
-                row, = paired_rows([b, dict(c, **changes)])
+                row, = paired_rows([a, dict(c, **changes)])
                 self.assertEqual(row['status'], 'EXCLUDED')
-        self.assertFalse(paired_rows([b, dict(c, round=2)]))
-        self.assertFalse(paired_rows([b, dict(c, source_split='live_llm')]))
-        row, = paired_rows([b, b, c])
+        self.assertFalse(paired_rows([a, dict(c, round=2)]))
+        self.assertFalse(paired_rows([a, dict(c, source_split='live_llm')]))
+        row, = paired_rows([a, a, c])
         self.assertIn('duplicate', row['reason'])
-        self.assertTrue(all(p['status']=='PAIRED' for p in paired_rows([dict(b, status='FAIL'), b, c])))
+        self.assertTrue(all(p['status']=='PAIRED' for p in paired_rows([dict(a, status='FAIL'), a, c])))
+
+    def test_system_pair_prefers_local_reference_and_allows_distinct_hosts(self):
+        a, c = sample(A), sample(C)
+        remote = dict(a, host_id='another-host', run_id='remote', storage={'runtime': {'device': '8:2'}})
+        for rows, reference in (([remote, c], remote), ([remote, a, c], a)):
+            pair, = [p for p in paired_rows(rows) if p.get('metric') == 'elapsed_ns']
+            self.assertEqual(pair['scope'], 'system')
+            self.assertEqual(pair['reference_host'], reference['host_id'])
+            self.assertEqual(pair['target_host'], c['host_id'])
+            self.assertEqual(pair['reference_run'], reference['run_id'])
 
     def test_alignment_uses_milestone_and_branch(self):
         def measured(backend, label):
@@ -248,7 +306,7 @@ class ResumeTests(unittest.IsolatedAsyncioTestCase):
             result = sample(A)
             case = {k: result[k] for k in ('backend', 'case_id', 'campaign_identity', 'build_id', 'config_id',
                                              'host_id', 'events_sha256', 'workload', 'rollout', 'verify',
-                                             'source', 'cache', 'round', 'monitor_profile')}
+                                             'source', 'cache', 'round', 'monitor_profile', *A_DEFAULTS)}
             state = dict(fingerprint=matrix_fingerprint([case], {}), cases=[case], attempts=[
                 dict(case=case, status='RUNNING', attempt=1)])
             path = root / 'matrix.json'

@@ -20,8 +20,8 @@ import traceback
 import urllib.request
 import uuid
 
-from backend_profiles import get_profile, ksm_lease, parameter_lease
-from evaluation.rollout.backends import GUEST_LIMITS, IO_DIAGNOSTICS, OVERLAYBD_RESIDENT
+from backend_profiles import get_profile, ksm_lease, legacy_profile, parameter_lease
+from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, a_options
 from evaluation.rollout.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
                                        observe_service, observe_vm, UPSTREAM)
 from evaluation.rollout.network import offline
@@ -122,8 +122,8 @@ def service_config(target, profile, kernel, output):
     root=Path(target['idax_root']).resolve();output=Path(output).resolve()
     if target.get('manifest_path'):
         from IDAX_sandbox.scripts.configure import render_config
-        return render_config(profile['name'],Path(target['manifest_path']),output)
-    if profile['name']==UPSTREAM:
+        return render_config(profile['name'],Path(target['manifest_path']),output, **a_options(target))
+    if profile['build_flavor']=='upstream':
         raise ValueError('upstream requires a verified build manifest')
     if target.get('service_template'):
         value=tomllib.loads(Path(target['service_template']).read_text())
@@ -453,13 +453,6 @@ class CommandBackend(AgentEnvRuntime):
                 await self.command('upload',sid,bundle,'/opt/asb-input/replay.tar')
                 await self.command('exec',sid,'--','bash','-c','tar -C /probe/input -xf /opt/asb-input/replay.tar && rm /opt/asb-input/replay.tar')
             for command in workload.get('bootstrap',[]):await self.command('exec',sid,'--','bash','-c',command)
-            parameters=self.session.profile['damon_parameters']
-            if parameters:
-                if not self.session.profile['damon']:raise ValueError('DAMON parameters require DAMON backend')
-                for name,value in parameters.items():
-                    if name not in ('min_age','quota_ms','quota_sz','wmarks_high','wmarks_mid','wmarks_low'):raise ValueError('unsupported DAMON parameter')
-                    await self.command('exec',sid,'--','sh','-c','printf %s '+shlex.quote(str(int(value)))+' > /sys/module/damon_reclaim/parameters/'+name)
-                await self.command('exec',sid,'--','sh','-c','printf Y > /sys/module/damon_reclaim/parameters/commit_inputs')
             probe='''# ASB_CAPABILITIES
 import json
 from pathlib import Path
@@ -477,6 +470,8 @@ print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().
                 for key, (_, expected) in GUEST_LIMITS.items():
                     if capabilities.get(key) != expected:
                         raise ValueError(f'guest {key} differs from integrated bootstrap')
+            if self.session.target.get('manifest_path') and capabilities.get('has_damon_reclaim') is not True:
+                raise ValueError('guest lacks DAMON reclaim')
             enabled=capabilities['damon_enabled']
             if enabled!=('Y' if self.session.profile['damon'] else 'N'):raise ValueError('guest DAMON state mismatch')
             if (capabilities['kdamond_pid']>0)!=(enabled=='Y'):raise ValueError('guest DAMON worker state mismatch')
@@ -723,18 +718,21 @@ def merge_monitor(result, measurements):
 
 
 async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engine_factory=None):
-    if engine_factory is None and case['backend'] in IO_DIAGNOSTICS:
-        raise ValueError('OverlayBD I/O diagnostics require a build-bound v2 campaign')
-    profile=get_profile(case['backend'],ksm=case.get('ksm',target.get('ksm_policy','default')),
-                        damon=case.get('damon',target.get('damon_parameters') if case['backend']=='overlaybd-damon' else None))
+    if engine_factory is None:
+        profile=legacy_profile(case['backend'], case.get('ksm', target.get('ksm_policy','default')))
+    else:
+        options = a_options(target)
+        if any(k in case and case[k] is not v for k, v in options.items()):
+            raise ValueError('A settings differ from planned campaign')
+        profile=get_profile(case['backend'], **options)
     profile['env'].update(case.get('env',{}))
     if engine_factory is not None:
-        validate_profile(profile)
+        validate_profile(profile, target)
         target=resolve_target(case['backend'],target)
         target['persistent_shell']=True
         if case.get('build_id',target['build_id'])!=target['build_id']:
             raise ValueError('case build changed')
-        case=dict(case,monitor_profile=case.get('monitor_profile','light'))
+        case=dict(case,monitor_profile=case.get('monitor_profile','light'), **options)
     kernel=load_kernel_profile(target['kernel_profile']);output=Path(output);output.mkdir(parents=True,exist_ok=True)
     if (case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax') or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
         profile['env']['IDAX_FORK_TIMELINE']=str(output.resolve()/'fork-timeline.jsonl')
@@ -822,15 +820,13 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                                    guest_kernel=result['guest_kernel_release'] or 'unknown',
                                    envd=target['envd_version'] if backend.vm_evidence else 'unknown',
                                    durable_flush='unknown')
-                    for name in ('body_direct_io','free_page_reporting','vmm_cache','vmm_direct','broker'):
+                    for name in ('body_direct_io','lower_direct_io','upper_direct_io','free_page_reporting','vmm_cache','vmm_direct','broker'):
                         values={row[name] for row in backend.vm_evidence}
                         effective[name]=next(iter(values)) if len(values)==1 else 'unknown'
                     audits=prepared.get('flush_audits',[])
                     if confirmed_flush(prepared,session,effective['vmm_cache']):
                         effective['durable_flush']=True
                     if backend.vm_evidence:
-                        if profile['name'] == OVERLAYBD_RESIDENT:
-                            effective['resident_reads'] = True
                         effective['allow_internet_access']=False
                         effective['ksm']=any(row['ksm_merge_any']=='yes' for row in backend.ksm_states)
                         effective['damon']=any(row['damon_enabled']=='Y' for row in backend.capabilities)
@@ -870,6 +866,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             except Exception as exc:result.update(status='FAIL',probe_cleanup_error=repr(exc))
         result.update(preparation)
         if engine_factory is not None:
+            result.update({k:case[k] for k in A_DEFAULTS if k in case})
             result.update(case_id=case.get('case_id'),backend=case['backend'],build_id=target['build_id'],
                           storage=target['storage'],
                           host_id=case.get('host_id'),config_id=case.get('config_id'))

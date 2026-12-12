@@ -425,7 +425,7 @@ def test_cli_resume_checks_effective_config_before_provider_and_vm(tmp_path, mon
     from evaluation.rollout import matrix, runtime
 
     enables, measurements = [], []
-    target = dict(build_id="original")
+    target = dict(build_id="original", drop_host_caches=False)
     host = dict(hostname="collector", kernel="v1")
     def enable(provider):
         enables.append(provider.cfg["model"])
@@ -444,7 +444,7 @@ def test_cli_resume_checks_effective_config_before_provider_and_vm(tmp_path, mon
 
     monkeypatch.setattr(live_sample_rollouts, "REPO", tmp_path)
     monkeypatch.setattr(Provider, "enable_online", enable)
-    monkeypatch.setattr(runtime, "resolve_target", lambda backend, cfg: target)
+    monkeypatch.setattr(runtime, "resolve_target", lambda backend, cfg: dict(cfg, **target))
     monkeypatch.setattr(matrix, "host_identity", lambda: host.copy())
     monkeypatch.setitem(sys.modules, "evaluation_runtime", SimpleNamespace(run_case=run_case))
     monkeypatch.setattr(sys, "path", sys.path.copy())
@@ -455,6 +455,14 @@ def test_cli_resume_checks_effective_config_before_provider_and_vm(tmp_path, mon
     assert main([*args, "--pause-after-groups", "1"]) == 0
     with pytest.raises(SystemExit):
         main([*args, "--resume", "--output-guidance", "reproducible-v1"])
+    assert len(enables) == len(measurements) == 1
+    for option in (["--a-damon", "off"], ["--a-direct-io", "on"]):
+        with pytest.raises(SystemExit):
+            main([*args, "--resume", *option])
+    target["drop_host_caches"] = True
+    with pytest.raises(SystemExit):
+        main([*args, "--resume"])
+    target["drop_host_caches"] = False
     assert len(enables) == len(measurements) == 1
     target["build_id"] = "new"
     with pytest.raises(SystemExit):

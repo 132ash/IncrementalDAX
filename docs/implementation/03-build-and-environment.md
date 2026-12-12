@@ -9,18 +9,18 @@
 ### 核心版本基线
 | 组件 | 固定版本 / 提交 | 说明 |
 | :--- | :--- | :--- |
-| **Linux 内核（Guest & L1 Host）** | `6.19.9`（源码基线 `4a2b0ed2ac7a` + IDAX 补丁） | B/C 使用集成内核，A 使用上游 `6.1.175` guest |
+| **Linux 内核（Guest & L1 Host）** | `6.19.9`（源码基线 `4a2b0ed2ac7a` + IDAX 补丁） | A 使用上游 `6.1.175` guest，C 使用集成内核。B 仅替换为 C 的 guest 内核，暂缓测试 |
 | **Rust 工具链** | `1.94.0`，通过 rustup 选择 | 集成构建另需 `x86_64-unknown-linux-musl` target。工具链和 Cargo 缓存由本机提供 |
 | **QEMU（`idaxfs`）** | `8.2.2` | 承载 `incremental-dax` PCI 设备与嵌套 L1 宿主启动 |
 | **Firecracker（`IDAX_sandbox`）** | `1.15.1-patch-v1`（fork 提交 `90288c397d6d`） | musl release 静态构建，seccomp 保持开启 |
 | **AgentENV** | `0d9027e3c4e3acb1539ff12601372b622512bf55` | [源码和发行物锁](../../IDAX_sandbox/config/sources.lock.json) |
-| **Tools 盘（`IDAX_sandbox`）** | A 用上游 `0.1.0`，B/C 用 `0.1.0-idax.11`（定义于 `IDAX_sandbox/config/tools-version`） | 共用上游 `envd` 和静态 `busybox`，B/C 的静态 musl helper 放在只读盘顶层，详见[启动过程](../../IDAX_sandbox/docs/runbook.md#构建) |
+| **Tools 盘（`IDAX_sandbox`）** | A 和 B 用上游 `0.1.0`，C 用 `0.1.0-idax.12`（[版本文件](../../IDAX_sandbox/config/tools-version)） | 共用上游 `envd` 和静态 `busybox`，C 的静态 musl helper 放在只读盘顶层，详见[启动过程](../../IDAX_sandbox/docs/runbook.md#构建) |
 
 ### 宿主机系统依赖
 - 在 x86-64 Linux 上构建，使用 Python 3.11 或更高版本（需支持 `tarfile` 的 `data` 解包过滤器）。准备 `git`、`curl`、`ripgrep`、`binutils`、`util-linux`、`clang`、`gcc`、`make`、`pkg-config`、`musl-tools`、`libelf-dev`、`libssl-dev`、`flex`、`bison`、`cpio`、`e2fsprogs` 和 `zstd`。
 - 运行 VM 需要 `root` 或免密 `sudo -n`，以及 KVM、`ublk`、TUN、网络 namespace、`iptables` 和 cgroup v2。PFN 校准要求能读取 `pagemap`，持久性校验需要 `strace`。历史实验和镜像准备按需使用嵌套 KVM、`busybox-static`、`qemu-system-x86`、`qemu-utils`、`docker`、`jq` 和 `umoci`。
 
-A 的标准宿主部署与 KVM 扩展宿主对照应分开记录。C 需要 `KVM_IDAX_SOURCE`，可在已有扩展宿主或带补丁的嵌套 L1 上运行。B/C 同栈对照要求使用同一宿主。历史 L1 镜像步骤仅在需要嵌套实验时执行。
+A 的标准宿主部署与 KVM 扩展宿主对照应分开记录。C 需要 `KVM_IDAX_SOURCE`，可在已有扩展宿主或带补丁的嵌套 L1 上运行。历史 L1 镜像步骤仅在需要嵌套实验时执行。
 
 ---
 
@@ -95,13 +95,12 @@ bash IDAX_sandbox/scripts/build.sh --flavor all
 python3 IDAX_sandbox/scripts/build_manifest.py --flavor upstream --verify
 python3 IDAX_sandbox/scripts/build_manifest.py --flavor integrated --verify
 python3 IDAX_sandbox/scripts/configure.py --backend agentenv-upstream
-python3 IDAX_sandbox/scripts/configure.py --backend overlaybd-preserve
 python3 IDAX_sandbox/scripts/configure.py --backend idax-full
 ```
 
-单独构建可把 `all` 换成 `upstream` 或 `integrated`。解析本地和下载的归档前先校验[来源锁](../../IDAX_sandbox/config/sources.lock.json)中的 SHA-256。版本 2 的 `build-manifest.json` 把最终可执行文件、内核与 tools 盘摘要计入构建身份。`--verify` 只读复核全部产物，请在计时和控制缓存状态之前运行。启动时逐项核对设备、inode、大小、mtime 和 ctime。不要手工改写旧清单。升级请保留原工作树，用新检出重新构建，已冻结的真实采样只接受原 A 的构建与配置。
+单独构建可把 `all` 换成 `upstream` 或 `integrated`。解析本地和下载的归档前先校验[来源锁](../../IDAX_sandbox/config/sources.lock.json)中的 SHA-256。版本 2 的 `build-manifest.json` 把最终可执行文件、内核与 tools 盘摘要计入构建身份。`--verify` 只读复核全部产物，请在计时和控制缓存状态之前运行。启动时逐项核对设备、inode、大小、mtime 和 ctime。不要手工改写旧清单。升级请保留原工作树，用新检出重新构建，真实轨迹的参考复验须使用采样时 A 的构建与配置。
 
-每个后端生成独立配置与环境文件。主实验由[回放入口](../../evaluation/rollout/README.md)启动和清理，离线单测无需 registry。历史实验准备本地镜像时使用 `prepare-registry.sh` 和 `prepare-workload.sh`，原始工作负载盘须另行提供。
+以上命令为原版 AgentENV（A）和完整 IDAX（C）分别生成配置与环境文件。A 的下层直接读默认关闭，DAMON 默认开启。主实验由[回放入口](../../evaluation/rollout/README.md)启动和清理，离线单测无需 registry。历史实验准备本地镜像时使用 `prepare-registry.sh` 和 `prepare-workload.sh`，原始工作负载盘须另行提供。
 
 ### 3.2 二次开发时的增量重编速查
 下表用于集成栈开发调试。进入测量前运行 `bash IDAX_sandbox/scripts/build.sh --flavor integrated` 刷新构建清单。

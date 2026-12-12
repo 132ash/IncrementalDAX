@@ -6,7 +6,19 @@ import time
 
 # Historical ASB scripts run with scripts/ as their only import path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from evaluation.rollout.backends import ABLATIONS, FULL_ENV, KSM_SETTINGS, PROFILES, get_profile
+from evaluation.rollout.backends import IDAX, get_profile
+
+
+def legacy_profile(name, policy='default'):
+    """Keep the historical KSM suite separate from build-bound campaigns."""
+    profile = get_profile(IDAX)
+    if name == IDAX:
+        return profile
+    if name != 'overlaybd-ksm' or policy not in ('default', 'aggressive'):
+        raise ValueError('unknown legacy profile')
+    pages, delay = (100, 20) if policy == 'default' else (10000, 1)
+    return dict(profile, name=name, storage_mode='overlaybd', env={}, ksm=True, ksm_policy=policy,
+                ksm_settings=dict(pages_to_scan=pages, sleep_millisecs=delay))
 
 
 @contextmanager

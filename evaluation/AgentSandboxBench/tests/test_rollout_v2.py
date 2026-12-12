@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import json
+from itertools import product
 from pathlib import Path
 import sys
 import tempfile
@@ -8,10 +9,11 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parents[1] / "scripts")]
-from evaluation.rollout.backends import MAIN_BACKENDS, require_upstream
+from evaluation.rollout.backends import A_DEFAULTS, IDAX, MAIN_BACKENDS, UPSTREAM, require_upstream
 from evaluation.rollout.cache_control import load_control
 from evaluation.rollout.events import Recorder, TraceState, load_campaign, observation, wait_components
-from evaluation.rollout.matrix import campaign_cases, campaign_workload
+from evaluation.rollout.matrix import (campaign_cases, campaign_workload, target_identity,
+                                       validate_receipt, validate_sampling_target)
 from evaluation.rollout.replay import Replay, timing_plan, wait_ns
 from monitor_profiles import MonitorPolicy
 from run_evaluation_matrix import main
@@ -197,19 +199,64 @@ class V2Tests(unittest.IsolatedAsyncioTestCase):
             wait_ns(p, "scaled:-1")
 
     def test_mode_switch_and_balance(self):
-        for backend in MAIN_BACKENDS[1:]:
-            with self.assertRaises(ValueError):
-                require_upstream(backend)
+        with self.assertRaises(ValueError):
+            require_upstream(IDAX)
         cases = campaign_cases(self.meta, MAIN_BACKENDS, 6)
-        self.assertEqual(len({tuple(r["backend"] for r in cases[i:i+3]) for i in range(0,18,3)}), 6)
-        self.assertEqual(len(set(r["case_id"] for r in cases)), 18)
+        self.assertEqual([r["backend"] for r in cases], [UPSTREAM, IDAX, IDAX, UPSTREAM] * 3)
+        self.assertEqual(len({r["case_id"] for r in cases}), 12)
         cases2 = campaign_cases(self.meta, MAIN_BACKENDS, 6, host=dict(kernel="alternate"))
         self.assertNotEqual(cases[0]["case_id"], cases2[0]["case_id"])
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(main(["--campaign", str(SMOKE), "--output", tmp]), 0)
             plan = json.loads((Path(tmp)/"plan.json").read_text())
             self.assertEqual({r["backend"] for r in plan["cases"]}, set(MAIN_BACKENDS))
-            self.assertTrue(all(r["think_time"] == "recorded" for r in plan["cases"]))
+            for row in plan["cases"]:
+                self.assertEqual(row["think_time"], "recorded")
+                self.assertEqual({k: row[k] for k in A_DEFAULTS}, A_DEFAULTS)
+
+    def test_four_switch_combinations_separate_cases_but_keep_c_configuration(self):
+        configs = {name: set() for name in MAIN_BACKENDS}
+        case_ids = set()
+        with tempfile.TemporaryDirectory() as tmp:
+            for direct, damon in product(("off", "on"), repeat=2):
+                flags = dict(a_direct_io=direct == "on", a_damon=damon == "on")
+                self.assertEqual(main(["--campaign", str(SMOKE), "--output", tmp,
+                                       "--a-direct-io", direct, "--a-damon", damon]), 0)
+                cases = json.loads((Path(tmp)/"plan.json").read_text())["cases"]
+                self.assertEqual([r["backend"] for r in cases], list(MAIN_BACKENDS))
+                for row in cases:
+                    self.assertEqual({k: row[k] for k in flags}, flags)
+                    configs[row["backend"]].add(row["config_id"])
+                    case_ids.add(row["case_id"])
+                    for key in flags:
+                        wrong = dict(row, **{key: not flags[key]})
+                        with self.assertRaisesRegex(ValueError, key):
+                            validate_receipt(row, wrong)
+        self.assertEqual(len(case_ids), 8)
+        self.assertEqual(len(configs[UPSTREAM]), 4)
+        self.assertEqual(len(configs[IDAX]), 1)
+
+    def test_reference_is_bound_to_captured_a_settings(self):
+        flags = dict(a_direct_io=True, a_damon=False)
+        target = dict(build_id="pinned", tools_version="tools", **flags)
+        meta = dict(self.meta, build_id="pinned", sampling_a_settings=flags,
+                    sampling_config_id=target_identity(UPSTREAM, target, self.meta))
+        validate_sampling_target(meta, target, reference=True)
+        with self.assertRaisesRegex(ValueError, "cache policy"):
+            validate_sampling_target(dict(meta, sampling_cold=False),
+                                     dict(target, drop_host_caches=True), reference=True)
+        from evaluation.rollout.events import TraceState
+        for malformed in (None, {}, {"a_direct_io": 1, "a_damon": False}, dict(flags, unused=False)):
+            with self.assertRaises(ValueError):
+                TraceState(dict(meta, sampling_a_settings=malformed))
+        for key in flags:
+            changed = dict(target, **{key: not flags[key]})
+            validate_sampling_target(meta, changed, reference=False)
+            with self.assertRaisesRegex(ValueError, "switches"):
+                validate_sampling_target(meta, changed, reference=True)
+        for key in ("build_id", "tools_version"):
+            with self.assertRaises(ValueError):
+                validate_sampling_target(meta, dict(target, **{key: "other"}), reference=False)
 
     def test_milestones_by_branch(self):
         policy = MonitorPolicy(calibrate=lambda label: {})

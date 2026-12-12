@@ -17,6 +17,10 @@ from evaluation.rollout.matrix import campaign_cases, target_identity
 from evaluation.rollout.replay import Replay
 
 
+def io_receipt():
+    return dict(body_direct_io=False, effective=dict(lower_direct_io=False, upper_direct_io=False, damon=True))
+
+
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value))
@@ -32,6 +36,7 @@ class CaptureReportTests(unittest.TestCase):
         meta.update(strategy="cold-grpo", host_id="host")
         target = dict(build_id=meta["build_id"])
         meta["sampling_config_id"] = target_identity(UPSTREAM, target, meta)
+        meta["sampling_a_settings"] = dict(a_direct_io=False, a_damon=True)
         rec = Recorder(meta)
         terminals = []
         response = dict(exit_code=0, stdout="", stderr="")
@@ -59,13 +64,14 @@ class CaptureReportTests(unittest.TestCase):
              dict(status="PASS", campaign="frozen/campaign.json", samples=2, terminals=terminals, requests=4,
                   elapsed_ns=rec.now(), backend=UPSTREAM, config_id=meta["sampling_config_id"], host_id="host",
                   workload=meta["task_id"], build_id=meta["build_id"], branch_type=meta["strategy"],
-                  estimated_cost_usd=None, successes=1, verified_failures=1, unverified=0))
+                  estimated_cost_usd=None, successes=1, verified_failures=1, unverified=0,
+                  **meta["sampling_a_settings"], **io_receipt()))
         backend = AsyncMock()
         backend.create.side_effect = [1, 2]
         backend.exec.side_effect = lambda vm, step: dict(response, exit_code=int(vm == 2 and step["command"] == "verify"))
         result = asyncio.run(Replay(backend, (meta, events)).run({}))
         cases = campaign_cases(meta, [UPSTREAM], 1, targets={UPSTREAM: target}, host={"name": "host"}, verify=True)
-        result.update(cases[0], service_cleanup=dict(verified=True))
+        result.update(cases[0], service_cleanup=dict(verified=True), **io_receipt())
         self.attempt = dict(attempt=1, status="PASS", case=cases[0], result=result)
         self.state = dict(context=dict(campaign=meta), status="PASS", cases=cases, attempts=[self.attempt])
         save(self.matrix, self.state)
@@ -135,6 +141,16 @@ class CaptureReportTests(unittest.TestCase):
         self.assertEqual(b["first_difference"]["status"], "MISSING")
         self.assertIsNone(b["timing"]["allocation_to_retire"])
 
+    def test_reject_wrong_capture_or_replay_settings(self):
+        self.attempt["result"]["effective"]["damon"] = False
+        with self.assertRaisesRegex(ValueError, "readback"):
+            self.read()
+        self.attempt["result"]["effective"]["damon"] = True
+        path = self.root / "measurement-finished/result.json"
+        save(path, dict(json.loads(path.read_text()), a_direct_io=True))
+        with self.assertRaisesRegex(ValueError, "different capture A"):
+            self.read()
+
     def test_reject_mixed_evidence(self):
         self.attempt["result"]["events"][0]["group_id"] = "other"
         with self.assertRaisesRegex(ValueError, "foreign replay"):
@@ -183,7 +199,7 @@ class CaptureReportTests(unittest.TestCase):
         backend = AsyncMock()
         backend.exec.side_effect = lambda vm, step: dict(reply, stdout="PID 9\n") if step["command"] == "child" else reply
         result = asyncio.run(Replay(backend, (meta, events)).run({}))
-        result.update(case, service_cleanup=dict(verified=True))
+        result.update(case, service_cleanup=dict(verified=True), **io_receipt())
         attempt = dict(case=case, attempt=1, status=result["status"], result=result)
         data = compare_attempt(attempt, events, capture, "shell-v1")
         self.assertTrue(data["replay_equivalent"])

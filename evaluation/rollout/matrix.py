@@ -6,8 +6,9 @@ import platform
 from pathlib import Path
 import random
 
-from .backends import MAIN_BACKENDS, UPSTREAM, get_profile, require_upstream
+from .backends import A_DEFAULTS, MAIN_BACKENDS, UPSTREAM, a_options, get_profile, require_upstream
 from .cluster import ClusterReplay, load_mix
+from .comparison import policy_error
 from .events import check, identity, load_campaign
 from .replay import Replay, timing_plan, wait_ns
 
@@ -17,11 +18,18 @@ ROOT = Path(__file__).resolve().parents[2]
 def validate_receipt(case, result):
     """Verify the recorded identity before merging planner fields or skipping a case."""
     check(result.get("cache_control_id") == case.get("cache_control_id"), "different cache control")
+    if any(key in obj for key in A_DEFAULTS for obj in (case, result)):
+        for key in A_DEFAULTS:
+            check(type(case.get(key)) is bool and case[key] is result.get(key), "different A setting: " + key)
     if "storage" in case:
         check(result.get("storage") == case["storage"], "campaign receipt differs on storage")
     for key in ("case_id", "backend", "build_id", "config_id", "host_id", "events_sha256"):
         check(result.get(key) and result[key] == case[key], "campaign receipt differs on " + key)
     if result.get("status") == "PASS":
+        if any(k in case for k in A_DEFAULTS):
+            error = policy_error(result)
+            if error:
+                raise ValueError(error)
         counts = ("expected_rollouts", "completed_rollouts", "verified_rollouts", "successful_rollouts")
         check(all(type(result.get(k)) is int and result[k] >= 0 for k in counts),
               "missing terminal counts")
@@ -48,14 +56,14 @@ def host_identity():
 def target_identity(backend, target, meta):
     """Keep run IDs, registry credentials, cache directories and local mount points out."""
     keys = ("build_id", "build_flavor", "tools_version", "envd_version", "ksm_policy",
-            "cpu_frequency_settings", "damon_parameters")
+            "cpu_frequency_settings")
     effective = {key: target.get(key) for key in keys}
     # Preserve IDs for existing campaigns in the original directories. For
     # relocated measurements, bind the device and filesystem, not local paths.
     if not target.get("default_storage", True):
         effective["storage"] = target["storage"]
     image = target.get("images", {}).get(meta["task_id"], meta["image"])
-    return identity(dict(profile=get_profile(backend), target=effective, image=image,
+    return identity(dict(profile=get_profile(backend, **a_options(target)), target=effective, image=image,
                          resources=meta["resources"], cwd=meta.get("cwd", "/"),
                          env=meta.get("env", {}), network=meta.get("network", "offline"),
                          bootstrap=meta.get("bootstrap", []), uploads=meta.get("uploads", [])))
@@ -72,7 +80,8 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
         validate_cache_policy(meta.get("cache_policy", {}), require_commands=meta["source"] == "live_llm")
         check(meta["strategy"] == "cold-grpo" and meta.get("cache_policy", {}).get("deterministic") is True,
               "TVCache needs a declared deterministic cold group")
-    profiles = {b: get_profile(b) for b in backends}
+    settings = a_options((targets or {}).get(UPSTREAM, {}))
+    profiles = {b: get_profile(b, **settings) for b in backends}
     orders = [tuple(backends), tuple(reversed(backends))]
     if len(backends) == 3 and rounds > 1:
         # One balanced block covers all six positions, including carry-over pairs.
@@ -93,7 +102,7 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
     for i in range(rounds):
         for name in orders[i % len(orders)]:
             target = (targets or {}).get(name, {})
-            row = dict(backend=name, build_id=target.get("build_id"), build_flavor=profiles[name]["build_flavor"],
+            row = dict(**settings, backend=name, build_id=target.get("build_id"), build_flavor=profiles[name]["build_flavor"],
                        host_id=identity(host) if host else None, config_id=config_ids[name],
                        workload=",".join(tasks), workloads=tasks, rollout="cluster-mix" if mix else meta["strategy"],
                        round=i+1, think_time=wait, monitor_profile=monitor, cache=cache, verify=verify,
@@ -120,6 +129,23 @@ def campaign_workload(meta, cache=None):
         uploads = resolve_uploads(meta["uploads"], cache=cache)
     return dict(spec=spec, uploads=uploads, bootstrap=meta.get("bootstrap", []),
                 env=meta.get("env", {}), cwd=meta.get("cwd", "/"), input_digest=meta["events_sha256"])
+
+
+def validate_sampling_target(meta, target, *, reference):
+    """A sensitivity run may vary exactly the two switches, never the capture identity."""
+    check(target["build_id"] == meta["build_id"], "sampling build differs from replay A")
+    if reference and "sampling_cold" in meta:
+        check(target.get("drop_host_caches", False) is meta["sampling_cold"],
+              "reference cache policy differs from capture")
+    recorded = meta.get("sampling_a_settings")
+    if recorded is not None:
+        check(set(recorded) == set(A_DEFAULTS), "incomplete A settings in capture")
+        recorded = a_options(recorded)
+        if reference:
+            check(a_options(target) == recorded, "reference A switches differ from capture")
+    original = dict(target, **(recorded or {}))
+    check(meta.get("sampling_config_id") == target_identity(UPSTREAM, original, meta),
+          "effective sampling configuration differs from A")
 
 
 def run_campaign(args, execute_matrix, run_case, write_json):
@@ -149,26 +175,27 @@ def run_campaign(args, execute_matrix, run_case, write_json):
         check(args.memory_cap_gib > 0, "memory cap must be positive")
     targets = {}
     host = host_identity()
-    if args.execute or args.target:
-        from .runtime import resolve_target, storage_layout
-        target = {"idax_root": str(ROOT / "IDAX_sandbox"), "drop_host_caches": False}
-        if args.target:
-            target.update(json.loads(args.target.read_text()))
-        overrides = target.pop("backends", {})
-        for name in backends:
-            settings = {**target, **overrides.get(name, {})}
-            if args.execute:
-                targets[name] = resolve_target(name, settings)
-            elif "runtime_root" in settings or "image_cache_root" in settings:
-                targets[name] = storage_layout(name, settings)
-    if args.execute:
+    from .runtime import resolve_target, storage_layout
+    target = {"idax_root": str(ROOT / "IDAX_sandbox"), "drop_host_caches": False}
+    if args.target:
+        target.update(json.loads(args.target.read_text()))
+    overrides = target.pop("backends", {})
+    flags = a_options({**target, **overrides.get(UPSTREAM, {})}, args)
+    if UPSTREAM not in backends:
+        check(not (args.a_direct_io or args.a_damon), "A switches require agentenv-upstream")
+        flags = dict(A_DEFAULTS)
+    for name in backends:
+        settings = {**target, **overrides.get(name, {}), **flags}
+        if args.execute:
+            targets[name] = resolve_target(name, settings)
+        else:
+            targets[name] = dict(settings)
+            if "runtime_root" in settings or "image_cache_root" in settings:
+                targets[name].update(storage_layout(name, settings))
+    if args.execute and UPSTREAM in targets:
         for member, _ in campaigns:
-            if UPSTREAM in targets and member["source"] == "live_llm":
-                check(targets[UPSTREAM]["build_id"] == member["build_id"], "sampling build differs from replay A")
-                check(member.get("sampling_config_id") == target_identity(UPSTREAM, targets[UPSTREAM], member),
-                      "effective sampling configuration differs from A")
-        integrated = {t["build_id"] for name, t in targets.items() if name != UPSTREAM}
-        check(len(integrated) <= 1, "B/C require the same integrated build")
+            if member["source"] == "live_llm" or "sampling_config_id" in member:
+                validate_sampling_target(member, targets[UPSTREAM], reference=args.reference)
     expected = sum(e["kind"] == "TERMINAL" and e["payload"].get("sample", True)
                    for _, group in campaigns for e in group)
     cases = campaign_cases(meta, backends, rounds, wait=wait, monitor=monitor, targets=targets, host=host,
