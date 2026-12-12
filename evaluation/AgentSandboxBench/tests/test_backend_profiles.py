@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from backend_profiles import PROFILES, get_profile, ksm_lease, write_parameter
 from evaluation.rollout.backends import (IO_DIAGNOSTICS, MAIN_BACKENDS, OVERLAYBD_BUFFERED,
                                          OVERLAYBD_RESIDENT, require_upstream)
-from evaluation.rollout.runtime import checked_body_io, image_layers, resident_mappings, validate_profile
+from evaluation.rollout.runtime import body_io, checked_body_io, image_layers, resident_mappings, validate_profile
 
 
 class ProfileTests(unittest.TestCase):
@@ -54,6 +54,38 @@ class ProfileTests(unittest.TestCase):
             info = commit.stat()
             expected = (os.major(info.st_dev), os.minor(info.st_dev), info.st_ino)
             self.assertEqual(image_layers(session, work), {expected})
+
+    def test_restored_root_uses_managed_layer_and_ignores_ram_in_same_daemon(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)/'runtime'
+            work = output/'service/firecracker-work/child'
+            directory = work/'overlaybd'
+            directory.mkdir(parents=True)
+            alias = Path(tmp)/'short'
+            alias.symlink_to(output)
+            managed = alias/'service/snapshot-store/repository/managed-layers'
+            managed.mkdir(parents=True)
+            root, ram = (managed/('sha256_' + c*64 + '.overlaybd.commit') for c in 'ab')
+            for layer in (root, ram):
+                layer.touch(mode=0o444)
+            (directory/'image.json').write_text(json.dumps({'lowers': [{'file': str(root)}]}))
+            session = Mock(short_path=alias, output=output)
+            layers = image_layers(session, work)
+            self.assertEqual(len(layers), 1)
+            def mapping(path):
+                st = path.stat()
+                dev = f'{os.major(st.st_dev):x}:{os.minor(st.st_dev):x}'
+                return f'1000-2000 r--s 00000000 {dev} {st.st_ino} {path.resolve()}'
+            with self.assertRaisesRegex(ValueError, 'mapping'):
+                resident_mappings(mapping(ram), layers)
+            self.assertEqual(resident_mappings(mapping(root)+'\n'+mapping(ram), layers), 1)
+            with ram.open('rb'):
+                with self.assertRaisesRegex(ValueError, 'descriptors'):
+                    body_io(os.getpid(), work, layers)
+                with root.open('rb'):
+                    rows = body_io(os.getpid(), work, layers)
+                    self.assertEqual([r['file'] for r in rows], ['overlaybd.commit'])
+                    self.assertFalse(checked_body_io(rows, False))
 
     def test_buffered_diagnostic_only_changes_overlaybd_body_policy(self):
         from IDAX_sandbox.scripts import configure

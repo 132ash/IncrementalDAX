@@ -260,24 +260,46 @@ def observe_service(session):
     return seen
 
 
-def body_io(pid, work):
+def managed_layer(path):
+    return (path.parent.name == 'managed-layers' and
+            re.fullmatch(r'sha256_[a-f0-9]{64}\.overlaybd\.commit', path.name) is not None)
+
+
+def file_identity(info):
+    return os.major(info.st_dev), os.minor(info.st_dev), info.st_ino
+
+
+def body_io(pid, work, layers=None):
     """Read only flags of backing payloads. Index and RAM descriptors are separate."""
     proc = Path('/proc', str(pid))
     rows = []
+    observed = set()
     for fd in (proc/'fd').iterdir():
         try:
             path = Path(os.readlink(fd))
-            if path.name not in ('overlaybd.commit', 'base.data', 'upper.data'):
-                continue
-            if path.name == 'upper.data' and (not path.is_relative_to(work) or path.parent.name not in ('overlaybd', 'native')):
-                continue
-            if path.name == 'overlaybd.commit' and 'image-cache' not in path.parts:
+            name = path.name
+            layer = None
+            if name == 'upper.data':
+                if path.parent not in (work/'overlaybd', work/'native'):
+                    continue
+            elif layers is not None:
+                if name != 'overlaybd.commit' and not managed_layer(path):
+                    continue
+                layer = file_identity(fd.stat())
+                if layer not in layers:
+                    continue
+                name = 'overlaybd.commit'
+            elif name != 'base.data' and (name != 'overlaybd.commit' or 'image-cache' not in path.parts):
                 continue
             flags = next(line.split()[1] for line in (proc/'fdinfo'/fd.name).read_text().splitlines()
                          if line.startswith('flags:'))
-            rows.append(dict(pid=int(pid), file=path.name, direct=bool(int(flags, 8) & os.O_DIRECT)))
+            rows.append(dict(pid=int(pid), file=name, direct=bool(int(flags, 8) & os.O_DIRECT)))
+            if layer is not None:
+                observed.add(layer)
         except FileNotFoundError:
             continue
+    if layers is not None and (not layers or observed != layers):
+        raise ValueError('missing OverlayBD root layer descriptors')
     return rows
 
 
@@ -299,17 +321,19 @@ def image_layers(session, work):
     # '..' lexically there before resolving its symlink to the long work path.
     alias = session.short_path / directory.relative_to(session.output)
     cache = session.output / 'service/image-cache'
+    managed = session.output / 'service/snapshot-store/repository/managed-layers'
     layers = set()
     for entry in config['lowers']:
         path = Path(os.path.normpath(alias / entry.get('file', '')))
-        if path.name != 'overlaybd.commit':
+        if path.name != 'overlaybd.commit' and not managed_layer(path):
             continue
         path = path.resolve(strict=True)
-        if path.is_relative_to(cache):
-            info = path.stat()
-            if info.st_mode & 0o222:
-                raise ValueError('resident image layer is writable')
-            layers.add((os.major(info.st_dev), os.minor(info.st_dev), info.st_ino))
+        if not (path.is_relative_to(cache) or (path.parent == managed and managed_layer(path))):
+            raise ValueError('unexpected OverlayBD root layer location')
+        info = path.stat()
+        if info.st_mode & 0o222:
+            raise ValueError('resident image layer is writable')
+        layers.add(file_identity(info))
     return layers
 
 
@@ -317,9 +341,12 @@ def resident_mappings(maps, layers):
     """A daemon can serve several images. Count shared mappings of this root only."""
     count = 0
     for line in maps.splitlines():
-        if not line.endswith('/overlaybd.commit') or '/image-cache/' not in line:
+        if not line.endswith('overlaybd.commit'):
             continue
-        _, mode, _, device, inode, _ = line.split(maxsplit=5)
+        _, mode, _, device, inode, name = line.split(maxsplit=5)
+        path = Path(name)
+        if not managed_layer(path) and not (path.name == 'overlaybd.commit' and 'image-cache' in path.parts):
+            continue
         major, minor = device.split(':')
         if mode == 'r--s' and (int(major, 16), int(minor, 16), int(inode)) in layers:
             count += 1
@@ -380,18 +407,20 @@ def observe_vm(session, vm, fc, services, *, cold):
         if (work/'idax-config.json').exists() or not (work/'overlaybd').is_dir():
             raise ValueError('expected OverlayBD-backed user disk')
         storage_pid = services['uvm-ublk-daemon']['pid']
-    rows = body_io(storage_pid, work)
+    # The preparation service still owns writable commits. After sealing,
+    # distinguish actual root lowers from RAM snapshots in the same daemon.
+    layers = (image_layers(session, work)
+              if profile['name'] in IO_DIAGNOSTICS and session.purpose == 'eval' else None)
+    rows = body_io(storage_pid, work, layers)
     direct = checked_body_io(rows, profile['body_direct_io'])
     if profile['name'] in IO_DIAGNOSTICS and not any(r['file'] == 'upper.data' for r in rows):
         raise ValueError('missing active OverlayBD upper descriptor')
     evidence = {}
-    # During conversion commits are writable. seal_cache makes them eligible
-    # only after this separate preparation service has shut down.
-    if profile['name'] == OVERLAYBD_RESIDENT and session.purpose == 'eval':
+    if profile['name'] == OVERLAYBD_RESIDENT and layers is not None:
         # This attests eligibility, not a hit count. Never classify the
         # hybrid path as pure direct I/O from fd flags alone.
         mappings = (Path('/proc', str(storage_pid))/'maps').read_text()
-        evidence.update(resident_mappings=resident_mappings(mappings, image_layers(session, work)))
+        evidence.update(resident_mappings=resident_mappings(mappings, layers))
     return dict(pid=vm['pid'], storage_pid=storage_pid, device=str(device), backing=mode, broker=broker,
                 kernel=kernel or 'inherited', tools=str(tools), body_io_fds=rows, body_direct_io=direct,
                 vmm_direct=root.get('direct', 'unknown'), vmm_cache=root.get('cache_type','unknown'),
