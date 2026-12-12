@@ -7,19 +7,16 @@ are within-VM diagnostics, never independent rollout or task samples.
 import argparse
 import asyncio
 from functools import partial
-import json
-from pathlib import Path
 from statistics import median
 import sys
 from time import monotonic_ns
 
-from .backends import MAIN_BACKENDS, backend_options, diagnostic_args
-from .events import identity, load_campaign
-from .guest_shell import OUTPUT_LIMIT
+from .events import identity
 from .matrix import campaign_workload, host_identity, target_identity
-from .runtime import resolve_target
+from .runtime import load_asb_runtime
+from .vm.diagnostics import diagnostic_args, diagnostic_target, smoke_campaign
+from .vm.guest_shell import OUTPUT_LIMIT
 
-ROOT = Path(__file__).resolve().parents[2]
 # The formatting is a Bash builtin. No extra process or disk input is needed.
 PROBES = {'ping': (None, None), 'empty': ('', 0),
           'small': ("printf '%064d' 1", 64), 'large': ("printf '%065536d' 1", 65536)}
@@ -92,43 +89,39 @@ class Controls:
 
 
 async def main():
-    sys.path.insert(0, str(ROOT/'evaluation/AgentSandboxBench/scripts'))
-    from evaluation_runtime import run_case, write_json
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', type=Path)
-    parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--samples', type=int, default=32)
     parser.add_argument('--warmup', type=int, default=4)
-    parser.add_argument('--backends', default=','.join(MAIN_BACKENDS))
     parser.add_argument('--profiles', default='off,light,audit')
-    args = diagnostic_args(parser)
-    backends, profiles = args.backends.split(','), args.profiles.split(',')
+    args = diagnostic_args(parser, require_target=False)
+    backends, profiles = args.backends, args.profiles.split(',')
     if len(set(backends)) != len(backends):
         parser.error('expected distinct primary backends')
     if not set(profiles).issubset({'off','light','audit','calibrated'}) or len(set(profiles)) != len(profiles):
         parser.error('expected distinct observer profiles')
     if args.samples <= 0 or args.warmup < 0:
         parser.error('samples must be positive and warmup non-negative')
-    meta, _ = load_campaign(ROOT/'evaluation/workloads/campaigns/offline-smoke/campaign.json')
-    target = json.loads(args.target.read_text()) if args.target else {}
+    runner = load_asb_runtime()
+    meta = smoke_campaign()
     args.output.mkdir(parents=True, exist_ok=False)
     host = host_identity()
+    controls = partial(Controls, samples=args.samples, warmup=args.warmup)
     rows = []
     for index, profile in enumerate(profiles):
         shift = index % len(backends)
         for name in backends[shift:]+backends[:shift]:
-            current = resolve_target(name, {**backend_options(target, name, args), 'drop_host_caches': False})
+            current = diagnostic_target(args, name)
             case = dict(backend=name, monitor_profile=profile, build_id=current['build_id'],
                         host_id=identity(host), config_id=target_identity(name, current, meta))
             directory = args.output/f'{name}-{profile}'
-            result = await run_case(case, campaign_workload(meta), dict(mode='diagnostic'),
-                                    current, directory,
-                                    engine_factory=partial(Controls, samples=args.samples, warmup=args.warmup))
-            row = dict(case, **{k: result.get(k) for k in ('status','error','controls','elapsed_ns',
-                       'observer_elapsed_ns','controls_ns','startup_ns','service_cleanup')})
-            rows.append(row)
-            write_json(args.output/'summary.json', dict(scope='command-calibration', samples=args.samples,
-                       warmup=args.warmup, host=host, image=meta['image'], probes=PROBES, cases=rows))
+            result = await runner.run_case(case, campaign_workload(meta), dict(mode='diagnostic'),
+                                           current, directory, engine_factory=controls)
+            fields = ('status', 'error', 'controls', 'elapsed_ns', 'observer_elapsed_ns',
+                      'controls_ns', 'startup_ns', 'service_cleanup')
+            rows.append(dict(case, **{key: result.get(key) for key in fields}))
+            report = dict(scope='command-calibration', samples=args.samples, warmup=args.warmup,
+                          host=host, image=meta['image'], probes=PROBES, cases=rows)
+            runner.write_json(args.output/'summary.json', report)
             print(name, profile, result['status'], result.get('error',''), flush=True)
             if not result['service_cleanup']['verified']:
                 return 1

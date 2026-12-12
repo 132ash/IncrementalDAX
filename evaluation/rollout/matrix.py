@@ -6,11 +6,13 @@ import platform
 from pathlib import Path
 import random
 
-from .backends import A_DEFAULTS, MAIN_BACKENDS, UPSTREAM, a_options, get_profile, require_upstream
-from .cluster import ClusterReplay, load_mix
+from .backends import A_DEFAULTS, MAIN_BACKENDS, UPSTREAM, a_options, backend_options, get_profile, require_upstream
 from .comparison import policy_error
 from .events import check, identity, load_campaign
 from .replay import Replay, timing_plan, wait_ns
+from .replay.cache_control import load_control
+from .replay.cluster import ClusterReplay, load_mix
+from .replay.tvcache import validate_cache_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -76,7 +78,6 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
     wait_ns(dict(observed_wait_ns=0, attempts=[]), wait)
     if cache:
         check(mix is None, "TVCache is scoped to one cold campaign")
-        from .tvcache import validate_cache_policy
         validate_cache_policy(meta.get("cache_policy", {}), require_commands=meta["source"] == "live_llm")
         check(meta["strategy"] == "cold-grpo" and meta.get("cache_policy", {}).get("deterministic") is True,
               "TVCache needs a declared deterministic cold group")
@@ -148,6 +149,26 @@ def validate_sampling_target(meta, target, *, reference):
           "effective sampling configuration differs from A")
 
 
+def campaign_targets(args, backends):
+    """Bind all rows to the same A settings, even when planning without a build."""
+    from .runtime import resolve_target, storage_layout
+
+    target = {"idax_root": str(ROOT / "IDAX_sandbox"), "drop_host_caches": False}
+    if args.target:
+        target.update(json.loads(args.target.read_text()))
+    if UPSTREAM not in backends:
+        check(not (args.a_direct_io or args.a_damon), "A switches require agentenv-upstream")
+    options = {name: backend_options(target, name, args) for name in backends}
+    flags = a_options(options.get(UPSTREAM, {}))
+    for name, settings in options.items():
+        settings.update(flags)
+        if args.execute:
+            options[name] = resolve_target(name, settings)
+        elif "runtime_root" in settings or "image_cache_root" in settings:
+            settings.update(storage_layout(name, settings))
+    return options
+
+
 def run_campaign(args, execute_matrix, run_case, write_json):
     mix = load_mix(args.cluster_mix) if args.cluster_mix else None
     campaigns = mix.campaigns if mix else (load_campaign(args.campaign),)
@@ -168,30 +189,12 @@ def run_campaign(args, execute_matrix, run_case, write_json):
     control = None
     if args.tvcache_control:
         check(args.tvcache and not mix, "--tvcache-control requires --tvcache and one cold campaign")
-        from .cache_control import load_control
         control = load_control(args.tvcache_control, meta, events)
     rounds = 1 if args.rounds is None else args.rounds
     if args.memory_cap_gib is not None:
         check(args.memory_cap_gib > 0, "memory cap must be positive")
-    targets = {}
     host = host_identity()
-    from .runtime import resolve_target, storage_layout
-    target = {"idax_root": str(ROOT / "IDAX_sandbox"), "drop_host_caches": False}
-    if args.target:
-        target.update(json.loads(args.target.read_text()))
-    overrides = target.pop("backends", {})
-    flags = a_options({**target, **overrides.get(UPSTREAM, {})}, args)
-    if UPSTREAM not in backends:
-        check(not (args.a_direct_io or args.a_damon), "A switches require agentenv-upstream")
-        flags = dict(A_DEFAULTS)
-    for name in backends:
-        settings = {**target, **overrides.get(name, {}), **flags}
-        if args.execute:
-            targets[name] = resolve_target(name, settings)
-        else:
-            targets[name] = dict(settings)
-            if "runtime_root" in settings or "image_cache_root" in settings:
-                targets[name].update(storage_layout(name, settings))
+    targets = campaign_targets(args, backends)
     if args.execute and UPSTREAM in targets:
         for member, _ in campaigns:
             if member["source"] == "live_llm" or "sampling_config_id" in member:
@@ -218,9 +221,8 @@ def run_campaign(args, execute_matrix, run_case, write_json):
             return Replay(backend, campaigns[0], wait=wait, monitor=policy, verify=verify,
                           cache=args.tvcache, control=control)
         target = targets[case["backend"]]
-        result = await run_case(case, workloads[0], plan, target, directory,
-                                engine_factory=engine, memory_cap_gib=args.memory_cap_gib)
-        return result
+        return await run_case(case, workloads[0], plan, target, directory,
+                              engine_factory=engine, memory_cap_gib=args.memory_cap_gib)
 
     result = asyncio.run(execute_matrix(cases, args.output, runner, context=dict(host=host, campaign=context),
                                         resume=args.resume, retry_failed=args.retry_failed))

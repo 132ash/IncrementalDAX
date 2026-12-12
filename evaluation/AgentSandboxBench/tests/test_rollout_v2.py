@@ -10,7 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parents[1] / "scripts")]
 from evaluation.rollout.backends import A_DEFAULTS, IDAX, MAIN_BACKENDS, UPSTREAM, require_upstream
-from evaluation.rollout.cache_control import load_control
+from evaluation.rollout.replay.cache_control import load_control
 from evaluation.rollout.events import Recorder, TraceState, load_campaign, observation, wait_components
 from evaluation.rollout.matrix import (campaign_cases, campaign_workload, target_identity,
                                        validate_receipt, validate_sampling_target)

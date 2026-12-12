@@ -5,13 +5,13 @@ import json
 from pathlib import Path
 import sys
 
-from common import REPO, ROOT, read_json
+from common import ROOT, read_json
 from model_client import Decision
 from sampling import Sampler, budgets
 from evaluation.rollout.backends import a_options, add_a_arguments, backend_options, UPSTREAM
 from evaluation.rollout.events import identity, load_campaign
 from evaluation.rollout.matrix import campaign_workload, host_identity, target_identity
-from evaluation.rollout.runtime import resolve_target
+from evaluation.rollout.runtime import load_asb_runtime, resolve_target
 
 
 class FixedReplies:
@@ -48,8 +48,7 @@ class FixedReplies:
 
 
 async def record(args):
-    sys.path.insert(0, str(REPO / 'evaluation/AgentSandboxBench/scripts'))
-    from evaluation_runtime import run_case
+    run_case = load_asb_runtime().run_case
 
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     options = read_json(args.target) if args.target else {}

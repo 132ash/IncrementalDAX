@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from evaluation.AgentSandboxBench.tests.test_rollout_v2 import Backend, SMOKE
-from evaluation.rollout.cache_control import load_control
+from evaluation.rollout.replay.cache_control import load_control
 from evaluation.rollout.events import Recorder, load_campaign, observation
 from evaluation.rollout.replay import Replay
 

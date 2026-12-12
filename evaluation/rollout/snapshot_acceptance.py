@@ -5,17 +5,13 @@ Uses the same pinned input as offline-smoke. All state probes are diagnostic.
 """
 import argparse
 import asyncio
-import json
-from pathlib import Path
 import sys
 import time
 
-from .backends import GUEST_LIMITS, MAIN_BACKENDS, UPSTREAM, backend_options, diagnostic_args
-from .events import load_campaign
+from .backends import GUEST_LIMITS, MAIN_BACKENDS, UPSTREAM
 from .matrix import campaign_workload
-from .runtime import resolve_target
-
-ROOT = Path(__file__).resolve().parents[2]
+from .runtime import load_asb_runtime
+from .vm.diagnostics import diagnostic_args, diagnostic_target, smoke_campaign
 
 SETUP = r"""
 mkdir -p /tmp/probe && cd /tmp/probe &&
@@ -87,17 +83,18 @@ class Probe:
             raise AssertionError(f'{name}: {result!r}')
         self.checks.append(name)
 
+    async def check_guest(self, sid, prefix=''):
+        await self.check(sid, prefix + 'tools directory', TOOLS)
+        if self.vm.session.profile['build_flavor'] == 'integrated':
+            await self.check(sid, prefix + 'guest limits', LIMITS)
+        if self.vm.session.profile['storage_mode'] == 'idax':
+            await self.check(sid, prefix + 'native helper', HELPER)
+
     async def run(self, workload, plan):
         start = time.monotonic_ns()
-        native = self.vm.session.profile['storage_mode'] == 'idax'
-        integrated = self.vm.session.profile['build_flavor'] == 'integrated'
         try:
             parent = await self.vm.create(workload)
-            await self.check(parent, 'tools directory', TOOLS)
-            if integrated:
-                await self.check(parent, 'guest limits', LIMITS)
-            if native:
-                await self.check(parent, 'native helper', HELPER)
+            await self.check_guest(parent)
             await self.check(parent, 'setup', SETUP, '1\n')
             saved = await self.vm.snapshot(parent)
             await self.check(parent, 'continue', STEP + 'echo parent >private\n', 'two 2\n')
@@ -111,11 +108,7 @@ class Probe:
             descendant = await self.vm.snapshot(first)
             await self.vm.delete(first)
             grandchild = await self.vm.fork(descendant)
-            await self.check(grandchild, 'restored tools directory', TOOLS)
-            if integrated:
-                await self.check(grandchild, 'restored guest limits', LIMITS)
-            if native:
-                await self.check(grandchild, 'restored native helper', HELPER)
+            await self.check_guest(grandchild, 'restored ')
             await self.check(grandchild, 'grandchild', STEP + 'cat private\n', 'three 3\nfirst\n')
             await self.check(second, 'independent service', STEP + 'cat private\n', 'three 3\nsecond\n')
             timeout = await self.vm.exec(grandchild, dict(command='sleep 5', timeout=.1, persistent=True))
@@ -140,19 +133,13 @@ class Probe:
 
 
 async def main():
-    sys.path.insert(0, str(ROOT/'evaluation/AgentSandboxBench/scripts'))
-    from evaluation_runtime import run_case
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--backends', default=','.join((*MAIN_BACKENDS, UPSTREAM)))
-    args = diagnostic_args(parser)
-    target = json.loads(args.target.read_text())
-    meta, _ = load_campaign(ROOT/'evaluation/workloads/campaigns/offline-smoke/campaign.json')
-    for index, name in enumerate(args.backends.split(',')):
+    args = diagnostic_args(parser, backends=(*MAIN_BACKENDS, UPSTREAM))
+    run_case = load_asb_runtime().run_case
+    workload = campaign_workload(smoke_campaign())
+    for index, name in enumerate(args.backends):
         case = dict(backend=name, monitor_profile='light')
-        result = await run_case(case, campaign_workload(meta), dict(mode='diagnostic'),
-                                resolve_target(name, dict(backend_options(target, name, args), drop_host_caches=False)),
+        result = await run_case(case, workload, dict(mode='diagnostic'), diagnostic_target(args, name),
                                 args.output/f'{index:02d}-{name}', engine_factory=Probe)
         print(name, result['status'], result.get('error', result.get('checks')), flush=True)
         if result['status'] != 'PASS':

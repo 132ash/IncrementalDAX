@@ -64,7 +64,7 @@ def render_config(backend: str, manifest_path: Path, output: Path, *,
                                       gc=dict(enabled=True, interval_secs=1, min_age_secs=0))),
                 p2p=dict(enabled=False), observability=dict(enabled=False))
     if backend == UPSTREAM and a_direct_io:
-        from evaluation.rollout.upstream_io import install_launcher
+        from evaluation.rollout.vm.upstream_io import install_launcher
         output.mkdir(parents=True, exist_ok=True)
         install_launcher(config, output)
     return config

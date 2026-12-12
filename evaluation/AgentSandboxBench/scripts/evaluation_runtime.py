@@ -21,11 +21,11 @@ import urllib.request
 import uuid
 
 from backend_profiles import get_profile, ksm_lease, legacy_profile, parameter_lease
-from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, a_options
+from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, UPSTREAM, a_options
 from evaluation.rollout.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
-                                       observe_service, observe_vm, UPSTREAM)
-from evaluation.rollout.network import offline
-from evaluation.rollout.flush_audit import audit as audit_flush, confirmed as confirmed_flush
+                                       observe_service, observe_vm)
+from evaluation.rollout.vm.transport import offline
+from evaluation.rollout.vm.flush_audit import audit as audit_flush, confirmed as confirmed_flush
 from experiment_disk_guard import RESERVE_BYTES, writer_lock
 from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
 from kernel_capabilities import load_kernel_profile,verify_kernel_artifact,verify_census_helper

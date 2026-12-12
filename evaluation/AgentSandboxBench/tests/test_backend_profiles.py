@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from backend_profiles import get_profile, ksm_lease, legacy_profile, write_parameter
 from evaluation.rollout.backends import IDAX, MAIN_BACKENDS, UPSTREAM, a_options, require_upstream
-from evaluation.rollout.runtime import body_io, checked_body_io, image_layers, native_layers, service_environment, validate_profile
+from evaluation.rollout.runtime import service_environment, validate_profile
+from evaluation.rollout.vm.evidence import body_io, checked_body_io, image_layers, native_layers
 from prepared_image_cache import cache_key
 
 

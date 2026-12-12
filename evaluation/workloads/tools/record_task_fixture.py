@@ -5,14 +5,14 @@ import json
 from pathlib import Path
 import sys
 
-from common import REPO, ROOT, read_json
+from common import ROOT, read_json
 from live_sample_rollouts import metadata
 from record_offline_smoke import FixedReplies
 from sampling import Sampler, budgets
 from task_inputs import PUBLIC, admit
 from evaluation.rollout.backends import a_options, add_a_arguments, backend_options, UPSTREAM
 from evaluation.rollout.matrix import target_identity
-from evaluation.rollout.runtime import resolve_target
+from evaluation.rollout.runtime import load_asb_runtime, resolve_target
 
 HF = "hf-model-inference"
 C4 = "reshard-c4-data"
@@ -168,8 +168,7 @@ class FixtureSampler(Sampler):
 
 
 async def record(args):
-    sys.path.insert(0, str(REPO / "evaluation/AgentSandboxBench/scripts"))
-    from evaluation_runtime import run_case
+    run_case = load_asb_runtime().run_case
 
     strategy = STRATEGY[args.task]
     contract = admit(ROOT / "tasks" / args.task, strategy, args.asset_cache)

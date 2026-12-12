@@ -44,17 +44,6 @@ def a_options(target, args=None):
     return values
 
 
-def diagnostic_args(parser):
-    add_a_arguments(parser)
-    args = parser.parse_args()
-    selected = args.backends.split(',')
-    if not set(selected).issubset(MAIN_BACKENDS):
-        parser.error('expected agentenv-upstream or idax-full')
-    if (args.a_direct_io or args.a_damon) and UPSTREAM not in selected:
-        parser.error('A switches require agentenv-upstream')
-    return args
-
-
 def backend_options(target, name, args):
     """Apply per-backend JSON overrides first, then explicit CLI switches."""
     options = dict(target)

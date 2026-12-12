@@ -1,22 +1,20 @@
 """Opt-in native fault injection. Simulate the disk reserve while a guest is live."""
 import argparse
 import asyncio
-import json
 from pathlib import Path
 import shutil
 import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from evaluation_runtime import RESERVE_BYTES, run_case
-from evaluation.rollout.backends import MAIN_BACKENDS, backend_options, diagnostic_args
-from evaluation.rollout.events import load_campaign
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from evaluation.rollout.matrix import campaign_workload
-from evaluation.rollout.runtime import resolve_target
+from evaluation.rollout.runtime import load_asb_runtime
+from evaluation.rollout.vm.diagnostics import diagnostic_args, diagnostic_target, smoke_campaign
 
 
 async def exercise(name, target, workload, output):
+    runner = load_asb_runtime()
     fired = asyncio.Event()
     disk_usage = shutil.disk_usage
 
@@ -39,13 +37,12 @@ async def exercise(name, target, workload, output):
 
     def controlled_space(path):
         if fired.is_set():
-            return SimpleNamespace(free=RESERVE_BYTES-1)
+            return SimpleNamespace(free=runner.RESERVE_BYTES-1)
         return disk_usage(path)
 
-    target = resolve_target(name, dict(target, drop_host_caches=False))
     with patch('evaluation_runtime.shutil.disk_usage', controlled_space):
-        row = await run_case(dict(backend=name), workload, dict(mode='diagnostic'), target,
-                             output, engine_factory=Probe)
+        row = await runner.run_case(dict(backend=name), workload, dict(mode='diagnostic'),
+                                    target, output, engine_factory=Probe)
     if (not fired.is_set() or row['status'] != 'FAIL' or
             'reserve reached during rollout' not in row.get('error','') or
             not row['service_cleanup']['verified'] or not row['service_cleanup']['credentials_removed']):
@@ -55,14 +52,10 @@ async def exercise(name, target, workload, output):
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--backends', default=','.join(MAIN_BACKENDS))
     args = diagnostic_args(parser)
-    target = json.loads(args.target.read_text())
-    meta, _ = load_campaign(Path(__file__).resolve().parents[2]/'workloads/campaigns/offline-smoke/campaign.json')
-    for name in args.backends.split(','):
-        await exercise(name, backend_options(target, name, args), campaign_workload(meta), args.output/name)
+    workload = campaign_workload(smoke_campaign())
+    for name in args.backends:
+        await exercise(name, diagnostic_target(args, name), workload, args.output/name)
 
 
 if __name__ == '__main__':

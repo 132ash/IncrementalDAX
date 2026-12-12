@@ -10,7 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parents[1] / "scripts")]
-from evaluation.rollout.cluster import ClusterReplay, load_mix
+from evaluation.rollout.replay.cluster import ClusterReplay, load_mix
 from evaluation.rollout.events import Recorder, load_campaign, observation
 from evaluation.rollout.matrix import campaign_workload
 from run_evaluation_matrix import main

@@ -1,4 +1,4 @@
-"""Reconnectable AgentENV proxy client for the in-VM command controller."""
+"""AgentENV loopback client for network isolation and persistent Bash."""
 import asyncio
 import base64
 from dataclasses import dataclass, field
@@ -12,6 +12,33 @@ from urllib.parse import urlsplit
 from .guest_shell import MAX_REQUEST
 
 
+def _service_port(url):
+    address = urlsplit(url)
+    if address.scheme != 'http' or address.hostname != '127.0.0.1' or not address.port:
+        raise ValueError('expected an owned local AgentENV service')
+    return address.port
+
+
+def offline(session, sid):
+    """Apply AgentENV's outbound policy before bootstrap or replayed commands."""
+    connection = http.client.HTTPConnection('127.0.0.1', _service_port(session.url), timeout=10)
+    headers = {"X-API-Key": session.env["AENV_API_KEY"], "Content-Type": "application/json"}
+    path = "/sandboxes/" + sid
+    try:
+        connection.request("PUT", path + "/network", b'{"allow_internet_access":false}', headers)
+        response = connection.getresponse()
+        response.read()
+        if response.status != 204:
+            raise RuntimeError(f"AgentENV rejected offline policy ({response.status})")
+        connection.request("GET", path, headers=headers)
+        response = connection.getresponse()
+        detail = json.loads(response.read())
+        if response.status != 200 or detail.get("allowInternetAccess") is not False:
+            raise RuntimeError("AgentENV did not confirm offline policy")
+    finally:
+        connection.close()
+
+
 @dataclass(frozen=True)
 class Endpoint:
     port: int
@@ -23,10 +50,7 @@ class ShellTransport:
     """No implicit retries after a command has possibly started."""
 
     def __init__(self, url):
-        address = urlsplit(url)
-        if address.scheme != 'http' or address.hostname != '127.0.0.1' or not address.port:
-            raise ValueError('expected an owned local AgentENV service')
-        self.port = address.port
+        self.port = _service_port(url)
         self.endpoints = {}
         self.snapshots = {}
         self.locks = {}

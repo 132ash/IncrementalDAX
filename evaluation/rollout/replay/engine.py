@@ -2,12 +2,13 @@
 import asyncio
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
-from graphlib import TopologicalSorter
 import time
 import uuid
 
-from .events import check, feedback, identity, observation, semantic_evidence, wait_components
-from .cache_control import decision_fields
+from ..events import check, feedback, identity, observation, semantic_evidence, wait_components
+from .cache_control import controlled_schedule, decision_fields
+from .errors import Divergence
+from .tvcache import ToolCache
 
 
 class Clock:
@@ -35,21 +36,17 @@ def wait_ns(payload, mode):
         raise ValueError("expected recorded, zero, request-only, scaled:N or fixed:seconds") from exc
 
 
-def timing_plan(events, mode="recorded"):
+def timing_plan(events, mode="recorded", *, gate_ns=0, arrival_offset_ns=0):
     """Ideal lower bound, excluding physical work and admission contention."""
     finish, total = {}, 0
     for e in events:
         duration = wait_ns(e["payload"], mode) if e["kind"] == "MODEL_WAIT" else 0
         total += duration
-        ready = max((finish[dep] for dep in e["after"]), default=0)
+        ready = max((finish[dep] for dep in e["after"]), default=gate_ns)
         if e["kind"] == "ARRIVE":
-            ready = max(ready, e["payload"]["arrival_ns"])
+            ready = max(ready, arrival_offset_ns + e["payload"]["arrival_ns"])
         finish[e["event_id"]] = ready + duration
     return dict(wait_ns=total, critical_path_ns=max(finish.values(), default=0))
-
-
-class Divergence(Exception):
-    pass
 
 
 class Replay:
@@ -66,19 +63,8 @@ class Replay:
         self.schedule = self.events
         if control is not None:
             check(cache, "frozen cache decisions require TVCache")
-            graph, ordered = TopologicalSorter(), {}
-            for event in self.events:
-                eid = event["event_id"]
-                decision = control.get(eid, {})
-                sources = [decision[k] for k in ("hit_source", "restore_source") if k in decision]
-                after = list(dict.fromkeys([*event["after"], *sources]))
-                graph.add(eid, *after)
-                ordered[eid] = dict(event, after=after)
-            self.schedule = [ordered[eid] for eid in graph.static_order()]
-        self.cache = None
-        if cache:
-            from .tvcache import ToolCache
-            self.cache = ToolCache(self)
+            self.schedule = controlled_schedule(self.events, control)
+        self.cache = ToolCache(self) if cache else None
         self.tools = []
         self.birth = {}
         self.snapshot_birth = {}

@@ -11,7 +11,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from evaluation_runtime import ServiceSession
 from evaluation.rollout.backends import MAIN_BACKENDS, UPSTREAM, get_profile
-from evaluation.rollout.guest_shell import PersistentBash
+from evaluation.rollout.vm.guest_shell import PersistentBash
+from evaluation.rollout.vm.transport import ShellTransport, offline
 from evaluation.rollout.runtime import AgentEnvRuntime, service_environment, validate_profile
 from prepared_image_cache import cache_key
 
@@ -22,6 +23,15 @@ class ShellTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.shell = PersistentBash(tmp.name, dict(PATH='/usr/bin:/bin', LC_ALL='C.UTF-8'))
         self.addCleanup(self.shell.close)
+
+    def test_controller_and_network_policy_reject_nonlocal_urls_before_connect(self):
+        for url in ('http://example.invalid:8000', 'https://127.0.0.1:8000', 'http://127.0.0.1'):
+            with self.subTest(url=url), patch('http.client.HTTPConnection') as connect:
+                with self.assertRaises(ValueError):
+                    ShellTransport(url)
+                with self.assertRaises(ValueError):
+                    offline(SimpleNamespace(url=url), 'unused')
+                connect.assert_not_called()
 
     def test_command_bytes_state_and_private_control(self):
         result = self.shell.run("""mkdir state && cd state && value=preserved
@@ -139,7 +149,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(set(keys)), len(MAIN_BACKENDS))
 
     def test_audit_accepts_only_successful_sync_of_owned_backing(self):
-        from evaluation.rollout.flush_audit import successful_syncs
+        from evaluation.rollout.vm.flush_audit import successful_syncs
         records = ['fsync(8</tmp/foreign/upper.index>) = 0',
                    'fsync(9</tmp/owned/upper.index>) = -1 EIO',
                    'fsync(10</tmp/owned/upper.data>) = 0',

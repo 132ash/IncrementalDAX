@@ -2,9 +2,26 @@
 
 默认运行 A、C 两个后端。真实采样与参考复验只使用 A。B 仅替换 guest 内核，暂缓测试。参见[设计与评测范围](../../IDAX_sandbox/improvements/evaluation_setup/evaluation_setup_plan.md)和[历史实测](../../IDAX_sandbox/improvements/evaluation_setup/report.md)。
 
-[离线夹具](../workloads/campaigns/offline-smoke/campaign.json)有一个父分支和两个孩子。父分支在同一回复中改变目录、设置变量并打开文件，保留读取位置。两个子 VM 分别从原生快照恢复。验证器检查变量、文件偏移和写入隔离。夹具没有调用模型，不能用于估计论文中的收益。
+## 入口与目录
+
+从仓库根执行下列命令，追加 `--help` 查看参数。回放与诊断都不调用模型。
+
+| 用途 | 入口 |
+| --- | --- |
+| 规划、参考复验、批量回放 | [run_evaluation_matrix.py](../AgentSandboxBench/scripts/run_evaluation_matrix.py) |
+| 对比采样和回放，定位首个偏离 | `python3 -m evaluation.rollout.capture_report` |
+| 检查快照、隔离、恢复与取消 | `python3 -m evaluation.rollout.snapshot_acceptance` |
+| 测量持久 Bash、代理及观测开销 | `python3 -m evaluation.rollout.overhead` |
+| 审计回执、导出配对结果 | [export_paper_artifacts.py](../AgentSandboxBench/scripts/export_paper_artifacts.py) |
+
+- [backends.py](backends.py) 定义 A/B/C 和开关。[matrix.py](matrix.py) 构造运行计划，[comparison.py](comparison.py) 配对结果。
+- [events.py](events.py) 读写并校验[冻结轨迹](trace.schema.json)。[feedback_policy.py](feedback_policy.py) 定义反馈比对规则。
+- [replay/](replay/) 负责[单组回放](replay/engine.py)、[混合组调度](replay/cluster.py)、[TVCache](replay/tvcache.py) 和[缓存对照](replay/cache_control.py)。
+- [runtime.py](runtime.py) 管理 VM 与快照句柄。[vm/](vm/) 包含运行配置、宿主通信、guest 控制器、I/O 核验与诊断参数。
 
 ## 先在无密钥环境检查
+
+[离线夹具](../workloads/campaigns/offline-smoke/campaign.json)包含一个父分支和两个孩子。两个孩子从同一快照恢复，检查目录、变量、文件读取位置及写入隔离。此夹具只验证执行与观测流程。
 
 在仓库根使用 Python 3.11 或更高版本。矩阵默认只规划。离线测试需要 NumPy、Matplotlib 和[采样器依赖](../workloads/requirements.txt)。
 
@@ -80,7 +97,7 @@ sudo -n /usr/bin/python3 "$matrix" --campaign "$campaign" --target "$target" \
   --a-direct-io on --a-damon off --execute --output evaluation/.artifacts/direct-01
 ```
 
-A 的服务启动时会重建全局配置。[启动脚本](upstream_io.py)在原版 ublk 守护进程加载之前切换根盘下层读模式，保留上游二进制。检查结果中的 `effective.lower_direct_io`、`effective.upper_direct_io` 和 `effective.damon`。A 即使开启下层直接读，`body_direct_io` 仍为 `false`。该开关也不改变 VMM 的缓存模式或持久化语义。
+A 的服务启动时会重建全局配置。[启动脚本](vm/upstream_io.py)在原版 ublk 守护进程加载之前切换根盘下层读模式，保留上游二进制。检查结果中的 `effective.lower_direct_io`、`effective.upper_direct_io` 和 `effective.damon`。A 即使开启下层直接读，`body_direct_io` 仍为 `false`。该开关也不改变 VMM 的缓存模式或持久化语义。
 
 C 使用正文直接 I/O 和 Writeback，核对持久 FLUSH，关闭 DAMON。集成 tools 对两个 virtio 盘设置 128 KiB 预读，并设置 `vm.percpu_pagelist_high_fraction=128`。实测值见 `guest_capabilities`。
 
@@ -100,7 +117,7 @@ sudo -n /usr/bin/python3 evaluation/AgentSandboxBench/tests/native_disk_failure.
   --target "$target" --output evaluation/.artifacts/disk-guard-01
 ```
 
-开销测试分别量 ping、空命令、64 B 和 64 KiB 输出。每组默认预热 4 次，每项记录 32 个观测值。磁盘测试在已有 VM 和快照的情况下模拟剩余空间跌破保留值，命令成功表示中断和回收都符合预期。
+快照、开销和磁盘不足检查共用[诊断参数](vm/diagnostics.py)，始终保留宿主页缓存。开销测试分别测量 ping、空命令、64 B 和 64 KiB 输出。每组默认预热 4 次，每项记录 32 个观测值。磁盘测试在已有 VM 和快照的情况下模拟剩余空间跌破保留值，命令成功表示中断和回收都符合预期。
 
 ## 混合组与缓存对照
 

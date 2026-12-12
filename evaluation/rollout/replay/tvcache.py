@@ -1,6 +1,8 @@
 """Online per-group cache for explicitly replay-safe cold trajectories."""
 from collections import Counter, OrderedDict, defaultdict
-from .events import check, observation
+
+from ..events import check, observation
+from .errors import Divergence
 
 
 def validate_cache_policy(policy, *, require_commands=True):
@@ -21,13 +23,16 @@ def validate_cache_policy(policy, *, require_commands=True):
     return policy
 
 
+def _command_key(payload):
+    return payload["command"], payload.get("timeout", 180)
+
+
 class ToolCache:
     """Never inspect the next event. Prefix keys include committed turn boundaries."""
     def __init__(self, replay):
-        policy = replay.meta.get("cache_policy", {})
-        check(replay.meta["strategy"] == "cold-grpo" and policy.get("deterministic") is True,
-              "TVCache requires a declared deterministic cold group")
-        validate_cache_policy(policy, require_commands=replay.meta.get("source") == "live_llm")
+        check(replay.meta["strategy"] == "cold-grpo", "TVCache requires a cold group")
+        policy = validate_cache_policy(replay.meta.get("cache_policy", {}),
+                                       require_commands=replay.meta.get("source") == "live_llm")
         self.allowed = frozenset(policy["allowed_commands"]) if "allowed_commands" in policy else None
         self.bypass = set()
         self.engine = replay
@@ -58,8 +63,7 @@ class ToolCache:
                                               start_ns=self.saved_at.pop(key), end_ns=self.engine.elapsed()))
 
     def prefix(self, key):
-        return (key[0], tuple(None if entry is None else (entry[0]["command"], entry[0].get("timeout", 180))
-                              for entry in self.paths[key]))
+        return (key[0], tuple(None if entry is None else _command_key(entry[0]) for entry in self.paths[key]))
 
     async def materialize(self, key, row):
         path = self.paths[key]
@@ -95,7 +99,6 @@ class ToolCache:
                 self.stats["redo"] += 1
                 row.setdefault("redo_sources", []).append(source)
                 if observation(actual) != observation(previous):
-                    from .replay import Divergence
                     raise Divergence("cache reconstruction changed feedback")
         self.applied[key] = len(path)
 
@@ -111,7 +114,7 @@ class ToolCache:
             self.stats["bypasses"] += 1
             return await self.engine.command(key, p)
         group, prefix = self.prefix(key)
-        lookup = (group, prefix + ((p["command"], p.get("timeout", 180)),))
+        lookup = (group, prefix + (_command_key(p),))
         decision = self.decision(row)
         row["cache_hit"] = lookup in self.outputs if decision is None else decision["cache_hit"]
         if row["cache_hit"]:

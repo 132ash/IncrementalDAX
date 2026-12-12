@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from evaluation.rollout.upstream_io import install_launcher, verify_daemon
+from evaluation.rollout.vm.upstream_io import install_launcher, verify_daemon
 
 
 class UpstreamIOTests(unittest.TestCase):

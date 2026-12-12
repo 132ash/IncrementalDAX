@@ -1,9 +1,9 @@
-"""Extract an offline TVCache control from a completed online replay."""
+"""Validate and schedule frozen TVCache decisions from a completed replay."""
 from graphlib import CycleError, TopologicalSorter
 import json
 from pathlib import Path
 
-from .events import check, identifier
+from ..events import check, identifier
 
 DECISION_FIELDS = ("cache_hit", "cache_bypass", "hit_source", "restore_source", "redo_sources", "captured")
 _ALLOWED = {
@@ -18,11 +18,21 @@ def decision_fields(row):
     return {key: row[key] for key in DECISION_FIELDS if key in row}
 
 
-def _validate_links(events, decisions):
-    # A concurrent sibling can finish first despite having a larger trace sequence.
-    # Check the combined DAG instead of imposing the source campaign's row order.
-    graph = TopologicalSorter({eid: e["after"] for eid, e in events.items()})
+def _dependencies(event, decisions):
+    # A concurrent sibling may finish first despite a larger trace sequence.
+    decision = decisions.get(event["event_id"], {})
+    sources = [decision[k] for k in ("hit_source", "restore_source") if k in decision]
+    return list(dict.fromkeys([*event["after"], *sources]))
 
+
+def controlled_schedule(events, decisions):
+    """Order replay by both causal and cache dependencies without changing the trace."""
+    ordered = {e["event_id"]: dict(e, after=_dependencies(e, decisions)) for e in events}
+    graph = TopologicalSorter({eid: e["after"] for eid, e in ordered.items()})
+    return [ordered[eid] for eid in graph.static_order()]
+
+
+def _validate_links(events, decisions):
     def source(ref, event, kind):
         check(isinstance(ref, str) and ref in events and events[ref]["kind"] == kind
               and events[ref]["group_id"] == event["group_id"], "expected same-group " + kind + " source")
@@ -35,18 +45,16 @@ def _validate_links(events, decisions):
             miss = source(ref, event, "TOOL")
             check(miss["cache_hit"] is False and not miss.get("cache_bypass"),
                   "hit_source must refer to an executed cache miss")
-            graph.add(eid, ref)
         if "restore_source" in d:
             ref = d["restore_source"]
             check(source(ref, event, "TURN_END").get("captured") is True,
                   "restore_source must refer to a captured turn")
-            graph.add(eid, ref)
         if "redo_sources" in d:
             check(isinstance(d["redo_sources"], list), "redo_sources must be a list")
             for ref in d["redo_sources"]:
                 source(ref, event, "TOOL")
     try:
-        graph.prepare()
+        TopologicalSorter({eid: _dependencies(e, decisions) for eid, e in events.items()}).prepare()
     except CycleError as exc:
         raise ValueError("cyclic cache control dependencies") from exc
 

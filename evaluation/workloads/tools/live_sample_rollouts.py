@@ -19,7 +19,7 @@ from sampling import DEFAULTS, Sampler, budgets
 from task_inputs import PUBLIC, admit, gaps
 from evaluation.rollout.backends import a_options, add_a_arguments, backend_options, UPSTREAM, require_upstream
 from evaluation.rollout.events import identity
-from evaluation.rollout.tvcache import validate_cache_policy
+from evaluation.rollout.replay.tvcache import validate_cache_policy
 from evaluation.rollout.feedback_policy import POLICIES
 
 
@@ -44,10 +44,9 @@ def metadata(campaign, strategy, limits, cfg, task, build_id, *, output_guidance
 
 async def collect(args, task, campaign, limits, cfg):
     provider = Provider(cfg, limits)
-    from evaluation.rollout.runtime import resolve_target
+    from evaluation.rollout.runtime import load_asb_runtime, resolve_target
     from evaluation.rollout.matrix import target_identity
-    sys.path.insert(0, str(REPO / "evaluation/AgentSandboxBench/scripts"))
-    from evaluation_runtime import run_case
+    run_case = load_asb_runtime().run_case
     options = read_json(args.target) if args.target else {}
     target = resolve_target(UPSTREAM, backend_options(options, UPSTREAM, args))
     meta = metadata(campaign, args.strategy, limits, cfg, task, target["build_id"],

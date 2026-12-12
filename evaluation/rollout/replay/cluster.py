@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 import uuid
 
-from .events import canonical, check, identifier, identity, load_campaign, number
-from .replay import Clock, Replay, wait_ns
+from ..events import canonical, check, identifier, identity, load_campaign, number
+from .engine import Clock, Replay, timing_plan
 
 
 def _beam_width(events):
@@ -95,15 +95,9 @@ class Mix:
         total, released = 0, []
         for g in self.groups:
             gate = max((released[i] for i in g.predecessors.values()), default=0)
-            finish = {}
-            for e in g.events:
-                ready = max((finish.get(d, gate) for d in e["after"]), default=gate)
-                if e["kind"] == "ARRIVE":
-                    ready = max(ready, gate, g.arrival_ns + e["payload"]["arrival_ns"] - g.first_ns)
-                duration = wait_ns(e["payload"], wait) if e["kind"] == "MODEL_WAIT" else 0
-                finish[e["event_id"]] = ready + duration
-                total += duration
-            released.append(max(finish.values()))
+            plan = timing_plan(g.local_dag(), wait, gate_ns=gate, arrival_offset_ns=g.arrival_ns - g.first_ns)
+            total += plan["wait_ns"]
+            released.append(plan["critical_path_ns"])
         return dict(wait_ns=total, critical_path_ns=max(released))
 
     def plan(self, workloads):

@@ -1,4 +1,5 @@
 """Mount selection, evidence and reserve checks without a service or a VM."""
+import argparse
 import asyncio
 from contextlib import nullcontext
 import json
@@ -16,6 +17,7 @@ from evaluation.rollout.comparison import mismatch
 from evaluation.rollout.events import load_campaign
 from evaluation.rollout.matrix import campaign_cases, campaign_workload, target_identity, validate_receipt
 from evaluation.rollout.runtime import resolve_target, storage_layout
+from evaluation.rollout.vm.diagnostics import diagnostic_args, diagnostic_target, smoke_campaign
 from evaluation.AgentSandboxBench.tests.test_campaign_comparison import sample
 import evaluation_runtime as runtime
 from run_evaluation_matrix import main
@@ -32,6 +34,22 @@ class StorageTests(unittest.IsolatedAsyncioTestCase):
         self.meta, _ = load_campaign(SMOKE)
         self.target = dict(idax_root=str(self.root), runtime_root=str(self.root / "runs"),
                            image_cache_root=str(self.root / "prepared"))
+
+    def test_vm_diagnostics_use_offline_fixture_and_never_drop_host_caches(self):
+        self.assertEqual(smoke_campaign(), self.meta)
+        target = self.root / "target.json"
+        target.write_text(json.dumps(dict(drop_host_caches=True, a_direct_io=False,
+                                          backends={A: dict(a_direct_io=True), C: dict(drop_host_caches=True)})))
+        options = ["--target", str(target), "--output", str(self.root), "--a-damon", "off"]
+        args = diagnostic_args(argparse.ArgumentParser(), backends=(A, C, A), argv=options)
+        self.assertEqual(args.backends, [A, C, A])
+        with patch("evaluation.rollout.vm.diagnostics.resolve_target", side_effect=lambda name, cfg: cfg):
+            a, c = (diagnostic_target(args, name) for name in (A, C))
+        self.assertTrue(a["a_direct_io"])
+        self.assertFalse(a["a_damon"])
+        self.assertFalse(c["a_direct_io"])
+        self.assertFalse(a["drop_host_caches"] or c["drop_host_caches"])
+        self.assertTrue(args.target["drop_host_caches"])
 
     def test_plan_checks_storage_without_creating_roots(self):
         target = self.root / "target.json"
@@ -52,25 +70,25 @@ class StorageTests(unittest.IsolatedAsyncioTestCase):
         first = dict(device="8:1", filesystem="ext4")
         other = dict(device="8:2", filesystem="ext4")
         for volume in (other, first):
-            with patch("evaluation.rollout.runtime._volume", side_effect=[(1, first), (2, volume)]):
+            with patch("evaluation.rollout.vm.target._volume", side_effect=[(1, first), (2, volume)]):
                 with self.assertRaisesRegex(ValueError, "share one filesystem"):
                     storage_layout(A, self.target)
-        with patch("evaluation.rollout.runtime._volume", return_value=(1, first)):
+        with patch("evaluation.rollout.vm.target._volume", return_value=(1, first)):
             planned = storage_layout(A, self.target)
-        with patch("evaluation.rollout.runtime._volume", return_value=(2, other)):
+        with patch("evaluation.rollout.vm.target._volume", return_value=(2, other)):
             with self.assertRaisesRegex(ValueError, "changed after planning"):
                 storage_layout(A, planned)
 
     def test_default_identity_stable_and_alternate_device_distinct(self):
         legacy = dict(idax_root=str(self.root))
-        with patch("evaluation.rollout.runtime.IMAGE_CACHE", self.root / "prepared"):
+        with patch("evaluation.rollout.vm.target.IMAGE_CACHE", self.root / "prepared"):
             explicit = storage_layout(A, dict(self.target, runtime_root=self.root / "runtime"))
             self.assertEqual(explicit, storage_layout(A, legacy))
             self.assertEqual(target_identity(A, legacy, self.meta), target_identity(A, explicit, self.meta))
             self.assertEqual(campaign_cases(self.meta, [A], 1),
                              campaign_cases(self.meta, [A], 1, targets={A: explicit}))
         first = storage_layout(A, self.target)
-        with patch("evaluation.rollout.runtime._volume", return_value=(7, dict(device="8:5", filesystem="xfs"))):
+        with patch("evaluation.rollout.vm.target._volume", return_value=(7, dict(device="8:5", filesystem="xfs"))):
             second = storage_layout(A, self.target)
         self.assertNotEqual(target_identity(A, first, self.meta), target_identity(A, second, self.meta))
         left, right = sample(A, storage=first["storage"]), sample(C, storage=second["storage"])
