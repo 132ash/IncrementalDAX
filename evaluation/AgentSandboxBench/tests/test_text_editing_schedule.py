@@ -72,7 +72,8 @@ class TextEditingScheduleTests(unittest.TestCase):
             env=dict(os.environ,OUTPUT_DIR=str(root/'out'),ROUND='part',BRANCH='early_1',ACTIONS_ROOT=str(work/'segments'),HTTP_PROXY='must-be-cleared')
             result=subprocess.run(['bash',work/'guest-runner.sh'],env=env,capture_output=True,text=True,timeout=20)
             self.assertEqual(result.returncode,0,result.stderr)
-            rows=list(csv.DictReader((root/'out/steps.tsv').open(),delimiter='\t'))
+            with (root/'out/steps.tsv').open() as steps_file:
+                rows=list(csv.DictReader(steps_file,delimiter='\t'))
             self.assertEqual([int(r['exit_code']) for r in rows],[0,127,0]);self.assertTrue(all(int(r['duration_ns'])>0 for r in rows))
             self.assertTrue((root/'out/source-state.json').is_file());self.assertFalse((root/'out/patch.diff').exists())
 

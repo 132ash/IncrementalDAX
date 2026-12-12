@@ -1,0 +1,394 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "group": {
+      "enum": [
+        "A",
+        "B1",
+        "B2",
+        "C"
+      ]
+    },
+    "tier": {
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
+    "category": {
+      "enum": [
+        "swe",
+        "data-io",
+        "env-build",
+        "ml-runtime",
+        "compiler"
+      ]
+    },
+    "benchmark": {
+      "type": "string"
+    },
+    "language": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "digest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "digest_type": {
+          "enum": [
+            "config",
+            "manifest",
+            "dockerfile",
+            "unresolved",
+            "build_recipe"
+          ]
+        },
+        "scope": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference",
+        "digest",
+        "digest_type"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "digest_type": {
+                "const": "unresolved"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reference": {
+                "type": "null"
+              },
+              "digest": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reference": {
+                "type": "string",
+                "minLength": 1
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "memory_mib": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "vcpus": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "disk_gib_hint": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "basis": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "memory_mib",
+        "vcpus",
+        "disk_gib_hint",
+        "basis"
+      ]
+    },
+    "incremental_layer_profile": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "setup_checkpoint_step": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "setup_status": {
+      "enum": [
+        "not_applicable",
+        "pending_runtime_evidence",
+        "validated"
+      ]
+    },
+    "multi_trajectory_status": {
+      "enum": [
+        "public_multi_complete",
+        "public_multi_partial",
+        "single_public_trace_only",
+        "fetch_pending_network"
+      ]
+    },
+    "real_trajectory_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "legacy_trajectory_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "recommended_primary_rollout": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "eligible_rollouts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "asb_config_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "legacy_moti_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "metadata_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "base_commit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asb": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "asb_setup_checkpoint_step": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "note": {
+          "type": "string"
+        },
+        "branch_type": {
+          "type": "string"
+        },
+        "historical_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "historical_revision": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "historical_image": {
+          "$ref": "#/properties/image"
+        }
+      },
+      "required": [
+        "asb",
+        "asb_setup_checkpoint_step",
+        "note"
+      ]
+    },
+    "live_trajectory_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "live_campaigns": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "live_sampling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prompt_file": {
+          "type": "string"
+        },
+        "verifier_cmd": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "architecture": {
+          "const": "linux/amd64"
+        },
+        "network": {
+          "const": "offline"
+        },
+        "cwd": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "bootstrap": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "prompt_ref": {
+          "const": "prompt.json"
+        },
+        "prompt_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "uploads": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "setup_probe": {
+          "type": "string"
+        },
+        "stage_probe": {
+          "type": "string"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "architecture",
+        "network",
+        "cwd",
+        "bootstrap",
+        "prompt_ref",
+        "prompt_sha256",
+        "uploads",
+        "requires"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "task_id",
+    "group",
+    "tier",
+    "category",
+    "benchmark",
+    "language",
+    "image",
+    "resources",
+    "incremental_layer_profile",
+    "setup_checkpoint_step",
+    "setup_status",
+    "multi_trajectory_status",
+    "real_trajectory_count",
+    "legacy_trajectory_count",
+    "recommended_primary_rollout",
+    "eligible_rollouts",
+    "asb_config_ref",
+    "legacy_moti_ref",
+    "metadata_refs",
+    "base_commit",
+    "compatibility"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "setup_status": {
+            "const": "validated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "setup_checkpoint_step": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "setup_checkpoint_step": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

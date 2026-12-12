@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "task_id": "hf-model-inference",
+  "rules": {
+    "kind": "hf-inference",
+    "exit_code": 0,
+    "weights_bytes": 267832558,
+    "predictions": [
+      "POSITIVE",
+      "NEGATIVE"
+    ]
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/hf-model-inference.json",
+  "source_sha256": "5f77d72832d2bfda6fd9bf112abc43ead6915013f6e3e4fb7c71e7659a0b487f",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "script",
+    "path": "verify.py",
+    "scope": "Pinned weights, local inference and service responses."
+  }
+}

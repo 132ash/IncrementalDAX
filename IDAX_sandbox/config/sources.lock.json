@@ -1,0 +1,69 @@
+{
+  "rust": "1.94.0",
+  "target": "x86_64-unknown-linux-musl",
+  "agentenv": {
+    "url": "https://codeload.github.com/kvcache-ai/AgentENV/tar.gz/0d9027e3c4e3acb1539ff12601372b622512bf55",
+    "commit": "0d9027e3c4e3acb1539ff12601372b622512bf55",
+    "file": "agentenv.tar.gz",
+    "sha256": "da33a4800be5c0cfeba39bbb8bfdd2ff0df225175c5387540921b81a2dc8abd9"
+  },
+  "firecracker": {
+    "url": "https://codeload.github.com/kvcache-ai/firecracker/tar.gz/90288c397d6d3fa576f9d367d997bdeebf835f10",
+    "commit": "90288c397d6d3fa576f9d367d997bdeebf835f10",
+    "file": "firecracker.tar.gz",
+    "sha256": "18d84e75dd05c66dbc9040c06821fa292b49e351c30febb29ea161f5c7f25ca1"
+  },
+  "linux": {
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.19.9.tar.xz",
+    "commit": "4a2b0ed2ac7abe9743e1559d212075a0ebac96b3",
+    "version": "6.19.9",
+    "file": "linux-6.19.9.tar.xz",
+    "sha256": "c16068a3af12e3943dee3b1eef57ca70229c069128bfa1184fb3f48b219d55bf",
+    "patches": [
+      "idaxfs/linux/patches/linux-build.patch",
+      "idaxfs/linux/patches/linux-filesystem.patch",
+      "idaxfs/linux/patches/linux-memory.patch",
+      "idaxfs/linux/host-kvm/kvm-source-mapping.patch"
+    ],
+    "configs": ["guest-base.config", "guest.config", "guest-asb.config", "host-base.config"]
+  },
+  "storage_patch": "idaxfs/dependencies/agentenv.patch",
+  "assets": {
+    "kernel": {
+      "version": "vmlinux-6.1.175",
+      "file": "vmlinux-6.1.175-x86_64",
+      "sha256": "cd7c5a06a2026a2d8a0cddf60b41a5d76a6ac025e54439eb3ee5c9e57a60c67b",
+      "url": "https://github.com/kvcache-ai/firecracker/releases/download/aenv-deps/vmlinux-6.1.175-x86_64",
+      "size": 44480952
+    },
+    "firecracker": {
+      "version": "1.15.1-patch-v1",
+      "file": "firecracker-1.15.1-patch-v1-x86_64.tgz",
+      "sha256": "ac69af73ba5300332a9914397c8e81bdc6764711b5c190e6b8d748578bbae96b",
+      "url": "https://github.com/kvcache-ai/firecracker/releases/download/aenv-deps/firecracker-1.15.1-patch-v1-x86_64.tgz",
+      "size": 2584371
+    },
+    "tools": {
+      "version": "0.1.0",
+      "file": "tools-0.1.0.ext4",
+      "sha256": "60ba806a44975c7b2ca382f680de9da87af22ac65e288a683a921d1829e1c03d",
+      "image": "ghcr.io/kvcache-ai/agentenv-tools@sha256:d4e067dd5372bc37a57fac0bbd6f103295735adfcb14f1b3ff23a2c452964386",
+      "envd": "0.5.15",
+      "size": 17825792
+    },
+    "overlaybd": {
+      "version": "v1.0.18-aenv.1",
+      "file": "overlaybd-x86_64.tar.gz",
+      "sha256": "d27caa1920e920aa98d51fc8ed5ff6b280d2ca6b9ab55794d213e297a73b0cd9",
+      "url": "https://github.com/kvcache-ai/overlaybd/releases/download/static-v1.0.18-aenv.1/overlaybd-tools-v1.0.18-aenv.1-linux-x86_64.tar.gz",
+      "size": 17994922
+    },
+    "regclient": {
+      "version": "v0.11.5",
+      "file": "regctl-linux-amd64",
+      "sha256": "c93aa7638749f5aaac1a8e01787321889c78f0101809bb2880343478d0ba0467",
+      "url": "https://github.com/regclient/regclient/releases/download/v0.11.5/regctl-linux-amd64",
+      "size": 12255358
+    }
+  }
+}

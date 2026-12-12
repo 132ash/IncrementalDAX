@@ -16,4 +16,4 @@ IDAX 面向从同一镜像或 checkpoint 派生的 Agent 沙箱。它让不可�
 
 最新 18 个场景中，IDAX 总内存下降 11.0%–42.9%，平均 restore 时延在 12 个分支场景下降 13.5%–35.9%。工具 CPU 增加 2.0%–15.9%；完整快照保存为 OverlayBD 的 0.90–1.09 倍。具体收益及成本见[设计取舍](../docs/design/04-tradeoffs-and-limitations.md)。
 
-源码位于 `linux/`、`src/` 及配套 `../baselines/AgentENV/storage/`；全新 checkout 先按[依赖说明](dependencies/README.md)应用存储补丁。构建与固定实现放在 `build/`，运行盘放在 `runtime/`，原始测量和验证放在 `results/`。Git 保留 `performance/` 中的报告、图表与小型汇总；详细测量留在本地。当前功能文档已合并历史阶段中仍适用的设计与验证信息。
+源码位于 `linux/`、`src/` 及配套 `vendor/agentenv/storage/`；全新 checkout 先按[依赖说明](dependencies/README.md)应用存储补丁。构建与固定实现放在 `build/`，运行盘放在 `runtime/`，原始测量和验证放在 `results/`。Git 保留 `performance/` 中的报告、图表与小型汇总；详细测量留在本地。当前功能文档已合并历史阶段中仍适用的设计与验证信息。

@@ -20,7 +20,7 @@ def detect_guest_capabilities(release, proc_root=Path('/proc'), sys_root=Path('/
 
 
 def load_kernel_profile(path):
-    value = json.loads(Path(path).read_text())
+    value = dict(path) if isinstance(path, dict) else json.loads(Path(path).read_text())
     for key in ('guest_kernel_path', 'expected_release_prefix'):
         if not isinstance(value.get(key), str) or not value[key]:
             raise ValueError('kernel profile requires ' + key)

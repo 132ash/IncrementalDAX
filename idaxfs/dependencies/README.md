@@ -1,16 +1,5 @@
 # AgentENV 存储依赖
 
-发布分支将 `baselines/AgentENV` 固定到远端已有的提交
-`6c67f92afb8e697bd4d5eb1715864119c1e10c5d`。
-`agentenv.patch` 保存 IDAX 所需的原位封层、来源 FD、共享块索引、
-驻留范围和 durable I/O 实现，包含本地新增的存储源文件。
+从仓库根运行 `python3 idaxfs/dependencies/prepare_agentenv.py`。脚本根据[共同来源锁](../../IDAX_sandbox/config/sources.lock.json)获取 AgentENV `0d9027e3`，将 [agentenv.patch](agentenv.patch) 应用到独立的 `idaxfs/vendor/agentenv/`。该补丁包含原位封层、来源 FD、共享块索引、驻留范围和持久化 I/O。沙箱集成代码只进入沙箱的集成构建。
 
-在仓库根目录执行：
-
-```bash
-git submodule update --init baselines/AgentENV
-python3 idaxfs/dependencies/prepare_agentenv.py
-```
-
-脚本先检查补丁是否已应用，再核对基线并执行 `git apply --check`。
-重复运行不会重复修改源码。构建入口见[构建说明](../../docs/implementation/03-build-and-environment.md)。
+指定 `IDAX_INPUTS` 可以从离线输入目录准备源码。已有树与来源不符时先另行保全原目录。详见[构建指南](../../docs/implementation/03-build-and-environment.md)。

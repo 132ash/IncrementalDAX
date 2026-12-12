@@ -110,8 +110,7 @@ class PfnProbePool:
         if self.closed:raise RuntimeError('PFN pool already closed')
         future=Future();self.queue.put((function,future));return future
 
-    def chunk(self,row,first,count,*,audit):
-        from host_file_pfn_query import row_pfns
+    def chunk(self,row,first,count):
         def query_chunk(query):
             if query.fd is None or str(query.path)!=row['path']:
                 query.bind(row['path'],expected_identity=(row['device'],row['inode']))
@@ -119,7 +118,8 @@ class PfnProbePool:
                 raise ValueError('backing changed before chunk query')
             receipt,rows=query.query_chunk(first,count,persist=False)
             if receipt['status']!='OBSERVED_NONATOMIC':raise RuntimeError('incomplete backing PFN query')
-            return row_pfns(rows),receipt,rows if audit else None
+            # The detached array retains the observed values after unbinding.
+            return receipt,rows
         return self.submit(query_chunk)
 
     def release_files(self):
@@ -152,7 +152,21 @@ def prefilter_backing(row):
     finally:os.close(fd)
 
 
-def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, workers=8,
+def shared_vmm_bytes(processes, vmm_pids):
+    """Count each observed frame mapped by at least two distinct VMMs once."""
+    if vmm_pids is None:
+        return None
+    if len(set(vmm_pids)) != len(vmm_pids) or not set(vmm_pids) <= processes.keys():
+        raise ValueError('missing or duplicate Firecracker process in PFN sample')
+    seen, shared = set(), set()
+    for pid in vmm_pids:
+        pages = processes[pid]
+        shared.update(seen.intersection(pages))
+        seen.update(pages)
+    return len(shared) * PAGE
+
+
+def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, workers=8, vmm_pids=None,
                          process_query=None, file_query=None, pause=None, resume=None,
                          probe_pool=None, audit=False, census_done_ns=None):
     """Bare mincore then shared span/chunk queries; all disk writes after resume.
@@ -163,17 +177,22 @@ def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, work
     in the prefilter, never inferred from absent probe returns.
     """
     from concurrent.futures import ThreadPoolExecutor,wait
-    from host_file_pfn_query import MAX_CHUNK_PAGES
+    from host_file_pfn_query import MAX_CHUNK_PAGES,row_pfns
     from host_backing_pfn_plan import native_plan
     from vmm_page_evidence import process_pfn_set
     started=time.monotonic_ns();output=Path(output);output.mkdir(parents=True,exist_ok=False)
-    plan=native_plan(configs)
-    if plan['total_page_offsets']*32+len(plan['targets'])*65536 >= RAW_BUDGET:
-        raise ValueError('calibration exceeds whole-record budget')
+    def checked_plan():
+        inventory=native_plan(configs)
+        if inventory['total_page_offsets']*32+len(inventory['targets'])*65536 >= RAW_BUDGET:
+            raise ValueError('calibration exceeds whole-record budget')
+        return inventory
+    # Preflight sizes the probe pool. The guest can still write its upper layer
+    # before the last vCPU stops. Pin versions only inside the observed window.
+    preflight=checked_plan()
     def owned_pids():
         return sorted({int(p) for f in binding.cgroup.rglob('cgroup.procs') for p in f.read_text().split()})
     process_query=process_query or (lambda p:process_pfn_set(p,binding.proc_root))
-    own_pool=probe_pool is None and file_query is None and bool(plan['targets'])
+    own_pool=probe_pool is None and file_query is None and bool(preflight['targets'])
     if own_pool:probe_pool=PfnProbePool(output/'probes',workers)
     paused=False;pause_started=None;jobs=[];receipts=[];files=[];stats=[];stages={}
     try:
@@ -186,6 +205,12 @@ def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, work
                 pause_started=time.monotonic_ns();paused=True
                 if pause:pause()
                 stages['pause_api']=time.monotonic_ns()-pause_started
+                plan=checked_plan()
+                def objects(inventory):
+                    return [(r['device'],r['inode'],r['path'],r['categories'],r['configs'])
+                            for r in inventory['targets']]
+                if objects(plan)!=objects(preflight):
+                    raise RuntimeError('backing objects changed before calibration')
                 process_jobs=[process_pool.submit(process_query,p) for p in pids];jobs.extend(process_jobs)
                 guest_job=process_pool.submit(guest_file_pfns) if callable(guest_file_pfns) else None
                 if guest_job:jobs.append(guest_job)
@@ -208,21 +233,18 @@ def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, work
                         for first,count in stat['spans']:
                             for offset in range(first,first+count,MAX_CHUNK_PAGES):
                                 length=min(MAX_CHUNK_PAGES,first+count-offset)
-                                future=probe_pool.chunk(row,offset,length,audit=audit)
+                                future=probe_pool.chunk(row,offset,length)
                                 chunk_jobs.append((i,future));jobs.append(future);stat['queried_pages']+=length
                         stat['cold_pages_skipped']=(row['size']+PAGE-1)//PAGE-stat['queried_pages']
-                    pages=[set() for _ in plan['targets']]
                     for i,job in chunk_jobs:
-                        pfns,receipt,raw=job.result();pages[i].update(pfns);receipts.append((i,receipt,raw))
-                    files=list(zip(plan['targets'],pages))
+                        receipt,raw=job.result();receipts.append((i,receipt,raw))
                     stages['file_queries']=time.monotonic_ns()-queries_started
                 union_started=time.monotonic_ns()
                 processes=[job.result() for job in process_jobs]
                 guest=guest_job.result() if guest_job else guest_file_pfns
                 if owned_pids()!=pids or native_plan(configs)!=plan:
                     raise RuntimeError('cgroup or backing changed during calibration')
-                result=pfn_ledger(processes,files,guest_file_pfns=guest)
-                stages['remaining_reads_union_validation']=time.monotonic_ns()-union_started
+                stages['remaining_reads_validation']=time.monotonic_ns()-union_started
             finally:
                 # Failed or cancelled queries cannot race resumed VM writes.
                 wait(jobs)
@@ -235,6 +257,17 @@ def parallel_calibration(binding, configs, output, *, guest_file_pfns=None, work
                     pause_ended=time.monotonic_ns()
                     if probe_pool:probe_pool.enable_events(False)
         duration=pause_ended-pause_started
+        # All live reads and identity checks finished before resume. Run the
+        # potentially large Python set operations solely on owned observations.
+        union_started=time.monotonic_ns()
+        if file_query is None:
+            pages=[set() for _ in plan['targets']]
+            for i,receipt,raw in receipts:
+                pages[i].update(row_pfns(raw))
+            files=list(zip(plan['targets'],pages))
+        result=pfn_ledger(processes,files,guest_file_pfns=guest)
+        result['shared_vmm_pfn_bytes']=shared_vmm_bytes(dict(zip(pids,processes,strict=True)),vmm_pids)
+        stages['union_after_resume']=time.monotonic_ns()-union_started
         result.update(status='OBSERVED_NONATOMIC',monitor_pause_ns=duration,
             preparation_ns=prepared-started,within_one_second=duration<10**9,pids=pids,
             census_done_ns=census_done_ns,pause_started_ns=pause_started,

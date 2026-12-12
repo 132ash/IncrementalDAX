@@ -42,7 +42,7 @@
 
 将研究原型落地到真实 Agent 沙箱平台 **AgentENV（基于 Firecracker 微虚拟机）**，远不止“把 C 设备翻译成 Rust”。Firecracker 的极简架构（默认无 PCI、强 seccomp 沙箱、增量 LSMT 内存快照、VSOCK 通信、本地 POSIX Repository）带来了**七个独立文件系统阶段未曾遇到的特有工程挑战**。
 
-为不污染 `idaxfs/` 与 `baselines/AgentENV/`，移植工作在独立目录 `IDAX_sandbox/` 中完成：通过脚本在 `vendor/` 中生成隔离副本并应用 `src/` 模块与 `patches/` 补丁。核心设计目标非常克制：**外部 `SandboxBackend` trait、全部 `aenv` CLI 命令和 HTTP API 保持 100% 不变**，仅在内部配置中增加 `firecracker.storage_mode = "overlaybd" | "idax"` 开关；并直接继承 Round 3 定版优化（内置 `handoff_source_only` + `handoff_lazy_windows`，明确不带入未证成立或默认关闭的 `sidecar`、`direct-pfn` 与 `singleflight`）。
+为隔离 `idaxfs/` 和上游构建，移植工作在独立目录 `IDAX_sandbox/` 中完成：通过脚本在 `vendor/` 中生成隔离副本并应用 `src/` 模块与 `patches/` 补丁。核心设计目标非常克制：**外部 `SandboxBackend` trait、全部 `aenv` CLI 命令和 HTTP API 保持 100% 不变**，仅在内部配置中增加 `firecracker.storage_mode = "overlaybd" | "idax"` 开关；并直接继承 Round 3 定版优化（内置 `handoff_source_only` + `handoff_lazy_windows`，明确不带入未证成立或默认关闭的 `sidecar`、`direct-pfn` 与 `singleflight`）。
 
 ```mermaid
 flowchart LR
@@ -130,7 +130,7 @@ flowchart LR
 | **VMM 底座** | QEMU `8.2.2` | Firecracker `1.15.1-patch-v1`（musl + seccomp） |
 | **设备总线与容量** | PCI 设备（BAR0 128 KiB + BAR2 4 GiB） | Platform-MMIO（128 KiB 控制区 + 64 GiB 独立 GPA aperture，保持 `pci=off`） |
 | **控制与 FD 传递** | QEMU QMP（`getfd` + `x-idax-*`） | 每沙箱内部 Unix Socket（JSON + `SCM_RIGHTS` + `prepare-source-batch`） |
-| **Guest 交互通道** | 实验控制器直连 guest agent | 常驻静态 Guest Helper（只读 `/dev/vda`，tools `0.1.0-idax.10`，`AF_VSOCK :10555`，缓冲单次写 + 严格事务 ID） |
+| **Guest 交互通道** | 实验控制器直连 guest agent | 常驻静态 Guest Helper（只读 `/dev/vda`，tools `0.1.0-idax.11`，`AF_VSOCK :10555`，缓冲单次写 + 严格事务 ID） |
 | **VM 内存快照链路** | QEMU 完整迁移快照 | 复用 AgentENV 增量 RAM LSMT + memory ublk + File Backend + **显式 `zeroed` 导出** |
 | **恢复期预填上限** | 保留提示预填上限 `2 MiB` | M1.5 收口为整机同步预填上限 `128 KiB`（全部 hint 元数据完整恢复） |
 | **版本回收与后缀合并** | 已实现有界 `BlockGC`（32 代零积压） | 已完整实现 **`NativeBlockGC` + Guest `native_drain.inc` + DAX 感知选择性后缀 Compaction**（12 代活链 native 空间收敛、300 代突破 256 槽位） |

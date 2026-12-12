@@ -8,10 +8,11 @@ import json
 import os
 from pathlib import Path
 import stat
+import re
 
 from host_file_pfn_query import resident_vector, PAGE
 
-VERSION='asb-prepared-images-v1'
+VERSION='asb-prepared-images-v2'
 IDENTITY=('device','inode','size','mtime_ns')
 
 
@@ -26,15 +27,25 @@ def image_reference(target,workload):
     if override and override.get('source_digest')!=image['digest']:
         raise ValueError('image mapping source digest mismatch')
     reference=override['reference'] if override else image['reference']
-    if '@sha256:' not in reference:raise ValueError('runtime image requires a manifest digest; supply a pinned local images mapping')
+    if image.get('digest_type')=='manifest' and reference.rsplit('@',1)[-1]!=image.get('digest'):
+        raise ValueError('runtime image differs from frozen manifest')
+    if not re.fullmatch(r'[^@\s]+@sha256:[0-9a-f]{64}',reference):raise ValueError('runtime image requires a manifest digest; supply a pinned local images mapping')
     return reference
 
 
 def cache_key(target,profile,kernel,workloads):
     root=Path(target['idax_root'])
     binaries=[Path(target.get('server',root/'build/cargo/release/server'))]
-    if profile['storage_mode']=='idax':binaries.append(root/'build/cargo/release/idax-native')
-    spec=dict(version=VERSION,storage_mode=profile['storage_mode'],guest_kernel_sha256=kernel['sha256'],
+    if target.get('artifacts'):
+        if profile['name'] != target['backend']:
+            raise ValueError('cache preparation backend differs from build target')
+        binaries = [Path(p) for p in target['artifacts'].values()]
+    elif profile['storage_mode']=='idax':
+        binaries.append(root/'build/cargo/release/idax-native')
+    spec=dict(version=VERSION,backend=profile['name'],build_id=target.get('build_id'),
+        storage_mode=profile['storage_mode'],guest_kernel_sha256=kernel.get('sha256'),
+        tools_version=target.get('tools_version'), conversion_env={
+            k:v for k,v in profile['env'].items() if k not in ('IDAX_FORK_TIMELINE','IDAX_NATIVE_GC_TRACE')},
         images=sorted({image_reference(target,w) for w in workloads}),
         binaries={str(p.resolve()):identity(p) for p in binaries})
     if target.get('service_template'):
@@ -64,7 +75,6 @@ def seal_cache(root,storage_mode):
         metadata=path.suffix=='.json'
         path.chmod(0o444)
         row=dict(path=str(path.relative_to(root)),metadata=metadata,**identity(path))
-        if metadata:row['sha256']=hashlib.sha256(path.read_bytes()).hexdigest()
         rows.append(row)
     if not any(r['path'].endswith('/overlaybd.commit') for r in rows):
         raise ValueError('preparation did not produce local OverlayBD commits')
@@ -79,8 +89,6 @@ def validate_cache(root,rows):
         path=root/row['path']
         if not path.resolve().is_relative_to(root) or identity(path)!={k:row[k] for k in IDENTITY}:
             raise ValueError('prepared cache identity changed: '+str(path))
-        if row['metadata'] and hashlib.sha256(path.read_bytes()).hexdigest()!=row['sha256']:
-            raise ValueError('prepared cache metadata changed: '+str(path))
 
 
 def install_cache(prepared,output):

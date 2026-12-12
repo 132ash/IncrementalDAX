@@ -12,7 +12,6 @@ from check_git_contents import excluded
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SUBMODULES = ("baselines/AgentENV", "baselines/TrEnv-X")
 ROUTES = (
     ("agentenv", "prettier-14400", "run cleanup enable-direct-io disable-direct-io"),
     ("trenvx", "prettier-14400", "run setup build-kernel"),
@@ -36,8 +35,8 @@ def main():
     present = set(files)
     errors = []
     counts = {"files": len(files), "markdown_links": 0, "python": 0, "shell": 0, "routes": 0}
-    for required in ("README.md", "idaxfs/README.md", "moti/README.md", "baselines/README.md",
-                     "docs/README.md", "docs/design/README.md", "docs/implementation/README.md", ".gitmodules"):
+    for required in ("README.md", "idaxfs/README.md", "moti/README.md", "IDAX_sandbox/config/sources.lock.json",
+                     "docs/README.md", "docs/design/README.md", "docs/implementation/README.md", "evaluation/rollout/events.py"):
         if required not in present:
             errors.append(f"missing published file: {required}")
     for name in files:
@@ -69,8 +68,7 @@ def main():
             except ValueError:
                 errors.append(f"{name}: link outside repository: {target}")
                 continue
-            in_submodule = any(relative == s or relative.startswith(s + "/") for s in SUBMODULES)
-            if not in_submodule and relative not in present and not any(p.startswith(relative + "/") for p in present):
+            if relative not in present and not any(p.startswith(relative + "/") for p in present):
                 errors.append(f"{name}: unpublished or missing link: {target}")
     for path in sorted((ROOT / "idaxfs/performance/fixtures/rl-rollout").glob("*.json")):
         source = json.loads(path.read_text())["source"]

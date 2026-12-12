@@ -18,7 +18,8 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'readback differs'):write_parameter(path,'new')
 
     def test_profiles_and_exception_restore(self):
-        self.assertEqual(len(PROFILES), 5)
+        self.assertEqual(len(PROFILES), 6)
+        self.assertEqual(get_profile("agentenv-upstream")["build_flavor"], "upstream")
         self.assertEqual(get_profile('idax-static-base')['env']['IDAX_INCREMENTAL_SEAL'], 'off')
         self.assertEqual(get_profile('idax-full')['env']['IDAX_INCREMENTAL_SEAL'], 'on')
         self.assertTrue(get_profile('overlaybd-damon')['damon'])

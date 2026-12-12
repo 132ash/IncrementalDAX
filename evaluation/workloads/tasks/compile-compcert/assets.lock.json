@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "task_id": "compile-compcert",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/compile-compcert/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/compile-compcert/provenance.json",
+      "sha256": "20d2954d4e5bac1d9fea04ffd2f3d649ca2eae0b793c662beb2486df40db4eed"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/oci-origin.json",
+      "sha256": "54b3fcfa44060938948f2152685c272da56b85311441129407993ae0a0bc4ce3",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/oci-origin.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/replay-inputs.json",
+      "sha256": "db2b789b6c9a85f048bff2955366ac9ad624d7983f022b4153b94f28320e03a3",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/replay-inputs.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/run.json",
+      "sha256": "2a76b82ec811db516dc0a4dff310d61c834c32c3b76945061e9f2187c4969b26",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/run.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/steps.csv",
+      "sha256": "7074f2d96a2ec09acd9e652a9e1b6de2f25fd438def545e92ab4c5ce6746524e",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/steps.csv"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/validation.json",
+      "sha256": "16b87f80f5f29f76642b943bb777210374b84a1089de79d8ce15fd4918ab18db",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/compile-compcert/runs/compile-compcert-20261025T060658Z-978362/validation.json"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/environment/Dockerfile",
+      "sha256": "eaad41fb0cbf3534b1b0d2bf73a581634e26fb974fe32a8c34781129e378b6cc"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/instruction.md",
+      "sha256": "d6efce07c47484fcd13c7918f68bd4af6314392de43751c4cad1e62530c2ad06"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/task.toml",
+      "sha256": "1d9618d7178cfa15918a293da126b867f3a7db160e604d4fec369949884dac39"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/tests/test.sh",
+      "sha256": "dfb119d322a96c724d96a77633dfbcbf99867b934aa4e1b4406089f33d23d41a"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/tests/test_outputs.py",
+      "sha256": "f4cf5200a8011eef5bd74aa776f3f68bc13a053345de581a3b30ccad073e2e96"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/compile-compcert/agent/omp-compile-compcert-1787137160609000235/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/compile-compcert/agent/omp-compile-compcert-1787137160609000235/omp.jsonl",
+      "sha256": "23d0959116a4bed17d6b85d6dcd41d09cd12cad0fb0393b3ae3ecf1e15b8a569"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/compile-compcert/agent/dsh-session.jsonl",
+      "url": "https://huggingface.co/datasets/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/resolve/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/compile-compcert/agent/dsh-session.jsonl",
+      "sha256": "ea96446377455623e95d6f995c3a500903c4e868fe197ab291ac91bc47d70b6c"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa"
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-compile-compcert-measured.json",
+      "sha256": "2972570019cc1073e72dd63ee2c0b066016c19545ece908b3d15fa9a8dae7e40"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "docker.io/alexgshaw/compile-compcert@sha256:f60236a4fe55bbb3c573210fe0fcd91551f4ee97c417453cd4985be074b35411",
+    "digest": "sha256:f60236a4fe55bbb3c573210fe0fcd91551f4ee97c417453cd4985be074b35411",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import re
 import time
+from build_manifest import load_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -25,6 +26,7 @@ def main():
     parser.add_argument('--env',action='append',default=[],metavar='IDAX_NAME=VALUE',
         help='explicitly forward an IDAX experiment setting into the owned L1')
     args=parser.parse_args()
+    load_manifest(ROOT/'build/integrated/build-manifest.json', 'integrated')
     environment={}
     for entry in args.env:
         key,separator,value=entry.partition('=')
@@ -38,7 +40,7 @@ def main():
     output = args.output_dir.resolve() / 'runs' / ('lab-'+stamp)
     output.mkdir(parents=True)
     work = ROOT / 'runtime' / ('lab-'+stamp)
-    work.mkdir()
+    work.mkdir(parents=True)
     initrd = work / 'initramfs'
     for directory in ('bin','dev','proc','sys','newroot'):
         (initrd / directory).mkdir(parents=True)
@@ -64,11 +66,12 @@ exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
     with (work/'scratch.ext4').open('wb') as stream:
         stream.truncate((64 if args.phase=='p4' else 8)<<30)
     run('mkfs.ext4','-q','-F',work/'scratch.ext4')
-    kernel=ROOT/'build/kernel-host/arch/x86/boot/bzImage'
+    kernel=ROOT/'build/integrated/kernel-host/arch/x86/boot/bzImage'
     package=ROOT/'build/lab-package'
     (package/'lib').mkdir(parents=True,exist_ok=True)
     (package/'bin').mkdir(exist_ok=True)
-    binaries=[ROOT/'build/cargo/release'/name for name in ('server','aenv','uvm-ublk-daemon','idax-native')]
+    shutil.copy2(REPO/'evaluation/rollout/backends.py', package/'backends.py')
+    binaries=[ROOT/'build/integrated/cargo/release'/name for name in ('server','aenv','uvm-ublk-daemon','idax-native')]
     binaries.append(Path('/usr/sbin/xtables-legacy-multi'))
     for name in ('curl','jq','sudo','umoci','zstd'):
         binary=Path(shutil.which(name))

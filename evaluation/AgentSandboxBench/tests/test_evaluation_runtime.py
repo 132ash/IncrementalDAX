@@ -28,7 +28,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as temp,patch('sandbox_runtime_monitor.RuntimeMonitor',Guest):
             root=Path(temp);events=[];active=0;maximum=0
             session=SimpleNamespace(target=dict(idax_root=temp,guest_census_helper='attested'),
-                config=dict(home_path=temp),binding=SimpleNamespace(resolve=lambda sid:dict(api_socket=sid)))
+                config=dict(home_path=temp),binding=SimpleNamespace(resolve=lambda sid:dict(api_socket=sid,pid={'one':11,'two':12}[sid])))
             backend=CommandBackend(session,root);backend.live={'one':{},'two':{}}
             async def prepare():events.append('ready');backend.pfn_pool='ready pool'
             async def command(*args,**kwargs):
@@ -42,9 +42,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                     if method=='PATCH':events.append('pause_or_resume')
                 def getresponse(self):return SimpleNamespace(status=200,read=lambda:b'[]')
                 def close(self):pass
-            def calibrate(binding,configs,out,*,pause,resume,census_done_ns,probe_pool,**_):
+            def calibrate(binding,configs,out,*,pause,resume,census_done_ns,probe_pool,vmm_pids,**_):
                 import time
                 self.assertEqual(probe_pool,'ready pool');self.assertEqual(events,['ready','census','census'])
+                self.assertEqual(vmm_pids,[11,12])
                 self.assertLess(time.monotonic_ns()-census_done_ns,100_000_000)
                 pause();resume();out.mkdir();return dict(monitor_pause_ns=1)
             backend.prepare_pfn_pool=prepare;backend.command=command

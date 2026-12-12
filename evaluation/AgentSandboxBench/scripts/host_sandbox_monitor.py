@@ -177,9 +177,18 @@ class CgroupMonitor:
                        memory_peak=int((group/'memory.peak').read_text()),
                        memory_stat=dict((k,int(v)) for k,v in (s.split() for s in (group/'memory.stat').read_text().splitlines())),
                        boundary=boundary, monotonic_ns=time.monotonic_ns())
+            io_file = group / 'io.stat'
+            if io_file.exists() and boundary in ('start','end'):
+                counters = {}
+                for line in io_file.read_text().splitlines():
+                    for item in line.split()[1:]:
+                        key, value = item.split('=')
+                        counters[key] = counters.get(key,0) + int(value)
+                row['io_stat'] = counters
             self.samples.append(row)
-            with (self.output/'host-timeseries.jsonl').open('a') as stream:
-                stream.write(json.dumps(row)+'\n')
+            # Results are already retained for integration. Flush once after sampling.
+            if len(self.samples)>200000:
+                raise RuntimeError('cgroup sample buffer exhausted')
             return row
 
     def collect(self):
@@ -192,6 +201,9 @@ class CgroupMonitor:
         if self.thread.is_alive():raise TimeoutError('cgroup sampler did not stop')
         if self.error:raise self.error
         self.sample('end')
+        with (self.output/'host-timeseries.jsonl').open('x') as stream:
+            for row in self.samples:
+                stream.write(json.dumps(row)+'\n')
         integral = sum((a['memory_current']+b['memory_current'])/2 *
                        (b['monotonic_ns']-a['monotonic_ns'])/1e9/2**30
                        for a,b in zip(self.samples,self.samples[1:]))
@@ -204,6 +216,11 @@ class CgroupMonitor:
                       memory_peak_bytes=max(s['memory_peak'] for s in self.samples),
                       anon_peak_bytes=max(s['memory_stat'].get('anon',0) for s in self.samples),
                       memory_gib_seconds=integral, samples=len(self.samples), interval_seconds=self.interval)
+        start,end=self.samples[0],self.samples[-1]
+        if 'io_stat' in start and 'io_stat' in end:
+            result['io_delta']={k:v-start['io_stat'].get(k,0) for k,v in end['io_stat'].items()}
+        if 'pgmajfault' in start['memory_stat'] and 'pgmajfault' in end['memory_stat']:
+            result['major_faults']=end['memory_stat']['pgmajfault']-start['memory_stat']['pgmajfault']
         (self.output/'host-summary.json').write_text(json.dumps(result,indent=2)+'\n')
         return result
 

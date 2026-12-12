@@ -281,7 +281,7 @@ python3 performance/scripts/core_agent_suite.py \
 
 诊断开关及 perf 部署说明见 [`performance/scripts/README.md`](../../performance/scripts/README.md)。仅函数采样使用 `--cpu-profile`，硬件事件另加 `--cpu-counters`；`--checkpoint-diagnostic`、`--read-reuse-probe` 都只用于独立诊断。最初直接将 perf 输出写向 9p 的尝试失败，以及一次 unmount-host 后延迟导入的诊断失败，均已修复并单独保留失败记录；本报告只使用成功重跑的结果。
 
-本机证据保存在 [`results/idax-round2`](../../results/idax-round2/)（原始数据按仓库规则留在本地）：
+本机证据保存在 `results/idax-round2`（原始数据按仓库规则留在本地）：
 
 - `normal-summary.json`：24 个正常样本、两轮中位数、现有审计与终态文件比较；`summarize.py` 为汇总脚本。
 - `sample-{sphinx,xarray}/`、`sample-*-summary.json`：最终 guest/host 函数剖面、KVM 增量；`profile-*-process/` 为独立硬件事件诊断。

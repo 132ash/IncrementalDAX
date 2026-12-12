@@ -1,0 +1,145 @@
+{
+  "schema_version": "1.0",
+  "task_id": "hf-model-inference",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/hf-model-inference/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/hf-model-inference/provenance.json",
+      "sha256": "798bc441f53c251cf66384069e41457c77d446ef4d1ca22c42509e52a3e4b175"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/oci-origin.json",
+      "sha256": "2c531b4f9017d860aa3a0ed65094865e779d5c12563fb8d0b217389f5087d5d7",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/oci-origin.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/replay-inputs.json",
+      "sha256": "1e76a05ae57926a091a0bf1e0a25a7c1d1fb4066ca4b3d7be86806f6adbb2757",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/replay-inputs.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/run.json",
+      "sha256": "efeca0c5948ba0882b7d54a8b0a96578bef4ae47cd7677dc96cfadf09ca85e09",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/run.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/steps.csv",
+      "sha256": "699765356cbc0cde7ab46edabe94ebc720ea92780a6be4eae6e08134503a725d",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/steps.csv"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/validation.json",
+      "sha256": "e3c16121ef0766a58693c9c9567b5b36627e4657354e17c557a0f572a59f13ef",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/hf-model-inference/runs/hf-model-inference-20261025T054751Z-972885/validation.json"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/environment/Dockerfile",
+      "sha256": "081cf9fc8ff58f7852721d9d076c54c1a9cfbdecc25ed63fdf5d495a109219f8"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/instruction.md",
+      "sha256": "29151c5b2306f522f38fa905de3d34566865829355e5ca0895f4fca04d51dcc1"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/task.toml",
+      "sha256": "951ae476f4d078a25b7a487430148971e3a2222d93c4e0a932442440807eb3b7"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/tests/test.sh",
+      "sha256": "6528c4c44d46004738c57dc59709bc80fb4226d37aaf0e8d778cc08017642e8f"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/tests/test_outputs.py",
+      "sha256": "e6c8ee8ff1051e8de3c7094e98b41b8edc96ad3a6392cfb8d7d686bc6ada455b"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/hf-model-inference/agent/omp-hf-model-inference-1787207746629269651/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/hf-model-inference/agent/omp-hf-model-inference-1787207746629269651/omp.jsonl",
+      "sha256": "ef5beec6d88110f01e3dcafb7eff0a127659588f4e0cc20a1187c7f1b2d4bc5e"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa"
+    },
+    {
+      "kind": "weights",
+      "url": "https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english/resolve/714eb0fa89d2f80546fda750413ed43d93601a13/model.safetensors",
+      "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/model.safetensors",
+      "sha256": "7c3919835e442510166d267fe7cbe847e0c51cd26d9ba07b89a57b952b49b8aa",
+      "bytes": 267832558
+    },
+    {
+      "kind": "model_file",
+      "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/config.json",
+      "url": "https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english/resolve/714eb0fa89d2f80546fda750413ed43d93601a13/config.json",
+      "sha256": "582122c8f414793d131e10022ce9ba04e3811a9da6389137ee2f18665b4f4d15",
+      "bytes": 629
+    },
+    {
+      "kind": "model_file",
+      "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/tokenizer_config.json",
+      "url": "https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english/resolve/714eb0fa89d2f80546fda750413ed43d93601a13/tokenizer_config.json",
+      "sha256": "5ab9097b4149371c5fd52b2d6e26cb6f9c07c0d19fcfdda895b1adad6b57c3e0",
+      "bytes": 48
+    },
+    {
+      "kind": "model_file",
+      "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/vocab.txt",
+      "url": "https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english/resolve/714eb0fa89d2f80546fda750413ed43d93601a13/vocab.txt",
+      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+      "bytes": 231508
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-hf-model-inference-measured.json",
+      "sha256": "ee484b666d1ef2e8ebf78529a3f68950b10b53a1669a9c5ef39b0825dbfcb8c2"
+    }
+  ],
+  "required_offline_assets": [
+    "model.tar",
+    "wheels.tar",
+    "requirements.lock"
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/hf-model-inference@sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+    "digest": "sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": [
+    {
+      "name": "model.tar",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "wheels.tar",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "requirements.lock",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    }
+  ]
+}

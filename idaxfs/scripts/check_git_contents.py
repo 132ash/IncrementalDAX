@@ -18,7 +18,7 @@ MOTI_FIGURES = {
 }
 GENERATED = (
     "build/", "target/", "runtime/", "results/", "improvement/",
-    "linux/vendor/", "toolchains/rust/",
+    "linux/vendor/", "vendor/", "toolchains/rust/",
 )
 SUFFIXES = (
     ".log", ".pstats", ".pyc", ".pyo", ".ext4", ".qcow2", ".raw",
@@ -83,6 +83,13 @@ def git(*args):
     return subprocess.check_output(["git", "-C", str(root), *args])
 
 
+def check_delivery_path(path, gitlink, failures):
+    if gitlink:
+        failures.add((path, "gitlink in delivery tree"))
+    if path in (".gitmodules", "baselines") or path.startswith("baselines/"):
+        failures.add((path, "obsolete baseline registration or checkout"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rev", default="HEAD")
@@ -105,6 +112,7 @@ def main():
             reason = excluded(path)
             if reason:
                 failures.add((path, reason))
+            check_delivery_path(path, mode == "160000", failures)
             if stage != "0":
                 failures.add((path, "unresolved merge stage"))
             if mode != "160000":
@@ -119,6 +127,8 @@ def main():
             reason = excluded(path)
             if reason:
                 failures.add((path, reason))
+            if not args.all_history:
+                check_delivery_path(path, kind == "commit", failures)
             if kind == "blob":
                 blobs.setdefault(oid, set()).add(path)
     sizes = {}

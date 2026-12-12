@@ -7,7 +7,7 @@ import shutil
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / "idaxfs/linux/idax"
 TARGET = ROOT / "vendor/linux/drivers/block/idax"
-LAST = ROOT / 'build/guest-integration-last'
+LAST = ROOT / 'build/integrated/guest-integration-last'
 
 
 def main():
@@ -40,14 +40,15 @@ long idax_native_block_ioctl(''')
         if destination.exists() and destination.read_text() not in (original, changed, transport, last.read_text() if last.exists() else ''):
             raise SystemExit(f"Unrecognized local edit: {destination}")
         if changed != original:
-            destination.write_text(changed)
+            if not destination.exists() or destination.read_text() != changed:
+                destination.write_text(changed)
             LAST.mkdir(parents=True,exist_ok=True);last.write_text(changed)
             name = "drivers/block/idax/" + path.name
             patches.extend(difflib.unified_diff(original.splitlines(True), changed.splitlines(True),
                                               fromfile="a/" + name, tofile="b/" + name))
     shutil.copy2(ROOT / "src/guest-platform.inc", TARGET / "guest-platform.inc")
     shutil.copy2(ROOT / 'src/guest/native_drain.inc', TARGET / 'native_drain.inc')
-    (ROOT / "patches/guest-discovery.patch").write_text("".join(patches))
+    (ROOT / "build/integrated/patches/guest-discovery.patch").write_text("".join(patches))
 
 
 if __name__ == "__main__":

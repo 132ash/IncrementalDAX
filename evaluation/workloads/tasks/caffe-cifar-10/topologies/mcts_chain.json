@@ -1,0 +1,4497 @@
+{
+  "schema_version": "1.0",
+  "topology_kind": "mcts_chain",
+  "task_id": "caffe-cifar-10",
+  "source_rollouts": [
+    "public-03b74d0e0d0e283a",
+    "public-041bfd03d188a411",
+    "public-0a87ba3d3f0b13a9",
+    "public-165daa2e09be047a",
+    "public-30ccec177fb640d1",
+    "public-31a6c27a6c637c19",
+    "public-31d2be6f5143fa1c",
+    "public-3a805cebd90bb186",
+    "public-4a0a5abefd46c165",
+    "public-550c8bc6dbd26a0d",
+    "public-59916b7ed6cf8d39",
+    "public-73166c2afdad8477",
+    "public-8277dce67d69fa9f",
+    "public-8eb5cae95ac30144",
+    "public-a4f10ca763c7d8df",
+    "public-e77e0abab3ff837f"
+  ],
+  "nodes": [
+    {
+      "node_id": "n0000",
+      "parent_id": null,
+      "rollout_id": "public-03b74d0e0d0e283a",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-03b74d0e0d0e283a",
+      "source_refs": [
+        {
+          "rollout_id": "public-03b74d0e0d0e283a",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3763/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0001",
+      "parent_id": "n0000",
+      "rollout_id": "public-03b74d0e0d0e283a",
+      "step_range": [
+        2,
+        3
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-03b74d0e0d0e283a",
+      "source_refs": [
+        {
+          "rollout_id": "public-03b74d0e0d0e283a",
+          "step_range": [
+            2,
+            3
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3763/steps/4/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0002",
+      "parent_id": "n0001",
+      "rollout_id": "public-03b74d0e0d0e283a",
+      "step_range": [
+        4,
+        4
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-03b74d0e0d0e283a",
+      "source_refs": [
+        {
+          "rollout_id": "public-03b74d0e0d0e283a",
+          "step_range": [
+            4,
+            4
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3763/steps/5/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0003",
+      "parent_id": "n0002",
+      "rollout_id": "public-03b74d0e0d0e283a",
+      "step_range": [
+        5,
+        5
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-03b74d0e0d0e283a",
+      "source_refs": [
+        {
+          "rollout_id": "public-03b74d0e0d0e283a",
+          "step_range": [
+            5,
+            5
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3763/steps/6/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0004",
+      "parent_id": "n0003",
+      "rollout_id": "public-03b74d0e0d0e283a",
+      "step_range": [
+        6,
+        6
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-03b74d0e0d0e283a",
+      "source_refs": [
+        {
+          "rollout_id": "public-03b74d0e0d0e283a",
+          "step_range": [
+            6,
+            6
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3763/steps/7/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0005",
+      "parent_id": null,
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        1,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            1,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/9/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0006",
+      "parent_id": "n0005",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        3,
+        6
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            3,
+            6
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/29/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0007",
+      "parent_id": "n0006",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        7,
+        8
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            7,
+            8
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/39/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0008",
+      "parent_id": "n0007",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        9,
+        74
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            9,
+            74
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/369/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0009",
+      "parent_id": "n0008",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        75,
+        75
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            75,
+            75
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/374/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0010",
+      "parent_id": "n0009",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        76,
+        93
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            76,
+            93
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/464/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0011",
+      "parent_id": "n0010",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        94,
+        101
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            94,
+            101
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/504/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0012",
+      "parent_id": "n0011",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        102,
+        105
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            102,
+            105
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/524/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0013",
+      "parent_id": "n0012",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        106,
+        107
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            106,
+            107
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/534/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0014",
+      "parent_id": "n0013",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        108,
+        108
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            108,
+            108
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/539/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0015",
+      "parent_id": "n0014",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        109,
+        110
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            109,
+            110
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/549/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0016",
+      "parent_id": "n0015",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        111,
+        117
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            111,
+            117
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/584/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0017",
+      "parent_id": "n0016",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        118,
+        118
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            118,
+            118
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/589/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0018",
+      "parent_id": "n0017",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        119,
+        120
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            119,
+            120
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/599/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0019",
+      "parent_id": "n0018",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        121,
+        122
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            121,
+            122
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/609/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0020",
+      "parent_id": "n0019",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        123,
+        124
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            123,
+            124
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/619/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0021",
+      "parent_id": "n0020",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        125,
+        126
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            125,
+            126
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/629/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0022",
+      "parent_id": "n0021",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        127,
+        128
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            127,
+            128
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/639/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0023",
+      "parent_id": "n0022",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        129,
+        129
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            129,
+            129
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/644/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0024",
+      "parent_id": "n0023",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        130,
+        131
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            130,
+            131
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/654/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0025",
+      "parent_id": "n0024",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        132,
+        132
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            132,
+            132
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/659/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0026",
+      "parent_id": "n0025",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        133,
+        134
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            133,
+            134
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/669/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0027",
+      "parent_id": "n0026",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        135,
+        135
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            135,
+            135
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/674/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0028",
+      "parent_id": "n0027",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        136,
+        136
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            136,
+            136
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/679/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0029",
+      "parent_id": "n0028",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        137,
+        137
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            137,
+            137
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/684/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0030",
+      "parent_id": "n0029",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        138,
+        140
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            138,
+            140
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/699/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0031",
+      "parent_id": "n0030",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        141,
+        141
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            141,
+            141
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/704/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0032",
+      "parent_id": "n0031",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        142,
+        143
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            142,
+            143
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/714/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0033",
+      "parent_id": "n0032",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        144,
+        146
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            144,
+            146
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/729/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0034",
+      "parent_id": "n0033",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        147,
+        157
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            147,
+            157
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/784/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0035",
+      "parent_id": "n0034",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        158,
+        166
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            158,
+            166
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/829/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0036",
+      "parent_id": "n0035",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        167,
+        170
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            167,
+            170
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/849/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0037",
+      "parent_id": "n0036",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        171,
+        174
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            171,
+            174
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/869/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0038",
+      "parent_id": "n0037",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        175,
+        178
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            175,
+            178
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/889/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0039",
+      "parent_id": "n0038",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        179,
+        180
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            179,
+            180
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/905/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0040",
+      "parent_id": "n0039",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        181,
+        190
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            181,
+            190
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/945/message/content/2",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0041",
+      "parent_id": "n0040",
+      "rollout_id": "public-041bfd03d188a411",
+      "step_range": [
+        191,
+        194
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-041bfd03d188a411",
+      "source_refs": [
+        {
+          "rollout_id": "public-041bfd03d188a411",
+          "step_range": [
+            191,
+            194
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/965/message/content/1",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0042",
+      "parent_id": null,
+      "rollout_id": "public-0a87ba3d3f0b13a9",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0a87ba3d3f0b13a9",
+      "source_refs": [
+        {
+          "rollout_id": "public-0a87ba3d3f0b13a9",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3723/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0043",
+      "parent_id": "n0042",
+      "rollout_id": "public-0a87ba3d3f0b13a9",
+      "step_range": [
+        2,
+        5
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0a87ba3d3f0b13a9",
+      "source_refs": [
+        {
+          "rollout_id": "public-0a87ba3d3f0b13a9",
+          "step_range": [
+            2,
+            5
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3723/steps/6/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0044",
+      "parent_id": "n0043",
+      "rollout_id": "public-0a87ba3d3f0b13a9",
+      "step_range": [
+        6,
+        24
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0a87ba3d3f0b13a9",
+      "source_refs": [
+        {
+          "rollout_id": "public-0a87ba3d3f0b13a9",
+          "step_range": [
+            6,
+            24
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3723/steps/25/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0045",
+      "parent_id": "n0044",
+      "rollout_id": "public-0a87ba3d3f0b13a9",
+      "step_range": [
+        25,
+        28
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0a87ba3d3f0b13a9",
+      "source_refs": [
+        {
+          "rollout_id": "public-0a87ba3d3f0b13a9",
+          "step_range": [
+            25,
+            28
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3723/steps/29/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0046",
+      "parent_id": "n0045",
+      "rollout_id": "public-0a87ba3d3f0b13a9",
+      "step_range": [
+        29,
+        31
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0a87ba3d3f0b13a9",
+      "source_refs": [
+        {
+          "rollout_id": "public-0a87ba3d3f0b13a9",
+          "step_range": [
+            29,
+            31
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3723/steps/32/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0047",
+      "parent_id": "n0046",
+      "rollout_id": "public-0a87ba3d3f0b13a9",
+      "step_range": [
+        32,
+        34
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0a87ba3d3f0b13a9",
+      "source_refs": [
+        {
+          "rollout_id": "public-0a87ba3d3f0b13a9",
+          "step_range": [
+            32,
+            34
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3723/steps/35/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0048",
+      "parent_id": "n0047",
+      "rollout_id": "public-0a87ba3d3f0b13a9",
+      "step_range": [
+        35,
+        36
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0a87ba3d3f0b13a9",
+      "source_refs": [
+        {
+          "rollout_id": "public-0a87ba3d3f0b13a9",
+          "step_range": [
+            35,
+            36
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3723/steps/37/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0049",
+      "parent_id": null,
+      "rollout_id": "public-165daa2e09be047a",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-165daa2e09be047a",
+      "source_refs": [
+        {
+          "rollout_id": "public-165daa2e09be047a",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3729/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0050",
+      "parent_id": "n0049",
+      "rollout_id": "public-165daa2e09be047a",
+      "step_range": [
+        2,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-165daa2e09be047a",
+      "source_refs": [
+        {
+          "rollout_id": "public-165daa2e09be047a",
+          "step_range": [
+            2,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3729/steps/3/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0051",
+      "parent_id": "n0050",
+      "rollout_id": "public-165daa2e09be047a",
+      "step_range": [
+        3,
+        3
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-165daa2e09be047a",
+      "source_refs": [
+        {
+          "rollout_id": "public-165daa2e09be047a",
+          "step_range": [
+            3,
+            3
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3729/steps/4/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0052",
+      "parent_id": "n0051",
+      "rollout_id": "public-165daa2e09be047a",
+      "step_range": [
+        4,
+        9
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-165daa2e09be047a",
+      "source_refs": [
+        {
+          "rollout_id": "public-165daa2e09be047a",
+          "step_range": [
+            4,
+            9
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3729/steps/10/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0053",
+      "parent_id": "n0052",
+      "rollout_id": "public-165daa2e09be047a",
+      "step_range": [
+        10,
+        12
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-165daa2e09be047a",
+      "source_refs": [
+        {
+          "rollout_id": "public-165daa2e09be047a",
+          "step_range": [
+            10,
+            12
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3729/steps/13/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0054",
+      "parent_id": null,
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        1,
+        16
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            1,
+            16
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/17/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0055",
+      "parent_id": "n0054",
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        17,
+        36
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            17,
+            36
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/37/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0056",
+      "parent_id": "n0055",
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        37,
+        41
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            37,
+            41
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/42/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0057",
+      "parent_id": "n0056",
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        42,
+        45
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            42,
+            45
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/46/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0058",
+      "parent_id": "n0057",
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        46,
+        46
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            46,
+            46
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/47/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0059",
+      "parent_id": "n0058",
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        47,
+        52
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            47,
+            52
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/53/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0060",
+      "parent_id": "n0059",
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        53,
+        53
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            53,
+            53
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/54/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0061",
+      "parent_id": "n0060",
+      "rollout_id": "public-30ccec177fb640d1",
+      "step_range": [
+        54,
+        62
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-30ccec177fb640d1",
+      "source_refs": [
+        {
+          "rollout_id": "public-30ccec177fb640d1",
+          "step_range": [
+            54,
+            62
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3719/steps/63/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0062",
+      "parent_id": null,
+      "rollout_id": "public-31a6c27a6c637c19",
+      "step_range": [
+        1,
+        3
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31a6c27a6c637c19",
+      "source_refs": [
+        {
+          "rollout_id": "public-31a6c27a6c637c19",
+          "step_range": [
+            1,
+            3
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3733/steps/4/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0063",
+      "parent_id": "n0062",
+      "rollout_id": "public-31a6c27a6c637c19",
+      "step_range": [
+        4,
+        5
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31a6c27a6c637c19",
+      "source_refs": [
+        {
+          "rollout_id": "public-31a6c27a6c637c19",
+          "step_range": [
+            4,
+            5
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3733/steps/6/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0064",
+      "parent_id": "n0063",
+      "rollout_id": "public-31a6c27a6c637c19",
+      "step_range": [
+        6,
+        7
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31a6c27a6c637c19",
+      "source_refs": [
+        {
+          "rollout_id": "public-31a6c27a6c637c19",
+          "step_range": [
+            6,
+            7
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3733/steps/8/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0065",
+      "parent_id": null,
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0066",
+      "parent_id": "n0065",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        2,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            2,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/3/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0067",
+      "parent_id": "n0066",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        3,
+        32
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            3,
+            32
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/33/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0068",
+      "parent_id": "n0067",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        33,
+        33
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            33,
+            33
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/34/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0069",
+      "parent_id": "n0068",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        34,
+        34
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            34,
+            34
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/35/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0070",
+      "parent_id": "n0069",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        35,
+        37
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            35,
+            37
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/38/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0071",
+      "parent_id": "n0070",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        38,
+        38
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            38,
+            38
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/39/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0072",
+      "parent_id": "n0071",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        39,
+        46
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            39,
+            46
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/47/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0073",
+      "parent_id": "n0072",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        47,
+        53
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            47,
+            53
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/54/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0074",
+      "parent_id": "n0073",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        54,
+        59
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            54,
+            59
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/60/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0075",
+      "parent_id": "n0074",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        60,
+        62
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            60,
+            62
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/63/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0076",
+      "parent_id": "n0075",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        63,
+        65
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            63,
+            65
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/66/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0077",
+      "parent_id": "n0076",
+      "rollout_id": "public-31d2be6f5143fa1c",
+      "step_range": [
+        66,
+        69
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-31d2be6f5143fa1c",
+      "source_refs": [
+        {
+          "rollout_id": "public-31d2be6f5143fa1c",
+          "step_range": [
+            66,
+            69
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3708/steps/70/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0078",
+      "parent_id": null,
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        1,
+        7
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            1,
+            7
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/8/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0079",
+      "parent_id": "n0078",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        8,
+        13
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            8,
+            13
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/14/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0080",
+      "parent_id": "n0079",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        14,
+        16
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            14,
+            16
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/17/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0081",
+      "parent_id": "n0080",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        17,
+        20
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            17,
+            20
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/21/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0082",
+      "parent_id": "n0081",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        21,
+        21
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            21,
+            21
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/22/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0083",
+      "parent_id": "n0082",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        22,
+        28
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            22,
+            28
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/29/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0084",
+      "parent_id": "n0083",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        29,
+        32
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            29,
+            32
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/33/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0085",
+      "parent_id": "n0084",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        33,
+        37
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            33,
+            37
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/38/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0086",
+      "parent_id": "n0085",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        38,
+        43
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            38,
+            43
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/44/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0087",
+      "parent_id": "n0086",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        44,
+        44
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            44,
+            44
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/45/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0088",
+      "parent_id": "n0087",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        45,
+        45
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            45,
+            45
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/46/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0089",
+      "parent_id": "n0088",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        46,
+        46
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            46,
+            46
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/47/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0090",
+      "parent_id": "n0089",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        47,
+        50
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            47,
+            50
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/51/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0091",
+      "parent_id": "n0090",
+      "rollout_id": "public-3a805cebd90bb186",
+      "step_range": [
+        51,
+        51
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-3a805cebd90bb186",
+      "source_refs": [
+        {
+          "rollout_id": "public-3a805cebd90bb186",
+          "step_range": [
+            51,
+            51
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3718/steps/52/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0092",
+      "parent_id": null,
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        1,
+        4
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            1,
+            4
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/26/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0093",
+      "parent_id": "n0092",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        5,
+        34
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            5,
+            34
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/176/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0094",
+      "parent_id": "n0093",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        35,
+        37
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            35,
+            37
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/191/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0095",
+      "parent_id": "n0094",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        38,
+        40
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            38,
+            40
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/206/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0096",
+      "parent_id": "n0095",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        41,
+        45
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            41,
+            45
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/231/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0097",
+      "parent_id": "n0096",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        46,
+        65
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            46,
+            65
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/331/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0098",
+      "parent_id": "n0097",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        66,
+        93
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            66,
+            93
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/471/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0099",
+      "parent_id": "n0098",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        94,
+        101
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            94,
+            101
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/511/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0100",
+      "parent_id": "n0099",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        102,
+        107
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            102,
+            107
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/541/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0101",
+      "parent_id": "n0100",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        108,
+        111
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            108,
+            111
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "training",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/561/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0102",
+      "parent_id": "n0101",
+      "rollout_id": "public-4a0a5abefd46c165",
+      "step_range": [
+        112,
+        116
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4a0a5abefd46c165",
+      "source_refs": [
+        {
+          "rollout_id": "public-4a0a5abefd46c165",
+          "step_range": [
+            112,
+            116
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/lines/586/data",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0103",
+      "parent_id": null,
+      "rollout_id": "public-550c8bc6dbd26a0d",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-550c8bc6dbd26a0d",
+      "source_refs": [
+        {
+          "rollout_id": "public-550c8bc6dbd26a0d",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3768/steps/3/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0104",
+      "parent_id": "n0103",
+      "rollout_id": "public-550c8bc6dbd26a0d",
+      "step_range": [
+        2,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-550c8bc6dbd26a0d",
+      "source_refs": [
+        {
+          "rollout_id": "public-550c8bc6dbd26a0d",
+          "step_range": [
+            2,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3768/steps/4/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0105",
+      "parent_id": null,
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0106",
+      "parent_id": "n0105",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        2,
+        9
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            2,
+            9
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/10/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0107",
+      "parent_id": "n0106",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        10,
+        12
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            10,
+            12
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/13/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0108",
+      "parent_id": "n0107",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        13,
+        19
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            13,
+            19
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/20/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0109",
+      "parent_id": "n0108",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        20,
+        20
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            20,
+            20
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/21/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0110",
+      "parent_id": "n0109",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        21,
+        21
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            21,
+            21
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/22/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0111",
+      "parent_id": "n0110",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        22,
+        22
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            22,
+            22
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/23/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0112",
+      "parent_id": "n0111",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        23,
+        25
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            23,
+            25
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/26/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0113",
+      "parent_id": "n0112",
+      "rollout_id": "public-59916b7ed6cf8d39",
+      "step_range": [
+        26,
+        26
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-59916b7ed6cf8d39",
+      "source_refs": [
+        {
+          "rollout_id": "public-59916b7ed6cf8d39",
+          "step_range": [
+            26,
+            26
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3724/steps/27/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0114",
+      "parent_id": null,
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0115",
+      "parent_id": "n0114",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        2,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            2,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/3/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0116",
+      "parent_id": "n0115",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        3,
+        40
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            3,
+            40
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/41/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0117",
+      "parent_id": "n0116",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        41,
+        51
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            41,
+            51
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/52/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0118",
+      "parent_id": "n0117",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        52,
+        59
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            52,
+            59
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/60/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0119",
+      "parent_id": "n0118",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        60,
+        62
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            60,
+            62
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/63/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0120",
+      "parent_id": "n0119",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        63,
+        63
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            63,
+            63
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/64/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0121",
+      "parent_id": "n0120",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        64,
+        64
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            64,
+            64
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/65/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0122",
+      "parent_id": "n0121",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        65,
+        65
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            65,
+            65
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/66/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0123",
+      "parent_id": "n0122",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        66,
+        66
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            66,
+            66
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/67/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0124",
+      "parent_id": "n0123",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        67,
+        67
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            67,
+            67
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/68/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0125",
+      "parent_id": "n0124",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        68,
+        73
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            68,
+            73
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/74/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0126",
+      "parent_id": "n0125",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        74,
+        75
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            74,
+            75
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/76/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0127",
+      "parent_id": "n0126",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        76,
+        78
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            76,
+            78
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/79/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0128",
+      "parent_id": "n0127",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        79,
+        85
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            79,
+            85
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/86/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0129",
+      "parent_id": "n0128",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        86,
+        89
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            86,
+            89
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/90/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0130",
+      "parent_id": "n0129",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        90,
+        95
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            90,
+            95
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/96/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0131",
+      "parent_id": "n0130",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        96,
+        100
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            96,
+            100
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/101/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0132",
+      "parent_id": "n0131",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        101,
+        101
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            101,
+            101
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "unpack",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/102/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0133",
+      "parent_id": "n0132",
+      "rollout_id": "public-73166c2afdad8477",
+      "step_range": [
+        102,
+        108
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-73166c2afdad8477",
+      "source_refs": [
+        {
+          "rollout_id": "public-73166c2afdad8477",
+          "step_range": [
+            102,
+            108
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3709/steps/109/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0134",
+      "parent_id": null,
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        1,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            1,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/3/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0135",
+      "parent_id": "n0134",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        3,
+        15
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            3,
+            15
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/16/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0136",
+      "parent_id": "n0135",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        16,
+        20
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            16,
+            20
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/21/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0137",
+      "parent_id": "n0136",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        21,
+        23
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            21,
+            23
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/24/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0138",
+      "parent_id": "n0137",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        24,
+        34
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            24,
+            34
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/35/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0139",
+      "parent_id": "n0138",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        35,
+        39
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            35,
+            39
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/40/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0140",
+      "parent_id": "n0139",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        40,
+        44
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            40,
+            44
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/45/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0141",
+      "parent_id": "n0140",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        45,
+        46
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            45,
+            46
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/47/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0142",
+      "parent_id": "n0141",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        47,
+        49
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            47,
+            49
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/50/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0143",
+      "parent_id": "n0142",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        50,
+        55
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            50,
+            55
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/56/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0144",
+      "parent_id": "n0143",
+      "rollout_id": "public-8277dce67d69fa9f",
+      "step_range": [
+        56,
+        60
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8277dce67d69fa9f",
+      "source_refs": [
+        {
+          "rollout_id": "public-8277dce67d69fa9f",
+          "step_range": [
+            56,
+            60
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3714/steps/61/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0145",
+      "parent_id": null,
+      "rollout_id": "public-8eb5cae95ac30144",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8eb5cae95ac30144",
+      "source_refs": [
+        {
+          "rollout_id": "public-8eb5cae95ac30144",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3728/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0146",
+      "parent_id": "n0145",
+      "rollout_id": "public-8eb5cae95ac30144",
+      "step_range": [
+        2,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8eb5cae95ac30144",
+      "source_refs": [
+        {
+          "rollout_id": "public-8eb5cae95ac30144",
+          "step_range": [
+            2,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "configure",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3728/steps/3/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0147",
+      "parent_id": "n0146",
+      "rollout_id": "public-8eb5cae95ac30144",
+      "step_range": [
+        3,
+        3
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8eb5cae95ac30144",
+      "source_refs": [
+        {
+          "rollout_id": "public-8eb5cae95ac30144",
+          "step_range": [
+            3,
+            3
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3728/steps/4/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0148",
+      "parent_id": "n0147",
+      "rollout_id": "public-8eb5cae95ac30144",
+      "step_range": [
+        4,
+        4
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8eb5cae95ac30144",
+      "source_refs": [
+        {
+          "rollout_id": "public-8eb5cae95ac30144",
+          "step_range": [
+            4,
+            4
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3728/steps/5/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0149",
+      "parent_id": "n0148",
+      "rollout_id": "public-8eb5cae95ac30144",
+      "step_range": [
+        5,
+        6
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8eb5cae95ac30144",
+      "source_refs": [
+        {
+          "rollout_id": "public-8eb5cae95ac30144",
+          "step_range": [
+            5,
+            6
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3728/steps/7/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0150",
+      "parent_id": "n0149",
+      "rollout_id": "public-8eb5cae95ac30144",
+      "step_range": [
+        7,
+        7
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-8eb5cae95ac30144",
+      "source_refs": [
+        {
+          "rollout_id": "public-8eb5cae95ac30144",
+          "step_range": [
+            7,
+            7
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3728/steps/8/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0151",
+      "parent_id": null,
+      "rollout_id": "public-a4f10ca763c7d8df",
+      "step_range": [
+        1,
+        4
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-a4f10ca763c7d8df",
+      "source_refs": [
+        {
+          "rollout_id": "public-a4f10ca763c7d8df",
+          "step_range": [
+            1,
+            4
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3753/steps/5/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0152",
+      "parent_id": "n0151",
+      "rollout_id": "public-a4f10ca763c7d8df",
+      "step_range": [
+        5,
+        19
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-a4f10ca763c7d8df",
+      "source_refs": [
+        {
+          "rollout_id": "public-a4f10ca763c7d8df",
+          "step_range": [
+            5,
+            19
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3753/steps/20/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0153",
+      "parent_id": null,
+      "rollout_id": "public-e77e0abab3ff837f",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-e77e0abab3ff837f",
+      "source_refs": [
+        {
+          "rollout_id": "public-e77e0abab3ff837f",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3758/steps/2/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0154",
+      "parent_id": "n0153",
+      "rollout_id": "public-e77e0abab3ff837f",
+      "step_range": [
+        2,
+        2
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-e77e0abab3ff837f",
+      "source_refs": [
+        {
+          "rollout_id": "public-e77e0abab3ff837f",
+          "step_range": [
+            2,
+            2
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "source_checkout",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3758/steps/3/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0155",
+      "parent_id": "n0154",
+      "rollout_id": "public-e77e0abab3ff837f",
+      "step_range": [
+        3,
+        6
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-e77e0abab3ff837f",
+      "source_refs": [
+        {
+          "rollout_id": "public-e77e0abab3ff837f",
+          "step_range": [
+            3,
+            6
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3758/steps/7/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0156",
+      "parent_id": "n0155",
+      "rollout_id": "public-e77e0abab3ff837f",
+      "step_range": [
+        7,
+        8
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-e77e0abab3ff837f",
+      "source_refs": [
+        {
+          "rollout_id": "public-e77e0abab3ff837f",
+          "step_range": [
+            7,
+            8
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "build",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3758/steps/9/tools/0",
+        "validated": false
+      }
+    },
+    {
+      "node_id": "n0157",
+      "parent_id": "n0156",
+      "rollout_id": "public-e77e0abab3ff837f",
+      "step_range": [
+        9,
+        9
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-e77e0abab3ff837f",
+      "source_refs": [
+        {
+          "rollout_id": "public-e77e0abab3ff837f",
+          "step_range": [
+            9,
+            9
+          ]
+        }
+      ],
+      "milestone": {
+        "label": "trajectory_end",
+        "basis": "recorded_command_boundary",
+        "source_locator": "/rows/3758/steps/10/tools/0",
+        "validated": false
+      }
+    }
+  ],
+  "paths": {
+    "public-03b74d0e0d0e283a": [
+      "n0000",
+      "n0001",
+      "n0002",
+      "n0003",
+      "n0004"
+    ],
+    "public-041bfd03d188a411": [
+      "n0005",
+      "n0006",
+      "n0007",
+      "n0008",
+      "n0009",
+      "n0010",
+      "n0011",
+      "n0012",
+      "n0013",
+      "n0014",
+      "n0015",
+      "n0016",
+      "n0017",
+      "n0018",
+      "n0019",
+      "n0020",
+      "n0021",
+      "n0022",
+      "n0023",
+      "n0024",
+      "n0025",
+      "n0026",
+      "n0027",
+      "n0028",
+      "n0029",
+      "n0030",
+      "n0031",
+      "n0032",
+      "n0033",
+      "n0034",
+      "n0035",
+      "n0036",
+      "n0037",
+      "n0038",
+      "n0039",
+      "n0040",
+      "n0041"
+    ],
+    "public-0a87ba3d3f0b13a9": [
+      "n0042",
+      "n0043",
+      "n0044",
+      "n0045",
+      "n0046",
+      "n0047",
+      "n0048"
+    ],
+    "public-165daa2e09be047a": [
+      "n0049",
+      "n0050",
+      "n0051",
+      "n0052",
+      "n0053"
+    ],
+    "public-30ccec177fb640d1": [
+      "n0054",
+      "n0055",
+      "n0056",
+      "n0057",
+      "n0058",
+      "n0059",
+      "n0060",
+      "n0061"
+    ],
+    "public-31a6c27a6c637c19": [
+      "n0062",
+      "n0063",
+      "n0064"
+    ],
+    "public-31d2be6f5143fa1c": [
+      "n0065",
+      "n0066",
+      "n0067",
+      "n0068",
+      "n0069",
+      "n0070",
+      "n0071",
+      "n0072",
+      "n0073",
+      "n0074",
+      "n0075",
+      "n0076",
+      "n0077"
+    ],
+    "public-3a805cebd90bb186": [
+      "n0078",
+      "n0079",
+      "n0080",
+      "n0081",
+      "n0082",
+      "n0083",
+      "n0084",
+      "n0085",
+      "n0086",
+      "n0087",
+      "n0088",
+      "n0089",
+      "n0090",
+      "n0091"
+    ],
+    "public-4a0a5abefd46c165": [
+      "n0092",
+      "n0093",
+      "n0094",
+      "n0095",
+      "n0096",
+      "n0097",
+      "n0098",
+      "n0099",
+      "n0100",
+      "n0101",
+      "n0102"
+    ],
+    "public-550c8bc6dbd26a0d": [
+      "n0103",
+      "n0104"
+    ],
+    "public-59916b7ed6cf8d39": [
+      "n0105",
+      "n0106",
+      "n0107",
+      "n0108",
+      "n0109",
+      "n0110",
+      "n0111",
+      "n0112",
+      "n0113"
+    ],
+    "public-73166c2afdad8477": [
+      "n0114",
+      "n0115",
+      "n0116",
+      "n0117",
+      "n0118",
+      "n0119",
+      "n0120",
+      "n0121",
+      "n0122",
+      "n0123",
+      "n0124",
+      "n0125",
+      "n0126",
+      "n0127",
+      "n0128",
+      "n0129",
+      "n0130",
+      "n0131",
+      "n0132",
+      "n0133"
+    ],
+    "public-8277dce67d69fa9f": [
+      "n0134",
+      "n0135",
+      "n0136",
+      "n0137",
+      "n0138",
+      "n0139",
+      "n0140",
+      "n0141",
+      "n0142",
+      "n0143",
+      "n0144"
+    ],
+    "public-8eb5cae95ac30144": [
+      "n0145",
+      "n0146",
+      "n0147",
+      "n0148",
+      "n0149",
+      "n0150"
+    ],
+    "public-a4f10ca763c7d8df": [
+      "n0151",
+      "n0152"
+    ],
+    "public-e77e0abab3ff837f": [
+      "n0153",
+      "n0154",
+      "n0155",
+      "n0156",
+      "n0157"
+    ]
+  },
+  "stats": {
+    "total_steps": 784,
+    "unique_steps": 784,
+    "prefix_reuse_ratio": 0.0,
+    "unique_step_ratio": 1.0,
+    "max_depth": 194,
+    "max_fanout": 16,
+    "max_shared_prefix_depth": 0,
+    "branching_nodes": 0,
+    "trajectory_count": 16
+  },
+  "notes": [
+    "Chronological phase chains extracted from real actions; no search branches, successful builds or restorable checkpoints are asserted."
+  ]
+}

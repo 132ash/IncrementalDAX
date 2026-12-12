@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "task_id": "sphinx-doc__sphinx-7590",
+  "assets": [
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "92f77ce59d54380a6125c9a609b04af09c3e93cb9b22a4f5ac3ffcc766845614"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "629c858e76fb86901e0c2d24cc33ba90d9dd98283846e1503340c9cba050704d"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "85dbd231a089c57136d38b6bdcba65c1ad50c23e4e3b3f0e9623bac5b4360c81"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "394325afb8afbf3ae966dc4d03f2aaa86035a6e8a597b5423b004f40f4a990a4"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "62e86797412e15dee13a008e12a506bd07d084429e24cf0fcfefd5acf8e1d215"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "fe86e5e2433ebbb4dcaa66c89dbc712d2d458294320ea102d8aa5d6ce1ee0aa6"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "a5482cd3ce494b5e4bff7b167f14d85066e819b65936e7e99e8fdd5ade26af1d"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "76e3811cd4f25e9733131073d1426ca4ddb9c82fa500739bf6a701842fe16c38"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "sha256": "05b7a570be0559a369ea420f0955a41c2a4b43d2d28d76037d5ccf8be8964700"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00024-of-00032.parquet",
+      "url": "https://huggingface.co/datasets/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/resolve/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00024-of-00032.parquet",
+      "sha256": "13bb0adcb1ffc86b6e30e3188864474fca6dbf80592ae1f497b05d6ed4088920"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "hf/princeton-nlp/SWE-bench/e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6/data/test-00000-of-00001.parquet",
+      "url": "https://huggingface.co/datasets/princeton-nlp/SWE-bench/resolve/e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6/data/test-00000-of-00001.parquet",
+      "sha256": "db4f70ef735b3162c74801ddcdf8d7bae8d704193788c6d844f898c20b571cbb",
+      "bytes": 12097227
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/sphinx7590-backbone.json",
+      "sha256": "9e59a50a872de59252e6347aa90157b216c9797427f88e4df13fd5402c15e993"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "ghcr.io/epoch-research/swe-bench.eval.x86_64.sphinx-doc__sphinx-7590@sha256:577ebfcce825e4c9621e066dc1c8375443be94bbc6de30b9368e422b8f123731",
+    "digest": "sha256:577ebfcce825e4c9621e066dc1c8375443be94bbc6de30b9368e422b8f123731",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "task_id": "build-cython-ext",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/build-cython-ext/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/build-cython-ext/provenance.json",
+      "sha256": "1f02c9bb6372b50ce10bde3bee3e903733c82d6dcc1dd91c034939ca6dd033d8"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/environment/Dockerfile",
+      "sha256": "cb6cf421cb9b69d43bd25cd491e49bda982fbb865d47515178d017eda727194e"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/instruction.md",
+      "sha256": "7e52874e45f88505bd21540229719de6639a401477557d814489981d472f0e34"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/task.toml",
+      "sha256": "c472f0e7522c128fb7f03e00b50c8cdf2e5e6474daa1e094e7441f4b54e770b2"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/tests/test.sh",
+      "sha256": "0156c9c4085258b696ce424cf1ce96cba44d1263c5d73bdf54083fd80237f915"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/tests/test_outputs.py",
+      "sha256": "6549f1a8e04b6163ec08877e6f6b9868bf94563f3a3c72ac1fba9c512c31689e"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/build-cython-ext/agent/omp-build-cython-ext-1787106513580969501/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/build-cython-ext/agent/omp-build-cython-ext-1787106513580969501/omp.jsonl",
+      "sha256": "cbbee2f640cfe425a2e73fa939927c97658803b2100f67d281d604d8c0dabcfe"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/build-cython-ext/agent/dsh-session.jsonl",
+      "url": "https://huggingface.co/datasets/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/resolve/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/build-cython-ext/agent/dsh-session.jsonl",
+      "sha256": "ed6f547c13fe0862a63edcca6fb338afb0d14981ce7e7e1192d65f1fb6aaea77"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa"
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-cython-light.json",
+      "sha256": "b1abbb8e50852acf39a66d73c59281158e2def762f2f58b91f8c1769680d0869"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "localhost:15000/pilot/build-cython-ext@sha256:7c1175dcfed55863ed5c7ff3ab240c598bad3b3db47110909a0f9029da62a725",
+    "digest": "sha256:7c1175dcfed55863ed5c7ff3ab240c598bad3b3db47110909a0f9029da62a725",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": [],
+  "offline_layers": [
+    {
+      "path": "/opt/offline-cache/pyknotid.git",
+      "sha256": "70542344de5913b971db65e4cc3a68af735ef3ec123f949361ac85fbb0c15928"
+    },
+    {
+      "path": "/opt/offline-cache/wheels",
+      "sha256": "5954cf7f82bfe9ad8e9a76f9dd289298a2a883da05c70dc2155602cfdafe23f7"
+    }
+  ]
+}

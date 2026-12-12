@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "task_id": "caffe-cifar-10",
+  "rules": {
+    "kind": "official_task_tests",
+    "entrypoint": [
+      "bash",
+      "/tests/test.sh"
+    ],
+    "test_assets": [
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test.sh",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test.sh",
+        "sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334"
+      },
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test_outputs.py",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test_outputs.py",
+        "sha256": "e99b9f6284e923388fbc21488b1af99fdde46d4a809d3557b0788dbf1cb6b281"
+      }
+    ],
+    "acceptance": {
+      "path": "/logs/verifier/reward.txt",
+      "content": "1\n"
+    }
+  },
+  "source_ref": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test.sh",
+  "source_sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334",
+  "setup_evidence": [],
+  "scope": "Pinned official verifier contract, to be run inside the prepared task environment. Not executed by this integration; a zero shell exit alone is insufficient.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "terminal-tests",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test_outputs.py"
+    ],
+    "scope": "Offline run of official tests with prepared interpreter."
+  }
+}

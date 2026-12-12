@@ -9,29 +9,27 @@
 ### 核心版本基线
 | 组件 | 固定版本 / 提交 | 说明 |
 | :--- | :--- | :--- |
-| **Linux 内核（Guest & L1 Host）** | `6.19.9`（源码基线 `4a2b0ed2ac7a` + IDAX 补丁） | 两侧（OverlayBD 与 IDAX）统一使用同一 `6.19.9` 内核 |
-| **Rust 工具链** | `1.94.0`（位于 `idaxfs/toolchains/rust`） | `IDAX_sandbox` 另需 `x86_64-unknown-linux-musl` target |
+| **Linux 内核（Guest & L1 Host）** | `6.19.9`（源码基线 `4a2b0ed2ac7a` + IDAX 补丁） | B/C 使用集成内核，A 使用上游 `6.1.175` guest |
+| **Rust 工具链** | `1.94.0`，通过 rustup 选择 | 集成构建另需 `x86_64-unknown-linux-musl` target。工具链和 Cargo 缓存由本机提供 |
 | **QEMU（`idaxfs`）** | `8.2.2` | 承载 `incremental-dax` PCI 设备与嵌套 L1 宿主启动 |
 | **Firecracker（`IDAX_sandbox`）** | `1.15.1-patch-v1`（fork 提交 `90288c397d6d`） | musl release 静态构建，seccomp 保持开启 |
-| **AgentENV** | 子模块固定提交（`idaxfs`: `6c67f92a` 补丁；`IDAX_sandbox`: `29360d3d` + `agentenv-native-input.patch`） | 不直接向远端推送子模块修改 |
-| **Tools 盘（`IDAX_sandbox`）** | `0.1.0-idax.10`（定义于 `IDAX_sandbox/config/tools-version`） | 包含 `envd`、静态 `busybox` 与静态 musl `guest-helper`（含 VSOCK 缓冲批写与 `vmsplice` 探针） |
+| **AgentENV** | `0d9027e3c4e3acb1539ff12601372b622512bf55` | [源码和发行物锁](../../IDAX_sandbox/config/sources.lock.json) |
+| **Tools 盘（`IDAX_sandbox`）** | A 用上游 `0.1.0`，B/C 用 `0.1.0-idax.11`（定义于 `IDAX_sandbox/config/tools-version`） | 共用上游 `envd` 和静态 `busybox`，B/C 的静态 musl helper 放在只读盘顶层，详见[启动过程](../../IDAX_sandbox/docs/runbook.md#构建) |
 
 ### 宿主机系统依赖
-- `x86_64` Linux，具备 `root` 或免密 `sudo -n` 权限，开启嵌套 KVM、`ublk`、TUN、网络 namespace、`cgroup v2` 及 `pagemap` 读取能力。
-- 常用系统编译依赖：`clang`、`gcc`、`make`、`musl-tools`、`libelf-dev`、`libssl-dev`、`flex`、`bison`、`cpio`、`e2fsprogs`、`busybox-static`、`qemu-system-x86`、`qemu-utils`、`docker`、`iptables`、`curl`、`jq`、`umoci`、`zstd`、`/usr/bin/python3`（需支持 `os.memfd_create`）。
+- 在 x86-64 Linux 上构建，使用 Python 3.11 或更高版本（需支持 `tarfile` 的 `data` 解包过滤器）。准备 `git`、`curl`、`ripgrep`、`binutils`、`util-linux`、`clang`、`gcc`、`make`、`pkg-config`、`musl-tools`、`libelf-dev`、`libssl-dev`、`flex`、`bison`、`cpio`、`e2fsprogs` 和 `zstd`。
+- 运行 VM 需要 `root` 或免密 `sudo -n`，以及 KVM、`ublk`、TUN、网络 namespace、`iptables` 和 cgroup v2。PFN 校准要求能读取 `pagemap`，持久性校验需要 `strace`。历史实验和镜像准备按需使用嵌套 KVM、`busybox-static`、`qemu-system-x86`、`qemu-utils`、`docker`、`jq` 和 `umoci`。
 
-> **为什么正式实验使用嵌套 L1 宿主机？**
-> 当前物理机内核缺少 `KVM_IDAX_SOURCE` 扩展（实测返回 `ENOTTY`）。为避免替换物理机宿主内核，所有正式实验（`idaxfs` 与 `IDAX_sandbox`）均由脚本自动启动一台带补丁内核的专用 L1 嵌套 KVM 宿主机；**所有被测沙箱均运行在 L1 内部**（`IDAX_sandbox` 中全部被测沙箱均为 Firecracker）。
+A 的标准宿主部署与 KVM 扩展宿主对照应分开记录。C 需要 `KVM_IDAX_SOURCE`，可在已有扩展宿主或带补丁的嵌套 L1 上运行。B/C 同栈对照要求使用同一宿主。历史 L1 镜像步骤仅在需要嵌套实验时执行。
 
 ---
 
 ## 2. 独立文件系统 `idaxfs/` 完整构建
 
-在仓库根目录先准备子模块与 AgentENV 补丁，随后进入 `idaxfs/` 完成全栈构建：
+在仓库根目录先准备独立的 AgentENV 依赖，随后进入 `idaxfs/` 完成全栈构建：
 
 ```bash
-# 0. 初始化 AgentENV 子模块并应用 IDAX 存储补丁
-git submodule update --init baselines/AgentENV
+# 0. 从上游源码准备独立存储依赖
 /usr/bin/python3 idaxfs/dependencies/prepare_agentenv.py
 
 # 1. 进入 idaxfs 并加载环境与固定 Rust 版本
@@ -58,7 +56,7 @@ cargo build --release --features ublk --bins
 
 # 7. 编译对比基线 AgentENV 持久化 ublk 守护进程
 cargo build --release --locked \
-  --manifest-path ../baselines/AgentENV/Cargo.toml \
+  --manifest-path vendor/agentenv/Cargo.toml \
   -p uvm-ublk-daemon \
   --target-dir build/agentenv-durable-target \
   -j 8
@@ -83,53 +81,55 @@ bash linux/env/build-kernel.sh kcsan
 ## 3. AgentENV / Firecracker 移植版 `IDAX_sandbox/` 构建
 
 ### 3.1 首次全量构建与本地 Registry / 工作负载准备
-先满足上述 `idaxfs/` 基础产物前提（`idaxfs/build/kernel-basic/.config`、`kernel-native-host/.config`、`idaxfs/runtime/images/guest-root.ext4` 以及三个任务的 `base.ext4` fixture），再从**仓库根目录**执行：
+从仓库根目录运行。可直接构建沙箱，无需先完成第 2 节。选择可执行、路径中不含空格的目录。构建入口优先使用本机已安装的 [`idaxfs/toolchains/rust`](../../idaxfs/toolchains/README.md)。全新检出不含该目录，入口会沿用当前环境的 `PATH`、`CARGO_HOME` 和 `RUSTUP_HOME`。若已有 rustup 且可以联网，可先安装固定版本。
 
 ```bash
-# 1. 一键准备隔离 vendor、应用 src/ 与 patches/，并构建内核、Firecracker、tools.ext4、idax-native 与 AgentENV server
-bash IDAX_sandbox/scripts/build.sh
-
-# 2. 启动本地 Docker Registry 并导入基础容器资产
-bash IDAX_sandbox/scripts/prepare-registry.sh
-
-# 3. 准备实验工作负载镜像（P4 / M1.5 用 Xarray；论文评估 E1-E4 准备全部三仓库）
-bash IDAX_sandbox/scripts/prepare-workload.sh
-python3 IDAX_sandbox/scripts/paper_eval/prepare.py
+rustup toolchain install 1.94.0 --profile minimal
+rustup target add --toolchain 1.94.0 x86_64-unknown-linux-musl
 ```
 
-关键构建产物位置（均在 `IDAX_sandbox/build/` 下，不入 Git）：
-- Guest 内核：`build/kernel/vmlinux`
-- L1 Host 内核：`build/kernel-host/arch/x86/boot/bzImage`
-- Firecracker 二进制：`build/firecracker-target/x86_64-unknown-linux-musl/release/firecracker`
-- Guest Tools 盘（含 `guest-helper`）：`build/tools.ext4`
-- 存储后端与服务端：`build/cargo/release/idax-native`、`build/cargo/release/uvm-ublk-daemon`、`build/cargo/release/server`
+构建会在 `IDAX_sandbox/build/inputs/` 缓存公开输入。完全离线构建时，将 `IDAX_INPUTS` 设为装有[来源锁](../../IDAX_sandbox/config/sources.lock.json)中 8 个原始文件的绝对目录，缺件时脚本会提示文件名。另需提前安装上述工具链和目标，并为相应平台备好 Cargo 的 registry 和 Git 依赖缓存。可设 `CARGO_NET_OFFLINE=true` 禁止 Cargo 联网。两套构建各有独立输出目录，集成内核使用项目保存的基础配置。
+
+```bash
+bash IDAX_sandbox/scripts/build.sh --flavor all
+python3 IDAX_sandbox/scripts/build_manifest.py --flavor upstream --verify
+python3 IDAX_sandbox/scripts/build_manifest.py --flavor integrated --verify
+python3 IDAX_sandbox/scripts/configure.py --backend agentenv-upstream
+python3 IDAX_sandbox/scripts/configure.py --backend overlaybd-preserve
+python3 IDAX_sandbox/scripts/configure.py --backend idax-full
+```
+
+单独构建可把 `all` 换成 `upstream` 或 `integrated`。解析本地和下载的归档前先校验[来源锁](../../IDAX_sandbox/config/sources.lock.json)中的 SHA-256。版本 2 的 `build-manifest.json` 把最终可执行文件、内核与 tools 盘摘要计入构建身份。`--verify` 只读复核全部产物，请在计时和控制缓存状态之前运行。启动时逐项核对设备、inode、大小、mtime 和 ctime。不要手工改写旧清单。升级请保留原工作树，用新检出重新构建，已冻结的真实采样只接受原 A 的构建与配置。
+
+每个后端生成独立配置与环境文件。主实验由[回放入口](../../evaluation/rollout/README.md)启动和清理，离线单测无需 registry。历史实验准备本地镜像时使用 `prepare-registry.sh` 和 `prepare-workload.sh`，原始工作负载盘须另行提供。
 
 ### 3.2 二次开发时的增量重编速查
-无需每次重跑整个 `build.sh`，按修改模块执行对应增量重编即可：
+下表用于集成栈开发调试。进入测量前运行 `bash IDAX_sandbox/scripts/build.sh --flavor integrated` 刷新构建清单。
 
 | 修改了哪些文件？ | 增量重编命令（从仓库根目录执行） |
 | :--- | :--- |
 | **`IDAX_sandbox/src/firecracker/*`** 或 `apply-firecracker.py` | `bash IDAX_sandbox/scripts/build-firecracker.sh` |
 | **`IDAX_sandbox/src/agentenv/*`** 或 `apply-agentenv.py` | `source IDAX_sandbox/scripts/env.sh && python3 IDAX_sandbox/scripts/apply-agentenv.py && cargo build --release --locked --manifest-path IDAX_sandbox/vendor/agentenv/Cargo.toml -p agentenv --bin server` |
-| **`IDAX_sandbox/src/guest-helper/*`** | 先递增 `IDAX_sandbox/config/tools-version`（避免 AgentENV 命中旧 tools 缓存），再运行 `bash IDAX_sandbox/scripts/build-tools.sh` |
-| **`IDAX_sandbox/src/storage/*`** | `source IDAX_sandbox/scripts/env.sh && python3 IDAX_sandbox/scripts/apply-storage.py && cargo build --release --locked --manifest-path IDAX_sandbox/Cargo.toml --target-dir IDAX_sandbox/build/cargo` |
+| **`IDAX_sandbox/src/guest-helper/*` 或 `build-tools.sh`** | 先递增 `IDAX_sandbox/config/tools-version`（避免 AgentENV 命中旧 tools 缓存），再运行 `bash IDAX_sandbox/scripts/build.sh --flavor integrated` 重编 helper 并更新 tools 盘和清单 |
+| **`IDAX_sandbox/src/storage/*`** | `source IDAX_sandbox/scripts/env.sh && python3 IDAX_sandbox/scripts/apply-storage.py && cargo build --release --locked --manifest-path IDAX_sandbox/Cargo.toml --target-dir IDAX_sandbox/build/integrated/cargo` |
 | **`IDAX_sandbox/src/guest-platform.inc`**、`src/guest/*` 或 `config/guest.config` | `python3 IDAX_sandbox/scripts/apply-guest.py && bash IDAX_sandbox/scripts/build-kernel.sh` |
 | **`IDAX_sandbox/scripts/{broker,control,configure}.py`** | 纯 Python 脚本，**无需重编**，重启 `server` 即可生效 |
 
 ### 3.3 在带补丁宿主机上直接启动 AgentENV 服务（手动调试）
 ```bash
-# 生成配置文件（切换为原 OverlayBD 只需 --mode overlaybd）
-python3 IDAX_sandbox/scripts/configure.py --mode idax
+# 历史调试模式选择集成构建。切换 B 时把 mode 改为 overlaybd。
+mode=idax
+config=$(python3 IDAX_sandbox/scripts/configure.py --mode "$mode")
 
 export API_ADDR=127.0.0.1:18080
 export REGCTL_CONFIG="$PWD/IDAX_sandbox/runtime/regctl.json"
-sudo -n -E IDAX_sandbox/build/cargo/release/server \
-  --config "$PWD/IDAX_sandbox/runtime/idax.toml"
+sudo -n -E IDAX_sandbox/build/integrated/cargo/release/server --config "$config"
 ```
 
-> **权限与同文件系统注意事项**：
-> 1. **父目录可遍历权限**：AgentENV 会降权启动子进程，因此所有运行路径的父目录必须具备执行/遍历权限（例如宿主机 `/home/shao` 为 `0750` 时，物理机调试需通过 `/tmp/idax-m1-shao` bind mount 并设置 `IDAX_SANDBOX_RUN_ROOT`；L1 lab 挂载在 `/mnt/IDAX_sandbox` 下不受此影响）。
-> 2. **同文件系统硬链接约束**：来源目录、工作目录与本地 snapshot repository 必须位于同一文件系统，否则跨盘硬链接会直接返回 `EXDEV` 失败（设计上严禁静默复制）。
+> **运行目录权限与挂载点**
+>
+> 1. AgentENV 降权后仍需逐级穿过构建和运行目录。矩阵启动器为服务选择 `IDAX_sandbox/` 的所属组。可在该组拥有的专用父目录上设置 `0710`，并保留构建文件的原始权限。使用临时检出时，检查 `mktemp -d` 创建的父目录是否允许该组穿过。
+> 2. 矩阵 target 的 `runtime_root` 与 `image_cache_root` 应使用同一挂载点。本地快照与所引用文件依靠硬链接保持 inode 身份，跨挂载点会触发 `EXDEV`。
 
 ---
 
@@ -141,13 +141,14 @@ sudo -n -E IDAX_sandbox/build/cargo/release/server \
 # 1. 检查文档链接完整性、Python/Shell 语法与实验路由（从仓库根目录执行）
 /usr/bin/python3 idaxfs/scripts/check_layout.py
 
-# 2. 检查暂存区或全部 Git 历史：禁止大文件 (> 1 MiB) 与排除目录入库
+# 2. 提交前检查暂存区，提交后检查交付树及全部历史
 /usr/bin/python3 idaxfs/scripts/check_git_contents.py --index
+/usr/bin/python3 idaxfs/scripts/check_git_contents.py --rev HEAD
 /usr/bin/python3 idaxfs/scripts/check_git_contents.py --all-history
 ```
 
 ### 核心准入与排除规则
-- **单文件硬上限**：任意单个 Git blob 不得超过 **`1 MiB`**；
+- 每个 Git blob 必须小于 **`1 MiB`**。交付树不得含 `baselines/`、根 `.gitmodules` 或 gitlink。历史提交保留原指针。
 - **允许入库**：源码、补丁、轻量测试夹具、文档、图表（SVG/PNG）、汇总 CSV/JSON（如 `idaxfs/performance/data/{README.md,summary.csv,coverage.csv,contract.json,comparison.png,comparison.svg,mechanisms/README.md}` 以及 `IDAX_sandbox/results/paper-eval/` 下的汇总/图表/逐页精简 CSV）；
 - **严禁入库**：`build/`、`target/`、`vendor/`、`runtime/`、`results/runs/`、`idaxfs/results/`、磁盘镜像（`.ext4`/`.qcow2`/`.raw`/`.img`）、原始日志（`.log`/`.pstats`）、归档包与本地凭据（`.env`、`.aws/`、`deepseekAPI`）。
 

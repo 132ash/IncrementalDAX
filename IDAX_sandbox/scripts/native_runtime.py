@@ -9,7 +9,7 @@ def install(root):
         nonlocal source
         if source.count(old)!=1:raise SystemExit('Non-unique native runtime anchor: '+old[:100])
         source=source.replace(old,new)
-    edit('#[path = "native_sources.rs"]','#[path = "../../../idaxfs/src/bin/support/native_sources.rs"]')
+    edit('#[path = "native_sources.rs"]','#[path = "../../../../idaxfs/src/bin/support/native_sources.rs"]')
     edit('''                            Some("checkpoint") => runtime.block_on(async {''','''                            Some("flush") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
                                 target.image.sync().await?;
@@ -50,9 +50,10 @@ fn main_inner(args: &[String], mut combined: Option<crate::combined::HybridStart
                     }
                 }
                 for stream in listener.incoming() {''')
-    generated=root/'build/native-support/native.rs'
-    source+='\n#[cfg(test)]\n#[path = "../../src/storage/native_combined_tests.rs"]\nmod combined_tests;\n'
+    generated=root/'build/integrated/native-support/native.rs'
+    source+='\n#[cfg(test)]\n#[path = "../../../src/storage/native_combined_tests.rs"]\nmod combined_tests;\n'
     generated.parent.mkdir(parents=True,exist_ok=True)
-    generated.write_text(source)
+    if not generated.is_file() or generated.read_text() != source:
+        generated.write_text(source)
     return ''.join(difflib.unified_diff(original.splitlines(True),source.splitlines(True),
         fromfile='a/native-support/native.rs',tofile='b/native-support/native.rs'))

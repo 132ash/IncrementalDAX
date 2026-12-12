@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "task_id": "reshard-c4-data",
+  "group": "B1",
+  "tier": 1,
+  "category": "data-io",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/reshard-c4-data@sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 11,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/reshard-c4-data/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": {
+      "kind": "external-trace",
+      "config": "configs/external-c4-light.json"
+    },
+    "asb_setup_checkpoint_step": 0,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "same_path_fanout",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "14d30250cf6998c38bbd93d064972b892b0c10506e080350d7f8ac73217dfbd6"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "stage_probe": "cd /app && test -f pyproject.toml && python -I -c 'import ast,pathlib; [ast.parse(pathlib.Path(f).read_text()) for f in (\"compress.py\",\"decompress.py\")]'",
+    "prompt_sha256": "1810abbf666e51e410950b4f495d3dae88d392ad056afa392e4c687ff31e3992"
+  }
+}

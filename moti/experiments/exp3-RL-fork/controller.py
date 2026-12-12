@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import time
 import tempfile
@@ -20,6 +21,8 @@ from checkpoint_dax import archive_upper, build_layer
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
+sys.path.insert(0, str(ROOT.parent / "lib"))
+from trenv_source import checkout, render
 WORKLOAD_NAME = os.environ.get("WORKLOAD_NAME", "prettier-6604-rl-fork")
 WORKLOAD = ROOT / "workloads" / WORKLOAD_NAME
 ROLES = ("backbone", "early_1", "early_2", "early_3", "late_1", "late_2", "late_3")
@@ -76,6 +79,7 @@ class Controller:
         return str(sandbox if self.args.system == "agentenv" else sandbox.id)
 
     async def init_trenv(self) -> None:
+        self.trenv_root = checkout()
         from sandbox_sdk.sandbox import Sandbox
         import sandbox_sdk.sandbox.sandbox_connection as connection
 
@@ -150,7 +154,7 @@ class Controller:
 
     def checkpoint_build_config(self, current: str, name: str, layers: list[Path]) -> str:
         """Build a template-manager config for a clean VM with DAX history."""
-        source = (ROOT / "systems/trenvx/config.toml").read_text()
+        source = render(ROOT / "systems/trenvx/config.toml", self.trenv_root)
         source = source.replace(f'data_root = "/var/lib/trenvx-exp5-cow"', f'data_root = "{self.data_root}"')
         source = re.sub(r'(?m)^template_id = .*$', f'template_id = "{name}"', source, count=1)
         source = source.replace('rootfs_build_mode = "normal"',
@@ -192,7 +196,7 @@ class Controller:
             await asyncio.to_thread(build_layer, archive, layer)
             layers = [*inherited, layer]
             config.write_text(self.checkpoint_build_config(current, name, layers))
-            manager = REPO / "baselines/TrEnv-X/packages/template-manager/bin/template-manager"
+            manager = self.trenv_root / "packages/template-manager/bin/template-manager"
             self.templates.append(final)
             result = await asyncio.to_thread(subprocess.run, [str(manager), "--config", str(config)],
                                              text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

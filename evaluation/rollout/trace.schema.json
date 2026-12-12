@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentSandboxBench v2 campaign or event",
+  "oneOf": [{"$ref": "#/$defs/campaign"}, {"$ref": "#/$defs/event"}],
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "ns": {"type": "integer", "minimum": 0},
+    "campaign": {
+      "type": "object",
+      "required": ["trace_version", "campaign_id", "task_id", "backend", "build_id", "source", "strategy", "image", "resources", "budgets", "sealed", "events_file", "events_sha256", "event_count"],
+      "properties": {
+        "trace_version": {"const": 2},
+        "campaign_id": {"$ref": "#/$defs/id"},
+        "task_id": {"$ref": "#/$defs/id"},
+        "backend": {"const": "agentenv-upstream"},
+        "build_id": {"$ref": "#/$defs/id"},
+        "source": {"enum": ["fixture", "live_llm"]},
+        "feedback_policy": {"enum": ["strict", "shell-v1"]},
+        "output_guidance": {"const": "reproducible-v1"},
+        "strategy": {"enum": ["cold-grpo", "setup-prefix", "branch-uniform", "beam-search", "mcts", "cluster-mix"]},
+        "image": {
+          "type": "object",
+          "required": ["reference", "digest_type", "digest"],
+          "properties": {
+            "reference": {"$ref": "#/$defs/id"},
+            "digest_type": {"const": "manifest"},
+            "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+          }
+        },
+        "resources": {"type": "object", "required": ["memory_mib", "vcpu"]},
+        "budgets": {"type": "object", "required": ["max_tools", "max_turns", "max_live_vms", "max_snapshots"]},
+        "sealed": {"const": true},
+        "events_file": {"const": "events.jsonl"},
+        "events_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "event_count": {"type": "integer", "minimum": 1}
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "seq", "group_id", "branch_id", "turn_id", "kind", "after", "start_ns", "end_ns", "payload"],
+      "properties": {
+        "event_id": {"$ref": "#/$defs/id"},
+        "seq": {"type": "integer", "minimum": 0},
+        "group_id": {"$ref": "#/$defs/id"},
+        "branch_id": {"$ref": "#/$defs/id"},
+        "turn_id": {"type": ["integer", "null"], "minimum": 0},
+        "kind": {"enum": ["ARRIVE", "START", "MODEL_WAIT", "TOOL", "TURN_END", "SNAPSHOT", "FORK", "SCORE", "SELECT", "PRUNE", "TERMINAL", "VERIFY", "RETIRE", "RELEASE"]},
+        "after": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+        "start_ns": {"$ref": "#/$defs/ns"},
+        "end_ns": {"$ref": "#/$defs/ns"},
+        "payload": {"type": "object"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "MODEL_WAIT"}}},
+          "then": {"properties": {"payload": {
+            "required": ["request_id", "call_ids", "observed_wait_ns", "attempts"],
+            "properties": {
+              "observed_wait_ns": {"$ref": "#/$defs/ns"},
+              "call_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+              "attempts": {"type": "array", "items": {"type": "object", "required": ["start_ns", "end_ns"]}}
+            }
+          }}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "TOOL"}}},
+          "then": {"properties": {"payload": {"required": ["command", "call_id", "expected"]}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "TURN_END"}}},
+          "then": {"properties": {"payload": {"required": ["call_ids", "history_id", "continuable"]}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "SNAPSHOT"}}},
+          "then": {"properties": {"payload": {"required": ["checkpoint_id", "history_id", "purpose"]}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "FORK"}}},
+          "then": {"properties": {"payload": {"required": ["parent_branch_id", "parent_turn_id", "checkpoint_id", "history_id"]}}}
+        }
+      ]
+    }
+  }
+}

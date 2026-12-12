@@ -6,9 +6,13 @@ import json
 from pathlib import Path
 import re
 import shlex
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REGISTRY = ROOT/'configs/workloads'
+sys.path.insert(0, str(ROOT.parents[1]))
+from evaluation.workloads.contracts import adapter_spec, load_tasks
+
+REGISTRY = ROOT.parent / 'workloads/tasks'
 CATEGORIES = ('swe','data-io','env-build','ml-runtime')
 BRANCH_TYPES = ('divergent_sampled','same_path_fanout','setup_prefix_grpo')
 REQUIRED = ('task_id','category','tier','image','memory_mib','branch_type',
@@ -37,8 +41,16 @@ def validate_spec(value):
 
 def load_registry(directory=REGISTRY):
     result={}
-    for path in sorted(Path(directory).glob('*.json')):
-        spec=validate_spec(json.loads(path.read_text()))
+    directory = Path(directory)
+    if any(directory.glob('*/manifest.json')):
+        specs = (adapter_spec(directory / task) for task in load_tasks(directory))
+    else:
+        # Explicit v1 export directories remain readable for historical replay.
+        specs = (json.loads(path.read_text()) for path in sorted(directory.glob('*.json')))
+    for spec in specs:
+        if spec is None:
+            continue
+        validate_spec(spec)
         if spec['task_id'] in result:raise ValueError('duplicate workload')
         result[spec['task_id']]=spec
     if not result:raise ValueError('empty workload registry')

@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "task_id": "prettier__prettier-6604",
+  "assets": [
+    {
+      "kind": "official_task_definition",
+      "cache_key": "hf/AmazonScience/SWE-PolyBench/d56445f9940eae4e9d2974ec66820c2f1d7754e6/test.csv",
+      "url": "https://huggingface.co/datasets/AmazonScience/SWE-PolyBench/resolve/d56445f9940eae4e9d2974ec66820c2f1d7754e6/test.csv",
+      "sha256": "17ad661b20e9af1e2067fbbc2e2658a21137d56693570d1d07f966d8bc0408b7",
+      "bytes": 100439596
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/prettier6604-backbone.json",
+      "sha256": "45b6cc3c593f813ead68236c8e0b0356c76f0c6f9d5d9ec20c23988b26c65f23"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "ghcr.io/timesler/swe-polybench.eval.x86_64.prettier__prettier-6604@sha256:8159d38fcbd6d5f09402d93d3e15cf2a891058ddd835a224f1d6b3357a87cc94",
+    "digest": "sha256:8159d38fcbd6d5f09402d93d3e15cf2a891058ddd835a224f1d6b3357a87cc94",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

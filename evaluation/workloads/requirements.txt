@@ -1,0 +1,5 @@
+jsonschema>=4.23,<5
+pytest>=8,<9
+requests>=2.32,<3
+pyarrow>=19,<24
+numpy>=1.26,<3

@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "topology_kind": "single_trace",
+  "task_id": "mozilla__pdf.js-20957",
+  "source_rollouts": [
+    "public-4f2d9915b1bbccfc"
+  ],
+  "nodes": [
+    {
+      "node_id": "n0000",
+      "parent_id": null,
+      "rollout_id": "public-4f2d9915b1bbccfc",
+      "step_range": [
+        1,
+        5
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-4f2d9915b1bbccfc",
+      "source_refs": [
+        {
+          "rollout_id": "public-4f2d9915b1bbccfc",
+          "step_range": [
+            1,
+            5
+          ]
+        }
+      ]
+    }
+  ],
+  "paths": {
+    "public-4f2d9915b1bbccfc": [
+      "n0000"
+    ]
+  },
+  "stats": {
+    "total_steps": 5,
+    "unique_steps": 5,
+    "prefix_reuse_ratio": 0.0,
+    "unique_step_ratio": 1.0,
+    "max_depth": 5,
+    "max_fanout": 1,
+    "max_shared_prefix_depth": 0,
+    "branching_nodes": 0,
+    "trajectory_count": 1
+  }
+}

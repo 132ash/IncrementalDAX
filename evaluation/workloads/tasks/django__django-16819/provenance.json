@@ -1,0 +1,397 @@
+{
+  "schema_version": "1.0",
+  "task_id": "django__django-16819",
+  "trajectories": [
+    {
+      "rollout_id": "public-081cd7824fd875ed",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gpt-5.2-codex/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/django__django-16819/django__django-16819.traj.json",
+      "model_name": "openai/gpt-5.2-2025-12-11",
+      "sampling_params": {
+        "text": {
+          "verbosity": "medium"
+        },
+        "reasoning": {
+          "effort": "high"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "9bf0d0721276617e76ff8b7f9d3c6e6bc4b774fa148203b4e6b3ce1239f77b3f",
+      "normalized_sha256": "cfd6673080c69277acec219b5ca70c1a073259ea540228a956317a6c06b9c2ce",
+      "sequence_sha256": "d0dc50ff2f110ccef0c1cf3208b9a236611db6c17561307ee98423acbe6c8c08",
+      "step_count": 60,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:52+00:00",
+      "normalized_path": "trajectories/normalized/public-081cd7824fd875ed.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-1724fe35fb1e58b9",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/glm-5-high/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/django__django-16819/django__django-16819.traj.json",
+      "model_name": "z-ai/glm-5",
+      "sampling_params": {
+        "reasoning": {
+          "effort": "high"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "5671d4da43c69c068fc02047becef54d545bcd56c16d1a695b71fce8a5fcd70b",
+      "normalized_sha256": "62476f070ea6a3d75b989fa2aa35b437abdaa3e07fd7735cc0b4fb84e77683f0",
+      "sequence_sha256": "d2e1031683532201a9ca5a90130b48d5d09c130f586f617028221d6834a1446c",
+      "step_count": 66,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:48+00:00",
+      "normalized_path": "trajectories/normalized/public-1724fe35fb1e58b9.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-1bddab48b7c5f4a6",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gemini-3-flash-high/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/django__django-16819/django__django-16819.traj.json",
+      "model_name": "gemini/gemini-3-flash-preview",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "35feab8a41523c33e787fb0b3a3d09e821c3715a27588ecb35f619289b743602",
+      "normalized_sha256": "1806571d8dd61f83190377805a8d192ec7cbc0ac2d7c602cc4629a81c9dcde76",
+      "sequence_sha256": "c67a38ebf3f9f71ddd320595f68695b9794532905abeb4a83976eed1e1660e7f",
+      "step_count": 73,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:39+00:00",
+      "normalized_path": "trajectories/normalized/public-1bddab48b7c5f4a6.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-258535cd793db665",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gpt-5-mini/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/django__django-16819/django__django-16819.traj.json",
+      "model_name": "openai/gpt-5-mini",
+      "sampling_params": {
+        "text": {
+          "verbosity": "medium"
+        },
+        "reasoning": {
+          "effort": "medium"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "0f71dbd542ec9e933fa412ee6e3e98c26ffb427889674caa45f6417f26b4695d",
+      "normalized_sha256": "c06a011f667786d7a6b511cf1ac913dc27b09a73f15f4d9e5333f500721dee18",
+      "sequence_sha256": "c604e00e92e609fae2a856d31ec88fe73153564b1f96afaffc07272a84af4f70",
+      "step_count": 31,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:50+00:00",
+      "normalized_path": "trajectories/normalized/public-258535cd793db665.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-77cba0ff4e99ce8a",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/claude-4.5-opus-high/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/django__django-16819/django__django-16819.traj.json",
+      "model_name": "anthropic/claude-opus-4-5-20251101",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "extra_headers": {
+          "anthropic-beta": "interleaved-thinking-2025-05-14"
+        },
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "b2ff945e6a8b156618d3890657ac1689b271303bbffcf1aca2a9ec4575af4947",
+      "normalized_sha256": "331a97c3eb25345d8132adb951794d1fd42a009ce172069e29d9ad4d7a5fec95",
+      "sequence_sha256": "a4f38035cf32ec686d5ad7465a7bfdbfc0779c6a01c3c0365d6be15d91385905",
+      "step_count": 48,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:35+00:00",
+      "normalized_path": "trajectories/normalized/public-77cba0ff4e99ce8a.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-9126858ba3d65528",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gemini-3-pro/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/django__django-16819/django__django-16819.traj.json",
+      "model_name": "gemini/gemini-3-pro-preview",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "7771cf75a0dad19d89b7f8fe957498f475642592df45781426c4a90271585ab9",
+      "normalized_sha256": "e6d30cec71666b08bb51a600245669d98ab505ecb230562caa94949fed20a0fb",
+      "sequence_sha256": "fad798bef0a4f7262a81688f4da3f258bb6d387b7120aed5cbd2fd76b25bbf61",
+      "step_count": 44,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:47+00:00",
+      "normalized_path": "trajectories/normalized/public-9126858ba3d65528.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-9c5142ca97c9a630",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/minimax-m2.5-high/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/django__django-16819/django__django-16819.traj.json",
+      "model_name": "minimax/minimax-m2.5",
+      "sampling_params": {
+        "reasoning": {
+          "effort": "high"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "756e53f6788e973f0afd8b1fbf28e4c90b0382668bb5ae982d16358e9b7eaa53",
+      "normalized_sha256": "3f31b66700b3d4f9c8f49532905d3858252a6e54281a4cab5d7e68120ad3aefa",
+      "sequence_sha256": "54adb8b352889094f084f259410dac8cfa537cdaa126611346cdfcb8823e0c92",
+      "step_count": 93,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:55+00:00",
+      "normalized_path": "trajectories/normalized/public-9c5142ca97c9a630.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-b028b48defac61ae",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/claude-opus-4.6/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/django__django-16819/django__django-16819.traj.json",
+      "model_name": "anthropic/claude-opus-4-6",
+      "sampling_params": {
+        "thinking": {
+          "type": "adaptive"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "extra_headers": {
+          "anthropic-beta": "interleaved-thinking-2025-05-14"
+        },
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "f1e57911c74afa71a3a5512a565dcd6a5b7ef7594a905618023c1bff6cd84182",
+      "normalized_sha256": "b53158e1c741b721245e1f4432c65828ac9fec7ab2a8afcb9e88e12b63c0badd",
+      "sequence_sha256": "ffc675b62d9b0d580660aa406d8dd304327f6646b85873492f565ef05c264e17",
+      "step_count": 44,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:37+00:00",
+      "normalized_path": "trajectories/normalized/public-b028b48defac61ae.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-da7fa59f88c421ea",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories",
+      "revision": "753f050488d4ec332491dbebedaafca79baac3aa",
+      "source_path": "trajectory/train-00015-of-00032.parquet",
+      "source_url": "https://huggingface.co/datasets/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/resolve/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00015-of-00032.parquet",
+      "model_name": "CoderForge-Preview-32B",
+      "sampling_params": {
+        "run_id": "1"
+      },
+      "raw_sha256": "c1d61409f81bf769fb77342486a94ac8ab3c2da6f29b665e17d16f44612ecf35",
+      "normalized_sha256": "4725cadf75d0718d3c27038fed3077e7ea2a52b72e34523241aa3cd64760e120",
+      "sequence_sha256": "127a68ab5421bf579f5056a1d554f8de06602f853438d9c9527b8b04a75e21d0",
+      "step_count": 94,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:31+00:00",
+      "normalized_path": "trajectories/normalized/public-da7fa59f88c421ea.jsonl",
+      "parser": "parquet_coderforge_v1@2",
+      "raw_cache_key": "hf/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00015-of-00032.parquet",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-e568f3c16e404db8",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "hngl/swebench-verified-sample-100-Qwen3-30B-eval",
+      "revision": "151694b6e97e29679076086b2e0f90e532676570",
+      "source_path": "django__django-16819__CbaXz2n/agent/trajectory.json",
+      "source_url": "https://huggingface.co/datasets/hngl/swebench-verified-sample-100-Qwen3-30B-eval/resolve/151694b6e97e29679076086b2e0f90e532676570/django__django-16819__CbaXz2n/agent/trajectory.json",
+      "model_name": "hosted_vllm/Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8",
+      "sampling_params": {
+        "parser": "json",
+        "temperature": 0.7
+      },
+      "raw_sha256": "9225e8df8c39416b05caa8c270fb1b3b6d4cc9c56147d80a08254f8e1bc9c01a",
+      "normalized_sha256": "be4623996b027a2cd0952fa9b5c6fc94c069916e93aff0528153c095df391c31",
+      "sequence_sha256": "c1bcfb3d94a1b037731dedb92260b3e881b6f0ea417db4c5ed1891d13886e882",
+      "step_count": 28,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:27:27+00:00",
+      "normalized_path": "trajectories/normalized/public-e568f3c16e404db8.jsonl",
+      "parser": "atif_v1",
+      "raw_cache_key": "hf/hngl/swebench-verified-sample-100-Qwen3-30B-eval/151694b6e97e29679076086b2e0f90e532676570/django__django-16819__CbaXz2n/agent/trajectory.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-fdda86a20f984b96",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/claude-4.5-haiku-high/django__django-16819/django__django-16819.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/django__django-16819/django__django-16819.traj.json",
+      "model_name": "anthropic/claude-haiku-4-5-20251001",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "extra_headers": {
+          "anthropic-beta": "interleaved-thinking-2025-05-14"
+        },
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "aeab2fdaefc487182ea018ca805ae463648d362cd901787a4a045b01b493bfca",
+      "normalized_sha256": "976636a4d561eb8224ad1c2856fe79217f942b13b0d8efb039f5a7bfb0fc765b",
+      "sequence_sha256": "a00646fed1cc4071e37d8c231b1f8d2d9d83c0a5e008ac5df1db48b6fd75bcdc",
+      "step_count": 71,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:37:33+00:00",
+      "normalized_path": "trajectories/normalized/public-fdda86a20f984b96.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/django__django-16819/django__django-16819.traj.json",
+      "source_files": [],
+      "notes": []
+    }
+  ],
+  "fetch_attempts": [
+    {
+      "repo_id": "JetBrains-Research/SWE-TaskFlow-SWE-Bench-Pro-Trajectories",
+      "revision": "a5ec6ad8428715a689ee62cf7cef82334773c958",
+      "status": "unsupported_format",
+      "message": "Parquet-only inventory requires row-level exact identity lookup; no filename-level identity claim is made.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:26+00:00"
+    },
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a",
+      "status": "ok",
+      "message": "Upstream provenance locked. Adapted ASB replay scripts excluded from public_multi; original logs fetched from the cited repositories.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:23+00:00"
+    },
+    {
+      "repo_id": "SWE-Gym/OpenHands-Sampled-Trajectories",
+      "revision": "baf3a4e4bff514d48ddc08a93a2ade5c126212c7",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:37:31+00:00"
+    },
+    {
+      "repo_id": "SWE-bench/SWE-smith-trajectories",
+      "revision": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4",
+      "status": "unsupported_format",
+      "message": "Parquet-only inventory requires row-level exact identity lookup; no filename-level identity claim is made.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:26+00:00"
+    },
+    {
+      "repo_id": "SWE-bench/experiments",
+      "revision": "40f164d5b8f1d249bf95a6df8b74b577fd8e519d",
+      "status": "no_exact_match",
+      "message": "Pinned repository contains submission metadata; trajectory artifacts live in submission asset repositories/S3, not trajs files in this tree.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:31+00:00"
+    },
+    {
+      "repo_id": "hngl/swebench-verified-sample-100-Qwen3-30B-eval",
+      "revision": "151694b6e97e29679076086b2e0f90e532676570",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 1,
+      "imported": 1,
+      "checked_at": "2026-12-10T04:27:27+00:00"
+    },
+    {
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 10,
+      "imported": 9,
+      "checked_at": "2026-12-10T04:37:55+00:00"
+    },
+    {
+      "repo_id": "togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories",
+      "revision": "753f050488d4ec332491dbebedaafca79baac3aa",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 1,
+      "imported": 1,
+      "checked_at": "2026-12-10T04:37:31+00:00"
+    }
+  ]
+}

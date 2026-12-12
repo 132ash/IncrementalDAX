@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "task_id": "duckdb__duckdb-23413",
+  "group": "C",
+  "tier": 2,
+  "category": "compiler",
+  "benchmark": "RepoLaunch",
+  "language": [
+    "C++",
+    "CMake"
+  ],
+  "image": {
+    "reference": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/result.json",
+    "digest": "sha256:e0bcb5edcffc5677cd64672a7e59cec9d0a0cac60748bfa820d2ef07fdfa6ae0",
+    "digest_type": "build_recipe",
+    "scope": "Pinned official RepoLaunch result.json build recipe; published OCI tag repolaunch/cpp:duckdb__duckdb-23413_linux was not anonymously pullable. Build/pin OCI before experiments."
+  },
+  "resources": {
+    "memory_mib": 16384,
+    "vcpus": 2,
+    "disk_gib_hint": 64,
+    "basis": "provisional budget; official task configuration is locked separately"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "single_public_trace_only",
+  "real_trajectory_count": 1,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "single_trace",
+  "eligible_rollouts": [
+    "single_trace"
+  ],
+  "asb_config_ref": null,
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "ababb622f71f2ed49ff891fe3332bcd2679980a7",
+  "compatibility": {
+    "asb": null,
+    "asb_setup_checkpoint_step": null,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers."
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/testbed",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "prompt_sha256": "5f641b8c74d0c64ec802efb1ef6acc9a8fc628eb0bd182777bb33f6a0a6dce32"
+  }
+}

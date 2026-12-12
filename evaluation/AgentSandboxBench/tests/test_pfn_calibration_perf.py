@@ -16,7 +16,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from host_file_pfn_query import (decode_rows,resident_vector,resident_spans,row_pfns,
                                  FOLIO,EXCEPTION,INVALID,MASK,MAX_CHUNK_PAGES,file_identity)
 from host_file_pfn_query import PfnBatchEntries
-from host_backing_pfn_batch import PfnProbePool,parallel_calibration
+from host_backing_pfn_batch import PfnProbePool,parallel_calibration,shared_vmm_bytes
 
 
 def scalar_decode(rows):
@@ -41,6 +41,15 @@ def scalar_decode(rows):
 
 
 class VectorTests(unittest.TestCase):
+    def test_shared_vmm_pages_exclude_daemons_and_count_triple_sharing_once(self):
+        observed = {5: {1, 2, 3}, 6: {1, 2}, 7: {1, 4}, 8: {3, 4}}
+        self.assertEqual(shared_vmm_bytes(observed, [5, 6, 7]), 8192)
+        self.assertEqual(shared_vmm_bytes(observed, [5]), 0)
+        self.assertIsNone(shared_vmm_bytes(observed, None))
+        for pids in ([5, 9], [5, 5]):
+            with self.assertRaises(ValueError):
+                shared_vmm_bytes(observed, pids)
+
     def test_private_map_drain_handles_full_batch_and_drops_stale_tokens(self):
         class Call:
             def __init__(self,operation):self.operation=operation
@@ -85,6 +94,35 @@ class VectorTests(unittest.TestCase):
 
 
 class PoolTests(unittest.TestCase):
+    def test_pin_upper_version_after_pause_and_reject_changes_during_scan(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            body = root / 'upper'
+            body.touch()
+            config = root / 'image.json'
+            config.write_text(json.dumps(dict(upper=dict(data=str(body)))))
+            (root / 'cgroup.procs').write_text('1\n')
+            binding = SimpleNamespace(cgroup=root, proc_root=root, owned=lambda _: True)
+            resumed = []
+
+            def measure(name, pause, query):
+                return parallel_calibration(binding, [config], root / name, process_query=lambda _: {1},
+                                            file_query=query, pause=pause, resume=lambda: resumed.append(name))
+
+            def read(row, _):
+                self.assertEqual(row['size'], 4096)
+                return {2}
+
+            result = measure('valid', lambda: os.truncate(body, 4096), read)
+            self.assertEqual(result['total_host_pfn_bytes'], 8192)
+            with self.assertRaisesRegex(RuntimeError, 'changed during calibration'):
+                measure('write', lambda: None, lambda *_: os.truncate(body, 8192))
+            replacement = root / 'other'
+            replacement.touch()
+            with self.assertRaisesRegex(RuntimeError, 'objects changed'):
+                measure('replaced', lambda: replacement.replace(body), read)
+            self.assertEqual(resumed, ['valid', 'write', 'replaced'])
+
     def test_shared_file_chunks_reuse_probes_and_flush_after_resume(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);body=root/'body';body.touch();os.truncate(body,4*MAX_CHUNK_PAGES*4096)
@@ -113,7 +151,10 @@ class PoolTests(unittest.TestCase):
                 assert not list(root.glob('run-*/*/chunk-*.json'))
                 assert not list(root.glob('run-*/*/chunk-*.bin'))
                 state['paused']=False
-            with patch('host_backing_pfn_batch.HostFilePfnQuery',Query):
+            def after_resume(rows):
+                self.assertFalse(state['paused'])
+                return row_pfns(rows)
+            with patch('host_backing_pfn_batch.HostFilePfnQuery',Query), patch('host_file_pfn_query.row_pfns',after_resume):
                 pool=PfnProbePool(root/'probes',2)
                 try:
                     for audit in (False,True):
@@ -122,6 +163,7 @@ class PoolTests(unittest.TestCase):
                             result=parallel_calibration(binding,[config],root/f'run-{audit}',
                                 probe_pool=pool,process_query=lambda _:{1},pause=pause,resume=resume,audit=audit)
                         self.assertEqual(result['total_host_pfn_bytes'],2*4096)
+                        self.assertIn('union_after_resume',result['stages_ns'])
                         self.assertEqual(bool(result['raw_binary_bytes']),audit)
                         # Move completed artifacts outside the next window's assertion.
                         (root/f'run-{audit}').rename(root/f'finished-{audit}')

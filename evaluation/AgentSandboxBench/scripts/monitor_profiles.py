@@ -6,7 +6,7 @@ import shutil
 import time
 import re
 
-PROFILES = ('light','calibrated','audit')
+PROFILES = ('off','light','calibrated','audit')
 MILESTONES = ('after_setup_ckpt','after_fork_ready','before_final_retire','all_done')
 AUDIT_FILES = ('capture-timing.json','ram-export.json','native-gc-trace.jsonl')
 
@@ -25,12 +25,13 @@ class MonitorPolicy:
         self.profile, self.calibrate, self.audit = profile, calibrate, audit
         self.records = []; self.seen = set()
 
-    def milestone(self, label):
-        if self.profile=='light' or not is_milestone(label) or label in self.seen:return None
+    def milestone(self, label, *, group_id=None, branch_id=None, generation=None):
+        key = (group_id, branch_id, generation, label)
+        if self.profile in ('off','light') or not is_milestone(label) or key in self.seen:return None
         if self.calibrate is None:raise RuntimeError('calibrated profile requires a PFN collector')
-        self.seen.add(label); started=time.monotonic_ns()
+        self.seen.add(key); started=time.monotonic_ns()
         value=self.calibrate(label)
-        receipt=dict(label=label, calibration=value, monitor_pause_ns=time.monotonic_ns()-started)
+        receipt=dict(label=label, group_id=group_id, branch_id=branch_id, generation=generation, calibration=value, monitor_pause_ns=time.monotonic_ns()-started)
         if self.profile=='audit':
             if self.audit is None:raise RuntimeError('audit profile requires artifact and page-evidence collector')
             receipt['audit']=self.audit(label)

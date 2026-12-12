@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "task_id": "write-compressor",
+  "group": "C",
+  "tier": 3,
+  "category": "compiler",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "C",
+    "Rust"
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/write-compressor@sha256:3618e1f8a997b437c09cd3dbaac736705809c05f6f12f584b65722175970ebe1",
+    "digest": "sha256:3618e1f8a997b437c09cd3dbaac736705809c05f6f12f584b65722175970ebe1",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 2048,
+    "vcpus": 1,
+    "disk_gib_hint": 10,
+    "basis": "pinned official task.toml [environment]"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 16,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": null,
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": null,
+    "asb_setup_checkpoint_step": null,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers."
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [
+      "pytest-runtime.tar"
+    ],
+    "prompt_sha256": "c4fc3e73e44deeac95f1cd4a34a2d87e853b22ceec2b2824767f5f087b470bb2"
+  }
+}

@@ -13,8 +13,8 @@
 +    pub idax_require_kvm_source: bool,
      pub binary_path: Option<PathBuf>,
      pub boot_args: Option<String>,
-     /// Whether cold VMs expose free-page reporting through virtio-balloon.
-@@ -429,6 +436,9 @@
+     pub allowed_extra_boot_args_prefixes: Option<Vec<String>>,
+@@ -426,6 +433,9 @@
  
  #[derive(Debug, Config, Clone)]
  pub struct UblkOverlaybdTomlConfig {
@@ -179,6 +179,18 @@
  
          cmd.arg("--api-sock")
              .arg(&self.socket_path)
+@@ -327,6 +341,11 @@
+         let mut drive = Drive::new(drive_id.to_string(), is_root_device);
+         drive.path_on_host = Some(path_on_host.to_string_lossy().into_owned());
+         drive.is_read_only = Some(read_only);
++        // Only the writable workload disk needs guest FLUSH negotiation.
++        // Keep the immutable tools drive and any extra drives unchanged.
++        if drive_id == crate::sandbox::extra_drive::USER_ROOTFS_DRIVE_ID && !read_only {
++            drive.cache_type = Some(firecracker_client::models::drive::CacheType::Writeback);
++        }
+         drive.direct = Some(direct);
+         drive.io_engine = Some(io_engine);
+         drive.rate_limiter = rate_limiter;
 --- a/src/sandbox/firecracker/sandbox.rs
 +++ b/src/sandbox/firecracker/sandbox.rs
 @@ -183,6 +183,8 @@
@@ -496,7 +508,7 @@
          debug!("sandbox restored from snapshot config");
          Ok(())
      }
-@@ -2605,6 +2693,7 @@
+@@ -2600,6 +2688,7 @@
              },
              mem_virtual_size: 4096,
              managed_snapshot_root: None,
@@ -504,7 +516,7 @@
          });
  
          assert_eq!(
-@@ -2636,6 +2725,7 @@
+@@ -2631,6 +2720,7 @@
              },
              mem_virtual_size: 4096,
              managed_snapshot_root: None,
@@ -512,7 +524,7 @@
          };
  
          let child = FirecrackerSandbox::from_snapshot_config_with_override(
-@@ -2688,6 +2778,7 @@
+@@ -2683,6 +2773,7 @@
              },
              mem_virtual_size: 4096,
              managed_snapshot_root: None,

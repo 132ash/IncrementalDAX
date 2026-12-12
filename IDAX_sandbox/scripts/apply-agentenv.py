@@ -8,8 +8,8 @@ from agentenv_p3 import install as install_p3
 
 ROOT=Path(__file__).resolve().parents[1]
 TREE=ROOT/'vendor/agentenv'
-BASE=ROOT/'build/agentenv-integration-base'
-LAST=ROOT/'build/agentenv-integration-last'
+BASE=ROOT/'build/integrated/agentenv-integration-base'
+LAST=ROOT/'build/integrated/agentenv-integration-last'
 sys.path.insert(0, str(ROOT/'improvements/M1.5_fork/experiment/scripts'))
 from instrument_agentenv import install as install_timing
 
@@ -66,6 +66,12 @@ def main():
             version: MANIFEST_FORMAT_VERSION,
             vm_state: FirecrackerVmStateArtifacts {
                 path: vm_state_path.into(),''')
+    edit(base+'instance.rs','        drive.is_read_only = Some(read_only);','''        drive.is_read_only = Some(read_only);
+        // Only the writable workload disk needs guest FLUSH negotiation.
+        // Keep the immutable tools drive and any extra drives unchanged.
+        if drive_id == crate::sandbox::extra_drive::USER_ROOTFS_DRIVE_ID && !read_only {
+            drive.cache_type = Some(firecracker_client::models::drive::CacheType::Writeback);
+        }''')
     edit(base+'instance.rs','    process: Option<Child>,','    process: Option<Child>,\n    idax: Option<bool>,')
     edit(base+'instance.rs','            process: None,','            process: None,\n            idax: None,')
     edit(base+'instance.rs','    pub fn pid(&self) -> Result<Pid> {','''    pub fn enable_idax(&mut self, require_source: bool) { self.idax=Some(require_source); }
@@ -184,7 +190,8 @@ def main():
         edits[name]=edits[name].replace('managed_snapshot_root: None,','managed_snapshot_root: None,\n            native_bundle: None,')
     patches=[]
     for name,changed in edits.items():
-        (TREE/name).write_text(changed)
+        if (TREE/name).read_text() != changed:
+            (TREE/name).write_text(changed)
         last=LAST/name;last.parent.mkdir(parents=True,exist_ok=True);last.write_text(changed)
         original=(BASE/name).read_text()
         patches.extend(difflib.unified_diff(original.splitlines(True),changed.splitlines(True),fromfile='a/'+name,tofile='b/'+name))
@@ -193,7 +200,7 @@ def main():
     shutil.copy2(ROOT/'src/agentenv/fork_timing.rs',TREE/base/'fork_timing.rs')
     for name in ('broker.rs','broker_io.rs','broker_capture.rs','broker_tests.rs','static_upper.rs'):
         shutil.copy2(ROOT/'src/agentenv'/name,TREE/base/name)
-    (ROOT/'patches/agentenv.patch').write_text(''.join(patches))
+    (ROOT/'build/integrated/patches/agentenv.patch').write_text(''.join(patches))
 
 
 if __name__=='__main__':main()

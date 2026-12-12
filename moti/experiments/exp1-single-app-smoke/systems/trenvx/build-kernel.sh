@@ -2,6 +2,8 @@
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+trenv_resolver="$script_dir/../../../lib/trenv_source.py"
+trenv_root="$(python3 "$trenv_resolver")"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
 # shellcheck source=config.env
@@ -22,7 +24,7 @@ version="${KERNEL_VERSION#ch-}"
 }
 source_dir="$DATA_ROOT/deps/linux-$version"
 output_dir="$DATA_ROOT/kernels/$KERNEL_VERSION"
-config="$repo_root/baselines/TrEnv-X/packages/fc-kernels/configs/ch-6.1.config"
+config="$trenv_root/packages/fc-kernels/configs/ch-6.1.config"
 
 if [[ ! -d $source_dir/.git ]]; then
   mkdir -p "$(dirname "$source_dir")"

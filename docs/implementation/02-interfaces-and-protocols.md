@@ -105,7 +105,9 @@ QEMU PCI 设备（BAR0 `128 KiB` + BAR2 `4 GiB`）与 Firecracker Platform-MMIO 
 ## 5. Rust 存储服务 CLI 与控制协议
 
 ### 5.1 命令行子命令（`idax-overlaybd` / `IDAX_sandbox` 的 `idax-native`）
-```bash
+集成构建生成 `IDAX_sandbox/build/integrated/cargo/release/idax-native`。尖括号标出应替换的参数，方括号标出可选参数。
+
+```text
 # 1. 初始化 native 混合存储目录（从已有 radix 根或 lower 层创建）
 idax-native native-init-hybrid <DIR> <SIZE_BYTES> --block-root <ROOT_JSON>
 
@@ -135,20 +137,19 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 
 ### 6.1 AgentENV 外部与内部接口
 - **外部接口零变更**：标准 `aenv start` / `aenv exec` / `aenv upload` / `aenv download` / `aenv delete` / `aenv snapshot create` 及 `POST /sandboxes/<id>/fork` 保持完全原样。
-- **内部节点配置（由 `IDAX_sandbox/scripts/configure.py --mode overlaybd|idax` 生成）**：
+- **内部节点配置**由 [configure.py](../../IDAX_sandbox/scripts/configure.py) 根据构建清单生成。以下片段来自 `--backend idax-full` 的 C 配置。B 使用 `--backend overlaybd-preserve`，设置 `storage_mode = "overlaybd"` 并省去 `idax_*` 字段。A 使用 `--backend agentenv-upstream`，沿用上游协议，不写这两个扩展或 `body_direct_io`。
   ```toml
   [firecracker]
-  storage_mode = "idax"              # "overlaybd" 或 "idax"
+  storage_mode = "idax"
   idax_broker = ".../scripts/broker.py"
-  idax_native = ".../build/cargo/release/idax-native"
-  idax_cache = ".../runtime/native-cache"
-  idax_require_kvm_source = true     # 正式验收必须为 true（开发诊断可传 --allow-unpatched-host）
-  free_page_reporting = true
+  idax_native = ".../build/integrated/cargo/release/idax-native"
+  idax_cache = ".../runtime/idax-full/<run_id>/native-cache"
+  idax_require_kvm_source = true
 
   [ublk.overlaybd]
-  body_direct_io = true              # 双方统一正文 O_DIRECT
+  body_direct_io = true              # B/C 要求正文 O_DIRECT
   ```
-  *强制门禁*：`storage_mode = "idax"` 启动时，`src/agentenv/idax.rs` 会显式拒绝 `pool.firecracker.enabled`、`pool.block.enabled` 或 `damon_reclaim.enabled=Y`。
+  三种模式均从运行中的 VMM 核对空闲页报告状态，配置中不注入 `free_page_reporting`。启用 IDAX 时，`src/agentenv/idax.rs` 会显式拒绝 `pool.firecracker.enabled`、`pool.block.enabled` 或 `damon_reclaim.enabled=Y`。只有历史调试入口 `--mode idax` 接受 `--allow-unpatched-host`。
 
 ### 6.2 每沙箱 Broker（`work/idax-broker.sock`）与 Guest Helper（`AF_VSOCK :10555`）
 - **Broker JSON 操作**：`fresh`（首次冻结并安装初始根）、`capture`（含 `destination`，执行冻结→封层→切根→交接→report→同盘 hardlink 打包）、`restore-ready`（绑定来源 FD + 恢复窗口/预填）、`thaw`（重连 VSOCK + `restore-transaction` 核验后解冻）、`metrics`、`probe-mmap`、`verify-reuse`、`stop`。
@@ -171,7 +172,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 | `IDAX_FORK_TIMELINE` | 绝对路径（`.jsonl`） | 可选跨进程 `CLOCK_MONOTONIC` 阶段时间线记录（未设置时不产生文件） |
 | `IDAX_GC_TRACE` | 绝对路径（`.jsonl`） | 可选记录 image-cache `run_gc` 扫描耗时与保留原因计数 |
 | `IDAX_REPLAY_DRAIN_HEAD` | `1` / 未设置 | 论文回放启用（`common.py`），让管道内 `head` 输出前缀后排空余量以消除 `SIGPIPE` 竞态 |
-| `IDAX_SANDBOX_RUN_ROOT` | 路径 | 物理机非 lab 模式下指定具备可遍历权限的运行根目录（如 `/tmp/idax-m1-shao` bind mount） |
+| `IDAX_SANDBOX_RUN_ROOT` | 路径 | 历史 `--mode` 入口的工作根目录。三方矩阵通过 target 的 `runtime_root` 和 `image_cache_root` 选择同一挂载点下的目录 |
 | `IDAX_GUEST_REPLY_BATCH` | `on`（默认） / `off` | `guest-helper` 将 VSOCK JSON 响应序列化到有界缓冲后单次 `write_all` 发送（1,024 行从 26,632 次 `write()` 降至 1 次） |
 | `IDAX_HANDOFF_BATCH` | `on`（默认） / `off` | 批量 `prepare-source-batch`、1,024 条 VSOCK `ranges` 批次与单后台线程和 guest `handoff` 重叠执行 |
 | `IDAX_BUNDLE_BATCH_SYNC` | `on`（默认） / `off` | bundle 三个 JSON 文件先各自 `fsync`、按 `root/image/idax` 顺序 `rename` 后仅做单次目录 `fsync` |

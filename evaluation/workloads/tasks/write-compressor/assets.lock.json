@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "task_id": "write-compressor",
+  "assets": [
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/environment/Dockerfile",
+      "sha256": "9a583d29d46818f6ff2be7c6a0879d03343106e5376fd5a48eb5926b402bb93b"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/instruction.md",
+      "sha256": "c4fc3e73e44deeac95f1cd4a34a2d87e853b22ceec2b2824767f5f087b470bb2"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/task.toml",
+      "sha256": "6066a509066433c97c417fea68c4e3e73996f698dcdcbabe07718835eea355a6"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-data.txt",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-data.txt",
+      "sha256": "0fc483d0fb31128dfa41ed11adca56c88688888189826ef9daeafd7559b4fa4e"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-decomp.c",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-decomp.c",
+      "sha256": "7f8d9ef66943f912a217aa48f4ef5efc967b44c2b21d0f56df029b5ab413f62a"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test.sh",
+      "sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test_outputs.py",
+      "sha256": "809f486053e3ffbce852111dee1f63d80ab31297bd33172389e50278bed384e2"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/write-compressor/agent/omp-write-compressor-1787405624722753899/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/write-compressor/agent/omp-write-compressor-1787405624722753899/omp.jsonl",
+      "sha256": "935b1bb69aafc6dce2711e7ee9e4d64728d775e95375cd07a9413696cef99862"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/write-compressor/agent/dsh-session.jsonl",
+      "url": "https://huggingface.co/datasets/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/resolve/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/write-compressor/agent/dsh-session.jsonl",
+      "sha256": "fa36f79ed74d2caa7051bc8e78838d0ea0f74860305dd4f951939ab8eae124f6"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00001-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00001-of-00002.parquet",
+      "sha256": "00d61614054bedcbadda9974cef30fe1e07d1701e7126edfa210f99840ae99b2"
+    }
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/write-compressor@sha256:3618e1f8a997b437c09cd3dbaac736705809c05f6f12f584b65722175970ebe1",
+    "digest": "sha256:3618e1f8a997b437c09cd3dbaac736705809c05f6f12f584b65722175970ebe1",
+    "digest_type": "manifest"
+  },
+  "build_recipe": {
+    "reference": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/environment/Dockerfile",
+    "digest": "sha256:9a583d29d46818f6ff2be7c6a0879d03343106e5376fd5a48eb5926b402bb93b",
+    "digest_type": "dockerfile",
+    "scope": "Pinned official Dockerfile bytes; build required, not an OCI image digest"
+  }
+}

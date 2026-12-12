@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "task_id": "pydata__xarray-6992",
+  "group": "A",
+  "tier": 1,
+  "category": "swe",
+  "benchmark": "SWE-bench Verified",
+  "language": [
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "ghcr.io/epoch-research/swe-bench.eval.x86_64.pydata__xarray-6992@sha256:c05101ef7105599eca1b7d15279a2928ac5453876cd2b83008deb9165d752655",
+    "digest": "sha256:c05101ef7105599eca1b7d15279a2928ac5453876cd2b83008deb9165d752655",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 2048,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [
+    "/testbed"
+  ],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 11,
+  "legacy_trajectory_count": 7,
+  "recommended_primary_rollout": "tvcache_trie",
+  "eligible_rollouts": [
+    "grpo_cold",
+    "mcts_chain",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/pydata__xarray-6992/manifest.json",
+  "legacy_moti_ref": "moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork",
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "45c0a114e2b7b27b83c9618bc05b36afac82183c",
+  "compatibility": {
+    "asb": {
+      "kind": "swe-trace",
+      "config": "configs/xarray6992-backbone.json"
+    },
+    "asb_setup_checkpoint_step": 2,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "divergent_sampled",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "bc1ccc10c93df89222c42868018439d9c7ebff4d8ef6cb3e8c6e37012b76288f"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/testbed",
+    "env": {
+      "PYTHONHASHSEED": "0"
+    },
+    "bootstrap": [
+      "test -d /testbed"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "prompt_sha256": "2fd625e5f58b6b7b7c292b9ba90307e8583cad9d4ddb395fe9805bb06c74208b"
+  }
+}

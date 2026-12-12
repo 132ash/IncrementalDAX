@@ -1,0 +1,20 @@
+{
+  "model": "deepseek-flash",
+  "thinking": "disabled",
+  "reasoning_effort": null,
+  "max_steps": 40,
+  "max_tool_output_bytes": 4096,
+  "step_timeout_sec": 180,
+  "mode": "independent",
+  "num_rollouts": 8,
+  "temperature_schedule": [
+    0.7,
+    0.7,
+    0.7,
+    0.7,
+    0.3,
+    0.3,
+    0.3,
+    0.3
+  ]
+}

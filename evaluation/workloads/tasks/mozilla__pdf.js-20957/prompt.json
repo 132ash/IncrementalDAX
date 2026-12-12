@@ -1,0 +1,6 @@
+{
+  "source_ref": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/instance.json",
+  "source_sha256": "536627aa1c7c2596cdc107e3530eb845bccafbe669c4e58cc3718251ffd38ff2",
+  "instance_id": "mozilla__pdf.js-20957",
+  "problem_statement": "[Bug]: Text shouldn't be cutted when the font is changing but with the same underlying font\n### Attach (recommended) or Link to PDF file\n\n[nutrition-rgo.pdf](https://github.com/user-attachments/files/26179672/nutrition-rgo.pdf)\n\n### Web browser and its version\n\nFirefox nightly\n\n### Operating system and its version\n\nWindows 11\n\n### PDF.js version\n\nmaster\n\n### Is the bug present in the latest PDF.js version?\n\nYes\n\n### Is a browser extension\n\nNo\n\n### Steps to reproduce the problem\n\n1. Open the pdf\n2. Check the text layer: it contains a way too much spans\n\nThere a lot of font variations but the base font is almost always the same.\n\n### What is the expected behavior?\n\nWe should have less spans.\n\n### What went wrong?\n\nWe have too much spans\n\n### Link to a viewer\n\n_No response_\n\n### Additional context\n\n_No response_\n"
+}

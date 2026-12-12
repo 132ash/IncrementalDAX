@@ -1,6 +1,6 @@
 # Prettier #14400：固定回放输入
 
-本目录由 Exp1 的两个系统共用。`actions/` 包含按顺序回放的 26 个 shell 工具调用，`actions.tsv` 固定顺序与哈希；任务、来源和镜像 digest 见[workload 文档](../../../../../docs/moti/workload/workload-prettier-14400.md)。
+本目录由 Exp1 的两个系统共用。`actions/` 包含按顺序回放的 26 个 shell 工具调用，`actions.tsv` 固定顺序与哈希；任务、来源和镜像 digest 见[workload 文档](../../../../../docs/evaluation/workloads.md)。
 
 `guest-runner.sh` 供 TrEnv-X 镜像使用，记录逐动作延迟、guest memory、vmstat、patch 及 stdout/stderr。AgentENV 使用一个私有 guest runner 调整上传和产物路径，仍回放同一份 `actions/` 与 manifest。
 

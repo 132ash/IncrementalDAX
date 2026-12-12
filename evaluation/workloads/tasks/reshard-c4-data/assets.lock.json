@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "task_id": "reshard-c4-data",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/reshard-c4-data/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/reshard-c4-data/provenance.json",
+      "sha256": "1868fbcb289bd45fc4d7607e50ac54236f17462766de358b52b6ab717500ba4a"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/environment/Dockerfile",
+      "sha256": "2ca4a0e68628b8160f5e4296f779a204f51e3a70a8d4239be30e845e1565b39d"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/instruction.md",
+      "sha256": "1810abbf666e51e410950b4f495d3dae88d392ad056afa392e4c687ff31e3992"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/task.toml",
+      "sha256": "c2f146a1e00f798f7486ff60686ad52749bb73c7b71e984d52716d859e0f7dd8"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/tests/test.sh",
+      "sha256": "833c89a17fb238b0da378566d648a6f978963f5ed9f4dd120ab6366d9cf7c35f"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/reshard-c4-data/tests/test_outputs.py",
+      "sha256": "7c3e934692e274d798d90e213a0f733a1d1ef08464245e17b9531335ea78ae0a"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/reshard-c4-data/agent/omp-reshard-c4-data-1787346407031284459/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/reshard-c4-data/agent/omp-reshard-c4-data-1787346407031284459/omp.jsonl",
+      "sha256": "e6e89317851bd23f6ca25a42fef8956dfadc1bf3070b4a91fc2ede4237867b45"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/reshard-c4-data/agent/dsh-session.jsonl",
+      "url": "https://huggingface.co/datasets/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/resolve/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/reshard-c4-data/agent/dsh-session.jsonl",
+      "sha256": "9628221569973dcb82162c138967d744cb4d908c81440f54d21894e5a071ce96"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00001-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00001-of-00002.parquet",
+      "sha256": "00d61614054bedcbadda9974cef30fe1e07d1701e7126edfa210f99840ae99b2"
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-c4-light.json",
+      "sha256": "2c6fd8f9c24bc07959d21cd74d3670e7b0fc3f571efb21c978da3571a46b33b7"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "docker.io/alexgshaw/reshard-c4-data@sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

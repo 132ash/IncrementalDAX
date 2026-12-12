@@ -230,7 +230,7 @@ def inspect_repository(root, *, max_noncode_bytes=1024 * 1024,
                     if top in EXTERNAL_MODULES:
                         continue
                     # PathFinder does not import the module or execute its code.
-                    search = [str(root / 'scripts'), str(root / 'tests'), str(root), *sys.path]
+                    search = [str(root / 'scripts'), str(root / 'tests'), str(root), str(root.parent.parent), *sys.path]
                     if importlib.machinery.PathFinder.find_spec(top, search) is None:
                         errors.append(f'{relative}:{node.lineno}: unresolved import: {name}')
 

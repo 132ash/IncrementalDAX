@@ -1,7 +1,7 @@
 # IDAX / AgentENV Firecracker 移植
 
 执行依据：[Milestone 1 计划](../docs/sandbox/idax_firecracker_agentenv_m1_plan.md)。
-工作区独立保存移植实现，不覆盖 `idaxfs` 和 `baselines/AgentENV` 的现有改动。
+[统一评测](../evaluation/rollout/README.md)从同一份[来源锁](config/sources.lock.json)独立构建上游和集成栈。运行 `bash IDAX_sandbox/scripts/build.sh --flavor all` 生成两份构建清单。
 
 最新实现默认使用进程内 Rust broker 和合并 native 启动，保留 `IDAX_BROKER_IMPL=python` 与 `IDAX_NATIVE_COMBINED_START=off` 对照开关。实现、完整基准及未达标项见 [Rust broker 报告](improvements/rust_broker/experiment/report.md)，构建和复现见 [实验说明](improvements/rust_broker/experiment/README.md)。
 
@@ -24,6 +24,6 @@ Xarray #6992 正式两轮对照中，early/late 三子 fork 中位数为 **1101.
 
 验收状态以实际运行记录为准；编译通过不能替代 PFN 共享、恢复或端到端验收。
 
-默认 `storage_mode=overlaybd` 保留原路径，生成 `--mode idax` 配置启用新路径。当前物理宿主机缺少 KVM source-mapping 扩展，因此正式结果来自专用带补丁的嵌套 host；被测沙箱全部为 Firecracker。M1 的接口与来源寿命设计见[架构说明](docs/architecture.md)。
+旧 `--mode` 参数只供集成栈开发使用。M1 测试时物理宿主机缺少 KVM source-mapping 扩展，当时的正式结果来自专用带补丁的嵌套 host；被测沙箱全部为 Firecracker。M1 的接口与来源寿命设计见[架构说明](docs/architecture.md)。
 
 M1.5 按[原计划](improvements/M1.5_fork/idax_firecracker_m1_5_fork_latency_plan.md)完成阶段观测、两项开关 A/B 与回归；实验脚本、时间线、结果和 M1 原始摘要保存在[独立实验目录](improvements/M1.5_fork/experiment/README.md)。

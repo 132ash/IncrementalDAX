@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+trenv_resolver="$script_dir/../../../lib/trenv_source.py"
+trenv_root="$(python3 "$trenv_resolver")"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
 source "$script_dir/config.env"

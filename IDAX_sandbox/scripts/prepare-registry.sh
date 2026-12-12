@@ -9,7 +9,7 @@ else
     docker start idax-m1-registry >/dev/null
 fi
 export REGCTL_CONFIG="$IDAX_SANDBOX_ROOT/runtime/regctl.json"
-regctl="$IDAX_SANDBOX_ROOT/build/assets/regctl/v0.11.5/regctl"
+regctl="$IDAX_BUILD_ROOT/assets/regctl/v0.11.5/regctl"
 "$regctl" registry set localhost:15000 --tls disabled
 # P0-P3 use this small immutable OCI base. Normal OCI digests are retained;
 # no additional whole-file digest gate is introduced by the port.

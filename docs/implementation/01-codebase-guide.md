@@ -9,14 +9,14 @@
 ```text
 IncrementalDAX/
 ├── idaxfs/                 # 独立文件系统原型（Linux 6.19.9 + QEMU 8.2.2 + Rust 1.94.0）
-├── IDAX_sandbox/           # AgentENV + Firecracker 沙箱移植版（独立隔离构建，不改写 idaxfs/ 与 baselines/）
+├── IDAX_sandbox/           # AgentENV + Firecracker 沙箱移植版（上游与集成分开构建）
 ├── moti/                   # 动机实验（Exp1 单应用 / Exp2 多轮 / Exp3 7分支 RL fork）、冻结轨迹与结果摘要
-├── baselines/              # 上游基线子模块（AgentENV、TrEnv-X）
+├── evaluation/             # 统一任务库、事件读写和 AgentSandboxBench
 ├── docs/                   # 本套技术文档（design/ + implementation/ + sandbox/）
 └── README.md               # 仓库入口说明
 ```
 
-> **重要隔离约定**：`IDAX_sandbox/` 以 `idaxfs/` 和 `baselines/AgentENV/` 作为**只读输入**，构建时由 `IDAX_sandbox/scripts/prepare.py` 克隆到 `IDAX_sandbox/vendor/`，再通过 `apply-*.py` 复制 `IDAX_sandbox/src/` 中的新模块并生成审查补丁到 `IDAX_sandbox/patches/`。因此开发 Firecracker 移植版时**无需直接修改 `baselines/AgentENV/` 或 `idaxfs/`**。
+> `IDAX_sandbox/scripts/prepare.py` 按来源锁生成独立的上游与集成树。独立文件系统的 `idaxfs/vendor/agentenv` 只应用存储补丁。三份源码和构建输出分别管理。
 
 ---
 
@@ -59,7 +59,7 @@ IncrementalDAX/
   - [idax-overlaybd.rs](../../idaxfs/src/bin/idax-overlaybd.rs) + [native.rs](../../idaxfs/src/bin/support/native.rs) + [native_sources.rs](../../idaxfs/src/bin/support/native_sources.rs)：每沙箱 `ublk` 块后端，实现 `O_DIRECT`、`RwLock` 读写/FLUSH 屏障、原位封层与 4 KiB radix 索引发布；
   - `idax-control.rs`、`idax-prepare.rs`：早期视图控制与后台准备工具。
 - **核心库模块（`idaxfs/src/`）**：`catalog.rs`、`view.rs`、`index_store.rs`、`sources.rs`、`shared_pages.rs`、`writable.rs`、`checkpoint.rs`、`publication.rs`、`branch.rs`、`repository.rs`、`overlay_upper.rs`、`durable.rs`。
-- **AgentENV OverlayBD 底层扩展（`idaxfs/dependencies/agentenv.patch`）**：向 `baselines/AgentENV/storage/overlaybd` 注入 `shared_index.rs`（`IDAXBLK1` radix 树与 CoW 更新）、`native_index.rs`、`native_snapshot.rs`、`local_resident.rs` 与持久 `O_DIRECT`/`FLUSH` 支持。
+- **AgentENV OverlayBD 底层扩展（`idaxfs/dependencies/agentenv.patch`）**：向 `idaxfs/vendor/agentenv/storage/overlaybd` 注入 `shared_index.rs`（`IDAXBLK1` radix 树与 CoW 更新）、`native_index.rs`、`native_snapshot.rs`、`local_resident.rs` 与持久 `O_DIRECT`/`FLUSH` 支持。
 
 ### 2.4 测试与性能评估框架（`idaxfs/tests/`、`performance/`、`benchmarks/`）
 - `idaxfs/tests/`：`unit/`（68 项 Python 单测）、`rust/`（14 组 Rust 集成测试）、`guest/`（8 组 L2 guest 验证套件）、`host/`（`idax_hints_test.c` 等）。
@@ -70,7 +70,7 @@ IncrementalDAX/
 
 ## 3. AgentENV / Firecracker 移植版 `IDAX_sandbox/` 源码地图
 
-`IDAX_sandbox/` 的源码布局极其紧凑，全部新增核心代码集中在 `src/`、全部构建/运行时/评估脚本集中在 `scripts/`：
+`IDAX_sandbox/src/` 存放集成代码，`scripts/` 负责准备源码、构建、配置和历史实验。三后端使用同一套[采样和回放入口](../../evaluation/rollout/README.md)。下表路径相对于 `IDAX_sandbox/`。
 
 ### 3.1 核心新增模块（`IDAX_sandbox/src/`）
 
@@ -79,15 +79,16 @@ IncrementalDAX/
 | [src/firecracker/idax.rs](../../IDAX_sandbox/src/firecracker/idax.rs) | `vendor/firecracker/src/vmm/src/devices/idax.rs` | Platform-MMIO 设备、单只读 KVM memslot（`64 GiB`）、`SCM_RIGHTS` Unix 控制 socket（含 `prepare-source-batch` 与轻量绑定查询）、紧凑窗口、source-hints、有界 `restore-ready` 预填、退役槽位释放与设备快照序列化 |
 | [src/firecracker/dirty_ranges.inc](../../IDAX_sandbox/src/firecracker/dirty_ranges.inc) | 注入 Firecracker `vstate/memory.rs` | 暂停静止屏障上的三条件显式 `ZERO` 判定（`discarded` 候选 + KVM/软件 dirty + `/proc/self/pagemap` `pread64`）与 `image_offset` 累计 |
 | [src/guest-platform.inc](../../IDAX_sandbox/src/guest-platform.inc) + [src/guest/native_drain.inc](../../IDAX_sandbox/src/guest/native_drain.inc) | `vendor/linux/drivers/block/idax/` | `idax_mmio=` 启动参数解析、`region_intersects` 冲突防护、`acpi_register_gsi` 翻译；以及 `native_drain.inc` 退役绑定窗口/映射安全排空（遇真实 GUP pin 保守保留） |
-| [src/guest-helper/src/main.rs](../../IDAX_sandbox/src/guest-helper/src/main.rs) | 静态 musl 编译进 `build/tools.ext4` | 常驻 VSOCK（`:10555`）助手：预打开 FD、冻结事务（禁自动解冻）、`restore-transaction`、根安装、游标枚举、交接、**有界缓冲单次 `write_all` 回复批写**、`report-free` 与诊断 `mmap`/页复用/`vmsplice` GUP pin 探针 |
-| [src/storage/main.rs](../../IDAX_sandbox/src/storage/main.rs) + [materialize.rs](../../IDAX_sandbox/src/storage/materialize.rs) + [shared_compact.rs](../../IDAX_sandbox/src/storage/shared_compact.rs) + [combined.rs](../../IDAX_sandbox/src/storage/combined.rs) + [compact_tests.rs](../../IDAX_sandbox/src/storage/compact_tests.rs) + [native_combined_tests.rs](../../IDAX_sandbox/src/storage/native_combined_tests.rs) | 编译为独立 `build/cargo/release/idax-native`（并集成至 `vendor/agentenv/storage/overlaybd`） | 复用 `idaxfs/src/bin/support/native.rs`（经 `scripts/native_runtime.py` 生成），强制 `O_DIRECT`，实现 OCI LSMT 物化、**单进程 `native-serve-hybrid --ready-fd` 合并启动**、**DAX 感知选择性/全后缀 Compaction** 及全部 37 项存储/GC/Broker 单元测试 |
+| [src/guest-helper/src/main.rs](../../IDAX_sandbox/src/guest-helper/src/main.rs) | 静态 musl 二进制放在 `build/integrated/tools.ext4` 顶层 | 常驻 VSOCK（`:10555`）助手支持预打开 FD、冻结事务（禁自动解冻）、`restore-transaction`、根安装、游标枚举、交接、**有界缓冲单次 `write_all` 回复批写**、`report-free` 与诊断 `mmap`/页复用/`vmsplice` GUP pin 探针 |
+| [src/storage/main.rs](../../IDAX_sandbox/src/storage/main.rs) + [materialize.rs](../../IDAX_sandbox/src/storage/materialize.rs) + [shared_compact.rs](../../IDAX_sandbox/src/storage/shared_compact.rs) + [combined.rs](../../IDAX_sandbox/src/storage/combined.rs) + [compact_tests.rs](../../IDAX_sandbox/src/storage/compact_tests.rs) + [native_combined_tests.rs](../../IDAX_sandbox/src/storage/native_combined_tests.rs) | 编译为独立 `build/integrated/cargo/release/idax-native`（并集成至 `vendor/agentenv/storage/overlaybd`） | 复用 `idaxfs/src/bin/support/native.rs`（经 `scripts/native_runtime.py` 生成），强制 `O_DIRECT`，实现 OCI LSMT 物化、**单进程 `native-serve-hybrid --ready-fd` 合并启动**、**DAX 感知选择性/全后缀 Compaction** 及全部 37 项存储/GC/Broker 单元测试 |
 | [src/agentenv/idax.rs](../../IDAX_sandbox/src/agentenv/idax.rs) + [broker.rs](../../IDAX_sandbox/src/agentenv/broker.rs) + [broker_io.rs](../../IDAX_sandbox/src/agentenv/broker_io.rs) + [broker_capture.rs](../../IDAX_sandbox/src/agentenv/broker_capture.rs) + [native_gc.rs](../../IDAX_sandbox/src/agentenv/native_gc.rs) + [fork_timing.rs](../../IDAX_sandbox/src/agentenv/fork_timing.rs) | `vendor/agentenv/src/sandbox/firecracker/` | 内部 `storage_mode` 配置校验、**默认进程内 Rust Broker（`spawn_blocking` + RAII `OwnedFd` + 轻量 `idax-broker.sock` 诊断监听 + 共享截止时间 VSOCK 重连，保留 `IDAX_BROKER_IMPL=python` 对照）**、`publish_bundle`/`validate_bundle`（同盘 hardlink）、`NATIVE_LEASES` 租约、**后台有界 `NativeBlockGC`（含 `stop` quiesce）** 与 `CLOCK_MONOTONIC` 时间线埋点 |
 | [src/measure/agent_replay.py](../../IDAX_sandbox/src/measure/agent_replay.py) + [layout.c](../../IDAX_sandbox/src/measure/layout.c) | 注入 guest `/run/` 与内核布局校验 | 冻结轨迹回放器（支持 `IDAX_REPLAY_DRAIN_HEAD=1`）与 guest `kcore`/`kpageflags` 内核结构体偏移验证 |
 
 ### 3.2 补丁与注入脚本（`IDAX_sandbox/patches/` & `scripts/`）
-- **准备工作区**：`scripts/prepare.py` 克隆固定提交的上游工作树到 `vendor/` 并重放 `patches/agentenv-native-input.patch`；
-- **四个自动集成脚本**：`apply-guest.py`、`apply-storage.py`、`apply-firecracker.py`（配合 `firecracker_memory.py`）、`apply-agentenv.py`（配合 `agentenv_p3.py`），在隔离副本中施加改动并同步刷新 `patches/{guest-discovery,storage,firecracker,agentenv}.patch` 供审查；
-- **运行时控制**：[scripts/broker.py](../../IDAX_sandbox/scripts/broker.py)（每沙箱 native 与捕获事务控制器）、[scripts/control.py](../../IDAX_sandbox/scripts/control.py)（Unix `SCM_RIGHTS` 与 VSOCK 持久连接）、[scripts/configure.py](../../IDAX_sandbox/scripts/configure.py)（生成 `overlaybd.toml` / `idax.toml`）；
+- [prepare.py](../../IDAX_sandbox/scripts/prepare.py) 按[来源锁](../../IDAX_sandbox/config/sources.lock.json)核验并解压归档。A 独占 `vendor/agentenv-upstream/`。B/C 共用 `vendor/agentenv/`，先应用 [idaxfs 存储补丁](../../idaxfs/dependencies/agentenv.patch)。
+- 集成构建运行 `apply-guest.py`、`apply-storage.py`、`apply-agentenv.py` 和 `apply-firecracker.py`。当次生成的补丁位于 `build/integrated/patches/`。版本库中的[补丁说明](../../IDAX_sandbox/patches/README.md)列出各文件用途。
+- [build_manifest.py](../../IDAX_sandbox/scripts/build_manifest.py) 分别生成 `build/upstream/build-manifest.json` 和 `build/integrated/build-manifest.json`。[configure.py](../../IDAX_sandbox/scripts/configure.py) 的 `--backend` 选项按清单生成独立的 `service.toml` 和环境文件。历史 `--mode` 入口保留 `overlaybd.toml` 和 `idax.toml`。
+- [broker.py](../../IDAX_sandbox/scripts/broker.py) 保留 Python 版捕获事务控制器，[control.py](../../IDAX_sandbox/scripts/control.py) 提供 Unix `SCM_RIGHTS` 和 VSOCK 持久连接。
 - **实验与观测**：`scripts/lab.py`（启动嵌套 L1 KVM 宿主机执行 `p0`–`p4`）、`scripts/benchmark.py`（锁定 2 GHz / 关 KSM / 调度 `lab.py` / 恢复宿主配置）、`scripts/observe.py`（暂停采样宿主 PFN 并集、`cgroup`、guest 文件缓存与 `O_DIRECT` 核验）；
 - **论文评估与闭环优化套件**：
   - `scripts/paper_eval/`：`prepare.py`、`run.py`、`common.py`、`mechanisms.py`、`e1_{xarray,sphinx,prettier}.py`、`e2_{n1,n4,n7}.py`、`e3.py`、`e4.py`、`report.py`、`validate.py`；

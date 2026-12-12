@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "task_id": "SQLite_494",
+  "group": "B1",
+  "tier": 1,
+  "category": "data-io",
+  "benchmark": "BIRD-CRITIC-1.0-SQLite",
+  "language": [
+    "SQL",
+    "Python"
+  ],
+  "image": {
+    "reference": "docker.io/library/python@sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest": "sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 2048,
+    "vcpus": 2,
+    "disk_gib_hint": 8,
+    "basis": "SQLite offline VM budget"
+  },
+  "incremental_layer_profile": [
+    "/app/football.sqlite"
+  ],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "fetch_pending_network",
+  "real_trajectory_count": 0,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": null,
+  "eligible_rollouts": [],
+  "asb_config_ref": null,
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": null,
+    "asb_setup_checkpoint_step": null,
+    "note": "No historical adapter."
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [
+      "chmod 0444 /opt/asb-input/template.sqlite",
+      "mkdir -p /app && chmod 0444 /opt/asb-input/template.sqlite && cp /opt/asb-input/template.sqlite /app/football.sqlite && chmod 0644 /app/football.sqlite"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [
+      {
+        "cache_key": "hf/birdsql/bird-critic-1.0-sqlite/af2b1c3e2f8b3480e5569212198761c770df06d0/database/european_football_2/european_football_2_template.sqlite",
+        "sha256": "6dbc0eeec1ad305a9e924a1b325cf5ba7de078d03b161704298a6bf3f25cd666",
+        "destination": "/opt/asb-input/template.sqlite",
+        "bytes": 597754880
+      }
+    ],
+    "requires": [],
+    "prompt_sha256": "eb7145974b56eed12373ae0b59c61fe94b2b7b14b0f2c9d470494f3da8319ac3"
+  }
+}

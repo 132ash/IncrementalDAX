@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "task_id": "build-pov-ray",
+  "group": "C",
+  "tier": 3,
+  "category": "compiler",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "C",
+    "C++"
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/build-pov-ray@sha256:874baf49341e2853a15a9184e308c7eb632e97f434359fcff2891c6e5ca1b39b",
+    "digest": "sha256:874baf49341e2853a15a9184e308c7eb632e97f434359fcff2891c6e5ca1b39b",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 2048,
+    "vcpus": 1,
+    "disk_gib_hint": 10,
+    "basis": "pinned official task.toml [environment]"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 16,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "mcts_chain",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": null,
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": null,
+    "asb_setup_checkpoint_step": null,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers."
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [
+      "pytest-runtime.tar",
+      "Pillow",
+      "numpy",
+      "scikit-image"
+    ],
+    "prompt_sha256": "56c8ecdd0084a07f8c97986c43af5c37ed03dd5aa994da6735cf59806162d1b2"
+  }
+}

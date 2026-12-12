@@ -1,0 +1,364 @@
+{
+  "schema_version": "1.0",
+  "task_id": "hf-model-inference",
+  "trajectories": [
+    {
+      "rollout_id": "public-0122bc9cc6e5f0b6",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-120b@together_ai",
+      "sampling_params": {
+        "trial_id": "0cae9808-5438-4c10-8c4b-ba4f1d397bee",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "74ec0c42da996f3e0975a6b1b35d923c2b5be05d15f41869ba49815eb98bc36f",
+      "sequence_sha256": "33f8f3a828b4310231c1c8335d1e3c81167d8a3e3af747786578b480accf94f2",
+      "step_count": 9,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:26+00:00",
+      "normalized_path": "trajectories/normalized/public-0122bc9cc6e5f0b6.jsonl",
+      "parser": "parquet_yoon_v1@21412",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-43ec71bdb71319c8",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces",
+      "revision": "dbf15f8e97ec7510c55f97fd66748888b2a27ad5",
+      "source_path": "xhigh/traces/hf-model-inference/agent/omp-hf-model-inference-1787207746629269651/omp.jsonl",
+      "source_url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/hf-model-inference/agent/omp-hf-model-inference-1787207746629269651/omp.jsonl",
+      "model_name": "qwen3.8-27b",
+      "sampling_params": {},
+      "raw_sha256": "ef5beec6d88110f01e3dcafb7eff0a127659588f4e0cc20a1187c7f1b2d4bc5e",
+      "normalized_sha256": "40f4ba264d2496b72ec2b7fefd614827fca966d4d802fb7ed8f6c4382d373260",
+      "sequence_sha256": "8d275d08c3ae2b1b0a18296d52bdfba3aaaaf03e86d4d82159a37e8e90817cfa",
+      "step_count": 11,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:27:44+00:00",
+      "normalized_path": "trajectories/normalized/public-43ec71bdb71319c8.jsonl",
+      "parser": "omp_v1",
+      "raw_cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/hf-model-inference/agent/omp-hf-model-inference-1787207746629269651/omp.jsonl",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-66dfd846f3320343",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-120b@together_ai",
+      "sampling_params": {
+        "trial_id": "ab7e4896-fe56-46df-b497-9317eed0fd35",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "dce0c413610dafa55a2317669f91d0fa61a3295b44522d5b8b55674660ecb3cd",
+      "sequence_sha256": "2249f361a372fc886f2b1e988d9b6932e872e93bd24907bbffc9ce5738cc5299",
+      "step_count": 21,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:26+00:00",
+      "normalized_path": "trajectories/normalized/public-66dfd846f3320343.jsonl",
+      "parser": "parquet_yoon_v1@21409",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-7da94fb075372355",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-20b@together_ai",
+      "sampling_params": {
+        "trial_id": "9d20739c-ea02-4710-a047-b313d3179a2b",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "f15d56bfef278340c9060d30fb284292ad2ac004fd60170dbcf2881bb03e0df2",
+      "sequence_sha256": "2879363c03ff7d12856832147a6b168fe56a11c7f998509974e19cb949c527b3",
+      "step_count": 3,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:26+00:00",
+      "normalized_path": "trajectories/normalized/public-7da94fb075372355.jsonl",
+      "parser": "parquet_yoon_v1@21414",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-884d988d99289293",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-120b@together_ai",
+      "sampling_params": {
+        "trial_id": "eb1ec489-47e1-4318-8ef3-95805f45690d",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "ed488096f93f1b8d7e3e124b9a6a3244477ae8a648e2d8aba2cabcc1c33d9e6a",
+      "sequence_sha256": "96b574fe264d421c24d25c45d8eb770228e6198be3932704e635c3beb50874d2",
+      "step_count": 16,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:38:26+00:00",
+      "normalized_path": "trajectories/normalized/public-884d988d99289293.jsonl",
+      "parser": "parquet_yoon_v1@21411",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-a371c3277becb747",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-120b@together_ai",
+      "sampling_params": {
+        "trial_id": "f2a73c61-b12b-4671-ade1-d1d9b4e4e70e",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "e863ee760a0cf5d4d8473a75d6f5f4e0820fe0139b5f257d3987d00fd773d5b6",
+      "sequence_sha256": "df6dfa16f497d6ecb843c2274d21ade221bda6208b430f14bd35af15686f5939",
+      "step_count": 11,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:25+00:00",
+      "normalized_path": "trajectories/normalized/public-a371c3277becb747.jsonl",
+      "parser": "parquet_yoon_v1@21408",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-a63c0b74cf9be376",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-20b@together_ai",
+      "sampling_params": {
+        "trial_id": "d36dea54-bb24-4acd-bf12-43e893562131",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "7a963fa7ffeecfb77c771c6528b66e4252ba932fe7c79d8a1dbde925b336c688",
+      "sequence_sha256": "e582b0b272cce886c2481fc30e11d643ffb77b3b83e58cbc0d952f730f4fc482",
+      "step_count": 2,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:27+00:00",
+      "normalized_path": "trajectories/normalized/public-a63c0b74cf9be376.jsonl",
+      "parser": "parquet_yoon_v1@21416",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-a9c29566a0310757",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-20b@together_ai",
+      "sampling_params": {
+        "trial_id": "036a37be-9514-4b30-943e-9e9233e72d30",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "eb5d3352e619c88d5a315a45cfa2a066f685cad6874501f0de60146d4db86c1c",
+      "sequence_sha256": "c7eea16769897a1546b853509d663ebea61be9d32e78a989969625f225d1957b",
+      "step_count": 5,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:26+00:00",
+      "normalized_path": "trajectories/normalized/public-a9c29566a0310757.jsonl",
+      "parser": "parquet_yoon_v1@21415",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-bd3a4e59b5f63a8a",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-20b@together_ai",
+      "sampling_params": {
+        "trial_id": "a0b6d284-b27f-475f-93db-a12b17735032",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "f13c9ba3308d30c1136084e073b813c7b0083e812db07b78fb091898e48db21d",
+      "sequence_sha256": "b537907231ed6f68d69a11fedb97332ba0bb0ab4d938070851f7313b8ed09a52",
+      "step_count": 8,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:26+00:00",
+      "normalized_path": "trajectories/normalized/public-bd3a4e59b5f63a8a.jsonl",
+      "parser": "parquet_yoon_v1@21413",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-e2a3a2d90ad8b9a9",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-20b@together_ai",
+      "sampling_params": {
+        "trial_id": "988f401a-2a47-42ff-9183-d04c4f1cebe6",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "91765f6a1271f09fac0aa40057022183562f07a3aa2b2b5c6e7a0a40fcdfdc96",
+      "sequence_sha256": "8ab071eeb7335d6440314ce5efb7420816c5cc3cc112bc791129064f78a0d38f",
+      "step_count": 2,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:27+00:00",
+      "normalized_path": "trajectories/normalized/public-e2a3a2d90ad8b9a9.jsonl",
+      "parser": "parquet_yoon_v1@21417",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    },
+    {
+      "rollout_id": "public-f74778f99f03a9dd",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "source_path": "data/train-00000-of-00002.parquet",
+      "source_url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "model_name": "openai/gpt-oss-120b@together_ai",
+      "sampling_params": {
+        "trial_id": "52c6b957-bb7c-4703-bee0-40b989d2c324",
+        "agent": "mini-swe-agent"
+      },
+      "raw_sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa",
+      "normalized_sha256": "362db4a8d5b06e4d6eced3cc4be4a6470f5beaf58bf129b02fe0ec85db279795",
+      "sequence_sha256": "e1a3d84e3050a861be53087721ab925f0df585c02285b145376a0e0c3dd24ff1",
+      "step_count": 8,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:38:26+00:00",
+      "normalized_path": "trajectories/normalized/public-f74778f99f03a9dd.jsonl",
+      "parser": "parquet_yoon_v1@21410",
+      "raw_cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "source_files": [],
+      "notes": [
+        "Only complete shell-only mini-swe-agent trials accepted from the compact public projection; missing edit payloads and unresolved command references are rejected.",
+        "Upstream task revision/cwd is not recorded here; validate environment compatibility before replay. Per-turn usage is unavailable, so assistant msg characters/4 is used."
+      ]
+    }
+  ],
+  "fetch_attempts": [
+    {
+      "repo_id": "Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces",
+      "revision": "dbf15f8e97ec7510c55f97fd66748888b2a27ad5",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 1,
+      "imported": 1,
+      "checked_at": "2026-12-10T04:27:44+00:00"
+    },
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a",
+      "status": "ok",
+      "message": "Upstream provenance locked. Adapted ASB replay scripts excluded from public_multi; original logs fetched from the cited repositories.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:24+00:00"
+    },
+    {
+      "repo_id": "TberiusJunyao/T1-Terminal-Bench-2.1-Trajectories",
+      "revision": null,
+      "status": "unavailable",
+      "message": "401 Client Error: Unauthorized for url: https://huggingface.co/api/datasets/TberiusJunyao/T1-Terminal-Bench-2.1-Trajectories",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:56+00:00"
+    },
+    {
+      "repo_id": "harbor-framework/terminal-bench-2-1",
+      "revision": "12b7565679ce5006230b820666353673a133db93",
+      "status": "ok",
+      "message": "Official task definitions locked; these are not agent trajectories.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:29:07+00:00"
+    },
+    {
+      "repo_id": "openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories",
+      "revision": "3f5b93ff1c5ea84b2c94cf479d0c942227191b4a",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:03+00:00"
+    },
+    {
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2",
+      "status": "partial",
+      "message": "data/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference\ndata/train-00000-of-00002.parquet: incomplete compact tool payload / unresolved string reference",
+      "matched": 75,
+      "imported": 10,
+      "checked_at": "2026-12-10T04:38:27+00:00"
+    }
+  ]
+}

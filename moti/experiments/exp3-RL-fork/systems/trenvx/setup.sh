@@ -2,10 +2,14 @@
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+trenv_resolver="$script_dir/../../../lib/trenv_source.py"
+trenv_root="$(python3 "$trenv_resolver")"
+trenv_config="$(mktemp --suffix=.toml)"
+trap 'rm -f -- "$trenv_config"' EXIT
+python3 "$trenv_resolver" "$script_dir/config.toml" > "$trenv_config"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
 cd -- "$repo_root"
-trenv_root="$repo_root/baselines/TrEnv-X"
 source "$script_dir/config.env"
 "$script_dir/prepare-cow-volume.sh"
 [[ ${CONDA_DEFAULT_ENV:-} == hybridfs ]] || { echo 'activate hybridfs first' >&2; exit 1; }
@@ -44,7 +48,7 @@ sed -e "s|^data_root = .*|data_root = \"$DATA_ROOT\"|" \
     -e "s|^template_id = .*|template_id = \"$TEMPLATE_ID\"|" \
     -e "s|^\[template\..*\]|[template.\"$TEMPLATE_ID\"]|" \
     -e "s|^docker_img = .*|docker_img = \"$DERIVED_IMAGE\"|" \
-    "$script_dir/config.toml" > "$runtime_config"
+    "$trenv_config" > "$runtime_config"
 "$trenv_root/packages/template-manager/bin/template-manager" --config "$runtime_config"
 rm -f -- "$runtime_config"
 echo "template ready: $template_dir"

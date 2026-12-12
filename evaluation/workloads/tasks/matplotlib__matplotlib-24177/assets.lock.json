@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "task_id": "matplotlib__matplotlib-24177",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/matplotlib__matplotlib-24177/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/matplotlib__matplotlib-24177/provenance.json",
+      "sha256": "59b01c91506e1b97466211922f0d91508a654d2248874f5ac909c3131fdefa5f"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/hngl/swebench-verified-sample-100-Qwen3-30B-eval/151694b6e97e29679076086b2e0f90e532676570/matplotlib__matplotlib-24177__DLCTRcu/agent/trajectory.json",
+      "url": "https://huggingface.co/datasets/hngl/swebench-verified-sample-100-Qwen3-30B-eval/resolve/151694b6e97e29679076086b2e0f90e532676570/matplotlib__matplotlib-24177__DLCTRcu/agent/trajectory.json",
+      "sha256": "be7e0b8a7aeff03a166f4a0bee14690dd2167a91f113bc0a7d82aebc26d371fc"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "80c58959b451c366c0c3280e0cb98c70c6778f49369cc19d342b9dda9022cd07"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "47618d80e4bb899380a4a6e984a9112a1de224bf36bad6b88229dca2c7f2b5d4"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "3ec4e6476f2b1b928d6c61e2019d92aba64ccc361352bc1d34e5a10677648cf9"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "2385e4f2d6778c5aef5f55252c1fcf7847636abac1ee8107375d35cc2b796db3"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "c6e35326e5d8b3db7f3b7d0471c8a33d7f8b7fbee92ede7fb6a5ce345cea46b4"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "ad420232cb988706106c992dd4002181c55e4b620f8b01abe4fb176e0969c7f7"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "24655272c57e91030208d7308a1c10a540c55436fd9d962a7e55fce90838b6f6"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "761a754d31c5c50c9b0959c9a70aeeff6404a499f50a7aa3bd6c47fd9010b7ca"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/matplotlib__matplotlib-24177/matplotlib__matplotlib-24177.traj.json",
+      "sha256": "312c609bc1b44257819ef64bce997f942ebf403987c354e7a2b39b85c1b937c6"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00016-of-00032.parquet",
+      "url": "https://huggingface.co/datasets/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/resolve/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00016-of-00032.parquet",
+      "sha256": "a5102b68f02a8966ca65a1d638fbf9079918265d0069d293d86d03ce76ca611b"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "hf/princeton-nlp/SWE-bench_Verified/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet",
+      "url": "https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified/resolve/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet",
+      "sha256": "a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd",
+      "bytes": 2096679
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-matplotlib24177-light.json",
+      "sha256": "a3c997000374a73c3b4c147fea3a50f2a7e9dbb70cd4fcc59445df21666c50d1"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "docker.io/swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24177@sha256:901249fde9753b8d559a93f6a279ef1371e06426300c1ea1aa64e1723c82099e",
+    "digest": "sha256:901249fde9753b8d559a93f6a279ef1371e06426300c1ea1aa64e1723c82099e",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

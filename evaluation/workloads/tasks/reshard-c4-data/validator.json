@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "task_id": "reshard-c4-data",
+  "rules": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "Original 9898-file sample roundtrip, shard constraints, structure comparison and syntax check; no official hidden verifier"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/reshard-c4-data.json",
+  "source_sha256": "14d30250cf6998c38bbd93d064972b892b0c10506e080350d7f8ac73217dfbd6",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "script",
+    "path": "verify.py",
+    "scope": "Exact local c4_sample round trip, including directory and shard constraints."
+  }
+}

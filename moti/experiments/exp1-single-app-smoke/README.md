@@ -1,10 +1,10 @@
 # Exp1：单任务冒烟与轨迹回放
 
-在 AgentENV 和 TrEnv-X 上执行同一份 Prettier #14400 的 26 步开源 shell 轨迹，检查任务执行、正确性 oracle 与观测链路。任务来源和固定镜像见 [workload 说明](../../../docs/moti/workload/workload-prettier-14400.md)。
+在 AgentENV 和 TrEnv-X 上执行同一份 Prettier #14400 的 26 步开源 shell 轨迹，检查任务执行、正确性 oracle 与观测链路。任务来源和固定镜像见 [workload 说明](../../../docs/evaluation/workloads.md)。
 
 ## 运行
 
-先完成[部署](../../../docs/moti/deployment/README.md)，再从仓库根目录执行：
+先完成[部署](../../../moti/experiments/environment.md)，再从仓库根目录执行：
 
 ```bash
 bash moti/experiments/run.sh agentenv prettier-14400

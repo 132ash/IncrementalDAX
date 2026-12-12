@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.0",
+  "task_id": "hf-model-inference",
+  "group": "B1",
+  "tier": 1,
+  "category": "ml-runtime",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/hf-model-inference@sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+    "digest": "sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [
+    "/opt/asb-work/model/model.safetensors"
+  ],
+  "setup_checkpoint_step": null,
+  "setup_status": "pending_runtime_evidence",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 11,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "tvcache_trie",
+  "eligible_rollouts": [
+    "grpo_cold",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/hf-model-inference/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": {
+      "kind": "incremental",
+      "assets": [
+        "model.tar",
+        "wheels.tar",
+        "requirements.lock"
+      ],
+      "recorded_config": "configs/external-hf-model-inference-measured.json"
+    },
+    "asb_setup_checkpoint_step": 1,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "setup_prefix_grpo",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "5f77d72832d2bfda6fd9bf112abc43ead6915013f6e3e4fb7c71e7659a0b487f"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [
+      "chmod 0444 /opt/asb-input/config.json /opt/asb-input/model.safetensors /opt/asb-input/tokenizer_config.json /opt/asb-input/vocab.txt",
+      "test ! -e /app/model_cache/sentiment_model && python3 -c 'from importlib.metadata import version; assert version(\"torch\").split(\"+\")[0]==\"2.7.1\" and version(\"transformers\")==\"4.56.0\" and version(\"flask\")==\"3.1.1\"'"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [
+      {
+        "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/config.json",
+        "sha256": "582122c8f414793d131e10022ce9ba04e3811a9da6389137ee2f18665b4f4d15",
+        "bytes": 629,
+        "destination": "/opt/asb-input/config.json"
+      },
+      {
+        "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/model.safetensors",
+        "sha256": "7c3919835e442510166d267fe7cbe847e0c51cd26d9ba07b89a57b952b49b8aa",
+        "bytes": 267832558,
+        "destination": "/opt/asb-input/model.safetensors"
+      },
+      {
+        "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/tokenizer_config.json",
+        "sha256": "5ab9097b4149371c5fd52b2d6e26cb6f9c07c0d19fcfdda895b1adad6b57c3e0",
+        "bytes": 48,
+        "destination": "/opt/asb-input/tokenizer_config.json"
+      },
+      {
+        "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/vocab.txt",
+        "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+        "bytes": 231508,
+        "destination": "/opt/asb-input/vocab.txt"
+      }
+    ],
+    "requires": [],
+    "setup_probe": "cd /app/model_cache/sentiment_model && test -s config.json && test -s tokenizer_config.json && test \"$(stat -c %s model.safetensors)\" = 267832558 && ! grep -lF /app/model_cache/sentiment_model/model.safetensors /proc/[0-9]*/maps 2>/dev/null",
+    "stage_probe": "test -s /app/model_cache/sentiment_model/config.json && test -s /app/model_cache/sentiment_model/model.safetensors",
+    "prompt_sha256": "29151c5b2306f522f38fa905de3d34566865829355e5ca0895f4fca04d51dcc1",
+    "env": {
+      "HF_HUB_OFFLINE": "1",
+      "TRANSFORMERS_OFFLINE": "1"
+    }
+  }
+}

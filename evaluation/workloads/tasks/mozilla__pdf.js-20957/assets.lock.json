@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0",
+  "task_id": "mozilla__pdf.js-20957",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/mozilla__pdf.js-20957/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/mozilla__pdf.js-20957/provenance.json",
+      "sha256": "4744d6648cee3c57518fed4eb98ff82646096c95e54b0ea692af88c4f881fcbd"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/oci-origin.json",
+      "sha256": "0230270ba516495bb101988d650b46481e19dced72f7db8755c0c937c3b0c510",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/oci-origin.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/replay-inputs.json",
+      "sha256": "1407ba74f123cfb35de38a5a1d3b6a19e130839c75dc20ecf38b292c920d7cf2",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/replay-inputs.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/run.json",
+      "sha256": "01a5a5e89c75c79526586de17338ec98f7400b5625b15b0f35257b04c8bdb5b8",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/run.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/steps.csv",
+      "sha256": "531d319a81345ba441909a2ad5cbf274184141ab12d2fb3091bf0a10c64b2b67",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/steps.csv"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/validation.json",
+      "sha256": "982461f0519be9f4b9d9fdaff1e1b0abd62ea54fbf5fe8cc282ea5ab54b7cc1f",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/mozilla__pdf.js-20957/runs/mozilla__pdf.js-20957-20261025T070430Z-983806/validation.json"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/instance.json",
+      "url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/instance.json",
+      "sha256": "536627aa1c7c2596cdc107e3530eb845bccafbe669c4e58cc3718251ffd38ff2"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/result.json",
+      "url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/result.json",
+      "sha256": "a00a2df3a48c3d8a4f7ae176ce095939c386029740cb7f9e545c60571f6d3442"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/setup.log",
+      "url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/setup.log",
+      "sha256": "26be7555b4f9d3bdf55be1c43a7efa3f4a767840ea1254d1a2648cabfe396b81"
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-mozilla__pdf.js-20957-measured.json",
+      "sha256": "ef1ea985fc8eff410a2ad0787a180bc9a6422c010f2e1a8accae2f4319b65cf2"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "localhost:15000/pilot/mozilla-pdfjs-20957@sha256:34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+    "digest": "sha256:34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": [],
+  "original_export": {
+    "manifest_digest": "sha256:c56d745e25d78c0bcec99846906f933d714ee8bc7ae82d3ddf2a8153aba5aaca",
+    "config_digest": "sha256:7978236cab552f316c5d54e867a8b1cfcc4620ba3b1703b483ae5a0c3f795e60"
+  },
+  "offline_layer": {
+    "sha256": "6f18c616314b57f46e17490209f36371dd01ca736794569207b5cd55e618139d",
+    "mount": "/opt/offline-cache/npm-cache",
+    "purpose": "npm offline package cache only; node_modules installed at runtime."
+  }
+}

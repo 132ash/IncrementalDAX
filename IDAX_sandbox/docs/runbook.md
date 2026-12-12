@@ -1,36 +1,38 @@
 # 构建和复现实验
 
-本目录是独立移植工作区。`idaxfs/` 和 `baselines/AgentENV/` 是输入，不在原目录上应用集成补丁。测试使用现有 `aenv` CLI 和 HTTP API；内部 Unix socket 只用于存储控制和测量。
+本目录是独立移植工作区。上游与集成构建按[来源锁](../config/sources.lock.json)各自准备源码。测试使用现有 `aenv` CLI 和 HTTP API；内部 Unix socket 只用于存储控制和测量。
 
 ## 前提
 
 - x86-64 Linux，root 或可用的 `sudo -n`，KVM、ublk、TUN、网络 namespace、cgroup v2。
-- 当前仓库的 IDAX Linux 6.19.9 源码及 Host KVM source-mapping 补丁、Round 3/4 guest driver、AgentENV 本地存储改动。
-- 已有 `idaxfs/build/kernel-basic/.config`、`idaxfs/build/kernel-native-host/.config`、`idaxfs/runtime/images/guest-root.ext4`。后者只用于启动受控的嵌套宿主机。
-- 仓库工具链 `idaxfs/toolchains/rust` 中的 Rust 1.94.0；系统构建依赖包括 clang、make、gcc、musl-tools、libelf-dev、libssl-dev、flex、bison、cpio、e2fsprogs、busybox-static、qemu-system-x86、qemu-utils、Docker、iptables、curl、jq、umoci、zstd。
-- P4 使用已有 `idaxfs/build/sparse-agent-fixtures/xarray-6992/base.ext4` 和仓库冻结 Agent 轨迹。此文件是实验输入，不在本移植中重新生成或改写。
+- 准备 rustup、Rust 1.94.0、`x86_64-unknown-linux-musl` target 和 Python 3.11 以上版本。全新检出不含工具链。参见[编译依赖与离线构建](../../docs/implementation/03-build-and-environment.md)。
+- 集成构建使用锁定的 Linux 6.19.9 源码及仓库中的 Host KVM source-mapping 补丁、Round 3/4 guest driver 和 AgentENV 存储补丁。
+- 历史 M1 嵌套宿主实验需要 `idaxfs/runtime/images/guest-root.ext4`。其中 P4 使用已有的 `idaxfs/build/sparse-agent-fixtures/xarray-6992/base.ext4` 和冻结 Agent 轨迹。工作负载盘在准备阶段以只读方式挂载。
 
 ## 构建
 
 从仓库根目录执行：
 
 ```bash
-bash IDAX_sandbox/scripts/build.sh
+bash IDAX_sandbox/scripts/build.sh --flavor all
+python3 IDAX_sandbox/scripts/build_manifest.py --flavor upstream --verify
+python3 IDAX_sandbox/scripts/build_manifest.py --flavor integrated --verify
+# 仅在需要准备本地历史工作负载时执行以下两项
 bash IDAX_sandbox/scripts/prepare-registry.sh
 bash IDAX_sandbox/scripts/prepare-workload.sh
 ```
 
-`prepare.py` 复制当前 AgentENV/Linux 工作树，保留本地修改；已有 vendor 目录不会被 reset。Firecracker 固定在 `90288c397d6d3fa576f9d367d997bdeebf835f10`。四个 `apply-*.py` 在隔离副本内生成集成，并更新 `patches/`。新增模块的源文件保存在 `src/`，构建脚本将它们复制到对应 vendor 路径；不能只应用 `.patch` 而遗漏模块。
+A 使用未修改的上游提交与配套的内核、VMM、tools。B 和 C 共用 `build/integrated` 下的服务、内核、VMM 与注入了 helper 的 tools。修改 helper 时同步递增 `config/tools-version`。源码和生成差异分别位于 `vendor/`、`build/integrated/patches/`。旧版 `agentenv-native-input.patch` 仅保留作历史记录。
 
-AgentENV 原有的未提交 native 存储输入已保存为 `patches/agentenv-native-input.patch`。从干净的固定子模块提交开始时，`prepare.py` 会在隔离副本中重放它；已有完整补丁时直接复用，遇到不匹配改动则保留文件并报错。无需向 AgentENV 子模块远端发布额外提交。
+在设置冷暖缓存和计时之前运行 `--verify`，按构建清单逐项复核产物的 SHA-256。旧清单与历史构建保留在原工作树，升级时从独立检出重新构建。真实轨迹复验时 A 的构建和配置必须与采样时一致。
 
-`prepare-assets.sh` 从已记录的 AgentENV 容器镜像抽取 regctl、OverlayBD 转换工具、tools 盘中的 envd 和带 runit applet 的静态 busybox。容器内的 6.1 内核和 Firecracker 二进制不参与实验。可用 `IDAX_ENVD_BINARY`、`IDAX_BUSYBOX_BINARY` 指定本地静态工具；镜像来源可通过 `IDAX_ASSET_IMAGE` 指定。
+从集成 tools `0.1.0-idax.11` 起，`idax-guest` 位于只读 tools 盘顶层。只有 `/agentenv` 子目录绑定进用户根盘。切换根目录后，`init` 在卸载旧根之前打开 helper，`pivot-init` 在 `/run` 就绪且存在 `/dev/idax-control` 时经该描述符启动常驻进程，随后关闭父进程的描述符。原生快照恢复沿用常驻进程并重新连接 VSOCK。构建清单检查两套盘在 `/agentenv` 和 `/agentenv/bin` 下的目录项。版本文件、启动脚本和运行中进程仍可反映实际构建差异。
 
-新内核、tools.ext4 和 VMM 分别位于 `build/kernel/vmlinux`、`build/tools.ext4`、`build/firecracker-target/x86_64-unknown-linux-musl/release/firecracker`。host bzImage 在 `build/kernel-host/arch/x86/boot/bzImage`。修改 helper 后应递增 `config/tools-version`，避免 AgentENV 命中旧 tools 版本缓存。
+[新矩阵入口](../../evaluation/rollout/README.md)读取冻结的 v2 事件。以下保留历史 M1 实验的调试步骤。
 
-## 正式验收
+## 历史 M1 嵌套宿主验收
 
-物理宿主机当前没有 `KVM_IDAX_SOURCE`，因此正式测试在专用嵌套宿主机内进行。QEMU 仅启动这台带补丁的宿主机；所有被测 AgentENV 沙箱均运行 Firecracker。无需替换物理机内核。
+M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主三方矩阵](../../evaluation/rollout/README.md)。
 
 ```bash
 sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p0
@@ -42,7 +44,7 @@ sudo -n python3 IDAX_sandbox/scripts/benchmark.py
 python3 idaxfs/scripts/check_git_contents.py --all-history
 ```
 
-提交前可运行 `python3 idaxfs/scripts/check_git_contents.py --index` 检查暂存内容。该检查与 `.gitignore` 同时排除 sandbox 的 build/vendor/runtime/target、原始 runs、磁盘、归档和日志，并限制单个 Git blob 不超过 1 MiB。`improvements/` 中的计划、源码及精简结果可正常提交。
+提交前可运行 `python3 idaxfs/scripts/check_git_contents.py --index` 检查暂存内容。该检查与 `.gitignore` 同时排除 sandbox 的 build/vendor/runtime/target、原始 runs、磁盘、归档和日志。每个 Git blob 必须小于 1 MiB。`improvements/` 中的计划、源码及精简结果可正常提交。
 
 P0–P3 每次建立独立的 8 GiB/8 vCPU 宿主机。P4 使用 24 GiB/16 vCPU、64 GiB scratch，沙箱各为 2 vCPU/2 GiB。每个实验结束自动关闭外层 VM 并删除其临时磁盘，结果复制到 `results/runs/lab-*/`，摘要在 `results/p*-lab.json`。
 
@@ -53,17 +55,17 @@ P0–P3 每次建立独立的 8 GiB/8 vCPU 宿主机。P4 使用 24 GiB/16 vCPU�
 ## 在已有带补丁宿主机运行服务
 
 ```bash
-python3 IDAX_sandbox/scripts/configure.py --mode idax
-# 切换原 OverlayBD 路径只需改为 --mode overlaybd，并重启服务。
+# 使用集成构建手工调试。切换 OverlayBD 时将 mode 改为 overlaybd。
+mode=idax
+config=$(python3 IDAX_sandbox/scripts/configure.py --mode "$mode")
 export API_ADDR=127.0.0.1:18080
 export REGCTL_CONFIG="$PWD/IDAX_sandbox/runtime/regctl.json"
-sudo -n -E IDAX_sandbox/build/cargo/release/server \
-  --config "$PWD/IDAX_sandbox/runtime/idax.toml"
+sudo -n -E IDAX_sandbox/build/integrated/cargo/release/server --config "$config"
 ```
 
-认证仍使用 AgentENV 原有的 API key / `aenv` credentials。两种配置都明确关闭 Firecracker pool、ublk pool、DAMON、镜像 GC、P2P 和后台下载，启用 dirty tracking/free-page reporting，关闭内存压缩、PCI，正文 O_DIRECT。`--allow-unpatched-host` 仅供开发诊断；该模式不能作为正式 PFN/source-hints 验收。
+认证仍使用 AgentENV 的 API key 和 `aenv` credentials。两种 `--mode` 配置都关闭 Firecracker pool、ublk pool、DAMON、P2P、后台下载、内存压缩和 PCI，要求正文 O_DIRECT。历史调试默认关闭镜像 GC，可用 `IDAX_IMAGE_GC=on` 开启。矩阵独立管理镜像 GC，并从 VMM 读取空闲页报告状态。`--allow-unpatched-host` 仅供开发诊断，不可作为正式 PFN 或 source-hints 验收证据。
 
-AgentENV 会缩减子进程 capabilities，因此所有运行路径的父目录都必须可遍历。当前 `/home/shao` 权限是 750，物理机开发服务使用专用 bind mount `/tmp/idax-m1-shao` 并设置 `IDAX_SANDBOX_RUN_ROOT`；正式 lab 在 `/mnt/IDAX_sandbox` 下，不受此问题影响。
+AgentENV 会缩减子进程 capabilities，服务所属组须能穿过构建目录和运行路径的所有父目录。历史 `--mode` 可通过 `IDAX_SANDBOX_RUN_ROOT` 指定工作根目录。矩阵通过 target 的 `runtime_root` 与 `image_cache_root` 指定同一挂载点下的两个目录。
 
 来源目录、工作目录和本机 snapshot repository 必须位于同一文件系统。跨文件系统 hardlink 返回 EXDEV，捕获/恢复失败，不复制来源来掩盖 inode 改变。M1 不支持服务重启后重建全局租约、跨节点迁移、IDAX 附加盘、pool、DAMON 或旧版本快照格式互通。
 
@@ -81,8 +83,8 @@ AgentENV 会缩减子进程 capabilities，因此所有运行路径的父目录�
 
 ```bash
 source IDAX_sandbox/scripts/env.sh
-export CARGO_TARGET_DIR="$IDAX_SANDBOX_ROOT/build/firecracker-target"
-export CFLAGS_x86_64_unknown_linux_musl="-I$IDAX_SANDBOX_ROOT/build/musl-include"
+export CARGO_TARGET_DIR="$IDAX_SANDBOX_ROOT/build/integrated/firecracker-target"
+export CFLAGS_x86_64_unknown_linux_musl="-I$IDAX_SANDBOX_ROOT/build/integrated/musl-include"
 cargo test --release --locked --target x86_64-unknown-linux-musl \
   --manifest-path IDAX_sandbox/vendor/firecracker/Cargo.toml -p vmm \
   vstate::memory::tests::test_discarded_zero_and_untracked_reuse -- --exact

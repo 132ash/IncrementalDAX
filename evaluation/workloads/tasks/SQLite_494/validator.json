@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "task_id": "SQLite_494",
+  "rules": {
+    "kind": "sqlite",
+    "page_size": 1024,
+    "journal_mode": "wal",
+    "rows": 183978
+  },
+  "setup_evidence": [],
+  "scope": "Compare original and updated Player_Attributes with an immutable template.",
+  "source_ref": "https://huggingface.co/datasets/birdsql/bird-critic-1.0-sqlite/resolve/af2b1c3e2f8b3480e5569212198761c770df06d0/sqlite-00000-of-00001.jsonl",
+  "source_sha256": "4abb18afbc7c1f8e9c566d04707ebbdc8508247924ced01b927ef716393fd468",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "script",
+    "path": "verify.py",
+    "scope": "Compare original and updated Player_Attributes with an immutable template."
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0",
+  "task_id": "train-fasttext",
+  "group": "B1",
+  "tier": 1,
+  "category": "ml-runtime",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "docker.io/library/python@sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest": "sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest_type": "manifest",
+    "scope": "official Python 3.13.18 amd64 runtime; offline task setup installs locked wheels"
+  },
+  "resources": {
+    "memory_mib": 4096,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [
+    "/opt/asb-work/train.txt",
+    "/opt/asb-work/test.txt"
+  ],
+  "setup_checkpoint_step": null,
+  "setup_status": "pending_runtime_evidence",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 16,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "mcts_chain",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/train-fasttext/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": {
+      "kind": "incremental",
+      "assets": [
+        "wheels.tar",
+        "requirements.lock",
+        "yelp-train.parquet",
+        "yelp-test.parquet"
+      ]
+    },
+    "asb_setup_checkpoint_step": 1,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "setup_prefix_grpo",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "4c161cd70c2f9b499f0b1b0b31be4a65f3def27ae4b9547a192b7b1c02aa5022"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [
+      "pytest-runtime.tar",
+      "private_test.txt",
+      "fasttext"
+    ],
+    "prompt_sha256": "b701c31f4c5eb6f7e9a6b74d62a52eb696dcae9548a8252c78c0fa850714f998"
+  }
+}

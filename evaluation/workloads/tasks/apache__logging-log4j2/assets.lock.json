@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0",
+  "task_id": "apache__logging-log4j2",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/apache__logging-log4j2/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/apache__logging-log4j2/provenance.json",
+      "sha256": "b1aae28e42325b45f028b96fa91cb98ccd80a3ada790761f317d0e45d8efb279"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/oci-origin.json",
+      "sha256": "066710b9ec8b15324f366d7ce74cf5a59af77e3e377cc6067dc8cd77a7adcf45",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/oci-origin.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/replay-inputs.json",
+      "sha256": "ccd26bbd9bd906493c23d68bfb3e580a25dc98f3a6d7d041cd265b2a41bbc96b",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/replay-inputs.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/run.json",
+      "sha256": "8225894bb7aff84d6961b095bd2e9155de0486842804e2667851e31be765d132",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/run.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/steps.csv",
+      "sha256": "31ef89108b1dac72d186851d070dc7ffab65b9c882b20c8381599681f04fb3d8",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/steps.csv"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/validation.json",
+      "sha256": "43aa7c61ee4f71f45e2b5f538abfe5ae5df998837b94d289179c447c7b14f677",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/apache__logging-log4j2/runs/apache__logging-log4j2-20261025T055131Z-974499/validation.json"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "sha256": "12f81a2be43d45d8c2c685be1dd66f04291863389f6b2a7e856eb196d36fc822"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "sha256": "106f205cb55d55e787b363047f2093d60f9b7b10a23e0e8ce321d4c18bbce68e"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "sha256": "5117ed555cba0126ec3abc56c97d213991f3023e2096850d09539ee4e7e58042"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "sha256": "6ee2eef42d942bea833bb0e1cc50de46325aa7275d2112ef2f546049a2a4fef3"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/JetBrains-Research/EnvBench/1ba2695018080df3a3606b100fc1dbfad96ea115/inference/src/agents/jvm/prompts.py",
+      "url": "https://raw.githubusercontent.com/JetBrains-Research/EnvBench/1ba2695018080df3a3606b100fc1dbfad96ea115/inference/src/agents/jvm/prompts.py",
+      "sha256": "9bdd6385b2daf996dc84aa44b048719f69f5584b09d415b4ccc8f4e8f10660bb",
+      "bytes": 5645
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-apache__logging-log4j2-measured.json",
+      "sha256": "ea9c1410db10326dbe75b6aa6e54dc6b0ebdf215073930e6652b519d007ae5dc"
+    }
+  ],
+  "required_offline_assets": [
+    "jdk.tar",
+    "maven.tar",
+    "maven-repo.tar",
+    "project.tar"
+  ],
+  "image": {
+    "reference": "localhost/asbp-log4j2@sha256:62640316ab1c15923796d7731028e8bdc594c8cbce2243d5d1db522912b5a990",
+    "digest": "sha256:62640316ab1c15923796d7731028e8bdc594c8cbce2243d5d1db522912b5a990",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": [
+    {
+      "name": "jdk.tar",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "maven.tar",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "maven-repo.tar",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "project.tar",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    }
+  ],
+  "original_export": {
+    "manifest_digest": "sha256:62640316ab1c15923796d7731028e8bdc594c8cbce2243d5d1db522912b5a990",
+    "config_digest": "sha256:71a1db768df75f4b8163325dc2a8808cf2314c9cb158e367bc84ed1f42307a2a"
+  }
+}

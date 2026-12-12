@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "task_id": "duckdb__duckdb-23413",
+  "rules": {
+    "kind": "recorded_exit_vector",
+    "expected_exit_codes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0
+    ],
+    "source_cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/setup.log"
+  },
+  "source_ref": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/setup.log",
+  "source_sha256": "09778e443a2ae698504fb4e6187debe75a617fec1bd7150652a64025e4463acc",
+  "setup_evidence": [],
+  "scope": "Exact setup.log command exit vector only; does not claim the issue is fixed or the full DuckDB suite passes.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "regression",
+    "test_patch": "diff --git a/test/sql/window/test_volatile_independence.test b/test/sql/window/test_volatile_independence.test\nindex cf5414f34b0a..4dae3701ac12 100644\n--- a/test/sql/window/test_volatile_independence.test\n+++ b/test/sql/window/test_volatile_independence.test\n@@ -8,11 +8,23 @@ require vector_size 2048\n set seed 0.8675309\n \n query II\n-SELECT \n-\tlist(random()) OVER (ORDER BY id), \n-\tmax(random()) OVER (ORDER BY id) \n+SELECT\n+\tlist(random()) OVER (ORDER BY id),\n+\tmax(random()) OVER (ORDER BY id)\n FROM range(3) t(id);\n ----\n [0.5232026142836782]\t0.985522684201432\n [0.5232026142836782, 0.47754610640283557]\t0.985522684201432\n [0.5232026142836782, 0.47754610640283557, 0.6947716273694302]\t0.985522684201432\n+\n+# Identical volatile window expressions must not be CSE'd (issue #23367)\n+# any_value(uuid()) called twice should produce two independent UUIDs per partition\n+query I\n+SELECT count(*) FROM (\n+\tSELECT\n+\t\tany_value(uuid()::varchar) OVER (PARTITION BY g) AS id_a,\n+\t\tany_value(uuid()::varchar) OVER (PARTITION BY g) AS id_b\n+\tFROM (VALUES (1),(1),(2),(2)) t(g)\n+) WHERE id_a = id_b;\n+----\n+0\n",
+    "scope": "Apply upstream test patch and run focused tests in the pinned checkout.",
+    "tests": "./build/test/unittest \"test/sql/window/test_volatile_independence.test\""
+  }
+}

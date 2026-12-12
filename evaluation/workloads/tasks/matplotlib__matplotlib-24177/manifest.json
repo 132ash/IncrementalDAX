@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "task_id": "matplotlib__matplotlib-24177",
+  "group": "B2",
+  "tier": 2,
+  "category": "swe",
+  "benchmark": "SWE-bench Verified",
+  "language": [
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "docker.io/swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24177@sha256:901249fde9753b8d559a93f6a279ef1371e06426300c1ea1aa64e1723c82099e",
+    "digest": "sha256:901249fde9753b8d559a93f6a279ef1371e06426300c1ea1aa64e1723c82099e",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 11,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "mcts_chain",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/matplotlib__matplotlib-24177/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "493d608e39d32a67173c23a7bbc47d6bfedcef61",
+  "compatibility": {
+    "asb": {
+      "kind": "external-trace",
+      "config": "configs/external-matplotlib24177-light.json"
+    },
+    "asb_setup_checkpoint_step": 0,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "same_path_fanout",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "36624010e860781c73ef31df9945e578d2e45c5760544584cd83eaa07134eaea"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/testbed",
+    "bootstrap": [
+      "test -d /testbed"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "prompt_sha256": "1e6d6a06f568bc8745d92ec2649e97912a1fbacf7a85df9fa976435714b537d5"
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "task_id": "train-fasttext",
+  "assets": [
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/environment/Dockerfile",
+      "sha256": "330e419b0c5cc46cbf749a9f4110cfc92dc55ddfabde36ffa39b0a9c49bb82e5"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/instruction.md",
+      "sha256": "b701c31f4c5eb6f7e9a6b74d62a52eb696dcae9548a8252c78c0fa850714f998"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/task.toml",
+      "sha256": "994fda7c3081bbdd9f6d05d6279ef64faefa94c214d1e08fbcea656540e4fe91"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/tests/test.sh",
+      "sha256": "22c8b907ea8e19ffda8c10f4433e0e6ef9a74db0f0f4c61ed59c4035645147df"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/tests/test_outputs.py",
+      "sha256": "c5c6b10b89b5224dd1979e1b5c0f538ebd49b465a7aa3af4459c19df7c0fb4b0"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/train-fasttext/agent/omp-train-fasttext-1787365953708594820/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/train-fasttext/agent/omp-train-fasttext-1787365953708594820/omp.jsonl",
+      "sha256": "8aafbe72273608c7677dd9a1b1fec8dce196b27697114df672f72c36e1a8e9e5"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/train-fasttext/agent/dsh-session.jsonl",
+      "url": "https://huggingface.co/datasets/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/resolve/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/train-fasttext/agent/dsh-session.jsonl",
+      "sha256": "8539ba246dc9a1f877b937b28bb4af6f075b8ad774c661c1e48b6aaf605a3233"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00001-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00001-of-00002.parquet",
+      "sha256": "00d61614054bedcbadda9974cef30fe1e07d1701e7126edfa210f99840ae99b2"
+    }
+  ],
+  "local_source_files": [],
+  "required_offline_assets": [
+    "wheels.tar",
+    "requirements.lock",
+    "yelp-train.parquet",
+    "yelp-test.parquet"
+  ],
+  "image": {
+    "reference": "docker.io/library/python@sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest": "sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest_type": "manifest",
+    "scope": "official Python 3.13.18 amd64 runtime; offline task setup installs locked wheels"
+  },
+  "unresolved_offline_assets": [
+    {
+      "name": "wheels.tar",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "requirements.lock",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "yelp-train.parquet",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    },
+    {
+      "name": "yelp-test.parquet",
+      "status": "local_manifest_required",
+      "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
+    }
+  ]
+}

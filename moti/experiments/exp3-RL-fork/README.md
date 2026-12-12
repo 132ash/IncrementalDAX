@@ -2,7 +2,7 @@
 
 本实验使用 Prettier #6604，以及本地任务元数据标记难度为 `>4 hours` 的 SWE-bench Verified 任务 Xarray #6992、Sphinx #7590。DeepSeek 在固定镜像的隔离副本中根据工具输出选择命令，先采样一条主干，再从两个保存状态各采样三条延续分支。命令、输出、退出码与模型消息冻结在各 workload 的 `agent-sampling.json` 中，API key 不写入轨迹。
 
-这是**模型采样的代码修复轨迹**，不是训练后的 RL policy。实验者指定 checkpoint 阶段和分支目标，模型决定具体工具动作；测量阶段不调用 API、不安装依赖、不运行完整测试套件。失败探索保留。任务详情见 [workload 索引](../../../docs/moti/workload/README.md)。
+这是**模型采样的代码修复轨迹**，不是训练后的 RL policy。实验者指定 checkpoint 阶段和分支目标，模型决定具体工具动作；测量阶段不调用 API、不安装依赖、不运行完整测试套件。失败探索保留。任务详情见 [workload 索引](../../../docs/evaluation/workloads.md)。
 
 ## 三种调度
 
@@ -18,7 +18,7 @@ Prettier 的分支额外共享 early/late inspect 段，所以 TVCache 更少执
 
 ## 运行
 
-完整的三任务环境变量、构建与成对执行命令见[部署与测试](../../../docs/moti/deployment/experiments.md)。公共入口支持 Prettier 的三种调度；多任务运行使用本目录 `systems/*/run.sh`，并按任务设置镜像、模板及 `OUTPUT_ROOT`。
+完整的三任务环境变量、构建与成对执行命令见[部署与测试](../../../moti/experiments/environment.md)。公共入口支持 Prettier 的三种调度；多任务运行使用本目录 `systems/*/run.sh`，并按任务设置镜像、模板及 `OUTPUT_ROOT`。
 
 最小输入核验不需要启动 VM：
 
@@ -34,7 +34,7 @@ AgentENV 从固定镜像冷启动并上传 workload；TrEnv-X 将 workload 烘�
 
 AgentENV 保留自然 guest cache，使用持久 snapshot 和原生文件系统 CoW，父实例继续执行。
 
-TrEnv-X 在 checkpoint 时 sync 并清 guest cache，保真归档整个 OverlayFS upper，将其封存为只读 ext4 DAX 层，再构建挂载完整历史层链的干净 staging VM 模板。父延续分支和 children 均恢复该模板并获得独立 upper，基础和 checkpoint 层通过相同 inode 共享。独立 tmpfs `/tmp` 单独归档恢复，不计作 DAX 层。实现与限制见 [TrEnv-X 修改](../../../docs/moti/baselines/trenvx.md)。
+TrEnv-X 在 checkpoint 时 sync 并清 guest cache，保真归档整个 OverlayFS upper，将其封存为只读 ext4 DAX 层，再构建挂载完整历史层链的干净 staging VM 模板。父延续分支和 children 均恢复该模板并获得独立 upper，基础和 checkpoint 层通过相同 inode 共享。独立 tmpfs `/tmp` 单独归档恢复，不计作 DAX 层。实现与限制见 [TrEnv-X 修改](../../../moti/experiments/environment.md)。
 
 因此这里比较的是持久 snapshot/CoW 与“历史文件层直接映射”的实验扩展。TrEnv-X 不能保留父 VM 任意进程状态，适用范围是当前动作边界上的文件状态继承。
 

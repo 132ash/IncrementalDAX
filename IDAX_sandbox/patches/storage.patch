@@ -158,7 +158,7 @@
 @@ -1,5 +1,5 @@
  //! Ordinary ext4 block IO backed only by OverlayBD's native writable index.
 -#[path = "native_sources.rs"]
-+#[path = "../../../idaxfs/src/bin/support/native_sources.rs"]
++#[path = "../../../../idaxfs/src/bin/support/native_sources.rs"]
  mod sources;
  use anyhow::{bail, ensure, Context, Result};
  use async_trait::async_trait;
@@ -247,5 +247,5 @@
  }
 +
 +#[cfg(test)]
-+#[path = "../../src/storage/native_combined_tests.rs"]
++#[path = "../../../src/storage/native_combined_tests.rs"]
 +mod combined_tests;

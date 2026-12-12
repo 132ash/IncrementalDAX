@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "task_id": "apache__logging-log4j2",
+  "rules": {
+    "kind": "jvm",
+    "exit_code": 0,
+    "scope": "offline Maven Surefire tests, Java 17"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/apache__logging-log4j2.json",
+  "source_sha256": "5276f9285e6a95717f9f289ebab5e313d77a667e6de505c2eb263240765f037e",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "shell",
+    "command": "java -version 2>&1 | grep -q 'version \"17\\.' && mvn -o compile -DskipTests -B",
+    "scope": "EnvBench offline build with JDK 17."
+  }
+}

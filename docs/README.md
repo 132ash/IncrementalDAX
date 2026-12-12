@@ -86,5 +86,5 @@ docs/
 | [idaxfs/](../idaxfs/README.md) | 独立文件系统实现：Guest `ext4`/IDAX 内核补丁、Host KVM 扩展、QEMU 设备、Rust 存储服务、单测与 18 场景性能框架 |
 | [IDAX_sandbox/](../IDAX_sandbox/README.md) | AgentENV + Firecracker 沙箱移植版：Platform-MMIO 设备、显式 ZERO RAM 导出、Guest Helper、M1/M1.5 优化与 E1–E4 论文评估 |
 | [moti/](../moti/README.md) | 研究动机实验（Exp1 单应用、Exp2 多轮 C/R、Exp3 RL 分叉）、固定 Agent 轨迹与基线结果摘要 |
-| [baselines/](../baselines/README.md) | 对比基线子模块（AgentENV、TrEnv-X） |
+| [evaluation/](../evaluation/rollout/README.md) | 上游、集成 OverlayBD 和 IDAX 的冻结事件回放 |
 | [docs/](README.md) | 本技术文档目录 |
