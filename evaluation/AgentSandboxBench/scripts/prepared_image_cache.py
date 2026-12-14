@@ -77,11 +77,17 @@ def seal_cache(root,storage_mode):
         path.chmod(0o444)
         row=dict(path=str(path.relative_to(root)),metadata=metadata,**identity(path))
         rows.append(row)
+    validate_payload(rows,storage_mode)
+    return rows
+
+
+def validate_payload(rows,storage_mode):
     if not any(r['path'].endswith('/overlaybd.commit') for r in rows):
         raise ValueError('preparation did not produce local OverlayBD commits')
     if storage_mode=='idax' and not any(r['path'].startswith('native-cache/base-') and r['path'].endswith('/base.data') for r in rows):
         raise ValueError('preparation did not produce a native base')
-    return rows
+    if storage_mode=='idax' and not any(r['path']=='native-cache/catalog.json' for r in rows):
+        raise ValueError('preparation did not produce a native catalog')
 
 
 def validate_cache(root,rows):
@@ -131,7 +137,7 @@ def install_cache(prepared,output):
 
 def backing_residency(installed, *, evict=False):
     """No data reads; the call itself cannot warm the measured backing."""
-    rows=[];seen=set()
+    rows=[];seen=set();by_kind={}
     for row in installed['files']:
         if not row['shared']:continue
         key=(row['device'],row['inode'])
@@ -145,9 +151,17 @@ def backing_residency(installed, *, evict=False):
                 raise ValueError('prepared backing replaced while opening')
             if evict:os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)
             resident=int((resident_vector(fd,row['size'])&1).sum())*PAGE
+            # A native cache also contains the OverlayBD conversion inputs.
+            # Their residency is not a measure of how warm the native base is.
+            kind = ('overlaybd' if path.name=='overlaybd.commit' else
+                    'native_base' if path.name in ('base.data','base.index','root.nodes') else 'other')
+            group=by_kind.setdefault(kind,dict(files=0,page_bytes=0,resident_bytes=0))
+            group['files']+=1
+            group['page_bytes']+=(row['size']+PAGE-1)//PAGE*PAGE
+            group['resident_bytes']+=resident
             rows.append(dict(path=str(path),resident_bytes=resident,device=key[0],inode=key[1]))
         finally:os.close(fd)
-    return dict(resident_bytes=sum(r['resident_bytes'] for r in rows),files=rows)
+    return dict(resident_bytes=sum(r['resident_bytes'] for r in rows),files=rows,by_kind=by_kind)
 
 
 def validate_installed(installed,output):
@@ -156,3 +170,10 @@ def validate_installed(installed,output):
             raise ValueError('runtime modified a prepared immutable backing')
     if sorted(p.name for p in (Path(output)/'native-cache').glob('base-*'))!=installed['native_bases']:
         raise ValueError('runtime reconverted a native base inside the measured cgroup')
+    if installed.get('require_prepared'):
+        # The snapshot repository owns its own managed-layers. Only look for
+        # new image conversions in the source image commit store.
+        store=Path(output)/'service/image-cache/commits'
+        prepared={Path(r['path']) for r in installed['files'] if r['shared']}
+        if any(p not in prepared for p in store.rglob('overlaybd.commit')):
+            raise ValueError('runtime converted an extra OverlayBD image inside the measured cgroup')

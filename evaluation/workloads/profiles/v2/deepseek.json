@@ -5,8 +5,8 @@
   "reasoning_effort": "low",
   "pricing_version": "project-2026-12-10-peak",
   "pricing_per_million": {"cache_hit": 0.006, "cache_miss": 0.30, "output": 1.20},
-  "max_completion_tokens": 4096,
-  "max_context_tokens": 65536,
-  "api_timeout_sec": 180,
+  "max_completion_tokens": null,
+  "max_context_tokens": null,
+  "api_timeout_sec": 600,
   "max_retries": 2
 }

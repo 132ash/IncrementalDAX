@@ -14,6 +14,22 @@ from evaluation_runtime import run_case
 
 
 class CacheTests(unittest.TestCase):
+    def test_pre_run_residency_separates_native_base_from_conversion_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            paths=[]
+            for name in ('overlaybd.commit','base.data','base.index','root.nodes','upper.data'):
+                path=root/name
+                path.write_bytes(b'x')
+                paths.append(dict(path=str(path), shared=True, **identity(path)))
+            result=backing_residency(dict(files=paths + [paths[1]]))
+            groups=result['by_kind']
+            self.assertEqual({k:r['files'] for k,r in groups.items()},
+                             dict(overlaybd=1,native_base=3,other=1))
+            self.assertEqual(result['resident_bytes'],sum(r['resident_bytes'] for r in groups.values()))
+            self.assertEqual(groups['native_base']['page_bytes'],3*groups['overlaybd']['page_bytes'])
+            self.assertTrue(all(row['resident_bytes']<=row['page_bytes'] for row in groups.values()))
+
     def test_private_metadata_and_same_inode_bases_survive_runtime_gc(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)/'prep';run=Path(temp)/'run';run.mkdir()

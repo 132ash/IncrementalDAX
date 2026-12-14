@@ -10,8 +10,8 @@
     "Shell"
   ],
   "image": {
-    "reference": "docker.io/alexgshaw/reshard-c4-data@sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
-    "digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "reference": "localhost:15000/pilot/reshard-c4-data@sha256:1dad534453ffa0239165947b64bf9eb78ae1ed7ffde7c15d7f3c9977fdfcc32f",
+    "digest": "sha256:1dad534453ffa0239165947b64bf9eb78ae1ed7ffde7c15d7f3c9977fdfcc32f",
     "digest_type": "manifest"
   },
   "resources": {
@@ -47,13 +47,21 @@
     "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
     "branch_type": "same_path_fanout",
     "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
-    "historical_sha256": "14d30250cf6998c38bbd93d064972b892b0c10506e080350d7f8ac73217dfbd6"
+    "historical_sha256": "14d30250cf6998c38bbd93d064972b892b0c10506e080350d7f8ac73217dfbd6",
+    "historical_image": {
+      "reference": "docker.io/alexgshaw/reshard-c4-data@sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+      "digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+      "digest_type": "manifest"
+    }
   },
   "execution": {
     "architecture": "linux/amd64",
     "network": "offline",
     "cwd": "/app",
-    "bootstrap": [],
+    "bootstrap": [
+      "for cmd in curl free pgrep pkill ps ss; do \"$cmd\" --version >/dev/null || exit 1; done",
+      "test -d /app/c4_sample && uv --version | grep -q \"^uv 0[.]8[.]15\\b\" && python3 -c 'import sys; assert sys.version_info[:2] == (3, 13)'"
+    ],
     "prompt_ref": "prompt.json",
     "uploads": [],
     "requires": [],

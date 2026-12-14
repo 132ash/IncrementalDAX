@@ -1,8 +1,6 @@
-# 02. IncrementalDAX 完整 Evaluation 指导手册
+# 早期论文评测方案（设计存档）
 
-> **本文定位**：为 IncrementalDAX 提供一份可直接指导实验研发与论文撰写（对标 **USENIX FAST / OSDI / SOSP** 标准）的完整评估方案。本文融合 **TVCache、DeltaBox、AgileLog、RASK** 四篇代表性系统论文的评估组织范式，重点解决**高说服力 Baseline 选型（不含 DeltaBox）**、**基于 [`workload.md`](./workload.md) 的多领域完善 Workload 体系**，以及**完整且贴近生产现实的多样化 RL Rollout 方式设计**。
-
----
+本篇保留选型和实验设计讨论。原计划包含未实施的任务、基线及消融，编号、同栈要求和缓存操作只适用于当时的方案。当前按[统一步骤](../../evaluation/README.md)运行三个任务和三种策略，保留自然宿主缓存，使用两个系统各自的 guest 和 I/O 配置。实际测量和局限见[四路结果](RESULTS.md)。
 
 ## 1. 对标顶会论文的实验组织借鉴
 
@@ -17,32 +15,43 @@
 
 ---
 
-## 2. Baseline 选型体系（明确不含 DeltaBox）
+## 2. Baseline 选型体系（外部正交系统 + 参照锚点 + 自身消融清晰分层）
 
-顶级存储与系统会议审稿最看重两件事：**① 覆盖所有合理的替代路线（封堵审稿人“为什么不用 X？”的反问）**；**② 严守隔离边界公平性（绝不跨安全模型混比）**。
+顶级存储与系统会议审稿最看重三件事：**① 避免只和单一系统变体或自身消融对比（必须纳入独立外部强相关系统）**；**② 覆盖所有合理的替代路线（封堵审稿人“为什么不用 X？”的反问）**；**③ 严守隔离边界公平性（跨安全模型只作参照锚点，不做同级混比）**。
 
-### 2.1 完整 Baseline 矩阵（6 类核心基线）
+### 2.1 一等系统级主对比 Baseline（4 条正交强隔离 MicroVM 路线）
 
-所有主对比基线均运行在**相同的 Firecracker microVM 硬件虚拟化隔离边界、同一 Guest Linux 6.19.9 内核与同一 `O_DIRECT` + durable `FLUSH` 持久化语义**下（外部参考基线单独标注差异边界）：
+所有主对比系统均运行在**硬件虚拟化 MicroVM 强隔离边界**下（同栈对比统一使用 Linux `6.19.9` 内核与 `O_DIRECT` + durable `FLUSH` 语义；跨 VMM 外部系统明确注明 VMM 差异并保持相同工作负载与宿主锁频条件）：
 
 | 编号 | Baseline 名称 | 实现方式与配置 | 代表的技术路线 | 在论文中的核心定位（回答哪个审稿拷问） | 纳入范围 |
 | :---: | :--- | :--- | :--- | :--- | :--- |
-| **B1** | **OverlayBD-Preserve**<br/>*(主基线 / Primary)* | 原版 AgentENV + Firecracker + OverlayBD (`O_DIRECT`, durable `FLUSH`)，保留 Guest 页缓存，关闭 DAMON/KSM | 生产级块设备 CoW + 增量 RAM 快照（主流标准方案） | **主对照基准**：证明即使消除宿主-客户机双重缓存，跨 VM 文件缓存仍存在 $N$ 份重复，IDAX 同时省内存、缩快照、保延迟。 | **全量必测**（所有 Macro / Rollout / Scaling） |
-| **B2** | **OverlayBD-Reclaim**<br/>*(Drop / DAMON)* | 同 B1，提供两个子配置：<br/>• **B2a (`drop_caches`)**：每次 checkpoint 前清空 Guest 页缓存；<br/>• **B2b (`DAMON + Balloon`)**：开启 AgentENV 生产级 DAMON 空闲页回收与 Balloon 上报（含合理采样/回收阈值） | 牺牲文件页缓存换取高内存密度的生产折中方案 | **直面 AgentENV 官方卖点**：“开了 DAMON/Balloon 回收空闲页缓存不就省内存了吗？”——实测量化其在多轮/短 Think-Time 场景下的 **冷读延迟雪崩、主缺页暴涨与回收滞后**。 | **核心必测**（代表任务 + Rollout + 饱和密度） |
-| **B3** | **OverlayBD + KSM**<br/>*(宿主机去重)* | 同 B1，在宿主机开启 Linux KSM（测试两档策略：**默认参数** vs **激进扫描 `pages_to_scan=2000, sleep_millisecs=10`**，通过 `MADV_MERGEABLE` 覆盖 Firecracker Guest RAM） | 宿主机事后全内存扫描去重 | **直面审稿灵魂拷问 #2**：“为什么不直接开 KSM 去重？”——实测呈现 **KSM 收敛时间曲线**（短生命周期 rollout 来不及收敛）、**宿主机额外 CPU 占用**与 **写时复制抖动**，凸显 IDAX “构造即共享（sharing by construction）”的优势。 | **核心必测**（代表任务 + 带 Think-Time 密度实验） |
-| **B4** | **Static-DAX**<br/>*(仅共享基础层)* | 同栈 Firecracker + IDAX，但**关闭运行期封层与交接**（即基础镜像走只读共享 DAX，所有运行期写入永久留在私有块层与私有页缓存，等价于“理想化同栈 TrEnv-X”） | 静态只读 DAX 基础镜像（代表 TrEnv-X / virtio-pmem 静态路线） | **验证“Incremental”的不可替代性**：隔离 VMM 差异，在运行期下载模型/数据、安装 JDK/依赖、编译构建的真实任务上，直接量化 **增量封层（IDAX）相对静态 DAX 的额外内存与恢复收益**。 | **核心必测**（全部运行期增量型任务 + 多代 Rollout） |
-| **B5** | **RAM-CoW-Only**<br/>*(不剥离文件缓存)* | 同栈 IDAX 关闭 `handoff` 与显式 `zeroed` RAM 导出（文件缓存留在父 RAM 快照中，子沙箱靠 `MAP_PRIVATE` CoW 共享父快照） | 依靠 VM 内存快照 CoW 共享文件缓存 | **直面审稿灵魂拷问 #1**：“Firecracker 内存快照本来就 CoW，为什么还要把文件缓存剥离出去走 DAX？”——量化分叉后冷读不共享、RAM 增量暴涨 **3.5×** 与保存慢 **3.2×**。 | **关键对照**（多分支 Rollout + 消融 E4） |
-| **B6** | **Full-Suffix Compaction**<br/>*(全后缀合并)* | 同栈 IDAX 开启 `IDAX_COMPACT_SELECTIVE=off`（仿传统 LSM/OverlayBD 合并全部后缀层） | 传统块存储全后缀空间回收 | **验证 DAX 感知选择性合并的必要性**：在多代演化与 MCTS 场景中量化传统合并撕裂老/新兄弟热页共享与高写放大的代价。 | **多代演化必测**（E3/F2/F3 + 真实 MCTS） |
+| **B1** | **Vanilla Firecracker Snapshot**<br/>*(E2B-style 通用基线)* | 原生 Firecracker + `ext4` (`cp --reflink=auto`) + 原生文件快照/恢复（`MAP_PRIVATE`） | 工业界最普遍的商用微虚机 Agent 沙箱栈（如 E2B 模式） | **业界基础锚点**：展示通用微虚机在多代分叉、RAM/磁盘快照膨胀与文件缓存重复上的真实起点，避免审稿人低估问题规模。 | **主矩阵必测**（Exp-1a + 饱和密度） |
+| **B2** | **AgentENV (OverlayBD)**<br/>*(主同栈强基线 + 省内存变体)* | 拆为三个生产配置：<br/>• **B2a (`OBD-Preserve`)**：原版 AgentENV + OverlayBD (`O_DIRECT`, durable `FLUSH`)，保留页缓存；<br/>• **B2b (`OBD-Reclaim`)**：开启 `drop_caches` 或 AgentENV 原生 **DAMON + Balloon** 空闲页回收；<br/>• **B2c (`OBD+KSM`)**：宿主机开启 Linux **KSM**（默认 / 激进扫描 `pages_to_scan=2000, sleep_millisecs=10`）。 | 生产级块设备 CoW + 增量 RAM 快照，以及牺牲缓存（DAMON）或事后扫描（KSM）的省内存路线 | **同栈主对照与官方卖点直面**：<br/>• 对 B2a：证明块 CoW + RAM CoW 仍有 56%–73% 文件缓存冗余；<br/>• 对 B2b：量化 DAMON/清缓存引发的冷读延迟雪崩与主缺页暴涨；<br/>• 对 B2c：实测 KSM 收敛滞后与宿主机 `ksmd` CPU 税，凸显 IDAX 构造即共享优势。 | **全量必测**（所有 Macro / Rollout / Scaling） |
+| **B3** | **`VirtioFS-DAX + OverlayFS`**<br/>*(外部社区/Kata 标准路线)* | QEMU 8.2.2（复用 `idaxfs/` 平台）+ Rust `virtiofsd` + DAX 窗口 + 宿主机 `OverlayFS` / `reflink` 分层 | Linux 内核社区与 **Kata Containers** 跨 VM 共享宿主机页缓存的官方标准路线 | **直面存储/FS 审稿人必问**：“为什么不用标准 `virtiofs-dax` 配合宿主机 OverlayFS 分层？”——实测暴露 FUSE 万级小文件 RPC 风暴、OverlayFS 大文件整文件 copy-up、以及活 VM 快照/分叉连续性受限。 | **核心必测**（主矩阵 + 小文件/大文件微基准） |
+| **B4** | **`TrEnv-X`**<br/>*(历史动机实验，外部检出)* | [`TRENVX_ROOT`](../../moti/experiments/environment.md)（Cloud Hypervisor + `virtio-pmem` FS-DAX + `mm-template`） | SOSP '24 扩展版，学术界最具代表性的 MicroVM 静态 DAX 共享方案 | **外部 SOTA 横向对照**：在 Cold GRPO 上验证 IDAX 达到不输 TrEnv-X 的静态共享效率；在 Setup-Prefix / 增量任务上实测 TrEnv-X 运行期新写入不共享或离线 `tar+mkfs` 耗时 ~3 s 且丢失进程态的硬伤。 | **核心必测**（静态 vs 运行期增量对照专节） |
 
-### 2.2 可选补充参考基线（视工程时间择优纳入）
-- **B-Ref1: `TrEnv-X`（外部系统参考）**：保留在 Motivation 或单小节横向对照中（仅用于 GRPO 静态场景与离线 `tar + mkfs.ext4` 重打包延迟对比），明确注明其 Cloud Hypervisor 差异、关闭 balloon 导致的匿名页滞留及丢失进程态连续性的限制。
-- **B-Ref2: `VirtioFS` / `VirtioFS-DAX`（文件共享微基准参照）**：在微基准或讨论中说明/小规模实测为何基于 FUSE 协议的 `virtiofs` 在大量小文件元数据 RPC 开销、POSIX 一致性与“在线私有写层零拷贝原位封层为不可变只读层”方面无法直接替代 IDAX 的 `ext4` 混合页缓存设计。
+> **可选加分外部基线**：若工程人力充裕，可在静态/启动对比中增补 **`Nydus + EROFS (+ virtio-pmem)`** 作为云原生只读镜像层去重代表。
 
-### 2.3 明确声明：为什么**不将 DeltaBox 作为 Baseline**？
-论文的 Evaluation 与 Related Work 中需清晰、专业地界定边界，**不将 DeltaBox 纳入性能对比 Baseline**，原因有三点（完全符合系统会议审稿规范）：
-1. **隔离信任边界不同（Security & Isolation Boundary Mismatch）**：DeltaBox（DeltaState / DeltaFS / DeltaCR）建立在**容器 + OverlayFS + 修改版 CRIU** 之上，多个 Agent 沙箱共享同一宿主机 Linux 内核。而 IncrementalDAX 面向需要**强硬件虚拟化隔离（MicroVM / 独立 Guest 内核）**的多租户与不可信代码执行场景（如 Firecracker / AgentENV）。跨隔离级别比较容器 CRIU 与微虚机 VMM 属于“Apples-to-Oranges”，且容器天然共享宿主机页缓存，根本不存在跨独立 Guest 内核的 $N$ 份页缓存重复问题。
-2. **解决的系统核心问题正交（Orthogonal Problem Statement）**：DeltaBox 的核心目标是压低单机进程级 Checkpoint/Rollback 的毫秒级切换延迟（~2–14 ms）以加速树搜索回滚；IDAX 的核心目标是解决**微虚机强隔离下多分支沙箱之间的跨 VM 增量文件缓存物理共享与单机内存密度瓶颈**。
-3. **正确定位**：在论文 *Related Work* 中讨论 DeltaBox（肯定其基于层切换与模板 fork 的进程态 C/R 思想，同时指出其受限于共享内核容器隔离及 OverlayFS 整文件 copy-up），并在 *Evaluation Methodology* 中借鉴其离线轨迹回放与 MCTS/树搜索评估范式。
+### 2.2 跨隔离边界参照锚点（Reference Anchors，不作同级胜负比较）
+
+借鉴 **DeltaBox** 与 **TimeTravelContainer (TTC)** 的高明评测方式，以下两类不同隔离边界的系统仅作为**图中虚线锚点或单小节参照**，明确标明安全模型差异：
+
+| 编号 | 参照系统 | 隔离边界 | 在论文中的战略定位 |
+| :---: | :--- | :--- | :--- |
+| **R1** | **`Docker / containerd + OverlayFS`** | 共享宿主机内核（弱隔离） | **共享内存理论下界锚点（Ideal Sharing Lower Bound）**：在内存与密度图中以虚线标出，直观证明原版 MicroVM 为强隔离付出了 2×–3× 内存税，而 IDAX 在保持 100% 硬件隔离下将内存拉近至容器水平！ |
+| **R2** | **`gVisor (runsc)`** *(可选，2–3 个 I/O/构建任务)* | 用户态内核拦截（回应 TTC 路线） | **回击用户态内核共享方案**：在 `reshard-c4-data`、`log4j2`、`prettier` 上实测 gVisor 的系统调用拦截开销（工具执行慢 2×–5×+），反衬 IDAX 在原生 Linux 6.19 内核中工具 CPU 基本持平（−0.6%～+1.5%）。 |
+
+### 2.3 自身机制消融对照组（移出外部 Baseline，统一归入 §E.4 Ablations）
+
+原方案中的以下 3 个同栈变体实质上是 IDAX 的内部开关消融，**不再混称系统级 Baseline**，统一用于 §E.4 精确量化每项核心机制的净贡献：
+- **`A1 Static-DAX`**（同栈 IDAX 关闭增量封层，等价“理想化同栈 TrEnv-X”，隔离 VMM 差异精准测算增量封层净收益）；
+- **`A2 RAM-CoW-Only`**（同栈 IDAX 关闭 `handoff` 与显式 `zeroed` RAM 导出，直接回答“为什么不能把文件缓存留在父 RAM 快照里靠 CoW 共享”）；
+- **`A3 Full-Suffix Compaction`**（同栈 IDAX 设 `IDAX_COMPACT_SELECTIVE=off`，精准量化传统全后缀合并撕裂老/新兄弟热页共享与 1,427× 写放大的代价）。
+
+### 2.4 明确声明：为什么**不将 DeltaBox 作为主性能 Baseline**？
+论文的 Evaluation 与 Related Work 中需清晰界定边界，**不将 DeltaBox 纳入性能对比 Baseline**，原因有三点：
+1. **隔离信任边界与核心问题正交**：DeltaBox（DeltaState / DeltaFS / DeltaCR）聚焦单 VM/容器内的毫秒级回滚延迟（~2–14 ms，依赖 OverlayFS 层切换与进程级 CRIU/fork），并不解决多个强隔离并发 MicroVM 之间宿主机物理文件缓存 $N$ 倍重复与增量 RAM 快照剥离的问题；
+2. **正确定位**：在 *Related Work* 中正面对比 DeltaBox 与 TimeTravelContainer，在 *Evaluation Methodology* 中吸收 DeltaBox 的离线确定性回放、状态开销占比拆解与 MCTS 树搜索评估范式。
 
 ---
 
@@ -171,19 +180,27 @@ flowchart TB
   1. **Think Time 决定真实内存时间积分与并发度**：真实 Agent 每执行 1 次 bash/工具调用后，都要将 stdout 回传给 LLM 等待 **2–15 秒**生成下一条指令。在这段空闲窗口里，沙箱虽然不占 CPU，却**必须驻留在物理内存中**（这正是单机 CPU 未满但内存先 OOM 的根本原因！）；
   2. **公平评测 KSM 与 DAMON**：零 Think Time 下沙箱几秒就销毁，KSM 根本没机会扫描、DAMON 也没机会识别冷页，审稿人会质疑“你故意让 KSM/DAMON 没时间工作”。注入真实 Think Time 后再测 **B2 (DAMON)** 与 **B3 (KSM)**，既极其公平，又能真实暴露 DAMON 驱逐热页后下一轮唤醒的冷读惩罚以及 KSM 扫描的持续 CPU 代价；
   3. **真实多任务混部（Multi-Tenant Heterogeneity）**：单机同时混跑 3–4 个不同任务（如 `xarray` + `hf-model-inference` + `reshard-c4-data` + `log4j2`）的 Rollout Group，检验共享层在混合租户下的真实内存节省与整体单机吞吐（**trajectories/hour**）。
-- *Think-Time 注入协议*：从原始真实轨迹的 API 响应耗时日志中提取经验分布（如 log-normal 分布，中位数 4–6 s，或按 token 数线性模型 $t_{\text{think}} = t_0 + \alpha \cdot N_{\text{out}}$），在宿主侧以固定随机种子注入确定性等待，**不消耗任何真实 LLM API 费用、保持 100% 可复现**。
+- *Think-Time 注入协议*：从原始真实轨迹每步记录的 `output_tokens` 出发，结合主流开源推理引擎（如 vLLM 运行 Qwen / DeepSeek-R1）的实测延迟分布 $t_{\text{think}} = t_{\text{TTFT}} + t_{\text{TPOT}} \cdot N_{\text{out}}$，在宿主侧以固定随机种子注入确定性等待，**不消耗任何真实 LLM API 费用、保持 100% 可复现**。
+
+### 4.6 缺失专有云厂商 Trace 时的“四层真实性保障方案”
+
+相比 RASK (FAST '26) 拥有大厂生产云块存储 Trace，AI Agent 沙箱目前尚无统一的云端集群公开请求 Trace。为彻底打消审稿人对真实性的顾虑，实验严格执行四层真实性约束（初版任务整合计划见 Git `e3e75654`）：
+1. **单任务与多分支轨迹 100% 采自公开多轨迹库（绝不编造分支树）**：所有 SWE-bench / Terminal-Bench 2.1 / EnvBench / RepoLaunch 任务的分支树与公共前缀，均由同一 `task_id` 下多个真实公开 LLM trial（如 `SWE-Gym/OpenHands-Sampled-Trajectories`、`SWE-bench/SWE-smith-trajectories`、`Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces`、`TberiusJunyao/T1-Terminal-Bench-2.1-Trajectories`、`openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories`、`JetBrains-Research/EnvBench-trajectories`）自动计算真实最长公共前缀树（LPM Trie）构建；所有轨迹均记录完整 `provenance.json`，严禁脚本合成或人工伪造假分支；
+2. **集群混部到达借用权威公开生产 Trace**：Mode 5 多任务混部到达时间戳直接复用 **Azure Functions Trace** 或 **BurstGPT / Mooncake 公开 LLM Serving 到达 Trace**（按单机并发预算同比缩放），自然呈现突发波峰（burstiness）与重尾到达间隔；
+3. **关键环境因子敏感性扫描**：对集群级不确定参数做全区间扫描——Think-Time（`0 s / 3–5 s / 10–20 s`）、静态与增量任务混部比例（`100:0 → 50:50 → 0:100`）、并发扇出度与树深（$N \in \{1..32\}, D \in \{1..12\}$），证明收益在宽广参数空间内稳健成立；
+4. **真连 LLM 小规模在线核验（Live-LLM Sanity Check）**：主矩阵保持离线确定性回放保公平，在 §E.5 末尾补充 1–2 个任务真实接入 DeepSeek / 本地 vLLM 跑 1 组 8 并发实时 GRPO/MCTS，验证离线回放与真实在线运行的内存与快照占比高度吻合。
 
 ---
 
-## 5. 顶会论文级 Evaluation 完整组织蓝图（§E.0 – §E.6）
+## 5. 顶会论文级 Evaluation 完整组织蓝图（§E.0 – §E.5，已合并原 E.1 & E.2）
 
-对照 **RASK (FAST '26)** 与 **AgileLog (SOSP '26)** 的论文结构，建议将论文 §5 Evaluation 组织为 **1 节实验设置 + 6 个核心评估小节（对应 EQ1–EQ6）**，形成严密的证据闭环。
+对照 **RASK (FAST '26)** 与 **AgileLog (SOSP '26)** 的论文结构，将原 E.1（跨领域宏基准）与原 E.2（Rollout 策略对比）合并为一个结构更紧凑、无重复测量的宏基准大节，最终形成 **1 节实验设置 + 5 个核心评估小节（对应 EQ1–EQ5）**：
 
 ### §E.0 实验环境、公平性协议与统计口径
 - **硬件与平台建议（强烈建议升级）**：
   - **主实验尽量迁移至物理机（Bare-Metal Host，双路 Xeon + 256/512 GiB RAM，锁频 + 关 KSM 默认）或大容量专用宿主**，彻底消除当前 24 GiB L1 嵌套 KVM 导致的“无法做高并发饱和密度压测”与“嵌套 EPT 额外开销”两大质疑；
   - 若受权限限制仍使用 L1 KVM，至少为饱和密度实验分配独立大容量内存（如 64–128 GiB）或使用标准 cgroup v2 内存硬上限（`memory.max`）构造可控内存墙，并在文中诚实说明嵌套虚拟化环境及校准误差。
-- **对称公平性铁律**：继承 [`01-current-evaluation-summary.md`](./01-current-evaluation-summary.md#24-现有受控变量与公平性协议值得保留的核心优势) 的全部门禁（同内核 `6.19.9`、同 `O_DIRECT` + `FLUSH`、轮前清宿主页缓存、严格反序交替执行、零残留核验）。
+- **对称公平性铁律**：继承 [同栈历史实验](../design/06-evaluation-methodology.md) 的全部门禁（同内核 `6.19.9`、同 `O_DIRECT` + `FLUSH`、轮前清宿主页缓存、严格反序交替执行、零残留核验）。
 - **统计严谨性升级**：
   - 所有主矩阵与扩展性实验由当前的 2 轮提升至 **至少 3–5 轮**；
   - 报告 **中位数（Median）+ 四分位距/全范围 `[min, max]`**；延迟类微基准与隔离实验额外报告 **$p_{50} / p_{95} / p_{99}$ 尾延迟**。
@@ -194,81 +211,65 @@ flowchart TB
 
 ---
 
-### §E.1 跨领域端到端宏基准（EQ1：收益是否跨任务类型稳定成立？）
-- **核心问题**：在软件工程、大文件/数据处理、运行期环境构建与 ML 训练推理四大类真实任务上，IDAX 相对现有全部主流基线的综合收益与代价如何？
-- **实验设计（Exp-1）**：
-  - **Workloads**：Tier 1 全部 **8 个真实任务**（SWE × 2、数据/大文件 × 2、运行期构建 × 2、ML × 2）；
-  - **Rollout**：统一采用各任务最自然的真实分支形态（SWE/数据用 Mode 2 BPO 7 分支；运行期构建与 ML 用 Mode 1b Setup-Prefix GRPO 8 并发，凸显运行期增量层）；
-  - **Baselines**：**B1 (OBD-Preserve)**、**B2b (OBD-DAMON)**、**B3 (OBD+KSM)**、**B4 (Static-DAX)**、**IDAX**（5 条柱子并排）；
-  - **核心展示**：
-    - **Fig 1**：8 任务分组柱状图——总物理 PFN 并集 & 文件缓存 PFN 并集（清晰展示 **IDAX 相对 B1 省 20%–55% 总内存、相对 B4 Static-DAX 在增量型任务额外大省**）；
-    - **Fig 2**：8 任务执行效率对比——端到端工具时间、状态管理（snapshot/fork）开销拆解、以及宿主机总 CPU（暴露 B2b 冷读惩罚与 B3 KSM CPU 税）。
+### §E.1 跨领域端到端宏基准 × 多样化 Rollout 策略（EQ1：原 E.1 & E.2 合并）
+- **核心问题**：跨软件工程、大文件/数据处理、运行期环境构建、ML 推理训练 4 大生态，以及跨 GRPO / BPO / TVCache / MCTS 主流 Rollout 范式，IDAX 相对所有强隔离外部系统基线（及容器参照下界）的端到端内存与延迟收益如何？
+- **双层实验设计（避免 8 × 5 组合爆炸）**：
+  - **Exp-1a（主矩阵：8 真实任务 × 各自最自然的真实生产 Rollout）**：
+    - 8 个 Tier 1 任务自然覆盖全部主流 Rollout 形态：`xarray-6992` & `large-scale-text-editing`（Mode 2 BPO/Tree-GRPO）、`apache__logging-log4j2` & `hf-model-inference` & `mozilla__pdf.js-20957` & `train-fasttext`（Mode 1b Setup-Prefix GRPO，8 并发凸显运行期增量层）、`prettier-6604` & `reshard-c4-data`（Mode 3 Online TVCache 动态 TCG）；
+    - **Baselines**：**B1 (Vanilla FC)**、**B2a (OBD-Preserve)**、**B2b (OBD-DAMON)**、**B2c (OBD+KSM)**、**B3 (VirtioFS-DAX)**、**B4 (TrEnv-X)**、**IDAX**，并叠加 **R1 (`Docker+OverlayFS` 内存下界虚线锚点)**（另在 `reshard-c4-data`/`log4j2`/`prettier` 附 **R2 `gVisor`** 工具耗时小表）；
+  - **Exp-1b（控制变量 Rollout 切片：2 个反差代表任务 × 横向扫全部 4 种 Rollout）**：
+    - 固定 **1 个基础热集主导任务（`xarray-6992`）+ 1 个运行期增量主导任务（`hf-model-inference` 或 `apache__logging-log4j2`）**，横向扫描 **Mode 1a (Cold GRPO) → Mode 1b (Setup-Prefix GRPO) → Mode 2 (BPO) → Mode 3/4 (Online TVCache / MCTS)**，对比 **B2a (OBD-Preserve)**、**B4 (TrEnv-X)**、**A1 (Static-DAX)**、**A2 (RAM-CoW-Only)**、**IDAX**；
+- **核心展示**：
+  - **Fig 1**：Exp-1a 8 任务分组柱状图——总物理 PFN 并集 & 文件缓存 PFN 并集（附 `Docker+OverlayFS` 虚线锚点，直观展现 IDAX 在强隔离下逼近容器内存密度，并在增量型任务大幅领先 B4 TrEnv-X / A1 Static-DAX）；
+  - **Fig 2**：Exp-1a 8 任务执行效率拆解——工具墙钟、状态管理（snapshot/fork）开销占比、宿主机总 CPU（暴露 B2b DAMON 冷读雪崩、B2c KSM CPU 税、B3 VirtioFS-DAX 小文件 RPC 与 copy-up 代价）；
+  - **Fig 3**：Exp-1b 控制变量 Rollout 切片图——内存时间积分（`GiB·s`）与状态开销随 Rollout 范式演进的变化曲线。
 
-### §E.2 多样化 RL Rollout 方式通用性（EQ2：不同 Rollout 拓扑下表现如何？）
-- **核心问题**：在 GRPO（冷/热）、BPO/Tree-GRPO、Online TVCache 与 MCTS/Beam Search 这 4 类主流 Rollout 范式下，IDAX 的内存与时延优势如何随分叉深度与前缀复用结构变化？
-- **实验设计（Exp-2）**：
-  - **Workloads**：精选 3–4 个代表任务（如 `xarray-6992`、`reshard-c4-data`、`hf-model-inference`、`apache__logging-log4j2`）；
-  - **Rollout**：横向覆盖 **Mode 1a (Cold GRPO)**、**Mode 1b (Setup-Prefix GRPO)**、**Mode 2 (BPO/Tree-GRPO)**、**Mode 3 (Online TVCache)**、**Mode 4 (MCTS/Beam Search)**；
-  - **Baselines**：**B1 (OBD-Preserve)**、**B4 (Static-DAX)**、**B5 (RAM-CoW-Only)**、**IDAX**；
-  - **核心展示**：
-    - **Fig 3**：Rollout 模式矩阵图——对比内存时间积分（`GiB·s`）、峰值 PFN 与累计快照/恢复开销占比（直观看清：Cold GRPO 下 IDAX ≈ Static-DAX ≫ OBD；一旦进入 Setup-Prefix / BPO / TVCache / MCTS，IDAX 迅速甩开 Static-DAX 与 RAM-CoW-Only！）。
+### §E.2 并发扩展性、单机饱和密度与集群吞吐（EQ2，原 E.3）
+- **核心问题**：在真实公开到达 Trace（Azure/BurstGPT）与真实 Token 驱动 Think-Time 的多任务混部下，IDAX 能在固定物理内存墙内多支撑多少倍并发沙箱与 RL Rollout 吞吐？
+- **实验设计（Exp-2，填补当前最大空白！）**：
+  - **Exp-2a 并发度扩展曲线**：选取 `xarray-6992` 与 `hf-model-inference`，扫描并发数 $N = 1, 4, 8, 16, 32$，测量总 PFN、文件缓存 PFN、边际内存（$\Delta\text{PFN}/\Delta\text{VM}$）与 `fork` 扇出延迟；
+  - **Exp-2b 固定内存墙饱和密度与吞吐（Mode 5：多任务混部 + 公开到达 Trace + Think-Time 扫描 `0s / 3-5s / 10-20s`）**：
+    - 设定严格物理内存上限（如宿主机或 cgroup 硬上限 **32 GiB / 64 GiB**，禁用 Swap 或记录 OOM 界线）；
+    - 多任务混部流（`xarray` + `hf-model-inference` + `reshard-c4-data` + `log4j2`，并做静态/增量比例 `100:0 / 50:50 / 0:100` 敏感性扫描），对比 **B1 (Vanilla FC)**、**B2a (OBD-Preserve)**、**B2b (OBD-DAMON)**、**B2c (OBD+KSM)**、**B3 (VirtioFS-DAX)**、**IDAX**（附 **R1 Docker** 锚点）；
+    - 测量：**OOM-free 最大并发沙箱数**、**有效 Rollout 吞吐（trajectories/hour）**、**工具调用 $p_{99}$ 延迟**与 **宿主机总 CPU 利用率**；
+  - **核心展示**：**Fig 4** 双子图——(a) 并发数 $N$ vs 物理内存/边际内存曲线；(b) 固定内存墙下各系统的“吞吐–尾延迟（Throughput vs $p_{99}$）”帕累托前沿曲线。
 
-### §E.3 并发扩展性、单机饱和密度与集群吞吐（EQ3：省下的内存能否真实转化为并发密度与吞吐？）
-- **核心问题**：在真实 Think-Time 与多任务混部条件下，IDAX 能在固定物理内存预算下多支撑多少倍并发沙箱与 RL Rollout 吞吐？
-- **实验设计（Exp-3，填补当前最大空白！）**：
-  - **Exp-3a 并发度扩展曲线**：选取 `xarray-6992` 与 `hf-model-inference`，扫描并发数 $N = 1, 4, 8, 16, 32$（按宿主内存上限推进至饱和），测量总 PFN、文件缓存 PFN、边际内存（$\Delta\text{PFN}/\Delta\text{VM}$）与 `fork` 扇出延迟；
-  - **Exp-3b 固定内存墙饱和密度与吞吐（Mode 5：多任务混部 + 真实 Think-Time 2–15 s）**：
-    - 设定严格物理内存上限（如宿主机或 cgroup 硬上限 **32 GiB / 64 GiB**，禁用 Swap 或记录 Swap/OOM 界线）；
-    - 持续以多任务混部流（`xarray` + `hf-model-inference` + `reshard-c4-data` + `log4j2`）递增并发沙箱数，对比 **B1 (OBD-Preserve)**、**B2b (OBD-DAMON)**、**B3 (OBD+KSM)**、**B4 (Static-DAX)**、**IDAX**；
-    - 测量指标：**OOM-free 最大并发沙箱数**、**有效 Rollout 吞吐（trajectories/hour）**、**工具调用 $p_{99}$ 延迟**与 **宿主机总 CPU 利用率**；
-  - **核心展示**：
-    - **Fig 4**：双子图——(a) 并发数 $N$ vs 物理内存/边际内存曲线；(b) 固定内存墙下各系统的“吞吐–尾延迟（Throughput vs $p_{99}$ Latency）”帕累托前沿曲线（系统顶会极具冲击力的压轴图！）。
-
-### §E.4 多代长链演化、空间收敛与共享权衡（EQ4：长期运行是否空间有界且不撕裂共享？）
+### §E.3 多代长链演化、空间收敛与共享权衡（EQ3，原 E.4）
 - **核心问题**：在多代迭代覆写、剪枝回溯与缓存淘汰下，IDAX 能否同时做到存储/共享页空间有界、突破 256 槽位硬上限，且不破坏老/新兄弟热页共享？
-- **实验设计（Exp-4）**：
-  - **Exp-4a 真实任务长链演化**：在 **Mode 4 MCTS/Beam Search**（10–12 代）与 **`caffe-cifar-10`**（多阶段编译+迭代训练 checkpoint）上运行，追踪每代 native 磁盘、正文共享 PFN、整机 PFN（明确拆分 RAM 祖先链）、capture/compact/GC 延迟；
-  - **Exp-4b 受控长链与共享权衡（保留并升级现有 F2/F3/F4）**：
+- **实验设计（Exp-3）**：
+  - **Exp-3a 真实任务长链演化**：在 **Mode 4 MCTS/Beam Search**（10–12 代）与 **`caffe-cifar-10`**（多阶段编译+迭代训练 checkpoint）上运行，追踪每代 native 磁盘、正文共享 PFN、整机 PFN（明确拆分 RAM 祖先链）、capture/compact/GC 延迟；
+  - **Exp-3b 受控长链与共享权衡（保留并升级现有 F2/F3/F4）**：
     - 12 代小残余钉死收敛对比（`GC-off` vs `GC-only` vs `IDAX Selective`）；
-    - 老/新兄弟共存热页重复对比（`IDAX Selective` vs **B6 Full-Suffix Compaction**，展示 `0 vs 64 MiB` 与 `1,427×` 写放大）；
+    - 老/新兄弟共存热页重复对比（`IDAX Selective` vs **`A3 Full-Suffix Compaction`**，展示 `0 vs 64 MiB` 与 `1,427×` 写放大）；
     - 300 代超长链槽位有界压测；
-  - **核心展示**：
-    - **Fig 5**：多代演化双曲线——左图真实 MCTS/Caffe + 12 代收敛曲线（native 磁盘 & 正文 PFN 水平收敛），右图 Selective vs Full-Suffix 的共存热页重复与拷贝量柱状对比。
+  - **核心展示**：**Fig 5** 多代演化双曲线——左图真实 MCTS/Caffe + 12 代收敛曲线，右图 Selective vs Full-Suffix 的共存热页重复与拷贝量柱状对比。
 
-### §E.5 机制微基准、逐步消融、隔离性与参数敏感性（EQ5：每项机制贡献几何？边界与鲁棒性如何？）
+### §E.4 机制微基准、逐步消融、隔离性与参数敏感性（EQ4，原 E.5）
 直接对标 **RASK (FAST '26)** 与 **AgileLog (SOSP '26)** 的深度剖析：
-- **Exp-5a 端到端逐步消融（Incremental Ablation Breakdown）**：
-  - 在 2 个代表任务（`xarray` + `hf-model-inference`）上，从 **B1 OverlayBD** 开始逐项叠加展示每项核心机制与关键工程收口的净收益：
-    1. `OverlayBD`
-    2. `+ Static Base DAX (B4)`
-    3. `+ In-Place Sealing & Incremental Radix (无 handoff / 无 zeroed)`
-    4. `+ Active Cursor Handoff & Explicit ZERO (完整核心存储+内存机制)`
+- **Exp-4a 端到端逐步消融（整合 A1/A2/A3 自身消融对照组）**：
+  - 在 2 个代表任务（`xarray` + `hf-model-inference`）上，从 **B2a OverlayBD** 逐项叠加展示每项核心机制与次要工程优化的净贡献：
+    1. `OverlayBD (B2a)`
+    2. `+ Static Base DAX (A1)`
+    3. `+ In-Place Sealing & Incremental Radix (A2: RAM-CoW-Only, 无 handoff/zeroed)`
+    4. `+ Active Cursor Handoff & Explicit ZERO`
     5. `+ Dual-Window (Short Read + Compact mmap)`
-    6. `+ Selective Compaction & NativeBlockGC`
+    6. `+ Selective Compaction & NativeBlockGC (vs A3 Full-Suffix)`
     7. `+ In-Process Rust Broker & Staged Prefault (完整 IDAX)`
-- **Exp-5b 核心机制微基准（M1–M3 + KSM 收敛解剖）**：
+- **Exp-4b 核心机制微基准（M1–M3 + KSM 收敛解剖）**：
   - 页级写时私有化 vs OverlayFS 整文件 copy-up（M1）；
   - 活跃游标 $O(\text{active})$ vs 全盘扫描（M2 / 原 K1）；
   - 紧凑 `mmap` 元数据压缩与短期 `read` 窗口权衡（M3 / 原 K2）；
-  - **KSM 收敛时间剖面**：绘制 `t = 0..120 s` 内 IDAX 与 `OBD+KSM (default / aggressive)` 的宿主机物理内存随时间变化曲线 + KSM 后台线程 CPU 曲线，用一张图终结“KSM 替代论”。
-- **Exp-5c 多分支性能隔离评估（M6，借鉴 AgileLog）**：
-  - 8 并发子沙箱中引入 1–2 个高强度写/编译“噪点兄弟”，测量其余正常兄弟沙箱的工具延迟 CDF（$p_{50}/p_{99}$），验证页级写时私有化与只读共享页无写锁争用，对兄弟尾延迟干扰极小（同时如实分析首次冷读时的宿主机 `filemap` 锁特征）。
-- **Exp-5d 关键参数敏感性分析（M5，借鉴 RASK）**：
-  - 逐项扫描并绘制敏感性曲线，证明默认配置落在稳健甜点区（非过度调参）：
-    - `IDAX_SHORT_READ_MAX`：`64 KiB / 256 KiB / 512 KiB (default) / 2 MiB / ∞`（内存元数据 vs 拷贝 CPU 权衡）；
-    - `IDAX_COMPACT_MIN_LIVENESS`：`0.15 / 0.30 (default) / 0.50 / 0.70`（写放大 vs 磁盘收敛速度）；
-    - `IDAX_COMPACT_MAX_SOURCES`：`4 / 8 / 16 / 24 (default) / 64`（合并频率 vs 槽位占用）；
-    - `IDAX_RESTORE_PREFAULT_BYTES`：`0 / 64 KiB / 128 KiB (default) / 1 MiB / 16 MiB`（fork 延迟 vs 首访缺页）。
-- **核心展示**：**Fig 6**（消融瀑布图/堆叠图）、**Fig 7**（KSM 随时间收敛曲线 + 兄弟性能隔离 CDF）、**Fig 8**（4 子图参数敏感性扫描）。
+  - **KSM 收敛时间剖面**：绘制 `t = 0..120 s` 内 IDAX 与 `B2c OBD+KSM (default / aggressive)` 的宿主机物理内存与 `ksmd` CPU 曲线。
+- **Exp-4c 多分支性能隔离评估（M6，借鉴 AgileLog）**：
+  - 8 并发子沙箱中引入 1–2 个高强度写/编译“噪点兄弟”，测量其余正常兄弟沙箱的工具延迟 CDF（$p_{50}/p_{99}$）。
+- **Exp-4d 关键参数敏感性分析（M5，借鉴 RASK）**：
+  - 逐项扫描 `IDAX_SHORT_READ_MAX`、`IDAX_COMPACT_MIN_LIVENESS`、`IDAX_COMPACT_MAX_SOURCES`、`IDAX_RESTORE_PREFAULT_BYTES`，证明默认阈值处于宽广稳健甜点区。
+- **核心展示**：**Fig 6**（逐步消融图）、**Fig 7**（KSM 时间收敛曲线 + 兄弟性能隔离 CDF）、**Fig 8**（4 子图参数敏感性扫描）。
 
-### §E.6 正确性、崩溃一致性与跨 VMM 通用性（EQ6：是否零妥协且不绑定特定 VMM？）
-- **Exp-6a 正确性、共享铁证与故障注入（汇总已有强证据并覆盖新任务）**：
-  - 逐页 `offset → GPA → HVA → Host PFN` 四元组全链路铁证；
-  - 写隔离与真实 `vmsplice` GUP pin 保守保留（C1–C3）；
-  - 静止态三条件显式 `ZERO` 拦截高并发匿名页复用竞态（P3）；
-  - 10 处提交中断边界崩溃恢复 + KASAN/KCSAN 零告警 + 全任务输出逐字节一致 + 销毁零残留。
-- **Exp-6b 跨 VMM 通用性验证（QEMU/KVM `idaxfs` vs Firecracker `IDAX_sandbox`）**：
-  - 用紧凑表格总结独立 `idaxfs` 18 场景矩阵（QEMU 8.2.2，PFN −11%–43%、文件缓存 −51%–80%、restore −14%–36%），证明 IncrementalDAX 是通用的内核/存储/虚拟化协同抽象，不依赖 Firecracker 私有特性。
+### §E.5 正确性、崩溃一致性、跨 VMM 通用性与真连 LLM 核验（EQ5，原 E.6 + Live-LLM）
+- **Exp-5a 正确性、共享铁证与故障注入**：逐页 `offset → GPA → HVA → Host PFN` 四元组铁证、写隔离与真实 `vmsplice` GUP pin（C1–C3）、静止态三条件显式 `ZERO` 拦截并发复用竞态（P3）、10 处提交中断边界崩溃恢复 + KASAN/KCSAN 零告警 + 逐字节一致与零残留。
+- **Exp-5b 跨 VMM 通用性验证（QEMU/KVM `idaxfs` vs Firecracker `IDAX_sandbox`）**：汇总独立 `idaxfs` 18 场景矩阵（QEMU 8.2.2，PFN −11%–43%、文件缓存 −51%–80%、restore −14%–36%），证明机制不绑定特定 VMM。
+- **Exp-5c 真连 LLM 小规模在线核验（Live-LLM Sanity Check）**：选取 1–2 个任务真实接入 DeepSeek / 本地 vLLM 跑 1 组 8 并发实时 GRPO/MCTS，验证离线确定性回放与真实在线运行的内存收益及快照开销占比高度一致。
 
 ---
 
@@ -276,55 +277,52 @@ flowchart TB
 
 | 图/表编号 | 对应实验 | 呈现形式 | 一句话核心论点（Takeaway） |
 | :---: | :---: | :--- | :--- |
-| **Table 1** | §E.0 | Workload & Rollout 规格总表 | 展示 8+3 真实跨领域任务与 5 类真实 Rollout 的规模、工作集与增量写比例 |
-| **Fig 1** | Exp-1 | 8 任务分组柱状图（内存） | 跨 4 类生态，IDAX 稳定大幅削减总 PFN 与文件缓存，且在运行期增量任务上大幅领先 Static-DAX |
-| **Fig 2** | Exp-1 | 8 任务时延与开销拆解图 | IDAX 保持工具延迟持平、显著加速快照与晚期分叉，避免 DAMON 冷读雪崩与 KSM CPU 税 |
-| **Fig 3** | Exp-2 | 5 种 Rollout 模式热力/对比图 | 随着分叉深度与增量层增加（Cold GRPO → Setup GRPO → BPO → TVCache → MCTS），IDAX 相对所有基线优势持续扩大 |
-| **Fig 4** | Exp-3 | 扩展性曲线 + 吞吐/尾延迟帕累托图 | 在固定物理内存墙与真实 Think-Time 下，IDAX 显著提升单机 OOM-free 并发密度与 RL Rollout 吞吐 |
-| **Fig 5** | Exp-4 | 多代收敛曲线 + 选择性合并对比 | 真实 MCTS 与 12/300 代链下 native 空间与正文 PFN 水平收敛，且避免传统全后缀合并的共享撕裂与 1,427× 写放大 |
-| **Fig 6** | Exp-5a | 逐步消融拆解图 | 精准拆解原位封层、交接+显式 ZERO、双窗口、选择性合并与进程内 Rust Broker 的独立贡献 |
-| **Fig 7** | Exp-5b/c | KSM 时间收敛曲线 + 隔离 CDF | 实证 KSM 在短生命周期 rollout 来不及收敛且耗 CPU；IDAX 具备强兄弟性能隔离 |
-| **Fig 8** | Exp-5d | 4 参数敏感性扫描子图 | 证明 IDAX 默认阈值处于宽广稳健区间，无须针对单任务精细调参 |
-| **Table 2** | Exp-6 | 正确性、故障注入与跨 VMM 摘要表 | 覆盖逐页 PFN 铁证、GUP pin、10 崩溃边界与 QEMU/Firecracker 双平台验证 |
+| **Table 1** | §E.0 | Workload & 公开轨迹 Provenance 总表 | 展示 8+3 跨领域真实任务、公开轨迹库来源与 5 类真实 Rollout 规格 |
+| **Fig 1** | Exp-1a | 8 任务分组柱状图（内存 + Docker 虚线锚点） | 跨 4 类生态，IDAX 相对所有强隔离外部基线大幅省内存并逼近容器下界，在增量任务上大幅领先 TrEnv-X / Static-DAX |
+| **Fig 2** | Exp-1a | 8 任务时延与宿主机 CPU 拆解图 | IDAX 保持工具延迟持平、加速快照与晚期分叉，避免 DAMON 冷读雪崩、KSM CPU 税与 VirtioFS 小文件 RPC 开销 |
+| **Fig 3** | Exp-1b | 2 锚点任务 × 4 Rollout 切片对比图 | 控制任务变量，直观展示从 Cold GRPO 到 Setup-Prefix / BPO / TVCache / MCTS 增量共享优势的持续扩大 |
+| **Fig 4** | Exp-2 | 并发扩展曲线 + 内存墙吞吐/尾延迟帕累托图 | 在公开到达 Trace 与真实 Think-Time 下，IDAX 显著提升单机 OOM-free 并发密度与 RL Rollout 吞吐 |
+| **Fig 5** | Exp-3 | 多代收敛曲线 + 选择性合并对比 | 真实 MCTS/Caffe 与 12/300 代链下 native 空间与正文 PFN 水平收敛，且避免全后缀合并的共享撕裂与 1,427× 写放大 |
+| **Fig 6** | Exp-4a | 逐步消融拆解图（含 A1/A2/A3） | 精准拆解原位封层、交接+显式 ZERO、双窗口、选择性合并与进程内 Rust Broker 的独立净贡献 |
+| **Fig 7** | Exp-4b/c | KSM 时间收敛曲线 + 隔离 CDF | 实证 KSM 在短生命周期 rollout 来不及收敛且耗 CPU；IDAX 具备强兄弟性能隔离 |
+| **Fig 8** | Exp-4d | 4 参数敏感性扫描子图 | 证明 IDAX 默认阈值处于宽广稳健区间，无须针对单任务精细调参 |
+| **Table 2** | Exp-5 | 正确性、跨 VMM 与 Live-LLM 核验摘要表 | 汇总逐页 PFN 铁证、GUP pin、10 崩溃边界、QEMU/Firecracker 通用性与真连 LLM 一致性核验 |
 
 ---
 
 ## 7. 分阶段工程落地路线图
 
-为保证研发节奏可控、尽早产出关键数据，建议按以下四个阶段基于现有 [`IDAX_sandbox/scripts/paper_eval/`](../../IDAX_sandbox/scripts/paper_eval/) 与 [`benchmark.py`](../../IDAX_sandbox/scripts/benchmark.py) 渐进实施：
+为保证研发节奏可控、尽早产出关键数据，建议按以下四个阶段结合初版任务整合计划（Git `e3e75654`） 与现有 [`IDAX_sandbox/scripts/paper_eval/`](../../IDAX_sandbox/scripts/paper_eval/) 渐进实施：
 
-### Phase 1（P0，最优先）：扩充关键 Workload 与补齐三大高危 Baseline
-1. **接入 4 个高区分度新任务**（优先按 [`workload.md`](./workload.md) 的 P0/优先级 1–3 与 Issue #281 推进）：
-   - `large-scale-text-editing`（大单文件）、`reshard-c4-data`（万文件分片）、`apache__logging-log4j2`（运行期 JDK/Maven）、`hf-model-inference`（运行期 `mmap` 模型权重）+ `train-fasttext`（高缓存工作集）；
-   - 每个任务先跑完 §3.4 的离线固化与单机 Profiling 门禁；
-2. **在 `IDAX_sandbox` 中实现 3 个关键新 Baseline 开关**：
-   - `B4 Static-DAX`：在现有 IDAX 上增加配置开关 `IDAX_INCREMENTAL_SEAL=off`（仅保留 base slot 0 共享，运行期写层不封层不交接）；
-   - `B3 OBD+KSM`：在 `benchmark.py` 新增 `--ksm=default|aggressive`，并确保采集宿主机 `ksmd` 进程 CPU 与内存随时间采样；
-   - `B2b OBD+DAMON`：启用 AgentENV 原生 DAMON reclaim + balloon 模式，核验统一宿主机 CPU 与页缺页计数。
+### Phase 1（P0，最优先）：整合真实多轨迹 Workload 库与补齐外部强 Baseline
+1. **按初版任务整合计划整合全部 18 项任务至 `evaluation/workloads/`**（先保质完成 3 项已测任务迁移 + Tier 1 核心 6 项，全部从公开多轨迹库真实采样、严禁编造分支树）；
+2. **补齐核心外部 Baseline 与消融开关**：
+   - 外部系统：**`B3 VirtioFS-DAX + OverlayFS`**（基于 `idaxfs/` QEMU 8.2.2 + `virtiofsd`）、**`B4 TrEnv-X`**（接入增量对比）、**`B1 Vanilla Firecracker Snapshot`** 与 **`R1 Docker+OverlayFS` 内存锚点**；
+   - 同栈变体与消融：**`B2b OBD+DAMON`**、**`B2c OBD+KSM`** 与 **`A1 Static-DAX` (`IDAX_INCREMENTAL_SEAL=off`)**。
 
-### Phase 2（P0/P1）：升级通用 DAG/Tree Rollout Engine 与 Think-Time 注入器
-1. **将 [`common.py`](../../IDAX_sandbox/scripts/paper_eval/common.py) 的硬编码两段图抽象为通用 `RolloutEngine`**：
-   - 支持任意任务 DAG/Tree 描述文件，统一驱动 **Mode 1a/1b (GRPO)**、**Mode 2 (BPO/Tree-GRPO)**、**Mode 3 (Online TVCache + LRU 驱逐)**、**Mode 4 (MCTS/Beam Search)**；
-   - 支持分支异步完成即销毁（避免人为拖长已完成分支驻留期）；
-2. **内置确定性 `ThinkTimeInjector`**：支持按固定种子从经验分布注入步间等待时间，并精确记录“有效工具执行时间”与“Think Time”分离账本。
+### Phase 2（P0/P1）：升级通用 DAG/Tree Rollout Engine、公开到达 Trace 与 Think-Time 注入器
+1. **统一 `RolloutEngine` 读取 `evaluation/workloads/<task_id>/topologies/`**：驱动 **Mode 1a/1b (GRPO)**、**Mode 2 (BPO)**、**Mode 3 (Online TVCache + LRU 驱逐)**、**Mode 4 (MCTS/Beam Search)**，支持分支异步完成即销毁；
+2. **接入公开生产到达 Trace（Azure/BurstGPT）与 Token 驱动 `ThinkTimeInjector`**：精确记录“有效工具执行时间”与“Think Time”分离账本。
 
 ### Phase 3（P1）：单机饱和密度压测（Bare-Metal / 内存墙）与真实多代 MCTS
-1. 在物理机直测（或大内存宿主 + cgroup 固定内存墙 `32/64 GiB`）上完成 **Exp-3 并发扩展与多任务混部饱和吞吐实验**（Mode 5）；
-2. 在真实 `caffe-cifar-10` 与真实任务 MCTS 上完成 **Exp-4a 真实多代演化**，并透明拆分 native 文件层收敛与增量 RAM 祖先链（与 [`04-tradeoffs-and-limitations.md`](../design/04-tradeoffs-and-limitations.md) 保持口径一致）。
+1. 在物理机直测（或大内存宿主 + cgroup 固定内存墙 `32/64 GiB`）上完成 **Exp-2 并发扩展与多任务混部饱和吞吐实验**（Mode 5 + Think-Time 扫描）；
+2. 在真实 `caffe-cifar-10` 与真实任务 MCTS 上完成 **Exp-3a 真实多代演化**，并透明拆分 native 文件层收敛与增量 RAM 祖先链。
 
-### Phase 4（P1/P2）：微基准、敏感性扫描与论文图表自动化
-1. 完成 **Exp-5** 的 4 项参数敏感性扫描（`short_read`、`min_liveness`、`max_sources`、`prefault_budget`）、兄弟性能隔离实验（M6）与 KSM 时间收敛剖面；
-2. 将所有主实验补齐至 **3–5 轮交替反序**，统一由脚本导出全部 CSV 与矢量图，并执行 100% 覆盖核验清单。
+### Phase 4（P1/P2）：微基准、敏感性扫描、Live-LLM 核验与图表自动化
+1. 完成 **Exp-4** 的逐步消融（A1/A2/A3）、4 项参数敏感性扫描、兄弟性能隔离（M6）与 KSM 时间收敛剖面；
+2. 完成 **Exp-5c** 1–2 个任务的真连 LLM 在线 Sanity Check，并将所有主实验补齐至 **3–5 轮交替反序**，脚本化导出全部 CSV 与矢量图。
 
 ---
 
 ## 8. 审稿防踩坑清单（Fairness & Anti-Pitfall Checklist）
 
-在执行与撰写 Evaluation 时，务必逐条自查以下 6 个高频审稿雷区：
+在执行与撰写 Evaluation 时，务必逐条自查以下 8 个高频审稿雷区：
 
-- [ ] **绝不只报 Guest Tool CPU 而漏报宿主机总 CPU**：必须同时记录 VMM、Storage Backend、Broker、KSM (`ksmd`)、DAMON (`kdamond`) 的全部宿主机 CPU 消耗，确保 CPU 账本完整闭环。
-- [ ] **绝不把“静态基础层共享的收益”与“增量封层共享的收益”混为一谈**：必须通过 **IDAX vs B4 Static-DAX** 在运行期新增热点（JDK / 模型权重 / 数据集 / 构建产物）的任务上单独标定增量层的净贡献。
-- [ ] **绝不在零 Think Time 下宣称击败 KSM / DAMON**：KSM 与 DAMON 的对比必须在**包含真实 Think-Time 的场景**中实测，并同时展示不同扫描/回收激进度下的“内存–延迟–CPU”三元权衡。
+- [ ] **绝不只与自身变体或单一系统对比**：主对比必须包含独立外部强相关系统（`VirtioFS-DAX`、`TrEnv-X`、`Vanilla Firecracker`）与 `Docker+OverlayFS` 内存下界锚点；`Static-DAX`/`RAM-CoW-Only`/`Full-Suffix` 明确归入消融（§E.4）。
+- [ ] **绝不手工编造或脚本伪造 Rollout 分支树**：分支树与公共前缀必须从同一任务的公开真实多轨迹库抽取并完整留存 `provenance.json`；公开库仅存单条轨迹的任务必须透明标注，严禁伪造多分支。
+- [ ] **绝不只报 Guest Tool CPU 而漏报宿主机总 CPU**：必须同时记录 VMM、Storage Backend、Broker、`virtiofsd`、KSM (`ksmd`)、DAMON (`kdamond`) 的全部宿主机 CPU 消耗。
+- [ ] **绝不把“静态基础层共享的收益”与“增量封层共享的收益”混为一谈**：必须通过 **IDAX vs B4 TrEnv-X / A1 Static-DAX** 在运行期新增热点（JDK / 模型权重 / 数据集 / 构建产物）的任务上单独标定增量层的净贡献。
+- [ ] **绝不在零 Think Time 下宣称击败 KSM / DAMON**：KSM 与 DAMON 的对比必须在**包含真实 Think-Time（及 0s / 3-5s / 10-20s 扫描）的场景**中实测。
 - [ ] **绝不虚构饱和密度或线性外推**：饱和密度（最大并发沙箱数）必须通过真实触顶固定内存墙实测得出，不凭 `N=7` 内存比线性外推 `N=64`。
 - [ ] **绝不混淆 native 文件层收敛与 RAM 快照祖先链**：多代演化实验中继续保持诚实双账本（native 磁盘/正文 PFN 彻底水平收敛，RAM 祖先链增长单独拆列并在 Limitations 中坦诚说明）。
-- [ ] **绝不跨安全隔离模型做不公平比较**：明确将 DeltaBox 等容器/CRIU 方案定位在 Related Work 定性讨论，主实验严格守住 MicroVM 硬件虚拟化同隔离边界。
+- [ ] **绝不跨安全隔离模型做不公平胜负比较**：`Docker+OverlayFS` 与 `gVisor` 明确标注为跨隔离参照锚点，DeltaBox 归入 Related Work 定性讨论。

@@ -63,26 +63,6 @@ python3 -B -m unittest discover -s tests -p 'test_*.py'
 
 Guest 与 Host 的版本、镜像、SHA256、配置来源、实际 VM 冒烟证据、A.3 操作历史、物理机 A.4 验收及 A.5 长期默认切换见 [KERNEL_BUILD_STATUS.md](KERNEL_BUILD_STATUS.md)。Guest 的独立配置在外层仓库 `IDAX_sandbox/config/guest-asb.config`，原 Guest 配置和构建目录未覆盖。
 
-## 管理员待执行的远端清单
+## 原独立仓库的远端状态
 
-本次仅做本地提交与本地归档 tag。以下命令均未执行；先检查本地主干验收，再由管理员决定是否推送：
-
-```bash
-cd /home/shao/IncrementalDAX/evaluation/AgentSandboxBench
-git push origin main
-git push origin \
-  refs/tags/backup/pre-consolidation-main \
-  refs/tags/archive/research-log-202612 \
-  refs/tags/archive/feat-agentenv-five-workloads-20261209 \
-  refs/tags/archive/analysis-seven-sandbox-sampling-20261209
-
-# 可选：仅在上述历史已远端归档且确认不再需要分支名时，由管理员执行。
-# git push origin --delete \
-#   feat/agentenv-five-workloads \
-#   analysis/seven-sandbox-sampling \
-#   codex/trenv-task-cgroup \
-#   feature/trenvx-file-physical-memory \
-#   archive/research-log-202612
-```
-
-不使用 `push --force`。物理机安装、重启、A.4 验收与 A.5 长期默认切换已完成；当前及默认内核为 `6.19.9-idax-asb-host`，旧 `6.19.9+` 保留供手动回退。
+验收时仅有本地提交和归档标签，未推送或删除远端分支。并入 IncrementalDAX 后，`evaluation/AgentSandboxBench/` 成为普通子目录，原远端操作清单已失效。导入前的 HEAD 和保护标签见[来源记录](PROVENANCE.md)。

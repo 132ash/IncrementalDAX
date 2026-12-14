@@ -10,8 +10,8 @@
     "Shell"
   ],
   "image": {
-    "reference": "docker.io/alexgshaw/hf-model-inference@sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
-    "digest": "sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+    "reference": "localhost:15000/pilot/hf-model-inference@sha256:7c68ab663bba69da11227d1fd337537dc3cd7766503aaeeadde10ca7515483b3",
+    "digest": "sha256:7c68ab663bba69da11227d1fd337537dc3cd7766503aaeeadde10ca7515483b3",
     "digest_type": "manifest"
   },
   "resources": {
@@ -53,18 +53,33 @@
     "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
     "branch_type": "setup_prefix_grpo",
     "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
-    "historical_sha256": "5f77d72832d2bfda6fd9bf112abc43ead6915013f6e3e4fb7c71e7659a0b487f"
+    "historical_sha256": "5f77d72832d2bfda6fd9bf112abc43ead6915013f6e3e4fb7c71e7659a0b487f",
+    "historical_image": {
+      "reference": "docker.io/alexgshaw/hf-model-inference@sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+      "digest": "sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+      "digest_type": "manifest"
+    }
   },
   "execution": {
     "architecture": "linux/amd64",
     "network": "offline",
     "cwd": "/app",
     "bootstrap": [
-      "chmod 0444 /opt/asb-input/config.json /opt/asb-input/model.safetensors /opt/asb-input/tokenizer_config.json /opt/asb-input/vocab.txt",
+      "for cmd in curl free pgrep pkill ps ss; do \"$cmd\" --version >/dev/null || exit 1; done",
+      "test \"$(stat -c %a:%s /opt/asb-input/config.json)\" = \"444:629\" && test \"$(stat -c %a:%s /opt/asb-input/model.safetensors)\" = \"444:267832558\" && test \"$(stat -c %a:%s /opt/asb-input/tokenizer_config.json)\" = \"444:48\" && test \"$(stat -c %a:%s /opt/asb-input/vocab.txt)\" = \"444:231508\"",
       "test ! -e /app/model_cache/sentiment_model && python3 -c 'from importlib.metadata import version; assert version(\"torch\").split(\"+\")[0]==\"2.7.1\" and version(\"transformers\")==\"4.56.0\" and version(\"flask\")==\"3.1.1\"'"
     ],
     "prompt_ref": "prompt.json",
-    "uploads": [
+    "uploads": [],
+    "requires": [],
+    "setup_probe": "cd /app/model_cache/sentiment_model && test -s config.json && test -s tokenizer_config.json && test -s vocab.txt && test \"$(stat -c %s model.safetensors)\" = 267832558 && ! grep -lF /app/model_cache/sentiment_model/model.safetensors /proc/[0-9]*/maps 2>/dev/null",
+    "stage_probe": "test -s /app/model_cache/sentiment_model/config.json && test -s /app/model_cache/sentiment_model/model.safetensors",
+    "prompt_sha256": "29151c5b2306f522f38fa905de3d34566865829355e5ca0895f4fca04d51dcc1",
+    "env": {
+      "HF_HUB_OFFLINE": "1",
+      "TRANSFORMERS_OFFLINE": "1"
+    },
+    "static_inputs": [
       {
         "cache_key": "models/distilbert/714eb0fa89d2f80546fda750413ed43d93601a13/config.json",
         "sha256": "582122c8f414793d131e10022ce9ba04e3811a9da6389137ee2f18665b4f4d15",
@@ -89,14 +104,6 @@
         "bytes": 231508,
         "destination": "/opt/asb-input/vocab.txt"
       }
-    ],
-    "requires": [],
-    "setup_probe": "cd /app/model_cache/sentiment_model && test -s config.json && test -s tokenizer_config.json && test \"$(stat -c %s model.safetensors)\" = 267832558 && ! grep -lF /app/model_cache/sentiment_model/model.safetensors /proc/[0-9]*/maps 2>/dev/null",
-    "stage_probe": "test -s /app/model_cache/sentiment_model/config.json && test -s /app/model_cache/sentiment_model/model.safetensors",
-    "prompt_sha256": "29151c5b2306f522f38fa905de3d34566865829355e5ca0895f4fca04d51dcc1",
-    "env": {
-      "HF_HUB_OFFLINE": "1",
-      "TRANSFORMERS_OFFLINE": "1"
-    }
+    ]
   }
 }

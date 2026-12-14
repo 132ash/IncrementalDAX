@@ -123,6 +123,39 @@ class V2Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([result["completed_rollouts"], result["expected_rollouts"]], [1, 2])
         self.assertFalse(backend.live or backend.checkpoints)
 
+    async def test_fixed_model_actions_survive_parent_output_changes(self):
+        meta = dict(self.meta, source="live_llm", build_id="upstream")
+        first = next(e for e in self.events if e["kind"] == "TOOL")
+        first["payload"]["expected"]["exit_code"] = 1
+        for exit_code in (1, 0):
+            backend = Backend()
+            execute = backend.exec
+
+            async def changed(sid, step):
+                res = await execute(sid, step)
+                if step["command"] == first["payload"]["command"]:
+                    res.update(stdout="changed pid and time", exit_code=exit_code)
+                return res
+
+            backend.exec = changed
+            result = await Replay(backend, (meta, self.events), clock=Clock()).run({})
+            self.assertEqual(result["status"], "PASS" if exit_code == 1 else "FAIL")
+            self.assertFalse(result["strict_equivalent"])
+            self.assertEqual(result["different_tool_ids"], [first["event_id"]])
+            self.assertEqual((result["returned_tools"], result["planned_tools"]), (3, 3))
+            self.assertEqual((result["verified_rollouts"], result["successful_rollouts"]), (2, 2))
+            self.assertEqual(result["timing"]["wait_requested_ns"], 17 * NS)
+            self.assertFalse(backend.live or backend.checkpoints)
+
+    async def test_missing_verifier_does_not_count_as_verified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            campaign = load_campaign(record_cold(tmp))
+            result = await Replay(Backend(), campaign, verify=True).run({})
+            self.assertEqual(result["status"], "FAIL")
+            self.assertEqual(result["completed_rollouts"], 2)
+            self.assertEqual(len(result["unverified_branches"]), 2)
+            self.assertEqual(result["verified_rollouts"], 0)
+
     async def test_cancel_during_tool_releases(self):
         backend, started = Backend(), asyncio.Event()
         original = backend.exec
@@ -140,13 +173,46 @@ class V2Tests(unittest.IsolatedAsyncioTestCase):
             await task
         self.assertFalse(backend.live or backend.checkpoints)
 
+    async def test_failed_retire_stops_waiting_allocations_without_wall_deadline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            meta, events = load_campaign(record_cold(tmp))
+        meta["budgets"].update(max_live_vms=1, wall_seconds=None)
+
+        class FailingMonitor:
+            async def milestone(self, label, **kwargs):
+                if label == "before_final_retire":
+                    raise RuntimeError("monitor failed")
+
+        for fault in ("monitor", "delete"):
+            with self.subTest(fault=fault):
+                backend = Backend()
+                deleted = []
+                original = backend.delete
+
+                async def delete(sid):
+                    deleted.append(sid)
+                    if fault == "delete" and len(deleted) == 1:
+                        raise RuntimeError("delete failed")
+                    await original(sid)
+
+                backend.delete = delete
+                monitor = FailingMonitor() if fault == "monitor" else None
+                replay = Replay(backend, (meta, events), wait="zero", monitor=monitor)
+                with self.assertRaisesRegex(RuntimeError, fault + " failed"):
+                    await asyncio.wait_for(replay.run({}), 2)
+                self.assertEqual(backend.counter, 1)
+                self.assertFalse(backend.live)
+                self.assertEqual(deleted, [1, 1] if fault == "delete" else [1])
+                self.assertIn(("RETIRE", "ERROR"), [(r["kind"], r["status"])
+                                                     for r in replay.failure_diagnostics()["interrupted"]])
+
     async def test_roundtrip_and_online_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = record_cold(tmp)
             campaign = load_campaign(path)
             self.assertEqual(campaign[1][3]["payload"]["command"], "  cd /tmp\n")
             backend = Backend()
-            result = await Replay(backend, campaign, cache=True).run({})
+            result = await Replay(backend, campaign, cache=True, verify=False).run({})
             self.assertEqual(result["status"], "PASS", result["first_difference"])
             self.assertEqual(result["completed_rollouts"], 2)
             self.assertEqual(result["cache"]["hits"], 1)
@@ -157,7 +223,7 @@ class V2Tests(unittest.IsolatedAsyncioTestCase):
             receipt = Path(tmp) / "result.json"
             receipt.write_text(json.dumps(dict(result, service_cleanup=dict(verified=True))))
             decisions = load_control(receipt, *campaign)
-            replay = await Replay(Backend(), campaign, cache=True, control=decisions).run({})
+            replay = await Replay(Backend(), campaign, cache=True, control=decisions, verify=False).run({})
             self.assertEqual(replay["status"], "PASS", replay["first_difference"])
             self.assertEqual(replay["cache"]["restores"], 1)
             self.assertTrue(replay["cache_control_id"])
@@ -255,8 +321,9 @@ class V2Tests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "switches"):
                 validate_sampling_target(meta, changed, reference=True)
         for key in ("build_id", "tools_version"):
+            validate_sampling_target(meta, dict(target, **{key: "other"}), reference=False)
             with self.assertRaises(ValueError):
-                validate_sampling_target(meta, dict(target, **{key: "other"}), reference=False)
+                validate_sampling_target(meta, dict(target, **{key: "other"}), reference=True)
 
     def test_milestones_by_branch(self):
         policy = MonitorPolicy(calibrate=lambda label: {})

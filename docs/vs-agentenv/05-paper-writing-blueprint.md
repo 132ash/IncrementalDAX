@@ -1,5 +1,7 @@
 # 05. 论文写作映射蓝图与全量实验证据索引
 
+> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
+
 > **本章定位**：把前面 4 章的技术对比直接“翻译”成一份**顶会系统论文（FAST / OSDI / SOSP）的逐节写作提纲**，附带**审稿人高频灵魂拷问应答库**与**全量实验证据一查即用总表**，让每一段论点都有精确源码和实测数字支撑。
 
 ---
@@ -44,11 +46,11 @@
 | **主要 2** | 短期 `read` + 1 GiB 紧凑 `mmap` 窗口 | K2 (7 VM 分散读) | 每 VM 元数据 `40 → 0.5 MiB`（7 VM `280 → 3.5 MiB`，**−98.75%**）；总 PFN **−13.97%**；区间 CPU **−37.45%** | [07-evaluation-results.md](../design/07-evaluation-results.md) |
 | **主要 3** | 活跃游标枚举交接 | K1 (10k 历史+100 新) | 查询 `36.75 → 1.90 ms`（**19.3×**）；总 checkpoint `139.15 → 53.43 ms`（**−61.6%**） | [07-evaluation-results.md](../design/07-evaluation-results.md) |
 | **主要 3** | 静止态三条件显式 `ZERO` RAM | E4 消融 + P3 压测 | RAM 增量 **−71.7%**、save **−68.6%**、fork 就绪 **−45.6%**、恢复 PFN **−56.9%**；P3 精准拦下 **5,440–6,048** 复用页零丢失 | [07-evaluation-results.md](../design/07-evaluation-results.md) |
-| **主要 4** | DAX 感知选择性合并 + `native_drain` + `NativeBlockGC` | F2 / F3 / F4 + C1–C3 | 12 代 native 磁盘 **−83.0%**（`386.3→65.7 MiB`）、正文 PFN **−77.9%**（`205.5→45.5 MiB`）；比全后缀热页重复 **0 vs 64 MiB**、拷贝 **0.09 vs 128.46 MiB（1,427× 少）**、耗时 **13.1 vs 249.6 ms（19.1× 快）**；300 代峰值仅 **23** 来源；GC 单步 `0.61 ms` | [fork_compact report](../../IDAX_sandbox/improvements/fork_compact/experiment/report.md) |
+| **主要 4** | DAX 感知选择性合并 + `native_drain` + `NativeBlockGC` | F2 / F3 / F4 + C1–C3 | 12 代 native 磁盘 **−83.0%**（`386.3→65.7 MiB`）、正文 PFN **−77.9%**（`205.5→45.5 MiB`）；比全后缀热页重复 **0 vs 64 MiB**、拷贝 **0.09 vs 128.46 MiB（1,427× 少）**、耗时 **13.1 vs 249.6 ms（19.1× 快）**；300 代峰值仅 **23** 来源；GC 单步 `0.61 ms` | [历史实验详表](../design/07-evaluation-results.md) |
 | **次要 1** | 分阶段 EPT 预填（R2/R3 + M1.5 `128 KiB`） | Round 3 + M1.5 | 交接 `98.1 → 26.4 ms`（**−73.1%**）；Firecracker `child_load_window` `258 → 8.7–11.2 ms`；消灭 `1.38 s` 长尾 | [03-core-mechanisms.md](../design/03-core-mechanisms.md#L173-L195) |
-| **次要 2** | VSOCK 缓冲批写 + 来源批准备 | `fork_compact` Phase 1 & 密度对照 | 1,024 行写 `26,632 → 1` 次 syscall（Xarray handoff `255.3 → 28.5 ms`）；4k 小文件 RPC `4,104 → 9` 次、fork 提速 **18.48%** | [fork_compact report](../../IDAX_sandbox/improvements/fork_compact/experiment/report.md) |
-| **次要 3&4** | 进程内 Rust Broker + 合并启动 + 共享截止时间 VSOCK 重连 | `rust_broker` B1 / B2 / B1-vsock | `broker` 内部启动 `136–160 → 29–36 ms`；消灭 `181 ms` 重连悬崖；四组 `early fork` 均快于 Python（**−4.3%～−16.4%**） | [rust_broker report](../../IDAX_sandbox/improvements/rust_broker/experiment/report.md) |
-| **端到端** | Firecracker 三仓库最新全栈实测（4 并发 7 分支） | B1-vsock (24 次回放) | **总 PFN −17.9%～−35.7%**，**文件缓存 −46.1%～−67.8%**，**start −8.1%～−19.1%**，**snapshot −20.1%～−47.7%**，Xarray `early` **−0.04% / −1.37%**、Xarray/Sphinx `late` **−29.4% / −1.1%**，独立 `late` **−18.8%**，工具 CPU **−0.6%～+1.5%** | [rust_broker report](../../IDAX_sandbox/improvements/rust_broker/experiment/report.md) |
+| **次要 2** | VSOCK 缓冲批写 + 来源批准备 | `fork_compact` Phase 1 & 密度对照 | 1,024 行写 `26,632 → 1` 次 syscall（Xarray handoff `255.3 → 28.5 ms`）；4k 小文件 RPC `4,104 → 9` 次、fork 提速 **18.48%** | [历史实验详表](../design/07-evaluation-results.md) |
+| **次要 3&4** | 进程内 Rust Broker + 合并启动 + 共享截止时间 VSOCK 重连 | `rust_broker` B1 / B2 / B1-vsock | `broker` 内部启动 `136–160 → 29–36 ms`；消灭 `181 ms` 重连悬崖；四组 `early fork` 均快于 Python（**−4.3%～−16.4%**） | [历史实验详表](../design/07-evaluation-results.md) |
+| **端到端** | Firecracker 三仓库同栈实测（4 并发 7 分支） | B1-vsock (24 次回放) | **总 PFN −17.9%～−35.7%**，**文件缓存 −46.1%～−67.8%**，**start −8.1%～−19.1%**，**snapshot −20.1%～−47.7%**，Xarray `early` **−0.04% / −1.37%**、Xarray/Sphinx `late` **−29.4% / −1.1%**，独立 `late` **−18.8%**，工具 CPU **−0.6%～+1.5%** | [历史实验详表](../design/07-evaluation-results.md) |
 | **扩展性** | 并发度扩展 + 独立跨平台原型验证 | E2 (`N=1/4/7`) + `idaxfs` 18 场景 | 7 并发文件缓存节省最高 **−72.7%**、边际内存降 **28.7%–32.9%**；独立 QEMU 原型总 PFN 降 **11%–43%**、restore 快 **14%–36%** | [07-evaluation-results.md](../design/07-evaluation-results.md) |
 
 ---

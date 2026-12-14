@@ -61,13 +61,26 @@
     {
       "path": "evaluation/AgentSandboxBench/configs/external-c4-light.json",
       "sha256": "2c6fd8f9c24bc07959d21cd74d3670e7b0fc3f571efb21c978da3571a46b33b7"
+    },
+    {
+      "path": "evaluation/workloads/tools/prepare_hf_c4_images.py",
+      "sha256": "204caf2c030dcaf2d1602c6df78fd7137cff47a7fe0bb03dc2fd7f2c82f4907d"
+    },
+    {
+      "path": "evaluation/workloads/tools/hf_c4_tools.lock.json",
+      "sha256": "2bcb24e1b2bec73a4f288a7c24cc94647e1830e6a1ea1e384ba3ca59fc332d23"
     }
   ],
   "required_offline_assets": [],
   "image": {
-    "reference": "docker.io/alexgshaw/reshard-c4-data@sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
-    "digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "reference": "localhost:15000/pilot/reshard-c4-data@sha256:1dad534453ffa0239165947b64bf9eb78ae1ed7ffde7c15d7f3c9977fdfcc32f",
+    "digest": "sha256:1dad534453ffa0239165947b64bf9eb78ae1ed7ffde7c15d7f3c9977fdfcc32f",
     "digest_type": "manifest"
   },
-  "unresolved_offline_assets": []
+  "unresolved_offline_assets": [],
+  "image_recipe": {
+    "platform_manifest_digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+    "layer_digest": "sha256:89d000c4fe552d88fe45a405ee04556ebe93f69770ce3c607c39e89b6287d043",
+    "rebuild": "python3 evaluation/workloads/tools/prepare_hf_c4_images.py --fetch"
+  }
 }

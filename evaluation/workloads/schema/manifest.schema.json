@@ -310,6 +310,12 @@
             "type": "object"
           }
         },
+        "static_inputs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
         "requires": {
           "type": "array",
           "items": {

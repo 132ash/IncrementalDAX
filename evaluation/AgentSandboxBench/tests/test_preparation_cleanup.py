@@ -2,14 +2,61 @@
 import asyncio
 import errno
 import json
+import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[3]), str(Path(__file__).resolve().parents[1] / "scripts")]
 import evaluation_runtime as runtime
+
+
+class UblkCleanupTests(unittest.TestCase):
+    def test_diskseq_requires_matching_block_node_and_valid_sysfs_data(self):
+        node = SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=os.makedev(259, 7))
+        device = '/dev/ublkb7'
+        files = {Path('/sys/block/ublkb7/dev'): '259:7\n', Path('/sys/block/ublkb7/diskseq'): '42\n'}
+        with patch.object(Path, 'lstat', return_value=node), patch.object(Path, 'read_text', lambda path: files[path]):
+            self.assertEqual(runtime.ublk_diskseq(device), 42)
+            for value in ('0', '-1', 'garbage', '1_2', str(2**64)):
+                files[Path('/sys/block/ublkb7/diskseq')] = value
+                self.assertIsNone(runtime.ublk_diskseq(device))
+            files[Path('/sys/block/ublkb7/diskseq')] = '42'
+            node.st_rdev = os.makedev(259, 8)
+            self.assertIsNone(runtime.ublk_diskseq(device))
+            node.st_mode = stat.S_IFREG
+            self.assertIsNone(runtime.ublk_diskseq(device))
+        with patch.object(Path, 'lstat', return_value=SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=0)), \
+                patch.object(Path, 'read_text', side_effect=PermissionError):
+            self.assertIsNone(runtime.ublk_diskseq(device))
+
+    def test_reuse_requires_distinct_generation_for_every_owned_vm(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('sandbox_runtime_monitor.RuntimeMonitor'):
+            path = Path(tmp) / 'ublkb7'
+            path.write_text('untouched')
+            for owned, current, reused in (
+                ([7], 7, False), ([7], 8, True), ([7, 9], 7, False), ([7, 9], 9, False),
+                ([7, 9], 11, True), ([7, None], 11, False), ([None], 8, False), ([7], None, False),
+            ):
+                with self.subTest(owned=owned, current=current), tempfile.TemporaryDirectory() as output:
+                    backend = runtime.CommandBackend(SimpleNamespace(target=dict(idax_root=tmp)), Path(output))
+                    with patch.object(runtime, 'ublk_diskseq', side_effect=[*owned, current]):
+                        for sequence in owned:
+                            self.assertEqual(backend.remember_vm_device(str(path)), sequence)
+                        receipt = runtime.ublk_cleanup(backend)
+                    self.assertEqual(receipt['ublk'], [] if reused else [str(path)])
+                    evidence = dict(device=str(path), owned_diskseq=owned, current_diskseq=current)
+                    self.assertEqual(receipt['ublk_reused'], [evidence] if reused else [])
+                    self.assertEqual(path.read_text(), 'untouched')
+            # Metadata alone never proves that a live path has been reassigned.
+            with patch.object(runtime, 'ublk_diskseq') as probe:
+                receipt = runtime.ublk_cleanup(None, [str(path), str(path.with_name('gone'))])
+                self.assertEqual(receipt, dict(ublk=[str(path)], ublk_reused=[]))
+                probe.assert_not_called()
 
 
 class SessionCleanupTests(unittest.TestCase):
@@ -98,6 +145,40 @@ class SessionCleanupTests(unittest.TestCase):
 
 
 class PreparationFailureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_preparation_records_reuse_without_ignoring_an_owned_device(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            device = cache / 'ublkb7'
+            device.touch()
+            image = 'local/test@sha256:' + 'a'*64
+            workload = dict(spec=dict(image=dict(reference=image), task_id='test', memory_mib=1024))
+
+            def start(session):
+                session.output.mkdir()
+                session.short_path = session.output
+
+            backend = SimpleNamespace(shell=True, vm_evidence=[{}], remember_devices=Mock(),
+                                      owned_devices={str(device)}, owned_diskseq={str(device): {7}},
+                                      command=AsyncMock(return_value=dict(stdout='00000000-0000-4000-8000-000000000001')))
+            with (patch.object(runtime, 'cache_key', return_value=('key', dict(images=[image], conversion_env={}))),
+                  patch.object(runtime.ServiceSession, 'start', start),
+                  patch.object(runtime.ServiceSession, 'close', side_effect=lambda: dict(processes=[], errors=[])),
+                  patch.object(runtime, 'CommandBackend', return_value=backend),
+                  patch.object(runtime, 'owned_blocking', new_callable=AsyncMock),
+                  patch.object(runtime, 'audit_flush', return_value={}),
+                  patch.object(runtime, 'seal_cache', return_value=[]),
+                  patch.object(runtime, 'ublk_diskseq', side_effect=[7, 8])):
+                args = (dict(image_cache_root=cache), dict(name='test', storage_mode='overlaybd'), {}, [workload], cache)
+                with self.assertRaisesRegex(RuntimeError, 'cleanup incomplete'):
+                    await runtime.ensure_prepared_image_caches(*args)
+                self.assertFalse((cache / 'test/key.json').exists())
+                prepared = await runtime.ensure_prepared_image_caches(*args)
+            self.assertEqual(prepared['cleanup']['ublk'], [])
+            self.assertEqual(prepared['cleanup']['ublk_reused'],
+                             [dict(device=str(device), owned_diskseq=[7], current_diskseq=8)])
+            self.assertEqual(len(list(cache.rglob('preparation-cleanup.json'))), 2)
+            self.assertTrue(device.exists())
+
     async def prepare(self, failure=None, close_failure=None):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

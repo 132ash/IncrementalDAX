@@ -72,9 +72,10 @@ def read_pause(directory, metadata, pause_after=None):
     limits = metadata["budgets"]
     check(0 < state["completed"] < (pause_after or limits["groups"]) <= limits["groups"],
           "pause must include at least one new group")
-    check(0 <= state["elapsed_ns"] < limits["wall_seconds"] * 10**9
-          and 0 <= state["tokens"] <= limits["max_total_tokens"]
-          and 0 <= state["cost"] <= limits["max_cost_usd"], "saved campaign exceeds budget")
+    wall, tokens, cost = (limits[k] for k in ("wall_seconds", "max_total_tokens", "max_cost_usd"))
+    check(state["elapsed_ns"] >= 0 and (wall is None or state["elapsed_ns"] < wall * 10**9)
+          and state["tokens"] >= 0 and (tokens is None or state["tokens"] <= tokens)
+          and state["cost"] >= 0 and (cost is None or state["cost"] <= cost), "saved campaign exceeds budget")
     trace = Recorder(metadata)
     for event in state["events"]:
         trace.state.consume(event)

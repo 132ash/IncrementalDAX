@@ -1,17 +1,10 @@
-# 从离线自检到真实任务
+# AgentSandboxBench 固定任务与历史实验
 
 冻结轨迹的采样、回放和 A/C 对照见[统一评测入口](../../rollout/README.md)，任务定义见[统一任务库](../../workloads/README.md)。本页保留原固定实验的兼容入口，历史范围见 [M1–M6 交付记录](adapt/EVALUATION_PLATFORM_STATUS.md)。
 
-## 离线验收
-
-```bash
-bash scripts/check-platform-offline.sh
-python3 -B -m unittest discover -s tests -p 'test_*.py'
-```
-
-第一条包含仓库卫生门禁及所有保留的离线测试。用例使用合成输入、临时进程与模拟后端，不启动实验沙箱。门禁对缺失本地导入、静态源码路径、语法、遗留文件名和超过 1 MiB 的已跟踪非代码文件报错；数量及孤立模块如实告警。计划明确保留的文件已有 102 个，任务所有者已确认优先保留核心功能与回归覆盖，接受有依据的数量超标，见[精简验收记录](adapt/CONSOLIDATION_STATUS.md)。
-
 ## 原 13 个固定任务的兼容入口
+
+先在仓库根目录运行[离线检查](../README.md#离线检查)。以下命令均从 `evaluation/AgentSandboxBench/` 执行。表中列出 13 项独立任务入口。后续加入的 [train-fasttext](../../workloads/tasks/train-fasttext/manifest.json) 由[统一适配器](../scripts/workload_registry.py)读取，合计支持 14 项历史配置。
 
 | 任务 | 配置 | 入口 |
 |---|---|---|
@@ -43,7 +36,7 @@ bash scripts/use-platform.sh check configs/platform-prettier6604.json --offline
 python3 scripts/run_host_external_workload.py <config.json> <upstream-directory> --oci-input <verified-oci-directory>
 ```
 
-镜像来源、历史基线和预期非零退出码见[外部任务摘要](EXTERNAL_WORKLOADS_SUMMARY.md)。原五任务继续支持固定单路径回放；统一 workload registry、通用调度与新增量适配已经接入新的 `evaluation/profile/density/sensitivity/paper` 子命令。本次未重跑全部真实实验。
+镜像来源、历史基线和预期非零退出码见[外部任务摘要](EXTERNAL_WORKLOADS_SUMMARY.md)。固定单路径回放使用上表的命令。旧版矩阵通过 `--workloads` 选择任务。
 
 ## 核心模块索引
 
@@ -66,15 +59,10 @@ python3 scripts/run_host_external_workload.py <config.json> <upstream-directory>
 
 [内核 profile](../configs/kernel-profile.json) 记录新的 `6.19.9` Guest/Host 构建结果。Guest B-Core 提供 DAMON，但不提供 `/proc/asb_pagecache`。Guest PFN publication API 还要求诊断 Guest、明确归属的 GET_DATA provider、4096 字节页、BTF/bpftrace/libbpf 和 VMM cgroup；主流程不会自动启用这一能力。普通 Host backing PFN 是独立路径。诊断接口移植参考位于 [patches/agentenv-cache-metadata](../patches/agentenv-cache-metadata)，旧 provider 补丁可从保护 tag 取回。[AgentENV 测量补丁](../patches/agentenv-v0.1-measurement.patch) 保留为固定部署参考，不会在运行时自动应用。
 
-Host 已安装、由操作员重启，并通过 A.4 和新 Host 上的实际 Guest 启动复验：当前运行 `6.19.9-idax-asb-host`，物理机 KVM/IDAX 与所需设备接口可用。A.5 已将新内核设为持久 GRUB 默认；旧 `6.19.9+` 的镜像、initramfs、模块和菜单保留供手动回退。验收证据、三个独立失败服务及安装历史见[本机内核交付记录](adapt/KERNEL_BUILD_STATUS.md)。
-
 测量结果按[宿主物理内存口径](HOST_PHYSICAL_METRICS.md)解释。两份由运行时代码读取的固定文件清单已迁至 [tests/fixtures](../tests/fixtures)，不属于新实验结果。原始日志从归档取回，不把不同运行的读数拼成同一次测量。
 
-## 执行文档与历史
+## 历史记录
 
-- [仓库整合与精简计划](adapt/REPO_CONSOLIDATION_AND_PRUNING_PLAN.md)
-- [内核升级手册](adapt/KERNEL_UPGRADE_RUNBOOK.md)
-- [下一阶段 Evaluation 平台计划](adapt/NEXT_EVALUATION_PLATFORM_PLAN.md)
-- [本次精简验收、依赖变更与待管理员执行的远端清单](adapt/CONSOLIDATION_STATUS.md)
-
-`backup/pre-consolidation-main` 保留精简前完整主干。远端分支未推送或删除，后续只在本地 `main` 开发。
+- [原独立仓库来源与保护标签](adapt/PROVENANCE.md) · [仓库整合计划](adapt/REPO_CONSOLIDATION_AND_PRUNING_PLAN.md) · [精简验收与依赖迁移](adapt/CONSOLIDATION_STATUS.md)
+- [内核升级手册](adapt/KERNEL_UPGRADE_RUNBOOK.md) · [原主机验收记录](adapt/KERNEL_BUILD_STATUS.md)
+- [M1–M6 平台计划](adapt/NEXT_EVALUATION_PLATFORM_PLAN.md) · [旧版交付记录](adapt/EVALUATION_PLATFORM_STATUS.md)

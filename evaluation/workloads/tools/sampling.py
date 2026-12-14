@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import copy
-from contextlib import contextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 import math
 import os
@@ -13,11 +14,14 @@ import time
 
 from deepseek_client import assert_no_secrets
 from model_client import initial_messages, tool_result
-from evaluation.rollout.events import Recorder, canonical, feedback, identity, observation, semantic_evidence
+from evaluation.rollout.diagnostics import exception_details, verifier_summary
+from evaluation.rollout.events import Recorder, canonical, feedback, feedback_bytes, identity, observation
+from evaluation.rollout.history import choose_reference, reusable_turns
+from evaluation.rollout.vm.transport import ShellExited
 
-DEFAULTS = dict(group_size=8, groups=1, max_active_groups=1, max_live_vms=4, max_snapshots=16,
-                max_inflight_requests=4, max_turns=40, max_tools=40, max_total_tokens=100000,
-                max_cost_usd=2., wall_seconds=3600, step_timeout_sec=180, max_tool_output_bytes=4096,
+DEFAULTS = dict(group_size=1, groups=1, max_active_groups=1, max_live_vms=4, max_snapshots=16,
+                max_inflight_requests=4, max_turns=None, max_tools=None, max_total_tokens=None,
+                max_cost_usd=None, wall_seconds=None, step_timeout_sec=180, max_tool_output_bytes=32768,
                 width=2, fanout=2, depth=3, branch_points=2, simulations=8, seed=0)
 PROVIDER_ERRORS = {"provider_protocol_error", "provider_failure", "provider_halted",
                    "usage_exceeded_reservation", "indeterminate"}
@@ -28,6 +32,8 @@ def budgets(strategy, overrides=None):
     if limits.keys() != DEFAULTS.keys():
         raise ValueError("unknown budget field")
     for name, value in limits.items():
+        if value is None and DEFAULTS[name] is None:
+            continue
         if name == "max_cost_usd":
             if type(value) not in (float, int) or not math.isfinite(value) or value <= 0:
                 raise ValueError("invalid cost ceiling")
@@ -36,7 +42,7 @@ def budgets(strategy, overrides=None):
     if strategy == "beam-search" and limits["max_live_vms"] < (
             (limits["width"] + 1) * min(limits["groups"], limits["max_active_groups"])):
         raise ValueError("online beam ranking needs room for each active beam and one candidate per group")
-    needed = {"cold-grpo": 0, "setup-prefix": 1, "branch-uniform": limits["branch_points"],
+    needed = {"cold-grpo": 0, "setup-prefix": 1, "bpo": 1, "branch-uniform": limits["branch_points"],
               "beam-search": 2 * limits["width"], "mcts": limits["simulations"]}[strategy]
     if limits["max_snapshots"] < needed * min(limits["groups"], limits["max_active_groups"]):
         raise ValueError("insufficient concurrent snapshot budget for requested search")
@@ -103,21 +109,61 @@ class Sampler:
         self.outcomes = state.get("outcomes", [])
         self.setup_missing = state.get("setup_missing", [])
         self.journal = None
+        self.requests_pending = set()
+        self.requests_drained = asyncio.Event()
+        self.requests_drained.set()
+        self.interrupted = []
+
+    def failure_diagnostics(self):
+        return dict(committed_turns=sum(e["kind"] == "TURN_END" for e in self.trace.events),
+                    recorded_events=len(self.trace.events), interrupted=self.interrupted,
+                    provider_indeterminate=self.api.indeterminate,
+                    decisions_awaiting_return=len(self.requests_pending))
 
     def mark(self, operation, state, **info):
         self.journal.write(canonical(dict(operation=operation, branch=state.name,
                                           time_ns=self.trace.now(), **info)) + b"\n")
         self.journal.flush()
 
-    @contextmanager
-    def pending(self, operation, state, **info):
+    def check_running(self):
+        if self.api.halted:
+            # Another lane is waiting for outstanding provider receipts. Stop
+            # this branch without causing TaskGroup to cancel those requests.
+            raise asyncio.CancelledError
+
+    @asynccontextmanager
+    async def pending(self, operation, state, **info):
+        self.check_running()
+        started = self.trace.now()
         self.mark(operation + "_intent", state, **info)
+        if operation == "request":
+            self.requests_pending.add(info["request_id"])
+            self.requests_drained.clear()
         try:
             yield
-        except BaseException:
+        except BaseException as exc:
             # A cancelled call may still be running in the service or HTTP worker.
-            self.mark(operation + "_indeterminate", state, **info)
+            info.pop("command", None)
+            details = dict(elapsed_ns=self.trace.now() - started, **exception_details(exc))
+            if operation == "request" and hasattr(exc, "attempt_number"):
+                details.update(attempt_number=exc.attempt_number, request_budget=exc.request_budget)
+            self.interrupted.append(dict(operation=operation, branch=state.name, turn=state.turn,
+                                         open_decisions=len(self.requests_pending),
+                                         active_requests=self.api.active, **details))
+            if isinstance(exc, ShellExited):
+                info["error"] = str(exc)
+            self.mark(operation + "_indeterminate", state, **info, **details)
+            if isinstance(exc, ShellExited) and operation != "request":
+                # Stop new work and retries before TaskGroup cancels siblings.
+                # In-flight calls retain their individual transport timeouts.
+                self.api.halted = True
+                await self.requests_drained.wait()
             raise
+        finally:
+            if operation == "request":
+                self.requests_pending.remove(info["request_id"])
+                if not self.requests_pending:
+                    self.requests_drained.set()
 
     async def cleanup(self):
         errors = []
@@ -135,6 +181,7 @@ class Sampler:
 
     async def run_lane(self, lane):
         while self.next_group < self.stop_after:
+            self.check_running()
             group = Group(self, self.next_group, self.lanes[lane])
             self.next_group += 1
             await group.run()
@@ -159,7 +206,8 @@ class Sampler:
                 # Make the previous pause unconsumable before any new paid work.
                 os.fsync(self.journal.fileno())
             try:
-                async with asyncio.timeout(self.limits["wall_seconds"] - self.elapsed_ns / 10**9):
+                wall = self.limits["wall_seconds"]
+                async with asyncio.timeout(None if wall is None else wall - self.elapsed_ns / 10**9):
                     async with asyncio.TaskGroup() as tasks:
                         for lane in range(len(self.lanes)):
                             tasks.create_task(self.run_lane(lane))
@@ -178,6 +226,7 @@ class Sampler:
             group_paths.setdefault(result["group"], set()).add(result["path_id"])
         requests = [e["payload"] for e in self.trace.events if e["kind"] == "MODEL_WAIT"]
         usage = [p["usage"] for p in requests if p["usage"] is not None]
+        unknown_usage = sum(bool(a.get("usage_unknown")) for p in requests for a in p["attempts"])
         starts = {e["branch_id"]: e["end_ns"] for e in self.trace.events if e["kind"] in ("START", "FORK")}
         held = sum(e["end_ns"] - starts[e["branch_id"]] for e in self.trace.events if e["kind"] == "RETIRE")
         status = "FAIL" if any(r["infra_status"] != "ok" for r in self.outcomes) else "PAUSED" if paused else "PASS"
@@ -200,7 +249,8 @@ class Sampler:
                                                for a in p["attempts"]) / max(1, elapsed),
                     peak_live_vms=self.peak, peak_inflight_requests=self.api.peak,
                     setup_not_covered=self.setup_missing,
-                    estimated_cost_usd=None if self.api.indeterminate else self.api.cost)
+                    unknown_usage_attempts=unknown_usage,
+                    estimated_cost_usd=None if self.api.indeterminate or unknown_usage else self.api.cost)
 
 
 class Group:
@@ -216,28 +266,38 @@ class Group:
     def emit(self, kind, state, payload, **kw):
         return self.s.trace.emit(kind, state.name, payload, group_id=self.group, **kw)["event_id"]
 
-    async def begin(self, saved=None, *, after=()):
+    async def begin(self, saved=None, *, after=(), reference=None, opening=()):
         self.serial += 1
         name = f"{self.group}-r{self.serial}"
         if saved:
             state = copy.deepcopy(saved.state)
             state.name = name
         else:
-            state = State(name, initial_messages(self.s.contract["prompt"], self.e["uploads"],
-                                                 output_guidance=self.s.meta.get("output_guidance")))
-            arrival = 0 if self.previous_group or after else self.now()
-            self.emit("ARRIVE", state, dict(arrival_ns=arrival), after=[*self.previous_group, *after])
+            inputs = [*self.e.get("static_inputs", []), *self.e["uploads"]]
+            state = State(name, initial_messages(self.s.contract["prompt"], inputs,
+                                                 repo_guidance=self.s.meta.get("repo_guidance", False),
+                                                 guide=self.s.meta.get("guide"), opening=opening))
+            arrival = dict(arrival_ns=0 if self.previous_group or after else self.now())
+            if reference is not None:
+                # Capture timestamps stay real. Predecessors are prompt sources,
+                # never replay dependencies or time offsets.
+                arrival.update(arrival_ns=0, reference=reference, system_id=identity(state.messages[0]["content"]))
+                self.s.mark("opening_selected", state, **arrival)
+            self.emit("ARRIVE", state, arrival, after=[*self.previous_group, *after])
         queued = self.now()
         await self.s.slots.acquire()
         start = self.now()
-        if saved:
-            sid = await self.s.backend.fork(saved.handle)
-            payload = dict(checkpoint_id=saved.checkpoint, parent_branch_id=saved.state.name,
-                           parent_turn_id=saved.state.turn, history_id=saved.state.history)
-        else:
-            sid = await self.s.backend.create(self.s.workload)
-            payload = {}
+        operation = "fork" if saved else "start"
+        async with self.s.pending(operation, state):
+            if saved:
+                sid = await self.s.backend.fork(saved.handle)
+                payload = dict(checkpoint_id=saved.checkpoint, parent_branch_id=saved.state.name,
+                               parent_turn_id=saved.state.turn, history_id=saved.state.history)
+            else:
+                sid = await self.s.backend.create(self.s.workload)
+                payload = {}
         self.s.live[name] = sid
+        self.s.mark(operation + "_returned", state)
         self.s.peak = max(self.s.peak, len(self.s.live))
         self.emit("FORK" if saved else "START", state, dict(payload, queue_ns=start - queued),
                   after=after, start_ns=start)
@@ -252,7 +312,7 @@ class Group:
 
     async def capture(self, state, trigger):
         checkpoint = f"{state.name}-{state.turn}"
-        with self.s.pending("snapshot", state, checkpoint_id=checkpoint):
+        async with self.s.pending("snapshot", state, checkpoint_id=checkpoint):
             start = self.now()
             handle = await self.s.backend.snapshot(self.s.live[state.name])
         saved = Saved(checkpoint, copy.deepcopy(state), handle)
@@ -262,27 +322,48 @@ class Group:
         self.s.mark("snapshot_committed", state, checkpoint_id=checkpoint)
         return saved
 
-    async def release(self, saved):
+    async def release(self, saved, *, after=()):
         start = self.now()
         await self.s.backend.delete_snapshot(saved.handle)
         del self.s.snapshots[saved.checkpoint]
-        return self.emit("RELEASE", saved.state, dict(checkpoint_id=saved.checkpoint), start_ns=start)
+        return self.emit("RELEASE", saved.state, dict(checkpoint_id=saved.checkpoint), after=after, start_ns=start)
 
-    async def execute(self, state, command, timeout):
-        with self.s.pending("tool", state, turn=state.turn, command_id=identity(command)):
-            result = await self.s.backend.exec(self.s.live[state.name],
-                                               dict(command=command, timeout=timeout, persistent=True))
+    async def execute(self, state, command, timeout, *, call_id=None, purpose="tool"):
+        intent = dict(turn=state.turn, command_id=identity(command), timeout=timeout, purpose=purpose)
+        if call_id is not None:
+            # Keep exact model tools in the private journal even if the turn
+            # never commits. Scorers and verifiers only need their digest.
+            assert_no_secrets(command)
+            intent.update(call_id=call_id, command=command)
+        step = dict(command=command, timeout=timeout, persistent=True)
+        if purpose == "tool":
+            step["output_limit"] = self.limits["max_tool_output_bytes"]
+        async with self.s.pending("tool", state, **intent):
+            result = await self.s.backend.exec(self.s.live[state.name], step)
         observed = observation(result)
-        self.s.mark("tool_returned", state, turn=state.turn, result=observed)
+        evidence = {}
+        if result.get("shell_diagnostics"):
+            evidence["shell_diagnostics"] = result["shell_diagnostics"]
+        if purpose == "verify" and (result.get("timed_out") or result["exit_code"]):
+            # Private journal only. The model never sees this terminal output.
+            bounded = feedback(result, min(4096, self.limits["max_tool_output_bytes"]))
+            try:
+                assert_no_secrets(bounded)
+            except ValueError:
+                evidence["verifier_feedback_withheld"] = True
+            else:
+                evidence["verifier_feedback"] = bounded
+        self.s.mark("tool_returned", state, turn=state.turn, purpose=purpose, result=observed, **evidence)
         return result, observed
 
     async def turn(self, state):
         state.turn += 1
         rid = f"{state.name}-{state.turn}"
-        with self.s.pending("request", state, request_id=rid):
+        async with self.s.pending("request", state, request_id=rid, turn=state.turn):
             reply = await self.s.api.decide(state.messages, rid, self.now)
         p = reply.metadata
         self.s.mark("request_returned", state, request=p)
+        self.s.check_running()
         self.emit("MODEL_WAIT", state, p, turn_id=state.turn, start_ns=p["ready_ns"], end_ns=p["decision_ns"])
         state.messages.extend(reply.items)
         returned = []
@@ -292,7 +373,7 @@ class Group:
                 break
             started = self.now()
             timeout = self.limits["step_timeout_sec"]
-            result, observed = await self.execute(state, command, timeout)
+            result, observed = await self.execute(state, command, timeout, call_id=cid)
             content = feedback(result, self.limits["max_tool_output_bytes"])
             assert_no_secrets(content)
             # Keep only the bounded, model-visible tool feedback in the private
@@ -301,8 +382,8 @@ class Group:
             state.messages.append(tool_result(self.s.api.cfg["provider"], cid, content))
             payload = dict(call_id=cid, command=command, expected=observed,
                            timeout=timeout, feedback_id=identity(content))
-            if self.s.meta.get("feedback_policy") == "shell-v1":
-                payload.update(semantic_evidence(result, self.limits["max_tool_output_bytes"]))
+            if len(feedback_bytes(result)) > self.limits["max_tool_output_bytes"]:
+                payload["feedback_truncated"] = True
             self.emit("TOOL", state, payload, turn_id=state.turn, start_ns=started)
             state.commands.append((state.turn, command))
             returned.append(cid)
@@ -318,16 +399,17 @@ class Group:
             elif state.turn == self.limits["max_turns"]:
                 state.done = "turn_limit"
         state.history = identity(state.messages)
+        tools, turns = self.limits["max_tools"], self.limits["max_turns"]
         self.emit("TURN_END", state, dict(call_ids=returned, history_id=state.history,
                   truncated=returned != p["call_ids"], continuable=state.done is None,
-                  remaining_tools=self.limits["max_tools"] - state.tools,
-                  remaining_turns=self.limits["max_turns"] - state.turn), turn_id=state.turn)
+                  remaining_tools=None if tools is None else tools - state.tools,
+                  remaining_turns=None if turns is None else turns - state.turn), turn_id=state.turn)
         self.s.mark("turn_committed", state, history_id=state.history, turn=state.turn)
 
     async def score(self, state, probe):
         started = self.now()
         command = "(\n" + self.e[probe] + "\n)"
-        result, _ = await self.execute(state, command, 60)
+        result, _ = await self.execute(state, command, 60, purpose=probe)
         if result.get("timed_out") or result["exit_code"] in (124, 126, 127):
             raise RuntimeError("stage scorer unavailable")
         score = int(result["exit_code"] == 0)
@@ -339,16 +421,17 @@ class Group:
         reason = state.done
         self.emit("TERMINAL", state, dict(terminal_reason=reason, sample=self.group not in self.s.setup_missing))
         reward = None
-        error = reason in PROVIDER_ERRORS
+        error = reason in PROVIDER_ERRORS or reason == "tool_timeout"
         # A local admission limit stops model calls. The VM is still healthy,
         # so judge its actual state, including an untouched checkout.
-        if not error and reason != "tool_timeout":
+        if not error:
             rule = self.s.contract["verify"]
             started = self.now()
-            result, _ = await self.execute(state, rule["command"], rule["timeout"])
+            result, _ = await self.execute(state, rule["command"], rule["timeout"], purpose="verify")
             error = result.get("timed_out") or result["exit_code"] in (124, 126, 127)
             reward = None if error else int(result["exit_code"] == 0)
-            self.emit("VERIFY", state, dict(rule, task_reward=reward), start_ns=started)
+            self.emit("VERIFY", state, dict(rule, task_reward=reward, verifier=verifier_summary(result)),
+                      start_ns=started)
         self.s.outcomes.append(dict(group=self.group, branch=state.name, terminal_reason=reason,
                                     infra_status="error" if error else "ok", task_reward=reward,
                                     path_id=identity(state.commands)))
@@ -368,6 +451,26 @@ class Group:
         async with asyncio.TaskGroup() as tasks:
             for saved, after in jobs:
                 tasks.create_task(self.rollout(saved, after=after))
+        # TaskGroup treats cancelled children as normal completion. Their VMs
+        # still depend on the snapshots until the sampler's ordered cleanup.
+        self.s.check_running()
+
+    async def history_group(self):
+        paths, previous = {}, []
+        selection = self.s.meta["guide"]["selection"]
+        for _ in range(self.limits["group_size"]):
+            reference, opening = choose_reference(paths, previous, selection)
+            state = await self.begin(reference=reference, opening=opening)
+            start = len(self.s.trace.events)
+            while not state.done:
+                await self.turn(state)
+            end = len(self.s.trace.events)
+            await self.finish(state)
+            previous.append(reference)
+            if self.s.api.indeterminate:
+                break
+            if state.done == "stop":
+                paths[state.name] = reusable_turns(self.s.trace.events[start:end], selection)
 
     async def setup(self):
         state = await self.begin()
@@ -382,6 +485,22 @@ class Group:
                 return
         self.s.setup_missing.append(self.group)
         await self.finish(state)
+
+    async def bpo(self):
+        """Sample the backbone once, then continue from a predeclared decision boundary."""
+        trunk = await self.begin()
+        saved = None
+        while not trunk.done:
+            await self.turn(trunk)
+            if not trunk.done and trunk.turn == self.s.meta["branch_turn"]:
+                saved = await self.capture(trunk, "decision_boundary")
+        await self.finish(trunk)
+        # An early answer is still a real trace. Coverage checks reject a missing cut.
+        if saved is None:
+            return
+        selected = self.emit("SELECT", trunk, dict(rule="decision_boundary", checkpoints=[saved.checkpoint]))
+        await self.fanout([(saved, [selected])] * (self.limits["group_size"] - 1))
+        await self.release(saved)
 
     async def uniform(self):
         trunk = await self.begin()
@@ -407,48 +526,69 @@ class Group:
         for saved in reservoir:
             await self.release(saved)
 
+    async def finish_leaf(self, state):
+        """Continue a search leaf in place, without creating another search node."""
+        if not self.s.meta.get("complete_leaves", True):
+            state.done = state.done or "depth_limit"
+        while not state.done:
+            await self.turn(state)
+        return await self.finish(state)
+
+    async def beam_candidate(self, parent, after, last_level):
+        state = await self.begin(parent, after=after)
+        await self.turn(state)
+        if state.done or last_level:
+            await self.finish_leaf(state)
+            return state, None
+        score, _ = await self.score(state, "stage_probe")
+        return state, score
+
     async def beam(self):
+        # A winner holds a VM until the level is ranked. Reserve each active
+        # group enough room to score another candidate without waiting on a peer.
+        capacity = self.limits["max_live_vms"] // len(self.s.lanes)
+        width = self.limits["width"]
+        if capacity <= width:
+            raise ValueError("beam needs room for one more candidate per group")
         candidates = [None]
         after = []
         for level in range(self.limits["depth"]):
             ranking = []
-            decisions = []
-            for parent in candidates:
-                for _ in range(self.limits["fanout"]):
-                    state = await self.begin(parent, after=after)
-                    await self.turn(state)
-                    if state.done or level == self.limits["depth"] - 1:
-                        state.done = state.done or "depth_limit"
-                        await self.finish(state)
-                        continue
-                    score, event = await self.score(state, "stage_probe")
-                    decisions.append(event)
-                    ranking.append((-score, state.name, state))
-                    ranking.sort()
-                    if len(ranking) > self.limits["width"]:
-                        _, _, drop = ranking.pop()
-                        self.emit("PRUNE", drop, dict(rule="top-b", depth=level + 1), after=decisions)
-                        await self.retire(drop)
-            after = []
+            pending = deque(p for p in candidates for _ in range(self.limits["fanout"]))
+            last_level = level + 1 == self.limits["depth"]
+            while pending:
+                count = min(len(pending), capacity - len(ranking))
+                async with asyncio.TaskGroup() as tasks:
+                    jobs = [tasks.create_task(self.beam_candidate(pending.popleft(), after, last_level))
+                            for _ in range(count)]
+                self.s.check_running()
+                # Freeze the wave barrier, including early terminals. Replay
+                # must wait for the same scores and released VM slots.
+                after = [self.s.trace.state.branches[self.group, name].last for _, name, _ in ranking]
+                for job in jobs:
+                    state, score = job.result()
+                    after.append(self.s.trace.state.branches[self.group, state.name].last)
+                    if score is not None:
+                        ranking.append((-score, state.name, state))
+                ranking.sort()
+                while len(ranking) > width:
+                    _, _, drop = ranking.pop()
+                    self.emit("PRUNE", drop, dict(rule="top-b", depth=level + 1), after=after)
+                    after = [await self.retire(drop)]
             if ranking:
                 after = [self.emit("SELECT", ranking[0][2], dict(rule="top-b", tie_break="branch_id",
-                         selected=[n for _, n, _ in ranking]), after=decisions)]
-            if not ranking:
-                for parent in candidates:
-                    if parent:
-                        await self.release(parent)
-                return
-            # Capture surviving candidates, retire them, then release their parents.
+                         selected=[n for _, n, _ in ranking]), after=after)]
+            # Keep the same snapshot, retirement and release order on replay.
             kept = []
-            selected = after[0]
-            after = []
             for _, _, state in ranking:
-                self.emit("SELECT", state, dict(rule="retain", depth=level + 1), after=[selected])
+                self.emit("SELECT", state, dict(rule="retain", depth=level + 1), after=after)
                 kept.append(await self.capture(state, "top-b"))
-                after.append(await self.retire(state))
+                after = [await self.retire(state)]
             for parent in candidates:
                 if parent:
-                    after.append(await self.release(parent))
+                    after = [await self.release(parent, after=after)]
+            if not kept:
+                return
             candidates = kept
 
     async def mcts(self):
@@ -476,9 +616,9 @@ class Group:
             node.children.append(child)
             path.append(child)
             if state.done or state.turn == self.limits["depth"]:
-                state.done = state.done or "depth_limit"
-                value = await self.finish(state)
+                value = await self.finish_leaf(state)
                 if value is None:
+                    after = [self.s.trace.state.branches[self.group, state.name].last]
                     break
             else:
                 value, _ = await self.score(state, "stage_probe")
@@ -489,16 +629,21 @@ class Group:
                 vertex.total += value
             after = [self.emit("SCORE", state, dict(score=value, source="backpropagation",
                                after=[n.stats() for n in path]))]
+        # Even unexpanded siblings stay available through the final simulation.
         for saved in reversed(list(self.s.snapshots.values())):
             if saved.state.name.startswith(self.group + "-"):
-                await self.release(saved)
+                after = [await self.release(saved, after=after)]
 
     async def run(self):
         strategy = self.s.meta["strategy"]
-        if strategy == "cold-grpo":
+        if strategy == "cold-grpo" and self.s.meta.get("guide", {}).get("mode") == "history":
+            await self.history_group()
+        elif strategy == "cold-grpo":
             await self.fanout([(None, [])] * self.limits["group_size"])
         elif strategy == "setup-prefix":
             await self.setup()
+        elif strategy == "bpo":
+            await self.bpo()
         elif strategy == "branch-uniform":
             await self.uniform()
         elif strategy == "beam-search":

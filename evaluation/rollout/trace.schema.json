@@ -27,9 +27,34 @@
         },
         "build_id": {"$ref": "#/$defs/id"},
         "source": {"enum": ["fixture", "live_llm"]},
+        "input_trace_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "feedback_policy": {"enum": ["strict", "shell-v1"]},
-        "output_guidance": {"const": "reproducible-v1"},
-        "strategy": {"enum": ["cold-grpo", "setup-prefix", "branch-uniform", "beam-search", "mcts", "cluster-mix"]},
+        "output_guidance": {"enum": ["reproducible-v1", "reproducible-v2"]},
+        "strategy": {"enum": ["cold-grpo", "setup-prefix", "branch-uniform", "beam-search", "mcts", "cluster-mix", "bpo", "oracle-tvcache"]},
+        "branch_turn": {"type": "integer", "minimum": 1},
+        "guide": {
+          "type": "object", "required": ["guidance"],
+          "oneOf": [{"required": ["prefix"]}, {"required": ["mode", "selection"]}],
+          "properties": {
+            "mode": {"const": "history"},
+            "selection": {"enum": ["subtrees-v1", "subtrees-v2"]},
+            "prefix": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "guidance": {"type": "string"}
+          }
+        },
+        "offline_prefix": {
+          "type": "object",
+          "required": ["source_campaign_id", "source_events_sha256", "allowlist_sha256"],
+          "properties": {
+            "source_campaign_id": {"$ref": "#/$defs/id"},
+            "source_events_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "allowlist_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "repo_guidance": {"type": "boolean"},
+        "complete_leaves": {"type": "boolean"},
+        "beam_schedule": {"const": "bounded-waves-v1"},
+        "static_inputs": {"type": "array"},
         "image": {
           "type": "object",
           "required": ["reference", "digest_type", "digest"],
@@ -40,7 +65,19 @@
           }
         },
         "resources": {"type": "object", "required": ["memory_mib", "vcpu"]},
-        "budgets": {"type": "object", "required": ["max_tools", "max_turns", "max_live_vms", "max_snapshots"]},
+        "budgets": {
+          "type": "object",
+          "required": ["max_tools", "max_turns", "max_live_vms", "max_snapshots"],
+          "properties": {
+            "max_tools": {"type": ["integer", "null"], "minimum": 0},
+            "max_turns": {"type": ["integer", "null"], "minimum": 1},
+            "wall_seconds": {"type": ["integer", "null"], "minimum": 1},
+            "max_total_tokens": {"type": ["integer", "null"], "minimum": 1},
+            "max_cost_usd": {"type": ["number", "null"], "exclusiveMinimum": 0},
+            "max_live_vms": {"type": "integer", "minimum": 1},
+            "max_snapshots": {"type": "integer", "minimum": 0}
+          }
+        },
         "sealed": {"const": true},
         "events_file": {"const": "events.jsonl"},
         "events_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
@@ -65,11 +102,25 @@
       },
       "allOf": [
         {
+          "if": {"properties": {"kind": {"const": "ARRIVE"}}},
+          "then": {"properties": {"payload": {"properties": {"reference": {
+            "type": "object", "required": ["source_branch_id", "turns", "prefix_sha256"],
+            "properties": {
+              "source_branch_id": {"type": ["string", "null"]},
+              "turns": {"$ref": "#/$defs/ns"},
+              "prefix_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+            }
+          }}}}}
+        },
+        {
           "if": {"properties": {"kind": {"const": "MODEL_WAIT"}}},
           "then": {"properties": {"payload": {
             "required": ["request_id", "call_ids", "observed_wait_ns", "attempts"],
             "properties": {
               "observed_wait_ns": {"$ref": "#/$defs/ns"},
+              "oracle_prefix_wait": {"const": true},
+              "prefix_owner": {"$ref": "#/$defs/id"},
+              "imported_wait_ns": {"$ref": "#/$defs/ns"},
               "call_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
               "attempts": {"type": "array", "items": {"type": "object", "required": ["start_ns", "end_ns"]}}
             }

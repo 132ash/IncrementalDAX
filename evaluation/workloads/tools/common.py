@@ -177,7 +177,7 @@ def refresh_registry(root=ROOT):
             missing.append("v2 task contract")
         lines.append(f'| `{entry["task_id"]}` | {entry["real_trajectory_count"]} / '
                      f'{entry["legacy_trajectory_count"]} | {len(execution.get("uploads", []))} | '
-                     f'{", ".join(missing) or "待 VM 验收"} |')
+                     f'{", ".join(missing) or "无清单缺口"} |')
     lines += ["", "镜像、启动、网络隔离、准备阶段、分支重读和终态验收仍需逐任务在真实 VM 中确认。",
               "没有足够的合格分叉点时保留实际规模。禁止用公开或历史轨迹补足同策略样本数。", ""]
     write_bytes(root / "LIVE_SAMPLING_TODO.md", "\n".join(lines).encode())

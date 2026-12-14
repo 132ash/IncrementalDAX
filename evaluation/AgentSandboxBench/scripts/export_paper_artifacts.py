@@ -165,7 +165,11 @@ def flattened(row,index=None):
     value['rollout']=row.get('rollout',row.get('mode'))
     value['execution_stage']='not_started' if row.get('rollout_started') is False else 'rollout'
     value['terminal_sample_policy']=row.get('terminal_sample_policy','v2' if row.get('trace_version')==2 else 'legacy')
-    value.update({k:row.get(k) for k in ('image_prewarm_elapsed_ns','pre_run_backing_resident_bytes','pfn_pool_prewarm_ns')})
+    value.update({k:row.get(k) for k in ('image_prewarm_elapsed_ns','pre_run_backing_resident_bytes','pfn_pool_prewarm_ns','peak_live')})
+    for kind in ('overlaybd','native_base','other'):
+        counts=(row.get('pre_run_backing_by_kind') or {}).get(kind,{})
+        for key in ('resident_bytes','page_bytes'):
+            value[f'pre_run_{kind}_{key}']=counts.get(key)
     value['ksm_policy']=row.get('ksm',row.get('ksm_policy'))
     value['image_digest']=row.get('image',{}).get('digest')
     value['workload_config']=json.dumps(row.get('workloads',[]),sort_keys=True,separators=(',',':'))
@@ -190,6 +194,7 @@ def flattened(row,index=None):
     if row.get('trace_version')==2:
         value.update({k:row.get(k) for k in ('run_id','campaign_id','campaign_identity','events_sha256','build_id','host_id','config_id',
             'source_split','cache_enabled','cache_control_id','feedback_policy','strict_equivalent',
+            'tool_check','planned_tools','returned_tools',
             'replay_equivalent','infra_status','expected_rollouts','completed_rollouts',
             'verified_rollouts','successful_rollouts','verify','cold','major_faults','guest_kernel_release',
             'body_direct_io','durable_flush','receipt_error',*A_DEFAULTS)})
@@ -200,6 +205,9 @@ def flattened(row,index=None):
             if not row.get('verified_rollouts'):value['successful_rollouts']=None
         if 'events' in row:
             value['normalized_tool_count']=sum(bool(e.get('normalized_fields')) for e in row['events'])
+            if row.get('tool_check') == 'execution':
+                value['changed_status_count']=sum(e.get('execution_match') is False for e in row['events'])
+        value['requested_wait_s']=timing['wait_requested_ns']/1e9 if 'wait_requested_ns' in timing else None
         for name, volume in row.get('storage', {}).items():
             for key in ('device', 'filesystem'):
                 value[name+'_'+key]=volume[key]
@@ -347,6 +355,7 @@ def plot_figure(name,rows,output):
         axis.set_xlabel(xkey);axis.set_ylabel(metric);axis.grid(alpha=.2)
         if groups:axis.legend(fontsize=6)
     metrics=FIGURES[name]
+    legend_height=0
     if name=='fig8_sensitivity':
         from run_sensitivity_and_isolation import PARAMETERS
         figure,axes=plt.subplots(2,4,figsize=(18,7),squeeze=False)
@@ -370,6 +379,12 @@ def plot_figure(name,rows,output):
         axes[0,2].set_ylim(0,1);axes[0,2].set_title('Normal sibling latency CDF')
     else:
         figure,axes=plt.subplots(1,len(metrics),figsize=(5*len(metrics),3.6),squeeze=False)
+        # Each campaign keeps the same position across panels, even if a metric is missing.
+        handles={}
+        if name!='fig5_multigen_compaction':
+            for row in rows:
+                if any(row.get(metric) is not None for metric in metrics):
+                    label(row)
         for axis,metric in zip(axes[0],metrics):
             if name=='fig5_multigen_compaction':
                 trend(axis,rows,'generation',metric);continue
@@ -377,12 +392,21 @@ def plot_figure(name,rows,output):
             for row in rows:
                 if row.get(metric) is not None:groups[label(row)].append(row[metric])
             if not groups:empty(axis)
-            for i,(key,values) in enumerate(sorted(groups.items())):
+            for i,key in enumerate(series.values()):
+                if key not in groups:continue
+                values=groups[key]
                 stats=statistics_of(values)
-                axis.errorbar(i,stats['median'],yerr=[[stats['median']-stats['min']],[stats['max']-stats['median']]],fmt='o',label=key)
-            axis.set_xticks([]);axis.set_title(metric,fontsize=10);axis.grid(alpha=.2)
-            if groups:axis.legend(fontsize=6,loc='best')
-    figure.tight_layout()
+                handles[key]=axis.errorbar(i+1,stats['median'],color=f'C{i%10}',
+                    yerr=[[stats['median']-stats['min']],[stats['max']-stats['median']]],fmt='o',label=key)
+            if groups:axis.set_xticks(range(1,len(series)+1))
+            axis.set_title(metric,fontsize=10);axis.grid(alpha=.2)
+        if handles:
+            names=list(series.values())
+            legend=figure.legend([handles[k] for k in names],names,fontsize=6,loc='lower center',
+                                 ncol=min(len(names),len(metrics)),frameon=False)
+            legend_height=legend.get_window_extent(figure.canvas.get_renderer()).height/figure.dpi+.2
+            figure.set_figheight(figure.get_figheight()+legend_height)
+    figure.tight_layout(rect=(0,legend_height/figure.get_figheight(),1,1))
     for suffix in ('svg','pdf'):
         path=output/(name+'.'+suffix);figure.savefig(path)
         if path.stat().st_size>=LIMIT:raise ValueError('vector artifact exceeds 1 MiB: '+str(path))

@@ -1,4 +1,6 @@
-# AgentSandboxBench 仓库精简与多分支合一主干计划（Codex 执行规范）
+# AgentSandboxBench 原独立仓库整合计划
+
+> 本计划属于并入 IncrementalDAX 之前的独立仓库，文中的分支、脚本清单和管理命令只用于历史追溯。执行结果见[精简验收记录](CONSOLIDATION_STATUS.md)，导入版本见[来源记录](PROVENANCE.md)。
 
 > **本文定位**：面向 **Codex** 编写的可直接执行仓库治理计划，解决 `evaluation/AgentSandboxBench` 当前两大痛点：
 > 1. **多分支分散**：有效的新 Workload 适配与轻量 C 采集器散落在未合入分支 `origin/feat/agentenv-five-workloads` 中，同时存在多条已过时或一次性分析分支；

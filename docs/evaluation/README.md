@@ -1,22 +1,17 @@
-# IncrementalDAX Evaluation 文档总览
+# Agent Rollout 评测与数据
 
-[统一评测入口](../../evaluation/rollout/README.md)默认比较原版 AgentENV（A）和完整 IDAX（C）。仅替换内核的 B 暂缓测试。参见[设计与验收原则](../../IDAX_sandbox/improvements/evaluation_setup/evaluation_setup_plan.md)、[统一任务库](../../evaluation/workloads/README.md)和[历史实测与复查](../../IDAX_sandbox/improvements/evaluation_setup/report.md)。
+[九个场景的结果](RESULTS.md)和[36 次逐次数据](metrics.csv)记录 2026-12-14 的四路实验。先在 AgentENV 录制，再把同一张冻结图交替放到 AgentENV 和 IDAX 上执行。24 条真实轨迹均通过指定终验。144 路重放终验均通过，私有工具的反馈差异单独列在报告内。
 
----
+| 需要查阅的内容 | 入口 |
+| --- | --- |
+| 准备宿主、任务镜像、冻结轨迹和发起回放 | [实验步骤](../../evaluation/README.md) · [统一脚本](../../evaluation/run.sh) |
+| EPCC 登录、`EPCC_API_KEY` 和采样检查 | [如何采样](../../evaluation/workloads/README.md#如何采样) |
+| GRPO 历史前缀、单切点 BPO、离线 TVCache | [选择规则与共享条件](../../evaluation/rollout/README.md#四路离线前缀共享) |
+| 上游基线、共同宿主、计时与内存口径 | [测量范围](RESULTS.md#测量范围) · [宿主监控](../../evaluation/AgentSandboxBench/README.md) |
+| 本机重算 CSV 或重放历史批次 | [复查和复现](RESULTS.md#复查和复现) |
 
-## 目录导航
+## 研究记录
 
-| 文档 | 核心内容 | 适用场景 |
-| :--- | :--- | :--- |
-| [实验方法与缺口](./01-current-evaluation-summary.md) | `moti/`、`idaxfs/` 和 `IDAX_sandbox/` 已有实验条件及指标范围 | 追溯历史数据 |
-| [论文评测方案](./02-evaluation-guide.md) | 基线选型、工作负载、轨迹与实验设计。编号沿用当时的规划，当前后端和命令以统一评测入口为准 | 研究设计参考 |
-| [**workloads.md**](./workloads.md) | 当前选型建议。汇总 20 项候选，结合 12 项实验记录推荐 8 项主实验，含两项检验 IDAX 局限的负载。 | 确定实验任务、分叉点和验收方式 |
-| [初始调研](./workload.md) · [最新试跑记录](./new_workloads.md) | 原始 18 项任务的来源、轨迹和优先级，以及更新后的四类任务与 9 项 Firecracker 试跑结果。 | 追溯任务来源与初筛数据 |
+[前期调研](workload.md)、[试跑](new_workloads.md)和[选型](workloads.md)记录候选任务及取舍。[早期论文评测方案](02-evaluation-guide.md)保留尚未实施的设想。当前实测范围仅为 Xarray、HF 推理和 C4 重分片各三种策略。
 
----
-
-## 关联项目文档
-
-- 历史实验设计与实测结果汇总：[第 6 章：实验设计](../design/06-evaluation-methodology.md) · [第 7 章：实验结果与深入分析](../design/07-evaluation-results.md)
-- 论文写作映射蓝图：[05-paper-writing-blueprint.md](../vs-agentenv/05-paper-writing-blueprint.md)
-- 新实验与新 Workload 代码接入教程：[05-extending-experiments.md](../implementation/05-extending-experiments.md)
+[历史实验设计](../design/06-evaluation-methodology.md)与[阶段结果](../design/07-evaluation-results.md)记录独立文件系统和早期同栈 Firecracker 实验。其基线、缓存条件和内存指标与本轮不同。

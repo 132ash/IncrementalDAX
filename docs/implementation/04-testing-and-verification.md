@@ -82,7 +82,7 @@ python3 IDAX_sandbox/tests/source_identity.py
 # P3 扩展（fork_compact C1/C2/C3）：Compaction 后跨子共享与 COW 隔离、
 # 节点压缩正文零复制，以及 vmsplice 真实 GUP pin 保守保留与释放后回收验证
 sudo -n python3 IDAX_sandbox/scripts/benchmark.py \
-  --output-dir IDAX_sandbox/improvements/fork_compact/experiment/results/compact-new-run \
+  --output-dir IDAX_sandbox/.artifacts/compact-new-run \
   --test-script tests/p3_compact.py
 
 # P4：受控 Xarray #6992 两轮交替真实对照（锁定 2 GHz / KSM=off / 自动恢复宿主配置）
@@ -109,7 +109,7 @@ cargo test --release --locked --target x86_64-unknown-linux-musl \
   vstate::memory::tests::test_dirty_memory_ranges -- --exact
 
 # 2. M1.5 VSOCK 快速重连与事务校验单元测试（真实 Unix socket 模拟失效 status/超时/FD 释放）
-python3 IDAX_sandbox/improvements/M1.5_fork/experiment/scripts/test_reconnect.py
+python3 IDAX_sandbox/tests/test_reconnect.py
 
 # 3. 论文评估回放器 SIGPIPE 排空单元测试
 python3 IDAX_sandbox/scripts/paper_eval/test_replay.py
@@ -122,10 +122,12 @@ cargo test --release --locked --offline --manifest-path IDAX_sandbox/Cargo.toml 
 # 5. fork_compact 协议批写与批量交接重叠单元测试（6 项）
 python3 IDAX_sandbox/tests/fork_compact.py
 
-# 6. rust_broker P2/P3/C1–C3 审计（补充核验 live Python broker=0、全部正文 O_DIRECT=true 与 native_server_fds=0）
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p2 --test-script improvements/rust_broker/experiment/scripts/p2_audit.py --output-dir IDAX_sandbox/improvements/rust_broker/experiment/results/p2-new
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p3 --test-script improvements/rust_broker/experiment/scripts/p3_audit.py --output-dir IDAX_sandbox/improvements/rust_broker/experiment/results/p3-new
-sudo -n python3 IDAX_sandbox/scripts/benchmark.py --env IDAX_NATIVE_COMBINED_START=on --test-script improvements/rust_broker/experiment/scripts/compact_audit.py --output-dir IDAX_sandbox/improvements/rust_broker/experiment/results/compact-audit-new
+# 6. 冻结事件、分叉、镜像和审计。任务库测试需要 workloads/requirements.txt 中的依赖。
+/usr/bin/python3 -B -m pytest -q IDAX_sandbox/tests/test_build_flavors.py
+/usr/bin/python3 -B -m pytest -q evaluation/rollout/tests evaluation/AgentSandboxBench/tests
+python3 -B -m pytest -q evaluation/workloads/tools/tests
+python3 -B evaluation/workloads/tools/validate_workloads.py --strict --all
+python3 -B evaluation/workloads/tools/export_compat.py --check
 ```
 
 ### 2.3 故障注入与页复用竞态探针机制

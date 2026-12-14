@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parents[1] / 'scripts')]
 from evaluation.rollout.backends import A_DEFAULTS
 from evaluation.rollout.comparison import A, C, paired_rows, verification_index, verification_run
-from evaluation.rollout.events import load_campaign
+from evaluation.rollout.events import identity, load_campaign
+from evaluation.rollout.capture_report import system_comparison
 from evaluation.rollout.matrix import campaign_cases, validate_receipt
 from evaluation_runtime import merge_monitor
 from export_paper_artifacts import aggregate_rows, audit_records, collect_records, export, figure_rows, flattened, series_key
@@ -54,6 +55,36 @@ def live(backend, verify, **options):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_system_report_counts_natural_zeroes_and_rejects_unbalanced_runs(self):
+        meta = dict(strategy="cold-grpo", source="live_llm")
+        group = dict(coverage=dict(terminal_reasons={"stop": 2}))
+        capture = dict(samples=2, status="PASS", cleanup_verified=True, groups={"g0": group},
+                       strategy_covered=True)
+        state = dict(status="PASS", attempts=[], cases=[])
+        audits = []
+        for i, b in enumerate((A, C, C, A)):
+            row = live(b, True, require_prepared=True, image_cache_reused=True, prepared_cache_verified=True,
+                       storage={k: {"device": "8:1"} for k in ("runtime", "image_cache")},
+                       memory_peak_bytes=2**30, memory_gib_seconds=6)
+            row["successful_rollouts"] = 0
+            row["terminal"][1]["task_reward"] = row["events"][2]["task_reward"] = 0
+            row.update(round=i // 2 + 1, source="live_llm", campaign_identity=identity(meta),
+                       elapsed_ns=(i+1)*10**9, run_id=f"run-{i}")
+            case = {k: row[k] for k in ("backend", "campaign_identity", "source", "verify", "think_time",
+                                        "monitor_profile", "cache", "cold", "require_prepared", "round")}
+            case["case_id"] = row["case_id"] = identity(case)[:20]
+            state["cases"].append(case)
+            state["attempts"].append(dict(case=case, result=row))
+            audits.append(dict(replay_equivalent=True, reproduced=2, returned_tools=2, planned_tools=2))
+        summary = system_comparison(meta, capture, state, audits)
+        self.assertEqual(summary["status"], "PAIRED", summary)
+        self.assertEqual(summary["metrics"]["rollouts_per_hour"][A], 2880)
+        group["coverage"]["terminal_reasons"] = {"depth_limit": 2}
+        self.assertEqual(system_comparison(meta, capture, state, audits)["status"], "EXCLUDED")
+        group["coverage"]["terminal_reasons"] = {"stop": 2}
+        state["attempts"] = state["attempts"][:2] + state["attempts"][2:][::-1]
+        self.assertEqual(system_comparison(meta, capture, state, audits)["status"], "EXCLUDED")
+
     def test_a_settings_isolate_pairs_statistics_and_verification(self):
         rows = []
         for direct in (False, True):
@@ -163,7 +194,8 @@ class ComparisonTests(unittest.TestCase):
                                        targets={A: dict(build_id='stock'), C: dict(build_id='integrated')})
                 attempts = []
                 for i, case in enumerate(cases):
-                    result = live(case['backend'], verify)
+                    result = live(case['backend'], verify, tool_check=case['tool_check'],
+                                  planned_tools=0, returned_tools=0)
                     result.update(case_id=case['case_id'], config_id=case['config_id'])
                     attempts.append(dict(attempt=i+1, case=case, result=result, status='PASS'))
                 state = dict(cases=cases, context=dict(campaign=meta), attempts=attempts)
@@ -246,15 +278,41 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn('duplicate', row['reason'])
         self.assertTrue(all(p['status']=='PAIRED' for p in paired_rows([dict(a, status='FAIL'), a, c])))
 
-    def test_system_pair_prefers_local_reference_and_allows_distinct_hosts(self):
+    def test_system_pair_requires_local_reference_and_same_devices(self):
         a, c = sample(A), sample(C)
         remote = dict(a, host_id='another-host', run_id='remote', storage={'runtime': {'device': '8:2'}})
-        for rows, reference in (([remote, c], remote), ([remote, a, c], a)):
-            pair, = [p for p in paired_rows(rows) if p.get('metric') == 'elapsed_ns']
-            self.assertEqual(pair['scope'], 'system')
-            self.assertEqual(pair['reference_host'], reference['host_id'])
-            self.assertEqual(pair['target_host'], c['host_id'])
-            self.assertEqual(pair['reference_run'], reference['run_id'])
+        pair, = paired_rows([remote, c])
+        self.assertEqual(pair['status'], 'EXCLUDED')
+        self.assertIn('hosts', pair['reason'])
+        pair, = paired_rows([dict(a, storage=remote['storage']), c])
+        self.assertIn('devices', pair['reason'])
+        pair, = [p for p in paired_rows([remote, a, c]) if p.get('metric') == 'elapsed_ns']
+        self.assertEqual(pair['reference_run'], a['run_id'])
+
+    def test_paired_live_waits_and_verifiers_match_per_event(self):
+        a, c = live(A, True), live(C, True)
+        for r in (a, c):
+            r['events'][0]['requested_ns'] = 4
+            r['events'].append(dict(kind="MODEL_WAIT", status="PASS", event_id="e3", requested_ns=6))
+        c['events'].reverse()
+        self.assertTrue(all(p['status']=='PAIRED' for p in paired_rows([a, c])))
+        c['events'][0]['requested_ns'], c['events'][-1]['requested_ns'] = 4, 6
+        pair, = paired_rows([a, c])
+        self.assertIn('per-turn wait', pair['reason'])
+        c = copy.deepcopy(live(C, True))
+        for i in (0, 1):
+            c['terminal'][i]['task_reward'] = c['events'][i+1]['task_reward'] = 1-i
+        pair, = paired_rows([live(A, True), c])
+        self.assertIn('verifier', pair['reason'])
+
+    def test_prepared_targets_require_verified_prebuilt_images(self):
+        options = dict(require_prepared=True, image_cache_reused=True, prepared_cache_verified=True,
+                       storage={k: {'device': '8:1'} for k in ('runtime', 'image_cache')})
+        a, c = live(A, True, **options), live(C, True, **options)
+        self.assertTrue(all(p['status']=='PAIRED' for p in paired_rows([a, c])))
+        for key in ('image_cache_reused', 'prepared_cache_verified', 'require_prepared'):
+            pair, = paired_rows([a, dict(c, **{key:False})])
+            self.assertIn('prepared image', pair['reason'])
 
     def test_alignment_uses_milestone_and_branch(self):
         def measured(backend, label):

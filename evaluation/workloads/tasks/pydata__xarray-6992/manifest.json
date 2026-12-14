@@ -56,10 +56,12 @@
     "network": "offline",
     "cwd": "/testbed",
     "env": {
+      "PATH": "/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
       "PYTHONHASHSEED": "0"
     },
     "bootstrap": [
-      "test -d /testbed"
+      "set -eu\ncd /opt/miniconda3/pkgs\ntest \"$(pwd -P)\" = /opt/miniconda3/pkgs\nrm -rf -- xarray-[0-9]*\n! compgen -G 'xarray-[0-9]*' >/dev/null",
+      "/opt/miniconda3/envs/testbed/bin/python -I -B -c 'from importlib.util import find_spec; from pathlib import Path; assert Path(find_spec(\"xarray\").origin).resolve() == Path(\"/testbed/xarray/__init__.py\"); assert find_spec(\"pytest\")'"
     ],
     "prompt_ref": "prompt.json",
     "uploads": [],

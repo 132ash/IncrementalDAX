@@ -5,11 +5,48 @@ from dataclasses import dataclass, field
 import http.client
 import json
 from pathlib import Path
+import re
 import time
 import socket
 from urllib.parse import urlsplit
 
-from .guest_shell import MAX_REQUEST
+from .guest_shell import MAX_REQUEST, OUTPUT_LIMIT, initial_diagnostics
+
+
+def _diagnostics(value):
+    """A guest can only report bounded counters, flags and known diagnostic labels."""
+    if not isinstance(value, dict) or value.keys() != initial_diagnostics().keys():
+        return None
+    if (value['stage'] not in ('precheck', 'dispatch', 'executing', 'drain', 'complete')
+            or value['channel'] not in (None, 'process', 'stdin', 'control', 'pty', 'stdout', 'stderr')
+            or value['fault'] not in (None, 'exit', 'already_broken', 'timeout', 'eof', 'write_errno',
+                                      'read_errno', 'drain_errno', 'oversize_record', 'invalid_record')):
+        return None
+    for field in ('command_started', 'errexit', 'nounset', 'pipefail'):
+        if value[field] is not None and type(value[field]) is not bool:
+            return None
+    for field, maximum in (('shell_exit_code', 255), ('shell_signal', 64), ('errno', 4095)):
+        number = value[field]
+        if number is not None and not (type(number) is int and 0 <= number <= maximum):
+            return None
+    return value
+
+
+class ShellExited(RuntimeError):
+    """The controller lost its persistent session. The tool may have written data."""
+
+    def __init__(self, detail, shell_diagnostics=None):
+        # Only controller diagnostics belong in the result and stderr. A guest
+        # response must not be able to append a command or its output here.
+        if not re.fullmatch(
+            r'shell_exited:(?:already_broken|process|stdin:write_errno=\d{1,4}|'
+            r'control:(?:oversize_record|invalid_record)|'
+            r'(?:control|pty|stdout|stderr):(?:eof|(?:read|drain)_errno=\d{1,4}))'
+            r'(?::(?:signal|exit_code)=\d{1,3})?', detail, re.ASCII
+        ):
+            detail = 'shell_exited'
+        super().__init__(detail)
+        self.shell_diagnostics = _diagnostics(shell_diagnostics)
 
 
 def _service_port(url):
@@ -46,6 +83,13 @@ class Endpoint:
     shell_pid: int = 0
 
 
+@dataclass
+class _Request:
+    phase: str = 'queued'
+    sock: socket.socket | None = None
+    cancelled: bool = False
+
+
 class ShellTransport:
     """No implicit retries after a command has possibly started."""
 
@@ -54,30 +98,73 @@ class ShellTransport:
         self.endpoints = {}
         self.snapshots = {}
         self.locks = {}
-        self.connections = {}
+        self._active = {}
 
-    def _rpc(self, sid, endpoint, payload, timeout):
+    @property
+    def active_phases(self):
+        return {sid: request.phase for sid, request in self._active.items()}
+
+    @property
+    def connections(self):
+        return {sid: request.sock for sid, request in self._active.items() if request.sock}
+
+    async def _call(self, sid, endpoint, payload, timeout):
+        # A cancelled asyncio task can outlive its worker or vice versa. Keep
+        # worker updates scoped to this request even after the owner retires it.
+        request = self._active[sid] = _Request()
+        try:
+            return await asyncio.to_thread(self._rpc, sid, endpoint, payload, timeout, request)
+        except BaseException as exc:
+            exc.rpc_phase = request.phase
+            request.cancelled = True
+            if request.sock:
+                try:
+                    request.sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            raise
+        finally:
+            self._active.pop(sid, None)
+
+    def _rpc(self, sid, endpoint, payload, timeout, request):
+        request.phase = 'encode'
         body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
         if len(body) > MAX_REQUEST:
             raise ValueError('guest request too large')
         connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=timeout)
         try:
+            request.phase = 'connect'
+            connection.connect()
+            # Retain the socket for cancelling both sends and close-delimited
+            # reads, when HTTPConnection relinquishes it to HTTPResponse.
+            request.sock = connection.sock
+            if request.cancelled:
+                raise asyncio.CancelledError
+            request.phase = 'send_request'
             connection.request('POST', '/proxy/bash', body=body, headers={
                 'Content-Type': 'application/json', 'Connection': 'close',
                 'X-AgentEnv-Sandbox-Id': sid, 'X-AgentEnv-Target-Port': str(endpoint.port),
                 'X-ASB-Token': endpoint.token})
-            # HTTPConnection relinquishes its socket to HTTPResponse on a
-            # close-delimited reply. Retain it to interrupt a cancelled read.
-            self.connections[sid] = connection.sock
+            request.phase = 'response_headers'
             response = connection.getresponse()
             if response.status != 200:
                 raise RuntimeError(f'guest transport HTTP {response.status}')
-            value = json.loads(response.read(128 << 10))
+            request.phase = 'response_body'
+            # Two streams, up to six JSON bytes per input byte plus diagnostics.
+            capacity = max(128 << 10, 12 * payload.get('output_limit', OUTPUT_LIMIT) + 8192)
+            raw = response.read(capacity + 1)
+            if len(raw) > capacity:
+                raise ValueError('guest response exceeds capture size')
+            request.phase = 'decode'
+            value = json.loads(raw)
             if 'error' in value:
+                if value['error'].partition(':')[0] == 'shell_exited':
+                    raise ShellExited(value['error'], value.get('shell_diagnostics'))
                 raise RuntimeError(value['error'])
+            if 'shell_diagnostics' in value:
+                value['shell_diagnostics'] = _diagnostics(value['shell_diagnostics'])
             return value
         finally:
-            self.connections.pop(sid, None)
             connection.close()
 
     async def _join(self, sid, endpoint, uid):
@@ -85,10 +172,10 @@ class ShellTransport:
         deadline = time.monotonic() + 15
         while True:
             try:
-                state = await asyncio.to_thread(self._rpc, sid, endpoint, {'ping': True}, 3)
+                state = await self._call(sid, endpoint, {'ping': True}, 3)
                 break
             except (OSError, http.client.HTTPException, RuntimeError) as exc:
-                if time.monotonic() >= deadline or 'shell_exited' in str(exc):
+                if time.monotonic() >= deadline or isinstance(exc, ShellExited):
                     raise
                 await asyncio.sleep(.05)
         if state['uid'] != uid or endpoint.shell_pid not in (0, state['shell_pid']):
@@ -122,16 +209,10 @@ class ShellTransport:
         async with self.locks[sid]:
             started = time.monotonic_ns()
             try:
-                result = await asyncio.to_thread(
-                    self._rpc, sid, self.endpoints[sid],
-                    dict(command=step['command'], timeout=timeout), timeout + 10)
+                payload = dict(command=step['command'], timeout=timeout,
+                               output_limit=step.get('output_limit', OUTPUT_LIMIT))
+                result = await self._call(sid, self.endpoints[sid], payload, timeout + 10)
             except BaseException:
-                active = self.connections.pop(sid, None)
-                if active:
-                    try:
-                        active.shutdown(socket.SHUT_RDWR)
-                    except OSError:
-                        pass
                 self.retire(sid)
                 raise
             result['rpc_ns'] = time.monotonic_ns() - started

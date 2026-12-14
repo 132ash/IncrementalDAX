@@ -56,11 +56,11 @@ python3 -B scripts/run_host_external_workload.py \
 
 如需经已批准的本地代理访问工具依赖，显式使用 `--guest-proxy-port PORT`；镜像仍走固定本地 OCI。CompCert 的工具/控制器/native/workflow 预算为 14400/16200/16800/17400 秒，其余四项为 3600/5400/6000/6600 秒，超时即失败并保留现场。五任务已有固定终点采集配置，不叠加旧任务的 `--endpoint-metrics`。
 
-历史明细和原始证据只从 Git 归档读取，不重新加入主干：
+如有[原独立仓库](adapt/PROVENANCE.md)的 Git 归档，将 `ASB_GIT_DIR` 指向其 Git 元数据目录，再查询历史证据。
 
 ```bash
-git show d0987e6:docs/records/EXTERNAL_FIVE_MEASUREMENT_20261109.md
-git ls-tree -r d0987e6 docs/records/evidence/external-five-20261109/
+git --git-dir="${ASB_GIT_DIR:?}" show d0987e6:docs/records/EXTERNAL_FIVE_MEASUREMENT_20261109.md
+git --git-dir="${ASB_GIT_DIR:?}" ls-tree -r d0987e6 docs/records/evidence/external-five-20261109/
 ```
 
 本次保留离线测试中的合成 OCI、25 个控制器成功/故障组合、外层超时/清理、报告口径与长运行预算检查。离线通过不代替真实镜像、网络、KVM 和新内核上的运行验收。

@@ -13,9 +13,9 @@
   "verification": {
     "version": 1,
     "reward": "exit_zero",
-    "timeout": 1800,
+    "timeout": 3600,
     "kind": "script",
     "path": "verify.py",
-    "scope": "Exact local c4_sample round trip, including directory and shard constraints."
+    "scope": "Offline derivative of the locked 9898-file C4 sample (not hidden shard 00009). Repartition records, hash before compression, enforce shard constraints and remove the test input before byte-exact restoration."
   }
 }

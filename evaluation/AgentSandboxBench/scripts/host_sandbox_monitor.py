@@ -159,10 +159,14 @@ def cpu_delta(before, after):
 
 class CgroupMonitor:
     """Shared 100 ms sampler used by the unified runner; boundaries are explicit."""
+    batch_size = 8192
+
     def __init__(self, binding, output, *, include_ksmd=False, interval=.1):
         self.binding, self.output = binding, Path(output)
         self.include_ksmd, self.interval = include_ksmd, interval
         self.samples = []; self.error = None; self.lock = threading.Lock()
+        self._series = self.output / 'host-timeseries.jsonl'
+        self._stream = None
         self.stop_event = threading.Event()
         self.output.mkdir(parents=True, exist_ok=True)
         self.sample('start')
@@ -186,10 +190,17 @@ class CgroupMonitor:
                         counters[key] = counters.get(key,0) + int(value)
                 row['io_stat'] = counters
             self.samples.append(row)
-            # Results are already retained for integration. Flush once after sampling.
-            if len(self.samples)>200000:
-                raise RuntimeError('cgroup sample buffer exhausted')
+            # Short runs still defer all writes until measurement ends.
+            if len(self.samples) >= self.batch_size:
+                self._flush()
+                self.samples.clear()
             return row
+
+    def _flush(self):
+        if self._stream is None:
+            self._stream = self._series.open('x')
+        self._stream.writelines(json.dumps(s)+'\n' for s in self.samples)
+        self._stream.flush()
 
     def collect(self):
         try:
@@ -199,24 +210,48 @@ class CgroupMonitor:
     def stop(self):
         self.stop_event.set(); self.thread.join(timeout=10)
         if self.thread.is_alive():raise TimeoutError('cgroup sampler did not stop')
-        if self.error:raise self.error
-        self.sample('end')
-        with (self.output/'host-timeseries.jsonl').open('x') as stream:
-            for row in self.samples:
-                stream.write(json.dumps(row)+'\n')
-        integral = sum((a['memory_current']+b['memory_current'])/2 *
-                       (b['monotonic_ns']-a['monotonic_ns'])/1e9/2**30
-                       for a,b in zip(self.samples,self.samples[1:]))
-        total=cpu_delta(self.samples[0]['cpu'],self.samples[-1]['cpu'])
-        deltas=[cpu_delta(a['cpu'],b['cpu']) for a,b in zip(self.samples,self.samples[1:])]
-        total['components_usec']={key:sum(d['components_usec'][key] for d in deltas) for key in total['components_usec']}
+        try:
+            if self.error:raise self.error
+            self.sample('end')
+            spilled = self._stream is not None
+            self._flush()
+        finally:
+            if self._stream is not None:
+                self._stream.close()
+        if spilled:
+            with self._series.open() as stream:
+                return self._summarize(map(json.loads, stream))
+        return self._summarize(iter(self.samples))
+
+    def _summarize(self, rows):
+        # Integrate over consecutive observations, including across batch boundaries.
+        start = end = next(rows)
+        count, complete = 1, True
+        peak, anon = start['memory_peak'], start['memory_stat'].get('anon',0)
+        parts = {}
+
+        def intervals():
+            nonlocal count, peak, anon, complete, end
+            for row in rows:
+                count += 1
+                peak = max(peak, row['memory_peak'])
+                anon = max(anon, row['memory_stat'].get('anon',0))
+                delta = cpu_delta(end['cpu'], row['cpu'])
+                for key, value in delta['components_usec'].items():
+                    parts[key] = parts.get(key, 0.0) + value
+                complete = complete and delta['complete']
+                yield (end['memory_current']+row['memory_current'])/2 * (
+                    row['monotonic_ns']-end['monotonic_ns'])/1e9/2**30
+                end = row
+
+        integral = sum(intervals())
+        total=cpu_delta(start['cpu'],end['cpu'])
+        total['components_usec']=parts
         total['unattributed_cgroup_usec']=max(0,total['cgroup_usage_usec']-sum(v for k,v in total['components_usec'].items() if k!='ksmd'))
-        total['complete']=total['complete'] and all(d['complete'] for d in deltas)
+        total['complete']=total['complete'] and complete
         result = dict(host_total_cpu=total,
-                      memory_peak_bytes=max(s['memory_peak'] for s in self.samples),
-                      anon_peak_bytes=max(s['memory_stat'].get('anon',0) for s in self.samples),
-                      memory_gib_seconds=integral, samples=len(self.samples), interval_seconds=self.interval)
-        start,end=self.samples[0],self.samples[-1]
+                      memory_peak_bytes=peak, anon_peak_bytes=anon,
+                      memory_gib_seconds=integral, samples=count, interval_seconds=self.interval)
         if 'io_stat' in start and 'io_stat' in end:
             result['io_delta']={k:v-start['io_stat'].get(k,0) for k,v in end['io_stat'].items()}
         if 'pgmajfault' in start['memory_stat'] and 'pgmajfault' in end['memory_stat']:

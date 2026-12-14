@@ -49,8 +49,9 @@ def replay(expected, observed, **options):
     backend = AsyncMock()
     backend.create.return_value = "vm"
     backend.exec.return_value = observed
-    result = asyncio.run(Replay(backend, campaign).run({}))
-    backend.exec.assert_awaited_once_with("vm", dict(command="original command", timeout=180, persistent=True))
+    result = asyncio.run(Replay(backend, campaign, verify=False).run({}))
+    backend.exec.assert_awaited_once_with("vm", dict(command="original command", timeout=180, persistent=True,
+                                                     output_limit=options.get("limit", 4096)))
     backend.delete.assert_awaited_once_with("vm")
     return result, next(e for e in result["events"] if e["kind"] == "TOOL")
 

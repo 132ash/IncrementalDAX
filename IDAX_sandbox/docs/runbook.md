@@ -1,6 +1,6 @@
 # 构建和复现实验
 
-本目录是独立移植工作区。上游与集成构建按[来源锁](../config/sources.lock.json)各自准备源码。测试使用现有 `aenv` CLI 和 HTTP API；内部 Unix socket 只用于存储控制和测量。
+本目录是独立移植工作区。上游与集成构建按[来源锁](../config/sources.lock.json)各自准备源码。评测使用 `aenv` CLI 和 HTTP API。内部 Unix socket 供存储控制和测量使用。四路实验的任务、镜像预制和运行命令见[统一流程](../../evaluation/README.md)。
 
 ## 前提
 
@@ -17,8 +17,9 @@
 bash IDAX_sandbox/scripts/build.sh --flavor all
 python3 IDAX_sandbox/scripts/build_manifest.py --flavor upstream --verify
 python3 IDAX_sandbox/scripts/build_manifest.py --flavor integrated --verify
-# 仅在需要准备本地历史工作负载时执行以下两项
+# 当前三任务评测需要本地 registry
 bash IDAX_sandbox/scripts/prepare-registry.sh
+# 仅在准备历史工作负载时运行
 bash IDAX_sandbox/scripts/prepare-workload.sh
 ```
 
@@ -26,11 +27,11 @@ A 使用 `build/upstream` 中未修改的上游服务、内核、VMM 和 tools�
 
 源码解压至 `IDAX_sandbox/vendor/`。集成构建先应用 [AgentENV 存储补丁](../../idaxfs/dependencies/agentenv.patch)，再由 `scripts/apply-*.py` 注入模块。构建自动导出 `IDAX_sandbox/build/integrated/patches/` 供审查，无需再次应用。
 
-在设置冷暖缓存和计时之前运行 `--verify`，按构建清单逐项复核产物的 SHA-256。旧清单与历史构建保留在原工作树，升级时从独立检出重新构建。参考复验时 A 的构建和配置必须与采样时一致。
+在设置冷暖缓存和计时之前运行 `--verify`，按构建清单逐项复核产物的 SHA-256。v2 清单绑定源码归档和制品摘要。改变构建后重新准备两种镜像。历史回执保留当时的构建 ID，跨版本重放应记录本次清单并单列结果。
 
 C 的 `idax-guest` 位于只读 tools 盘顶层，只有 `/agentenv` 子目录绑定进用户根盘。`init` 在卸载旧根之前打开 helper，`pivot-init` 在 `/run` 就绪且存在 `/dev/idax-control` 时经该描述符启动常驻进程，随后关闭父进程的描述符。原生快照恢复沿用常驻进程并重新连接 VSOCK。
 
-集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 和 guest 的 `vm.percpu_pagelist_high_fraction` 都设为 128。启动脚本写入并回读，矩阵在 VM 内核验，连续性用例检查孙分支。这些设置仅用于 C，原因见[历史实测](../improvements/evaluation_setup/report.md)。
+集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 和 guest 的 `vm.percpu_pagelist_high_fraction` 都设为 128。启动脚本写入并回读，矩阵在 VM 内核验，连续性用例检查孙分支。这些设置仅用于 C。两套后端的实测参数见[回放说明](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)。
 
 [回放矩阵](../../evaluation/rollout/README.md)默认运行 A/C。A 的根盘下层直接读默认关闭，DAMON 默认开启。可用 `--a-direct-io on`、`--a-damon off` 分别调整，具体范围和配置字段见[参数说明](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)。
 
@@ -48,7 +49,7 @@ sudo -n python3 IDAX_sandbox/scripts/benchmark.py
 python3 idaxfs/scripts/check_git_contents.py --all-history
 ```
 
-提交前可运行 `python3 idaxfs/scripts/check_git_contents.py --index` 检查暂存内容。该检查与 `.gitignore` 同时排除 sandbox 的 build/vendor/runtime/target、原始 runs、磁盘、归档和日志。每个 Git blob 必须小于 1 MiB。`improvements/` 中的计划、源码及精简结果可正常提交。
+提交前可运行 `python3 idaxfs/scripts/check_git_contents.py --index` 检查暂存内容。该检查与 `.gitignore` 同时排除 sandbox 的 build/vendor/runtime/target、原始 runs、磁盘、归档和日志。每个 Git blob 必须小于 1 MiB。只发布精简汇总与可复现代码。
 
 P0–P3 每次建立独立的 8 GiB/8 vCPU 宿主机。P4 使用 24 GiB/16 vCPU、64 GiB scratch，沙箱各为 2 vCPU/2 GiB。每个实验结束自动关闭外层 VM 并删除其临时磁盘，结果复制到 `results/runs/lab-*/`，摘要在 `results/p*-lab.json`。
 
@@ -75,13 +76,13 @@ AgentENV 会缩减子进程 capabilities，服务所属组须能穿过构建目�
 
 ## M1.5 恢复路径开关与独立实验
 
-实验入口及逐阶段时间线见 [M1.5 实验说明](../improvements/M1.5_fork/experiment/README.md)。`lab.py` / `benchmark.py` 的 `--output-dir` 可以把摘要和原始 runs 放入指定的 sandbox 子目录；`--test-script` 选择 sandbox 树内的实验脚本。`summarize.py --results-dir` 汇总该目录，不覆盖 M1 基线。
+历史实验见 [M1.5 对照表](../results/comparison.md)和[测量口径](measurement.md)。`lab.py` / `benchmark.py` 的 `--output-dir` 可以把摘要和原始 runs 放入指定的 sandbox 子目录；`--test-script` 选择 sandbox 树内的实验脚本。`summarize.py --results-dir` 汇总该目录，不覆盖 M1 基线。
 
 - `IDAX_VSOCK_RECONNECT=fast`（默认）：捕获后重连采用短初始尝试预算与退避；`legacy` 恢复 M1 的 1 秒 status timeout 和 50 ms 固定重试。两者都必须完成事务/root generation 校验后才能解冻。
 - `IDAX_RESTORE_PREFAULT_BYTES=131072`（默认）：每 VM 恢复时最多同步预填 128 KiB，全部来源、窗口 VMA、hint 元数据仍恢复，剩余页按需加载。`16777216` 恢复原 16 MiB 上限，0 禁止同步预填；必须页对齐且不超过 16 MiB。
 - `IDAX_FORK_TIMELINE=/absolute/path.jsonl`：可选的跨进程 CLOCK_MONOTONIC 阶段记录，输出路径父目录必须已存在且可写。它只记录时间，未启用时不产生文件。
 
-这些变量在启动 AgentENV server 时设置，由 broker 继承；lab 内的专用实验脚本显式设置对照策略。修改 Firecracker 模块后重跑 `build-firecracker.sh`，修改 AgentENV 计时模块后重跑 `apply-agentenv.py` 与 server 构建；本轮未修改 guest helper，无需变更 tools 版本。
+这些变量在启动 AgentENV server 时设置，由 broker 继承。修改集成模块后重新构建集成版本并核验清单。VSOCK 重连回归使用 `python3 IDAX_sandbox/tests/test_reconnect.py`。
 
 ## 有针对性的内存单元测试
 

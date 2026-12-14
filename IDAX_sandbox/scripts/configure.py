@@ -60,8 +60,10 @@ def render_config(backend: str, manifest_path: Path, output: Path, *,
                           network=dict(maintenance_enabled=False)),
                 memory_snapshot=dict(track_dirty_pages=True, compression_enabled=False,
                                      background_download=dict(enable=False)),
+                # Keep the upstream converted-image maintenance cadence. Snapshot
+                # deletion and the native runtime collector are independent.
                 image=dict(cache=dict(root_dir=str(output / "service/image-cache"),
-                                      gc=dict(enabled=True, interval_secs=1, min_age_secs=0))),
+                                      gc=dict(enabled=True, interval_secs=1800, min_age_secs=600))),
                 p2p=dict(enabled=False), observability=dict(enabled=False))
     if backend == UPSTREAM and a_direct_io:
         from evaluation.rollout.vm.upstream_io import install_launcher
@@ -109,7 +111,7 @@ def main():
         mode = os.environ.get("IDAX_IMAGE_GC", "off")
         if mode not in ("on", "off"):
             parser.error("IDAX_IMAGE_GC must be on or off")
-        config["image"]["cache"]["gc"]["enabled"] = mode == "on"
+        config["image"]["cache"]["gc"].update(enabled=mode == "on", interval_secs=1, min_age_secs=0)
         if args.allow_unpatched_host:
             config["firecracker"]["idax_require_kvm_source"] = False
     path = run / ((args.mode or "service") + ".toml")

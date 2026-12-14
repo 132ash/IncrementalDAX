@@ -1,0 +1,16 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-v4-pro",
+  "thinking": "enabled",
+  "reasoning_effort": "high",
+  "pricing_version": "project-deepseek-client",
+  "pricing_per_million": {
+    "cache_hit": 0.044,
+    "cache_miss": 1.32,
+    "output": 3.96
+  },
+  "max_completion_tokens": null,
+  "max_context_tokens": null,
+  "api_timeout_sec": 600,
+  "max_retries": 2
+}

@@ -12,6 +12,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import tarfile
 import time
@@ -25,13 +26,13 @@ from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, UPSTREAM, a_op
 from evaluation.rollout.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
                                        observe_service, observe_vm)
 from evaluation.rollout.vm.transport import offline
-from evaluation.rollout.vm.flush_audit import audit as audit_flush, confirmed as confirmed_flush
+from evaluation.rollout.vm.flush_audit import audit as audit_flush, confirmed as confirmed_flush, observed as observed_flush
 from experiment_disk_guard import RESERVE_BYTES, writer_lock
 from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
 from kernel_capabilities import load_kernel_profile,verify_kernel_artifact,verify_census_helper
 from monitor_profiles import MonitorPolicy, collect_audit
 from rollout_engine import RolloutEngine
-from prepared_image_cache import (cache_key, image_reference, seal_cache, validate_cache,
+from prepared_image_cache import (cache_key, image_reference, seal_cache, validate_cache, validate_payload,
                                   install_cache, backing_residency, validate_installed)
 
 
@@ -40,6 +41,48 @@ def write_json(path,value):
     with temporary.open('w') as stream:
         json.dump(value,stream,indent=2);stream.write('\n');stream.flush();os.fsync(stream.fileno())
     temporary.replace(path)
+
+
+def ublk_diskseq(device):
+    """Read the kernel disk generation without opening the block device."""
+    path = Path(device)
+    if not re.fullmatch(r'/dev/ublkb[0-9]+', str(path)):
+        return None
+    try:
+        node = path.lstat()
+        if not stat.S_ISBLK(node.st_mode):
+            return None
+        entry = Path('/sys/block') / path.name
+        if (entry / 'dev').read_text().strip() != f'{os.major(node.st_rdev)}:{os.minor(node.st_rdev)}':
+            return None
+        value = (entry / 'diskseq').read_text().strip()
+        if value.isascii() and value.isdecimal() and 0 < int(value) < 2**64:
+            return int(value)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def ublk_cleanup(backend, paths=()):
+    """A surviving name is a leak unless it differs from every observed generation."""
+    remaining, reused = [], []
+    generations = getattr(backend, 'owned_diskseq', {})
+    for device in sorted(set(paths).union(getattr(backend, 'owned_devices', ()))):
+        try:
+            Path(device).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            remaining.append(device)
+            continue
+        owned = generations.get(device)
+        if owned and None not in owned:
+            current = ublk_diskseq(device)
+            if current is not None and current not in owned:
+                reused.append(dict(device=device, owned_diskseq=sorted(owned), current_diskseq=current))
+                continue
+        remaining.append(device)
+    return dict(ublk=remaining, ublk_reused=reused)
 
 
 async def owned_blocking(function,*args,**kwargs):
@@ -324,21 +367,36 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
     """
     started=time.monotonic_ns();key,spec=cache_key(target,profile,kernel,workloads)
     root=Path(target.get('image_cache_root',IMAGE_CACHE)).resolve()
-    root=root/profile['name'];root.mkdir(parents=True,exist_ok=True)
+    root=root/profile['name']
     pointer=root/(key+'.json')
+    required=target.get('require_prepared',False)
+    reason='missing cache'
     if pointer.exists():
         prepared=json.loads(pointer.read_text())
         path=Path(prepared['root']).resolve(strict=True)
         if path.parent!=root or not path.name.startswith(key[:16]+'-'):
             raise ValueError('prepared cache belongs to another backend or build')
         if prepared['spec']!=spec:raise ValueError('prepared image specification differs')
+        validate_payload(prepared['files'],profile['storage_mode'])
         validate_cache(prepared['root'],prepared['files'])
         audits=prepared.get('flush_audits',[])
-        # A reboot invalidates the queue evidence. Re-prepare in a fresh cgroup.
-        if (not target.get('manifest_path') or profile['name']==UPSTREAM or
-                (audits and all(row.get('boot_id')==Path('/proc/sys/kernel/random/boot_id').read_text().strip()
-                                for row in audits))):
+        # A reboot invalidates the queue evidence. Only preparation may refresh it.
+        reusable=not target.get('manifest_path') or profile['name']==UPSTREAM
+        if not reusable:
+            boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+            reusable=len(audits)==len(spec['images']) and all(
+                row.get('boot_id')==boot and row.get('backend')==profile['name']
+                and row.get('build_id')==target['build_id']
+                and (profile['storage_mode']!='idax' or observed_flush(row)) for row in audits)
+        if reusable:
             return dict(prepared,reused=True,image_prewarm_elapsed_ns=time.monotonic_ns()-started)
+        reason='missing or outdated FLUSH evidence'
+    if required:
+        tasks=' '.join('--task '+w['spec']['task_id'] for w in workloads)
+        if len(workloads)>1:tasks+=' --combined'
+        raise ValueError(f"require_prepared: {reason} for {profile['name']}. "
+                         f"Run python3 -m evaluation.rollout.prepare_images {tasks} with the same target")
+    root.mkdir(parents=True,exist_ok=True)
     directory=root/(key[:16]+'-'+uuid.uuid4().hex[:12])
     prep_profile=dict(profile,env=spec['conversion_env'])
     session=ServiceSession(target,prep_profile,kernel,directory,purpose='prep')
@@ -352,9 +410,10 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
             if backend.shell:
                 await owned_blocking(offline,session,sid)
                 backend.remember_devices(sid,cold=True)
-                devices.update(backend.owned_devices)
                 flush_audits.append(await audit_flush(backend,sid,backend.vm_evidence[-1]))
                 write_json(directory/'flush-audits.json',flush_audits)
+                if target.get('manifest_path') and profile['storage_mode']=='idax' and not observed_flush(flush_audits[-1]):
+                    raise RuntimeError('IDAX durable FLUSH probe failed during image preparation. Check strace and flush-audits.json')
             for path in (directory/'service').rglob('ublk.json'):
                 device=json.loads(path.read_text()).get('device')
                 if device:devices.add(device)
@@ -367,7 +426,7 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
             except Exception as exc:
                 if failure:failure.add_note('prep sandbox cleanup: '+repr(exc))
         try:
-            cleanup=session.close();cleanup['ublk']=[p for p in devices if Path(p).exists()]
+            cleanup=session.close();cleanup.update(ublk_cleanup(backend,devices))
             write_json(directory/'preparation-cleanup.json',cleanup)
             if any(cleanup.get(k) for k in ('processes','errors','mounts','ublk')):
                 raise RuntimeError('preparation service cleanup incomplete: '+str(cleanup))
@@ -402,7 +461,7 @@ class CommandBackend(AgentEnvRuntime):
         super().__init__(session)
         self.output=Path(output);self.counter=0
         self.kernel_releases=set();self.capabilities=[];self.observations=[];self.ksm_states=[]
-        self.owned_devices=set();self.max_live=0;self.vm_evidence=[]
+        self.owned_devices=set();self.owned_diskseq={};self.max_live=0;self.vm_evidence=[]
         self.condition=asyncio.Condition();self.active_operations=0;self.observing=False
         self.operation_depth=contextvars.ContextVar('asb_operation_depth',default=0)
         self.host_monitor=None
@@ -548,6 +607,14 @@ print(json.dumps(r))
             await self.delete(sid);raise
         return sid
 
+    def remember_vm_device(self,device):
+        # Only a drive observed on an owned, running VM establishes a generation.
+        # Reusing the same name within a run must retain every prior observation.
+        self.owned_devices.add(device)
+        sequence=ublk_diskseq(device)
+        self.owned_diskseq.setdefault(device,set()).add(sequence)
+        return sequence
+
     def remember_devices(self,sid,*,cold=False):
         for path in (() if self.shell else Path(self.session.config['home_path']).rglob('ublk.json')):
             value=json.loads(path.read_text())
@@ -565,13 +632,13 @@ print(json.dumps(r))
                     config=json.loads(response.read(1024*1024))
                 finally:connection.close()
                 row=observe_vm(self.session,vm,config,self.session.executables,cold=cold)
+                row['diskseq']=self.remember_vm_device(row['device'])
                 self.vm_evidence.append(row)
-                self.owned_devices.add(row['device'])
                 return
             for drive in drives_for_vm(vm):
                 if drive['block_device']:
                     path=Path(drive['path']).resolve()
-                    if path.name.startswith('ublkb'):self.owned_devices.add(str(path))
+                    if path.name.startswith('ublkb'):self.remember_vm_device(str(path))
         write_json(self.output/'owned-devices.json',sorted(self.owned_devices))
 
     @owned_operation
@@ -750,6 +817,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
     watched=(output,) if runtime.stat().st_dev==output.stat().st_dev else (output,runtime)
     session=ServiceSession(target,profile,kernel,runtime);monitor=None;backend=None
     result=dict(status='FAIL');cap=None;preparation={};installed=None;rollout_started=False
+    engine=None
+    phase='preparation'
     loop=asyncio.get_running_loop();previous_term=signal.getsignal(signal.SIGTERM)
     loop.add_signal_handler(signal.SIGTERM,asyncio.current_task().cancel)
     try:
@@ -761,6 +830,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             preparation=dict(image_prewarm_elapsed_ns=prepared['image_prewarm_elapsed_ns'],
                 image_cache_reused=prepared['reused'],prepared_cache_root=prepared['root'],
                 preparation_cgroup=prepared['preparation_cgroup'])
+            installed['require_prepared']=target.get('require_prepared',False)
             write_json(output/'prepared-cache.json',dict(preparation,**installed))
             if target.get('drop_host_caches',True):
                 os.sync();Path('/proc/sys/vm/drop_caches').write_text('3\n')
@@ -769,7 +839,9 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             settings={Path(p):v for p,v in target.get('cpu_frequency_settings',{}).items()}
             with parameter_lease(settings) as saved_frequency:
                 write_json(output/'host-settings-before.json',dict(ksm=saved_ksm,cpu_frequency=saved_frequency))
+                phase='service_start'
                 session.start()
+                phase='monitor_setup'
                 if memory_cap_gib is not None:
                     from host_density import MemoryCap
                     cap=MemoryCap(session.cgroup,memory_cap_gib,disable_swap=True);cap.__enter__()
@@ -777,6 +849,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                 # Measure cold state before any rollout or probe scratch activity.
                 cold=backing_residency(installed)
                 preparation['pre_run_backing_resident_bytes']=cold['resident_bytes']
+                preparation['pre_run_backing_by_kind']=cold.get('by_kind')
                 write_json(output/'pre-run-backing-residency.json',cold)
                 backend.monitor_profile=case.get('monitor_profile','calibrated')
                 if backend.monitor_profile not in ('off','light'):await backend.prepare_pfn_pool()
@@ -801,7 +874,11 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                         backend.convergence=await convergence_series(sample,seconds=plan['convergence_seconds'])
                     engine.before_cleanup=hold
                 rollout_started=True
-                result=await within_disk_reserve(engine.run(workload,plan),watched,'rollout')
+                phase='rollout'
+                operation=(backend.run_with_renewal(engine.run,workload,plan) if engine_factory is not None
+                           else engine.run(workload,plan))
+                result=await within_disk_reserve(operation,watched,'rollout')
+                phase='validation'
                 if monitor:
                     merge_monitor(result,monitor.stop());monitor=None
                 result.update(backend=case['backend'],workload=case.get('workload',','.join(w['task_id'] for w in identities)),
@@ -847,7 +924,10 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                 result['prepared_cache_verified']=True
                 if result['status']=='PASS' and 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
                     result['parameter_readback']=prefault_readback(output/'fork-timeline.jsonl',int(profile['env']['IDAX_RESTORE_PREFAULT_BYTES']))
-    except (Exception,asyncio.CancelledError) as exc:result.update(status='FAIL',error=repr(exc))
+    except (Exception,asyncio.CancelledError) as exc:
+        result.update(status='FAIL',error=repr(exc),failure_phase=phase)
+        if phase=='rollout' and callable(getattr(engine,'failure_diagnostics',None)):
+            result['failure_diagnostics']=engine.failure_diagnostics()
     finally:
         loop.remove_signal_handler(signal.SIGTERM);signal.signal(signal.SIGTERM,previous_term)
         if monitor:
@@ -866,8 +946,9 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             except Exception as exc:result.update(status='FAIL',probe_cleanup_error=repr(exc))
         result.update(preparation)
         if engine_factory is not None:
+            result['require_prepared']=target.get('require_prepared',False)
             result.update({k:case[k] for k in A_DEFAULTS if k in case})
-            result.update(case_id=case.get('case_id'),backend=case['backend'],build_id=target['build_id'],
+            result.update(case_id=case.get('case_id'),backend=case['backend'],build_id=target['build_id'],runtime=str(runtime),
                           storage=target['storage'],
                           host_id=case.get('host_id'),config_id=case.get('config_id'))
             if 'events_sha256' in case:
@@ -876,7 +957,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     result.update(status='FAIL',receipt_error='replayed events differ from the planned campaign')
         result['rollout_started']=rollout_started
         result['service_cleanup']=session.close()
-        result['service_cleanup']['ublk']=[p for p in (backend.owned_devices if backend else []) if Path(p).exists()]
+        result['service_cleanup'].update(ublk_cleanup(backend))
         result['service_cleanup']['source_fds']=[] if not result['service_cleanup']['processes'] else None
         result['service_cleanup']['unreleased_sandbox_handles']=[
             getattr(backend,'sandbox_ids',{}).get(sid,sid) for sid in backend.live] if backend else []

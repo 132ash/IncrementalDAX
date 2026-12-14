@@ -1,6 +1,6 @@
 # 用同一份冻结轨迹比较 AgentENV 和 IDAX
 
-默认运行 A、C 两个后端。真实采样与参考复验只使用 A。B 仅替换 guest 内核，暂缓测试。参见[设计与评测范围](../../IDAX_sandbox/improvements/evaluation_setup/evaluation_setup_plan.md)和[历史实测](../../IDAX_sandbox/improvements/evaluation_setup/report.md)。
+[三任务实验入口](../README.md)在 AgentENV 上采样，在 A 和 C 上分别执行同一份图。正式四路回放不注入模型等待。以下通用工具还可导入已有 Bash 轨迹，默认保留录制等待。回放无需模型密钥。
 
 ## 入口与目录
 
@@ -8,6 +8,7 @@
 
 | 用途 | 入口 |
 | --- | --- |
+| 按任务预建两端镜像 | `python3 -m evaluation.rollout.prepare_images --target TARGET --task TASK`，加 `--check` 只核对 |
 | 规划、参考复验、批量回放 | [run_evaluation_matrix.py](../AgentSandboxBench/scripts/run_evaluation_matrix.py) |
 | 对比采样和回放，定位首个偏离 | `python3 -m evaluation.rollout.capture_report` |
 | 检查快照、隔离、恢复与取消 | `python3 -m evaluation.rollout.snapshot_acceptance` |
@@ -56,11 +57,11 @@ python3 IDAX_sandbox/scripts/configure.py --backend idax-full
 
 ## 运行与复查
 
-需要其他工作盘时，可在 target 中同时指定 `runtime_root` 和 `image_cache_root` 两个绝对路径。它们必须位于同一挂载点，供镜像缓存使用硬链接。服务进程会降低权限，父目录要允许项目所属组逐级穿过。可用该组所有、权限为 `0710` 的专用父目录。采样与参考复验使用同一份 target。输出可独立存放，输出盘与运行盘均检查余量。跨盘结果单独列出。
+需要其他工作盘时，可在 target 中同时指定 `runtime_root` 和 `image_cache_root` 两个绝对路径。它们必须位于同一挂载点，供镜像缓存使用硬链接。服务进程会降低权限，父目录要允许项目所属组逐级穿过。可用该组所有、权限为 `0710` 的专用父目录。采样与参考复验使用同一份 target。输出可独立存放，输出盘与运行盘均检查余量。跨主机或跨设备的结果不参与配对。
 
 夹具需要含 Bash 和 Python 的固定 Xarray OCI 镜像，默认读取 `localhost:15000/idax/xarray-6992`。已有同一镜像的镜像站可在 target 的 `images.offline-smoke` 中指定 `source_digest` 和带 manifest digest 的 `reference`。镜像缺失时先准备对应的本地资产。运行期使用 AgentENV 的网络策略关闭任务对外访问。请勿将密钥放入 target。
 
-下例假定已有本地镜像和 registry 配置。采用暖态，避免在共享宿主上执行全局缓存清理。冷态实验需在独占主机显式打开 `drop_host_caches` 并检查运行前的 backing 驻留。配置和输出目录必须在服务进程可遍历的路径中。
+下例假定已有本地镜像和 registry 配置。每个根 VM 都由 `start --cold` 创建，分支从真实快照恢复。保留宿主页缓存的自然状态，`drop_host_caches=false` 不保证镜像页已驻留。实机主测将 target 的 `require_prepared` 设为 true，在采样前独立准备两端镜像。下面的离线夹具允许按需准备。配置和输出目录必须在服务进程可遍历的路径中。
 
 ```bash
 mkdir -p evaluation/.artifacts
@@ -76,8 +77,9 @@ python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py \
 
 - `--reference` 强制使用 A、录制等待和终态验收。在线采样须另行提供密钥并显式启用，详见[任务和采样说明](../workloads/README.md)。
 - `--wait` 支持 `recorded`、`zero`、`request-only`、`scaled:0.5`、`fixed:4`。固定等待按轮注入。工具内的 sleep 原样执行。
-- 默认一轮按 A→C 执行，`--rounds 2` 增加 C→A 反向轮。`--backends agentenv-upstream` 或 `--backends idax-full` 可指定单个后端。`--memory-cap-gib` 限制被测 cgroup 内存并关闭其 swap。
-- `--monitor-profile off` 关闭可选采集，`light` 为主测量，`calibrated` 增加阶段 PFN 校准，`audit` 额外收集可用的页链证据。重型验证用 `--verify` 或单独复验。校准与性能分开统计。
+- 真实采样的双端矩阵默认两轮，依次执行 A→C 和 C→A。单端与离线夹具默认一轮。`--backends agentenv-upstream` 或 `--backends idax-full` 可指定单个后端。`--memory-cap-gib` 限制被测 cgroup 内存并关闭其 swap。
+- v2 采样和回放每 2 小时为本次仍在使用的 VM 续期至 4 小时，包含等待模型的时段。正常结束时立即回收。控制器意外退出后不再续期，VM 到期由 AgentENV 处理。
+- `--monitor-profile off` 关闭可选采集，`light` 为主测量，`calibrated` 增加阶段 PFN 校准，`audit` 额外收集可用的页链证据。默认开启终验，仅计时可传 `--no-verify`。校准与性能分开统计。
 - 仅确定性独立组可用 `--tvcache`。冻结前声明 `cache_policy.deterministic=true`，按需要设 `min_replay_ns` 及 `max_outputs`。缓存以组和完整调用历史隔离，轮末保存状态，部分命中时从最近的轮末快照重做缺失工具。缓存命中同样检查观测。
 - `--resume` 会核对稳定输入和清理凭据。使用 `--retry-failed` 重试已清理的失败尝试，原记录继续保留。遇到未确认的写操作或请求须先检查私有记录。
 
@@ -143,48 +145,103 @@ sudo -n /usr/bin/python3 "$matrix" --campaign "$cold" --target "$target" \
 
 `matrix.json` 保留尝试账本，`attempt-*/result.json` 记录首个偏离、受影响路径、核验得分、时间、资源和清理证据。失败、未判分和零分分别处理。每轮原生资源仅在所属运行目录下使用。发布时使用审查后的摘要，不发布私有会话、句柄、运行日志和镜像。
 
+比较内存前先看实际并发 `peak_live` 和 `pre_run_backing_by_kind`。后者按设备和 inode 去重，将 `overlaybd.commit`、原生基底（`base.data`、`base.index`、`root.nodes`）和其他共享文件分开，给出页对齐容量与已驻留字节。IDAX 的转换输入可以完全驻留，其原生基底仍只有部分驻留。保留宿主缓存并不保证各次起点一致。旧结果只有总数时，按 `prepared-cache.json` 和 `pre-run-backing-residency.json` 复查。宿主 cgroup 峰值与阶段 PFN 去重结果分列，不直接相加。
+
+共享宿主可能在回收后立刻复用同名 ublk 设备。准备和测量都在 VM 存活时记录磁盘的 `diskseq`。若清理时节点仍在，只有读到的序列号与该名称的所有已知代次都不同，且历次观测均有效，才记入 `ublk_reused`。序列号相同或缺失都保留在 `ublk` 并判清理失败。不要按名称手工删除设备。
+
 `paired.csv` 仅比较 A→C 的整体系统差异。共同输入、A 的两个开关、重复编号、等待、资源、冷暖、观测和验证条件须匹配。保留排除原因，未观测量留空，夹具数据从正式图中排除。
+
+## 四路离线前缀共享
+
+[统一命令](../run.sh)将[逐路采样](../workloads/tools/sampling.py)、[前缀选择](history.py)、[离线编译](offline_prefix.py)、[回放调度](replay/engine.py)和[配对审计](dag_report.py)串联起来。实测树与运行 ID 见[实验报告](../../docs/evaluation/RESULTS.md)。
+
+
+### 逐条采样并构建前缀树
+
+1. **采第 1 条。** 使用原始题面与任务质量指引，从冷启动运行到模型自然停止，完成终验、记录轨迹并回收沙箱。用这条真实轨迹建立初始前缀树。
+2. **依次采第 2、3、4 条。** 每次从本组已完成的路径中选一条作为参考，选取从开头连续、可重复执行的若干完整轮次。优先覆盖不同子树和不同深度。将这段工具命令作为开场指引，记下参考路径和期望复用的轮数。不向模型透露参考路径的后缀、推理内容、工具输出或终验结果，也不按成绩选择参考路径。
+3. **每条路径独立执行。** 新建会话和冷启动沙箱，模型重新发出命令并读取本次实际反馈。到达参考前缀末尾后自行求解。若模型提前偏离或反馈不同，按实际分歧位置记录。每条完成后再更新树并选择下一条的参考前缀。解题质量优先，不为凑出分叉而强制执行无关操作。
+4. **冻结后编译。** 保留四条完整轨迹，逐轮核对允许共享的命令和实际反馈。记录每条路径的实际匹配深度、分叉位置及其子路径。只有在不同深度出现分叉，才说明这组轨迹覆盖了多层分叉。若只有一次分叉，按实际形状报告。
+
+例如，第 1 条得到 `A B C D E`。第 2 条参考第 1 条的 `A B` 后走向 `F G H`。第 3 条参考第 1 条的 `A B C D`，第 4 条参考第 2 条的 `A B F`。每个字母代表一个完整工具轮次。若实际执行与反馈匹配，TVCache 的回放图如下。
+
+```text
+A ─ B ─┬─ C ─ D ─┬─ E       轨迹 1
+       │         └─ I       轨迹 3
+       └─ F ─────┬─ G ─ H   轨迹 2
+                 └─ J ─ K   轨迹 4
+```
+
+TVCache 在 B、D、F 之后各做一次 checkpoint，各保留一路原 VM、恢复一路子 VM。GRPO 从四个独立根开始，重复执行所有相同命令。**逐条采样的先后关系只用于生成轨迹。** 回放时将四条路径作为同一组提交，保留模型请求事件和原始等待记录供审计，去掉模型等待和因等待前一条采完而产生的排队时间。两端使用相同的到达安排和执行图。
+
+这里的独立性指会话和沙箱状态隔离。历史前缀引导使轨迹在统计上相关，适合比较相同工作负载的系统开销，不能用来估计无引导 GRPO 的解题分布或线上自然缓存命中率。
+
+### 采样时怎样选参考路径
+
+`--history-guide` 只用于单组 `cold-grpo`。采集程序在每路终验和回收后更新本组的候选前缀。使用原题、检出和质量指引，**首路没有任何指定命令**。后续路径的系统消息只附加选中轮次的命令，按轮组成 JSON 数组，保留换行与同轮多次调用。模型自行发出工具调用，采样器只执行真实回复。新会话不接收其他路径的响应、工具结果、后缀和验收信息。
+
+- 选择器依次读取已自然结束路径开头的可复用轮次。第 2 路取首条候选长度的三分之一向下取整，有候选时至少一轮。随后对所有候选切点，优先选实际匹配路径较少的子树，降低重复选中同一来源的优先级，再优先采用较少使用的深度，最后倾向更深的可复用轮次。HF 和早期 Xarray 排查组使用 `subtrees-v1`。C4 和后续 Xarray 采样使用 `subtrees-v2`，第 4 路在有其他候选时先排除第 3 路使用过的来源，同等情况下优先较少被参考的来源。最后按采样顺序打破平局。没有可用前缀时让模型独立探索。全程不读取任务分数。
+- `ARRIVE.payload.reference` 保存来源 `source_branch_id`、期望轮数 `turns` 和按轮命令摘要 `prefix_sha256`。首路来源为空且长度为 0。每路记录自己的 `system_id`。事件录制时间保留真实先后顺序，回放到达时间统一为 0，四个根无跨路径依赖，VM 上限保留为 4。
+- 一轮从 `MODEL_WAIT` 到 `TURN_END`。未完整提交、不可继续、超时、非零退出、信号、命令输出或模型可见反馈截断、缺少状态证据时停止扩展。保守过滤明显的解答写入、后台服务、计时和随机命令。可复现的准备工作可以包含复制离线资源。新版对单个 Python here-document 中的比较运算符与 Shell 输出重定向分别判断。冻结清单保留选择器版本，编译器按对应规则检查。命令筛选是针对这三项任务的启发式，不能证明任意程序的确定性。
+- [持久 Bash](vm/guest_shell.py) 在无活动子进程时为命令记录工作目录和 Shell 选项摘要。目录取命令结束时的实际目录，选项为进入该条命令时的 errexit、nounset、pipefail。它与相同初始镜像、输入、累计命令、退出状态及反馈共同提供可观测状态证据，无法证明任意文件、环境变量和 VM 内存逐字节相同。
+
+### 三种执行图
+
+| 策略 | 采样 | 回放 |
+| --- | --- | --- |
+| GRPO | 4 个独立冷启动，组内按序参考历史前缀 | 4 路同时到达，各自启动 VM，所有工具均重复执行 |
+| BPO | 1 条主干在第 2 个完整工具轮末保存 VM 和对话，主干终验并回收后从同一位置独立续采 3 路 | 主干执行至回收，随后并发恢复 3 路。每路独立终验，最后释放快照 |
+| 离线 TVCache | 完全复用同任务 GRPO 组 | 预先查看整组，按实测前缀构造树。每处分歧前保存一次，原 VM 继续一路，其他子树代表从快照恢复，各子树可再次分叉 |
+
+[BPO 原论文](https://arxiv.org/abs/2607.14171)按主干决策熵自适应选点，使用兄弟分支回报估计逐步优势。本实验只保留主干及条件续采的系统操作。`--dag-guide` 使用 [dag4.json](../workloads/profiles/v2/dag4.json) 的两轮准备命令指引，固定在第 2 轮末切分，不估计策略熵、计算优势或训练模型。若主干提前结束，不能凭空补足分支。恢复使用切点的消息副本和对应快照，主干切点后的回复与终验不会进入子会话。
+
+`--from-guide` 对历史模式检查来源已先完成、轮数合法、命令摘要吻合。编译时按原始命令和顺序、超时设置、退出状态、输出长度与摘要、模型反馈摘要和 Shell 状态逐层分组。参考轮数只表示引导意图，允许实际提前分歧、自然延长或匹配另一条路径，分歧后绝不因后续命令相同而重新合并。未匹配首轮的路径使用单独冷根。派生清单中的 `offline_prefix` 记录来源哈希、每路匹配深度、根分组、每次切分和减少的工具次数。历史静态指引与显式白名单入口保留用于复查旧输入。
+
+共享边上只执行代表路径的工具。各路的请求事件完整保留在图上，包括最终无工具的回答。正式运行统一将每次等待设为 0。下一轮依赖上一轮的工具提交，恢复依赖相应快照。共享阶段若回放的反馈或状态不同，相关子树不能继续使用该结果。普通私有工具单列文本变化，核对退出码、信号、超时和每路终验。两端独立执行所有生命周期操作。系统比较以同策略配对为准，BPO 与 GRPO 的轨迹和调度均有差异。
 
 ## 核对真实采样和回放
 
-采样结束后，在全新 A 实例按原始等待复验并运行验收器。`--reference` 必须沿用采样时的构建、配置、冷暖状态和两个 A 开关。新清单分别用 `sampling_cold` 和 `sampling_a_settings` 记录缓存条件与开关。下例假设开关已写入 target。若采样时从命令行覆盖，复验也需传入相同参数。无需模型密钥。
+默认直接运行 A/C。每条路径从 MODEL_WAIT 取得决策等待，同轮 TOOL 按原顺序执行。JSONL 导入时保留输入的 `wait_ns`，缺失时取零。记录时间抖动单列，不会再睡一次工具执行时间。
+
+| 读数 | 含义 |
+| --- | --- |
+| `matrices[].system` | 完整配对组的两端均值和变化百分比。吞吐按完成路径数除以整组平均墙钟换算。未配平、截断、运行故障和不一致均列出排除理由 |
+| `timing.peak_by_kind` | 采样及回放的推理等待、工具执行、验收、恢复并发峰值。不同后端的执行速度可能改变重叠时段 |
+| `capture.strategy_covered`、`capture.groups.<组>.coverage` | 核对实际执行的采样策略，列出工具、分叉点、剪枝、阶段探测、UCT 选择、回传和终止原因。缺少样本、有效判分或预期的分叉时查看 `gaps`。已验收的零分也计入覆盖 |
+| `provider`、`limits`、`capture.model` | 采样端模型设置、批次和路径上限、实际请求数、回复 token 峰值及结束原因。结合 `coverage.terminal_reasons` 区分模型停止、策略深度和本地截断 |
+| `planned_tools`、`returned_tools` | 计划和返回的工具次数，共享前缀计一次 |
+| `tool_check=execution` | 在线或导入轨迹比较退出码、信号和超时。普通非零退出按采录值判断。退出码改变仍继续执行，最终标记偏离。超时、意外信号或会话丢失停止相关路径 |
+| `different_tool_ids`、`strict_equivalent` | 原始反馈差异单列。手写断言夹具和共享缓存使用 `tool_check=output`，保留输出检查 |
+| `completed_rollouts`、`verified_rollouts`、`successful_rollouts` | 到达终态、实际判分和通过验收的路径数。与原采样一致的零分可完成回放。要求验收时缺少 VERIFY 会报告失败 |
+| `timing.by_kind_ns`、`timing.wait_actual_ns` | 各类事件累计耗时与实际等待。终验耗时见 VERIFY，组墙钟见 `elapsed_ns` |
+| 报告中每次回放的 `host_resources` | cgroup 峰值内存、GiB·s 积分、完整宿主 CPU 用时和读写字节。缺失量为 null。主机缓存会影响读写量 |
 
 ```bash
-capture="evaluation/.artifacts/sampling/$task/$campaign_id"
-ref="evaluation/.artifacts/reference/$campaign_id"
-sudo -n /usr/bin/python3 evaluation/AgentSandboxBench/scripts/run_evaluation_matrix.py \
-  --campaign "$capture/frozen/campaign.json" --target "$target" \
-  --reference --execute --output "$ref"
+out="$capture/replay"
+sudo -n /usr/bin/python3 "$matrix" --campaign "$capture/frozen/campaign.json" \
+  --target "$target" --execute --output "$out"
 sudo -n /usr/bin/python3 -m evaluation.rollout.capture_report \
-  --capture "$capture" --matrix "$ref/matrix.json" --output "$ref/report.json"
+  --capture "$capture" --matrix "$out/matrix.json" --output "$out/report.json"
 ```
 
-回放退出非零也要保留首次尝试并汇总。可多次指定 `--matrix`，附上 A/C 核对结果。报告给出请求、等待组成、并发曲线、重复路径、未判分数与首个偏离。每条路径分别计算 `strict_reproduced` 和按冻结规则的 `reproduced`。两者都要求真实终验。父快照之前的差异影响其派生路径，分叉后的差异不污染独立兄弟。累计事件时间可能包含并行区间，不等于墙钟。
+回放退出非零也可生成报告。使用 `--reference` 可单独核对采样时的 A 构建、开关、缓存与配置，并从相邻的私有日志提取反馈差异摘要。常规回放允许改变宿主和后端配置，仍检查镜像、输入和冻结事件。
+
+未冻结的采录可用 `python3 -m evaluation.rollout.capture_report --capture "$capture" --incomplete --output "$new_report"` 核对中断阶段、未决请求和清理结果。
 
 ### 分开计量任务和终验
 
-参考组完整复现后，保留相同的 campaign、挂载点、后端集合、等待、资源、重复编号和观测配置。若另测 A 的开关组合，使用新目录，终验与轻量轮传入相同的开关。参考轮单独保存，避免重复引入 A。
+需要把终验开销移出在线轨迹的计时轮时，另开一个目录，以相同的清单、后端和资源参数运行 `--no-verify`。只有唯一配对的终验结果可以用于已验证的性能比较。
 
 ```bash
-campaign="$capture/frozen/campaign.json"
-root=evaluation/.artifacts/example
-for phase in verified light; do
-  args=()
-  if [[ "$phase" == verified ]]; then args+=(--verify); fi
-  sudo -n /usr/bin/python3 "$matrix" --execute --campaign "$campaign" --target "$target" \
-    --monitor-profile light --output "$root/$phase" "${args[@]}"
-done
-python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py --audit \
-  --results "$root/light" --verification-results "$root/verified" --output "$root/tables"
-sudo -n /usr/bin/python3 "$matrix" --execute --campaign "$campaign" --target "$target" \
-  --monitor-profile calibrated --verify --output "$root/calibrated"
+sudo -n /usr/bin/python3 "$matrix" --campaign "$capture/frozen/campaign.json" \
+  --target "$target" --no-verify --execute --output "$out-timing"
+sudo -n /usr/bin/python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py \
+  --results "$out-timing" --verification-results "$out" --output "$out-tables" --audit
 ```
 
-在真实组的 `measurements.csv` 里，`verification_source=inline` 表示本轮已判分，`separate` 表示通过 `verification_run_id` 关联到唯一匹配的终验轮。纯计时轮仍保留 0 次本轮终验，任务成功数留空。缺失或有歧义时标为 `missing`，保留尝试，排除性能比较。输出中的 `verify` 区分是否执行了终验。按 `verify=false` 的轻量轮读纯任务数据，避免将 C4 验收器额外执行的全量分片和还原算到模型操作中。两轮独立运行，不能用写入量相减推断精确的验收写入量。物理页数据另按分支、事件、阶段及存活 VM 数配对。
+### 用固定回复复查 HF、C4 与 Xarray
 
-### 用固定回复复查 HF 与 C4
-
-准备好[各项离线资产](../workloads/LIVE_SAMPLING_TODO.md)和对应的 target 后，可用同一个入口在 A 上生成两条固定回复路径。以下命令中的 `task` 也可设为 `reshard-c4-data`。原始输出仅保存在本机。
+准备好[各项离线资产](../workloads/LIVE_SAMPLING_TODO.md)和对应的 target 后，可用同一个入口在 A 上录制两条固定回复路径，再由两个后端回放。以下命令中的 `task` 也可设为 `reshard-c4-data` 或 `pydata__xarray-6992`。每次使用新目录，原始输出仅保存在本机。
 
 ```bash
 task=hf-model-inference
@@ -192,7 +249,20 @@ fixture=evaluation/.artifacts/fixture-"$task"
 sudo -n /usr/bin/python3 evaluation/workloads/tools/record_task_fixture.py \
   --task "$task" --target "$target" --output "$fixture"
 sudo -n /usr/bin/python3 "$matrix" --campaign "$fixture/frozen/campaign.json" \
-  --target "$target" --execute --output "$fixture/matrix"
+  --target "$target" --execute --output "$fixture/replay"
+sudo -n /usr/bin/python3 -m evaluation.rollout.capture_report --capture "$fixture" \
+  --matrix "$fixture/replay/matrix.json" --output "$fixture/report.json"
 ```
 
-HF 在模型复制完成、尚无权重映射的轮末采集快照。两个孩子分别执行服务启动和推理，检查服务进程的模型映射。C4 分别在两个独立 VM 内执行分片、还原和逐文件比对，再运行原验收器。固定回复标记为 `fixture`，仅用于验证执行和观测链路。
+固定回复标记为 `fixture`，模型请求数为零。以下均为功能检查。
+
+- HF 在模型复制完成、尚无权重映射的轮末采集快照。两个孩子分别执行服务启动和推理，检查服务进程的模型映射或完整性读取。
+- C4 默认在两个独立 VM 内分片、还原并检查完整目录树与逐文件字节，再运行原验收器。录制时追加 `--c4-fork` 可在分片写出后保留快照。主干先原地还原并终验。恢复的分支复查持久 Bash、分片名、大小和 SHA-256，再独立还原与终验。
+- Xarray 检查只有锁定基线的 Git 对象，复现负长度异常后保留快照。主干写入标记、终验并回收后，子路径检查工作树仍干净且标记未带入。采录要求两条路径的 pytest 都实际跑出 12 项失败、退出码 1，原验收奖励均为 0。参考回放逐项比较工具反馈并核对终验奖励。
+
+单独检查 C4 持久会话失效时运行以下诊断。两台新 A 依次写出和还原同一形状的小文件树，再人为改变一个文件。全局 `set -e` 使比较失败时会话退出，子 shell 内的 `set -e` 使该次工具返回 1 并保留父会话。两边都检查失败后的写入未执行。诊断不使用历史未决命令，不生成采样组。
+
+```bash
+sudo -n /usr/bin/python3 evaluation/workloads/tools/tests/native_c4_session.py \
+  --target "$target" --output evaluation/.artifacts/c4-session-01
+```

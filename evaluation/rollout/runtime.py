@@ -28,6 +28,8 @@ def load_asb_runtime():
 class AgentEnvRuntime:
     """Native handles are scoped to one service. No shell state is reconstructed."""
 
+    lease_seconds = 4 * 60 * 60
+
     def __init__(self, session):
         self.session = session
         self.cli = session.target.get('cli', str(Path(session.target['idax_root'])/'build/cargo/release/aenv'))
@@ -40,6 +42,7 @@ class AgentEnvRuntime:
         self._restoring = set()
         self._releasing = set()
         self._capturing = set()
+        self._retiring = set()
         self.sandbox_ids = {}
         self.cli_observed = False
 
@@ -78,11 +81,34 @@ class AgentEnvRuntime:
     async def start(self, reference, workload):
         spec = workload['spec']
         start = time.monotonic_ns()
-        result = await self.command('start', '--cold', '-d', '--timeout', '14400',
+        result = await self.command('start', '--cold', '-d', '--timeout', str(self.lease_seconds),
                                     '--cpu', spec.get('vcpu', 2), '--memory', spec['memory_mib'], reference)
         sid = self._register(result, workload)
         self.lifecycle.append(dict(operation='start', start_request_ns=time.monotonic_ns() - start))
         return sid
+
+    async def run_with_renewal(self, run, *args):
+        """Keep owned VMs alive across long model waits. A stopped driver leaves a finite TTL."""
+        task = asyncio.create_task(run(*args))
+        try:
+            while not task.done():
+                await asyncio.wait({task}, timeout=self.lease_seconds / 2)
+                if task.done():
+                    break
+                # A branch may retire while a renewal is in flight.
+                for sid in tuple(self.live):
+                    if sid not in self.live or sid in self._retiring:
+                        continue
+                    try:
+                        await self.command('timeout', sid, str(self.lease_seconds))
+                    except Exception:
+                        if sid in self.live and sid not in self._retiring:
+                            raise
+            return await task
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def exec(self, sid, step):
         if sid not in self.live or self.shell is None:
@@ -123,7 +149,7 @@ class AgentEnvRuntime:
         self._restoring.add(restore_id)
         try:
             start = time.monotonic_ns()
-            value = await self.command('start', '-d', '--timeout', '14400', snapshot)
+            value = await self.command('start', '-d', '--timeout', str(self.lease_seconds), snapshot)
             sid = self._register(value, self.snapshots[snapshot])
             self._dependencies[sid] = snapshot
             ready = time.monotonic_ns()
@@ -143,7 +169,11 @@ class AgentEnvRuntime:
     async def retire(self, sid):
         if sid not in self.live:
             raise ValueError('delete outside owned sandbox')
-        await self.command('rm', sid)
+        self._retiring.add(sid)
+        try:
+            await self.command('rm', sid)
+        finally:
+            self._retiring.discard(sid)
         del self.live[sid]
         self._dependencies.pop(sid, None)
         if self.shell:

@@ -10,16 +10,12 @@ import copy
 import json
 import os
 import re
-import subprocess
 import threading
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import requests
-
-from common import REPO, ROOT
 
 BASH_TOOL = {"type": "function", "function": {
     "name": "bash", "description": "Execute a command in the task VM's persistent Bash environment.",
@@ -68,29 +64,6 @@ def endpoint_uri(value):
     if uri.scheme != "https" or not uri.hostname or uri.username or uri.password or uri.query or uri.fragment:
         raise ValueError("API endpoint must be an HTTPS URI without credentials, query or fragment")
     return urlunsplit((uri.scheme, uri.netloc, uri.path.rstrip("/"), "", ""))
-
-
-def read_key_file(path):
-    path = Path(path).absolute()
-    # Check both the spelling and resolved target (including symlinks) before reading.
-    for candidate in {path, path.resolve()}:
-        result = subprocess.run(["git", "-C", str(candidate.parent), "rev-parse", "--show-toplevel"],
-                                capture_output=True, text=True)
-        if result.returncode:
-            raise ValueError("credential file must be inside a Git repository and ignored")
-        repo = Path(result.stdout.strip())
-        relative = str(candidate.relative_to(repo))
-        tracked = subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", "--", relative],
-                                 capture_output=True)
-        if tracked.returncode == 0:
-            raise ValueError("refusing to read Git-tracked credential file")
-        ignored = subprocess.run(["git", "-C", str(repo), "check-ignore", "--quiet", "--", relative])
-        if ignored.returncode:
-            raise ValueError("credential file must be Git-ignored")
-    key = path.read_text().strip()
-    if not key or any(c.isspace() for c in key):
-        raise ValueError("credential file must contain exactly one nonempty key")
-    return key
 
 
 def pricing_tier(at=None, holidays=()):
@@ -153,8 +126,9 @@ class Budget:
 
 def request_body(messages, config, temperature=None):
     body = {"model": config["model"], "messages": copy.deepcopy(messages), "tools": [copy.deepcopy(BASH_TOOL)],
-            "stream": False, "max_tokens": config["max_completion_tokens"],
-            "thinking": {"type": config["thinking"]}}
+            "stream": False, "thinking": {"type": config["thinking"]}}
+    if config["max_completion_tokens"] is not None:
+        body["max_tokens"] = config["max_completion_tokens"]
     if config["thinking"] == "enabled":
         body["reasoning_effort"] = config["reasoning_effort"]
     else:

@@ -94,7 +94,7 @@ class StorageTests(unittest.IsolatedAsyncioTestCase):
         left, right = sample(A, storage=first["storage"]), sample(C, storage=second["storage"])
         self.assertIn("devices", mismatch(left, right, "system"))
         self.assertIsNone(mismatch(left, dict(right, storage=first["storage"]), "system"))
-        self.assertIsNone(mismatch(left, dict(right, host_id="different-host"), "system"))
+        self.assertIn("hosts", mismatch(left, dict(right, host_id="different-host"), "system"))
         with self.assertRaisesRegex(ValueError, "storage"):
             validate_receipt(left, dict(left, storage=second["storage"]))
 

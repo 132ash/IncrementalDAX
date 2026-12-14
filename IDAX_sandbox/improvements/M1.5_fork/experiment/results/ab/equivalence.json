@@ -1,7 +1,0 @@
-{
-  "passed": true,
-  "branches": 7,
-  "commands": 104,
-  "patches_byte_equal": true,
-  "exit_codes_equal": true
-}

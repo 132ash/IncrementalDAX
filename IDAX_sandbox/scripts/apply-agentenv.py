@@ -3,15 +3,12 @@
 from pathlib import Path
 import difflib
 import shutil
-import sys
-from agentenv_p3 import install as install_p3
+from agentenv_p3 import install as install_p3, install_timing
 
 ROOT=Path(__file__).resolve().parents[1]
 TREE=ROOT/'vendor/agentenv'
 BASE=ROOT/'build/integrated/agentenv-integration-base'
 LAST=ROOT/'build/integrated/agentenv-integration-last'
-sys.path.insert(0, str(ROOT/'improvements/M1.5_fork/experiment/scripts'))
-from instrument_agentenv import install as install_timing
 
 
 def main():

@@ -6,9 +6,9 @@ import re
 from .backends import A_DEFAULTS, GUEST_LIMITS, MAIN_BACKENDS
 
 A, C = MAIN_BACKENDS
-MATCH = ("campaign_identity", "events_sha256", "source_split", "workload", "rollout", "resources", "think_time",
+MATCH = ("campaign_identity", "events_sha256", "source_split", "workload", "rollout", "resources", "think_time", "tool_check",
          "cold", "monitor_profile", "round", "verify", "cache_enabled", "cache_control_id", "memory_cap_gib",
-         *A_DEFAULTS)
+         "checkpoint_pause_ns", *A_DEFAULTS)
 VERIFY_MATCH = tuple(k for k in MATCH if k != "verify") + (
     "campaign_id", "backend", "host_id", "config_id", "build_id", "build_flavor", "guest_kernel_release",
     "guest_kernel_sha256", "workloads", "storage", "memory_limits", "effective", "body_direct_io",
@@ -16,7 +16,7 @@ VERIFY_MATCH = tuple(k for k in MATCH if k != "verify") + (
 METRICS = ("elapsed_ns", "memory_peak_bytes", "memory_gib_seconds", "completed_rollouts",
            "last_terminal_ns", "equivalent_per_hour", "verified_success_per_hour",
            "host_cpu_usec", "major_faults", "rbytes", "wbytes", "tool_wall_ns", "lifecycle_ns",
-           "commit_ns", "executable_ready_ns")
+           "start_request_ns", "start_ready_ns", "commit_ns", "executable_ready_ns", "verify_ns")
 
 
 def policy_error(row):
@@ -164,6 +164,17 @@ def mismatch(left, right, scope, index=None):
         return "missing or different task images or inputs"
     if left["expected_rollouts"] != right["expected_rollouts"]:
         return "different sample counts"
+    if left["host_id"] != right["host_id"]:
+        return "different hosts"
+    if left.get("storage") != right.get("storage"):
+        return "missing or different runtime and image cache devices"
+    if left.get("require_prepared") or right.get("require_prepared"):
+        for row in (left, right):
+            if not all(row.get(k) is True for k in ("require_prepared", "image_cache_reused", "prepared_cache_verified")):
+                return "unconfirmed prepared image reuse"
+            storage = row.get("storage") or {}
+            if not all((storage.get(k) or {}).get("device") for k in ("runtime", "image_cache")):
+                return "missing storage device"
     if left.get("source_split") == "live_llm" and (left["run_id"] == right["run_id"] or
             left["campaign_id"] != right["campaign_id"] or left.get("feedback_policy") != right.get("feedback_policy")
             or left["timing"]["wait_requested_ns"] != right["timing"]["wait_requested_ns"]):
@@ -172,8 +183,15 @@ def mismatch(left, right, scope, index=None):
         limits = {"memory.max": str(left["memory_cap_gib"] * 1024**3), "memory.swap.max": "0"}
         if any(r.get("memory_limits") != limits for r in (left, right)):
             return "memory limits were not confirmed"
-    if left["host_id"] == right["host_id"] and left.get("storage") != right.get("storage"):
-        return "missing or different runtime and image cache devices"
+    if left.get("source_split") == "live_llm":
+        def schedule(row):
+            # Event IDs refer to the shared frozen trace. Independent branches
+            # may finish in either order. Wall times must remain free to vary.
+            return sorted((e.get("campaign_id", ""), e["event_id"], e["kind"], e.get("group_id"),
+                           e.get("branch_id"), e.get("turn_id"), e.get("requested_ns"), e.get("task_reward"))
+                          for e in row["events"])
+        if schedule(left) != schedule(right):
+            return "different event, per-turn wait or verifier result"
     return None
 
 
@@ -182,10 +200,18 @@ def value(row, metric):
         cpu = row.get("host_total_cpu") or {}
         return cpu.get("usage_usec") if cpu.get("complete") else None
     if metric in ("rbytes", "wbytes"):
-        return row.get("io_delta", {}).get(metric)
+        return (row.get("io_delta") or {}).get(metric)
     if metric in ("tool_wall_ns", "lifecycle_ns"):
         return row.get("timing", {}).get(metric)
-    if metric in ("commit_ns", "executable_ready_ns"):
+    if metric in ("start_ready_ns", "verify_ns"):
+        times = row.get("timing", {}).get("by_kind_ns", {})
+        if metric == "verify_ns":
+            return times.get("VERIFY") if row.get("verify") else None
+        starts = [e for e in row.get("events", []) if e["kind"] == "START"]
+        if starts and "START" in times:
+            return times["START"] - sum(e.get("vm_queue_ns", 0) for e in starts)
+        return None
+    if metric in ("start_request_ns", "commit_ns", "executable_ready_ns"):
         observations = [r[metric] for r in row.get("lifecycle", []) if r.get(metric) is not None]
         return sum(observations) if observations else None
     if metric in ("equivalent_per_hour", "verified_success_per_hour"):

@@ -1,0 +1,23 @@
+{
+  "pydata__xarray-6992": {
+    "prefix": [
+      "python -c \"import xarray as xr; d = xr.Dataset(coords={'a': ('x', [1,2,3]), 'b': ('x', ['a','b','c'])}); r = d.set_index(z=['a','b']).reset_index('z', drop=True); print(sorted(r.variables), sorted(r._coord_names))\"",
+      "python -c 'import inspect, xarray as xr; print(inspect.getsource(xr.Dataset.reset_index))'"
+    ],
+    "guidance": "Fix the full reset_index semantics, beyond making repr work. Treat removal of an index and its component coordinates as one operation, for Dataset and DataArray. Consider dropping the entire MultiIndex by its dimension or all levels versus extracting a subset of levels. A full reset removes the synthetic dimension index coordinate, exposing level values as ordinary non-index variables only when retained. A partial reset should leave the remaining index attached to the dimension under the dimension name even for a single surviving level. Resetting a simple index preserves an ordinary coordinate unless dropped. Preserve metadata, keep coordinates, dimensions and indexes consistent and check downstream consumers. Old tests may encode obsolete semantics. Work in the checked-out source only. Run focused checks on real examples. Leave tests and environment intact. In particular, non-index coordinate means a plain xarray.Variable, never an IndexVariable. Merely removing the xindex mapping will not change the type. Check the ACTUAL type of the retained coordinate's .variable after reset for a single index on DataArray and for each extracted MultiIndex level on Dataset. Check dtype, values and attrs, and inspect the complete coordinate set after partial resets on DataArray for stale or duplicated surviving levels. Check that an empty dimension goes away if no variable uses it. Run your own small Python regression examples covering these semantics and fix errors before finishing. Keep the change focused on the reset method. The local tests for this operation describe the old contract and some will conflict. Prioritize the new contract. Use Python or grep for searching, as ripgrep may be unavailable. Bash pipefail is active. Never pipe into head, sed q, or another early-closing consumer: this causes intermittent SIGPIPE. Use grep -m, sed -n with a line range, or Python slicing. For reproducibility avoid elapsed times, process IDs, and random paths. Inspect the relevant implementation and reproduce the defect, then make a focused fix. Use concise output. Conclude once your focused checks pass."
+  },
+  "hf-model-inference": {
+    "prefix": [
+      "ls -1 /opt/asb-input",
+      "mkdir -p /app/model_cache/sentiment_model && cp /opt/asb-input/{config.json,model.safetensors,tokenizer_config.json,vocab.txt} /app/model_cache/sentiment_model/ && wc -c /app/model_cache/sentiment_model/model.safetensors"
+    ],
+    "guidance": "Use the offline copy of the model. Inspect the offline source inventory, then check model configuration and runtime compatibility. Keep these checks separate and omit volatile machine information such as disk usage. Deploy and verify the local weights before implementing the API. Start the service with redirected standard streams. Poll for readiness with a bounded retry loop before testing valid and invalid requests. Do not rely on time passing between tool calls or hardcode a process ID."
+  },
+  "reshard-c4-data": {
+    "prefix": [
+      "cd /app && ls -1 && uv --version",
+      "python -c 'from pathlib import Path; files=sorted(Path(\"c4_sample\").iterdir()); print(len(files), sum(p.stat().st_size for p in files), files[0], files[-1])'"
+    ],
+    "guidance": "Use the installed Python and standard library with uv in offline mode. Inspect the available Python and uv environment. Profile file sizes and examine the data layout in separate checks before designing your format. Use reproducible summaries and avoid machine-dependent information such as free disk space. Check exact round-trip behavior, including the file tree and shard limits."
+  }
+}

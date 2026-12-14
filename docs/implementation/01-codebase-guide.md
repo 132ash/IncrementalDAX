@@ -1,6 +1,6 @@
 # 01. 项目代码结构详解（Codebase Guide）
 
-> **一句话理解本章**：仓库把**研究动机（`moti/`）**、**独立文件系统原型（`idaxfs/`）**与**AgentENV/Firecracker 沙箱移植版（`IDAX_sandbox/`）**清晰隔离在三个顶层目录中，互不覆写。本章提供完整的源码地图与核心数据结构索引，帮助开发者在 5 分钟内定位任何逻辑所在文件。
+[统一评测](../../evaluation/README.md)调用 Firecracker 沙箱，底层实现位于 `IDAX_sandbox/` 和 `idaxfs/`。`moti/` 保存动机实验。
 
 ---
 
@@ -93,8 +93,13 @@ IncrementalDAX/
 - **论文评估与闭环优化套件**：
   - `scripts/paper_eval/`：`prepare.py`、`run.py`、`common.py`、`mechanisms.py`、`e1_{xarray,sphinx,prettier}.py`、`e2_{n1,n4,n7}.py`、`e3.py`、`e4.py`、`report.py`、`validate.py`；
   - `tests/fork_compact.py` / `tests/p3_compact.py`：VSOCK 回复批写、批量准备重叠与 C1–C3（Compaction + `vmsplice` GUP pin 保守保留）正确性测试；
-  - `improvements/fork_compact/experiment/`：Phase 1 拆解、F1–F4 矩阵、密度对照、`artifacts.py`、`analyze.py`、`export_evidence.py`、`validate.py` 与完整报告；
-  - `improvements/rust_broker/experiment/`：B1–B3 与 B1-vsock 矩阵、P2/P3/C1–C3 审计包装器、`checks.py`（含临时 index 1 MiB 检查与幂等验证）、CSV/SVG 与完整报告。
+  - [重连与解冻测试](../../IDAX_sandbox/tests/test_reconnect.py)使用 Unix socket 检查重试、重验证顺序和描述符释放。
+
+### 3.3 四路采样与回放
+
+- [统一入口](../../evaluation/run.sh)管理镜像检查、采样、前缀编译、回放和汇总。
+- [在线采样器](../../evaluation/workloads/tools/live_sample_rollouts.py)使用[历史前缀](../../evaluation/rollout/history.py)引导独立会话。[离线编译器](../../evaluation/rollout/offline_prefix.py)以实际观测验证共享范围。
+- [执行引擎](../../evaluation/rollout/replay/engine.py)按图调度 VM。[审计器](../../evaluation/rollout/dag_report.py)复核原始回执并导出逐次 CSV。
 
 ---
 

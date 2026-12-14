@@ -21,10 +21,13 @@ __pycache__/
 *.pptx
 *.pdf
 
-# Local evaluation payloads and kernel-check raw runs.
+# Local evaluation payloads and host-specific configuration.
 .artifacts/
 /evaluation/AgentSandboxBench/.cache/
 /evaluation/AgentSandboxBench/runtime/
 /evaluation/AgentSandboxBench/results/
 /evaluation/AgentSandboxBench/disk-guard.jsonl
-/IDAX_sandbox/improvements/IDAX_kernel_check/experiment/runs/
+
+# Private model settings and local checkouts left by the old submodules.
+/models/
+/baselines/

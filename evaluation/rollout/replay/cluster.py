@@ -256,7 +256,8 @@ class ClusterReplay:
         fields = ("events", "tools", "vm_lifetimes", "snapshot_lifetimes", "terminal")
         rows = {name: [] for name in fields}
         counts, kinds, groups, errors = Counter(), Counter(), {}, []
-        totals = ("expected_rollouts", "completed_rollouts", "verified_rollouts", "successful_rollouts")
+        totals = ("expected_rollouts", "completed_rollouts", "verified_rollouts", "successful_rollouts",
+                  "planned_tools", "returned_tools")
         timing = Counter()
         for g, (admission, result) in zip(self.mix.groups, runs):
             offset = admission["admitted_ns"]
@@ -271,6 +272,7 @@ class ClusterReplay:
             end = result["last_terminal_ns"]
             groups[g.key] = dict(g.describe(), **admission, run_id=result["run_id"],
                                  status=result["status"], infra_status=result["infra_status"],
+                                 tool_check=result["tool_check"],
                                  feedback_policy=result["feedback_policy"],
                                  strict_equivalent=result["strict_equivalent"],
                                  normalized_event_ids=result["normalized_event_ids"],
@@ -294,6 +296,7 @@ class ClusterReplay:
         active = [(g["admitted_ns"], g["released_ns"]) for g in groups.values()]
         return dict(status="PASS" if equivalent else "FAIL", mode="cluster-mix", trace_version=2,
                     run_id=uuid.uuid4().hex, events_sha256=self.mix.events_sha256, elapsed_ns=elapsed,
+                    tool_check="per-campaign",
                     infra_status="ok" if infra_ok else "error", replay_equivalent=equivalent,
                     strict_equivalent=equivalent and all(r["strict_equivalent"] for _, r in runs),
                     schedule=self.mix.describe(), groups=groups, first_difference=first, cache=None,

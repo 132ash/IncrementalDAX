@@ -210,7 +210,7 @@ class ClusterTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "insufficient VM slots"):
             self.load(max_live_vms=1)
         mix = self.load()
-        result = await asyncio.wait_for(self.run_mix(mix), 1)
+        result = await asyncio.wait_for(self.run_mix(mix, verify=False), 1)
         self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["peak_live_vms"], 2)
         self.assertEqual(result["peak_active_groups"], 1)

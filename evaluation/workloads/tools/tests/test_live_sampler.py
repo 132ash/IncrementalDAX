@@ -13,7 +13,7 @@ from common import ROOT, file_sha, read_json, read_jsonl, sha256, write_json, wr
 from container_driver import MockContainerDriver, execution, observation
 from scripted_provider import MockDeepSeekClient, mock_response
 from deepseek_client import (Budget, BudgetExceeded, DeepSeekClient, SamplingPaused,
-    assert_no_secrets, endpoint_uri, estimate_cost, exact_usage, pricing_tier, read_key_file,
+    assert_no_secrets, endpoint_uri, estimate_cost, exact_usage, pricing_tier,
     redact, request_body)
 from live_config import configure, task_contract
 from live_records import owned_usage, parse_live_raw
@@ -51,7 +51,7 @@ def make_sampler(task, mode="independent", campaign="unit", script=None, driver=
     return sampler, client, driver
 
 
-@pytest.mark.parametrize("profile", sorted((ROOT / "profiles").glob("*.json")), ids=lambda p: p.name)
+@pytest.mark.parametrize("profile", sorted((Path(__file__).parent / "fixtures/profiles").glob("*.json")), ids=lambda p: p.name)
 def test_profiles(profile):
     schema_check(ROOT, "sampling_profile", read_json(profile))
     assert configure(profile)["max_steps"] == 40
@@ -228,7 +228,7 @@ def test_timing_hash_and_raw_reparse_reject_tampering(task):
         validate_task(task, verify_raw=True)
 
 
-@pytest.mark.parametrize("text", ["sk-this-is-a-fixture", "Bearer fixture", "api_key", "DEEPSEEK_API_KEY", "OPENAI_API_KEY"])
+@pytest.mark.parametrize("text", ["sk-this-is-a-fixture", "Bearer fixture", "api_key", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "EPCC_API_KEY"])
 def test_sensitive_artifact_rejected(task, text):
     sampler, _, _ = make_sampler(task)
     sampler.run()
@@ -342,20 +342,6 @@ def test_transport_retries_withheld_errors_and_budget():
         client.complete([])
     assert "secret" not in str(error.value)
     assert redact({"Authorization": "Bearer secret", "text": "sk-example-secret"}) == {"Authorization": "[REDACTED]", "text": "[REDACTED]"}
-
-
-def test_credentials_tracked_or_not_ignored_are_never_read(tmp_path):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    path = tmp_path / "deepseekAPI"
-    path.write_text("fixture-secret")
-    with pytest.raises(ValueError, match="ignored"):
-        read_key_file(path)
-    (tmp_path / ".gitignore").write_text("deepseekAPI\n")
-    assert read_key_file(path) == "fixture-secret"
-    subprocess.run(["git", "-C", str(tmp_path), "add", "-f", "deepseekAPI"], check=True)
-    path.write_text("\udcff", errors="surrogateescape")
-    with pytest.raises(ValueError, match="Git-tracked"):
-        read_key_file(path)
 
 
 @pytest.mark.parametrize("endpoint", ["http://example.com", "https://user:pass@example.com", "https://example.com?token=secret", "https://example.com/#secret"])

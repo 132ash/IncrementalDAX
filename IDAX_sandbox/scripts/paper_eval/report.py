@@ -144,7 +144,7 @@ def coverage_checklist(checklist):
     add('EQ3', 'native 历史来源回收与长期空间有界', '未覆盖', 'paper_eval_report.md#4-e3多代演化与-gc', '需接入 native roots/FD pins/快照保留释放生命周期后补跑；六代结果不能证明长期无泄漏')
     add('EQ4', 'zeroed RAM 导出 on/off', measured('E4'), 'e4/ablations/results/p4-lab.json', 'off 按普通 RAM 导出零覆盖；比较实际增量文件和恢复 PFN')
     add('EQ4', '跳过交接 vs 完整增量共享', measured('E4'), 'evidence/e4/; paper_eval_summary.csv', '人工 32 MiB 新文件；普通 RAM 仍有 PFN 共享；首访计时含 probe RPC')
-    add('EQ4', 'M1.5 重连/预填、Round 2/3', '复用历史证据', '../../improvements/M1.5_fork/experiment/report.md; ../../../idaxfs/improvement/round3/idax_round3_optimization_report.md', '不合并本批样本；Round 3 对应 73.09%')
+    add('EQ4', 'M1.5 重连/预填、Round 2/3', '复用历史证据', '../comparison.md; ../../../idaxfs/improvement/round3/idax_round3_optimization_report.md', '不合并本批样本；Round 3 对应 73.09%')
     add('EQ4', 'Round 1 查询旁路', '复用历史结论', '../../../idaxfs/improvement/IDAX-next/idax_root_cause_and_optimization_plan.md', '所引为历史归因总结，不是新增测量')
     add('EQ4', 'Round 4 Single-Flight −99%', '无可引用证据', '../../../docs/sandbox/idax_firecracker_agentenv_m1_plan.md', '本工作树无对应数据，且 M1 明确未移植；不用于当前收益')
     validation = read(RESULTS / 'validation.json') if (RESULTS / 'validation.json').exists() else {}
@@ -467,7 +467,7 @@ def write_report(flat, checklist, completed):
                   '本次新增文件并集节省较小，总 fork-ready PFN 未改善；该结果不支持把增量交接描述为普遍降低全部恢复内存。'
                   '首访 RPC 时间波动大，不据此推导纯缺页时延收益。']
     lines += ['', '![E4](e4.svg)', '', '既有机制结果单独引用，不与本批次样本合并：', '',
-              '- [M1.5 两轮正式对照](../../improvements/M1.5_fork/experiment/report.md)：相对 M1 的 early/late fork 中位数降低 50.2% / 76.6%；包含重连和预填预算的独立 A/B。',
+              '- [M1.5 两轮正式对照](../comparison.md)：相对 M1 的 early/late fork 中位数降低 50.2% / 76.6%。',
               '- [Round 2](../../../idaxfs/improvement/IDAX-next/idax_round2_optimization_report.md)：source-only 交接 101.794→91.184 ms。',
               '- [Round 3](../../../idaxfs/improvement/round3/idax_round3_optimization_report.md)：交接 98.083→26.394 ms，降低 73.09%；保留了被否决的全局按需方案数据。',
               '- [Round 1 归因背景](../../../idaxfs/improvement/IDAX-next/idax_root_cause_and_optimization_plan.md)：旁路削减 80–95% 查询未降低端到端 CPU。它是历史结论的出处，不是本批次新增样本。',

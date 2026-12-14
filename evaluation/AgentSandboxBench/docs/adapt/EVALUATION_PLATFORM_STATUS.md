@@ -1,4 +1,8 @@
-# 统一 Evaluation 平台交付与使用
+# AgentSandboxBench v1 平台交付记录
+
+> 历史平台记录。当前入口见[三任务步骤](../../../README.md)，计时和对照条件以[本轮实测](../../../../docs/evaluation/RESULTS.md)为准。
+
+> 本文保留 v1 固定任务的实验配置。当前 v2 [采样与回放流程](../../../rollout/README.md)从[任务清单](../../../workloads/tasks/)读取配置，默认保留宿主页缓存、按录制的模型等待回放并启用 `light` 监控。文中的 `configs/workloads/` 已由[兼容适配器](../../scripts/workload_registry.py)取代。
 
 2026-12-09：已实现 [NEXT_EVALUATION_PLATFORM_PLAN.md](NEXT_EVALUATION_PLATFORM_PLAN.md) 的 M1–M6 软件与离线验收。Host/Guest 内核沿用已通过 A.4/A.5 的 [kernel-profile.json](../../configs/kernel-profile.json)。本次没有启动真实实验矩阵、安装内核或修改 GRUB。
 
@@ -157,7 +161,7 @@ bash scripts/use-platform.sh paper --results .artifacts/accepted-campaign \
 
 每个 worker 的私有 BPF 结果表在撤销查询上下文后用 `lookup_and_delete_batch` 读出 NumPy 列并清空，避免小区间反复扫描上一大块残留的条目；保留 token 与完整返回检查。文件 FD 只在本次暂停内复用，所有查询完成后、恢复 VM 前释放，不把 observer 句柄留给后续 GC。
 
-探针 READY、配置清单与 Guest 映射准备好后，并发执行各 Guest census，完成即进入暂停流程。结果记录 `preparation_ns`、`monitor_pause_ns`、`calibration_ns`、`census_done_ns`、`census_to_pause_ns`、`live_vm_count`、`within_one_second`，逐文件记录驻留/查询/跳过页数。当前小规模实机门禁与修复前对照见 [验收报告](../../../../IDAX_sandbox/improvements/IDAX_kernel_check/experiment/report.md)；大文件全热或大并发仍应依据各次实测判断预算。
+探针 READY、配置清单与 Guest 映射准备好后，并发执行各 Guest census，完成即进入暂停流程。结果记录 `preparation_ns`、`monitor_pause_ns`、`calibration_ns`、`census_done_ns`、`census_to_pause_ns`、`live_vm_count`、`within_one_second`，逐文件记录驻留/查询/跳过页数。早期内核验收记录可按[改进记录](../../../../IDAX_sandbox/improvements/README.md)查阅；大文件全热或大并发仍应依据各次实测判断预算。
 
 逐页审计默认检查 `/usr/bin/python3` 的前 64 个完整页，可在 target 的 `page_audit_paths[task_id]` 与 `page_audit_pages` 中指定实际热集文件和上限。它读取选定文件页，逐页比较前 16 字节并验证 offset→GPA→HVA→Host PFN；DAX source 元组与普通 RAM 分开记录。该模式会扰动缓存，仅用于证据校验。
 

@@ -1,5 +1,7 @@
 # IncrementalDAX vs 原版 AgentENV：论文写作导向的全栈对比与设计详述
 
+> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
+
 > **本目录的定位**：专门服务于**系统论文写作与全栈架构对齐**。它不再把设计与工程混在一起泛泛而谈，而是以 **原版 AgentENV（Firecracker + OverlayBD）** 为明确参照系，**自顶向下、由浅入深**地逐层说明：
 > 1. **原版 AgentENV 原来是怎么工作的**（精确到组件、数据流与内存/磁盘状态）；
 > 2. **IncrementalDAX（`IDAX_sandbox` + `idaxfs`）在每一层改了什么、新设计了什么**（附架构图、全生命周期流程图与源码定位）；

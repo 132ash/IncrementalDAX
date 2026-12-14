@@ -191,8 +191,11 @@ def build_parser():
     frozen.add_argument('--campaign',type=Path,help='sealed v2 campaign.json')
     frozen.add_argument('--cluster-mix',type=Path,help='ordered table of frozen v2 groups and arrivals')
     parser.add_argument('--wait',help='recorded (default), zero, request-only, scaled:N, fixed:seconds')
+    parser.add_argument('--checkpoint-pause-ms', type=int, default=0,
+                        help='short pause after each completed campaign snapshot, before dependents run')
     parser.add_argument('--reference',action='store_true',help='replay with verification on A only')
-    parser.add_argument('--verify',action='store_true',help='execute terminal verifiers in this round')
+    parser.add_argument('--verify',action=argparse.BooleanOptionalAction,
+                        help='execute recorded terminal verifiers (default); --no-verify for timing only')
     parser.add_argument('--memory-cap-gib',type=int)
     parser.add_argument('--seed',type=int,default=0)
     parser.add_argument('--tvcache',action='store_true')
@@ -215,7 +218,7 @@ def main(argv=None):
     if args.campaign or args.cluster_mix:
         try:return run_campaign(args,execute_matrix,run_case,write_json)
         except (ValueError,KeyError,OSError,RuntimeError) as exc:parser.error(str(exc))
-    if not args.workloads or args.reference or args.wait or args.verify or args.tvcache or args.tvcache_control or args.memory_cap_gib:
+    if not args.workloads or args.reference or args.wait or args.verify is not None or args.tvcache or args.tvcache_control or args.memory_cap_gib:
         parser.error('use --campaign or --cluster-mix for v2, or --workloads for a historical regression')
     if args.a_direct_io or args.a_damon:
         parser.error('A switches require --campaign or --cluster-mix')

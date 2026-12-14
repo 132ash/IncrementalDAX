@@ -10,10 +10,10 @@
 
 一次完整冷启动 GRPO 的七支各有 29、21、21、21、32、32、33 个动作；均与补丁和官方参考匹配。每支有 650–652 个 PSS 点，中位间隔约 100 ms；缓存点与本支最近 PSS 的读取起点最多相差 55.622 ms，不在两点间插值构造峰值。完整测量开关对照中，开启测量的用时中位多 18.847 秒（39.7%），所以这套逐动作核对适合校准，不等同于无扰动监控。
 
-归档中的曲线、动作身份及采样窗口位于 `docs/records/grpo-per-action-20261121/fixed/`。例如从发布树提取原图，无需切换分支：
+归档中的曲线、动作身份及采样窗口位于 `docs/records/grpo-per-action-20261121/fixed/`。如有[原独立仓库](adapt/PROVENANCE.md)的 Git 归档，将 `ASB_GIT_DIR` 指向其 Git 元数据目录，再提取原图。
 
 ```bash
-git show archive/research-log-202612:docs/records/grpo-per-action-20261121/fixed/curves.png > /tmp/asb-grpo-curves.png
+git --git-dir="${ASB_GIT_DIR:?}" show archive/research-log-202612:docs/records/grpo-per-action-20261121/fixed/curves.png > /tmp/asb-grpo-curves.png
 ```
 
 ## 同一次运行内分别拆分宿主与 guest

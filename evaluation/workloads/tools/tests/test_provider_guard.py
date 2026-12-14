@@ -81,3 +81,70 @@ def test_registered_rejection_then_success_is_charged_once(code):
         assert api.cost == pytest.approx(reply.metadata["estimated_cost_usd"])
 
     asyncio.run(run())
+
+
+@pytest.fixture
+def epcc(monkeypatch):
+    """Isolate the environment and HTTP before constructing the provider."""
+    from unittest.mock import Mock
+    import model_client as client
+
+    env = {}
+    post = Mock(return_value=status(307))
+    monkeypatch.setattr(client, "os", SimpleNamespace(environ=env, getenv=env.get, PathLike=client.os.PathLike))
+    monkeypatch.setattr(client, "requests", SimpleNamespace(post=post, RequestException=client.requests.RequestException))
+    cfg = provider_config(client.ROOT / "profiles/v2/epcc.json")
+    return SimpleNamespace(api=Provider(cfg, budgets("cold-grpo")), cfg=cfg, env=env,
+                           post=post)
+
+
+def test_epcc_responses_tool_turn_and_unlimited_default(epcc):
+    from model_client import body, tool_result
+
+    cfg = epcc.cfg
+    assert (cfg["provider"], cfg["model"], cfg["reasoning_effort"]) == ("epcc", "gpt-6.2-sol", "high")
+    inputs = [dict(role="user", content="Check the current directory.")]
+    response = dict(id="resp-test", model=cfg["model"], status="completed",
+                    output=[dict(type="function_call", name="bash", call_id="c1", arguments='{"command":"pwd"}')],
+                    usage=dict(input_tokens=24, output_tokens=6, input_tokens_details=dict(cached_tokens=10),
+                               output_tokens_details=dict(reasoning_tokens=2)))
+    epcc.env["EPCC_API_KEY"] = "fixture-env"
+    epcc.post.return_value = SimpleNamespace(status_code=200, json=lambda: response)
+    epcc.api.enable_online()
+    reply = asyncio.run(epcc.api.decide(inputs, "first", time.monotonic_ns))
+    payload = epcc.post.call_args.kwargs["json"]
+    assert payload["model"] == cfg["model"] and payload["input"] == inputs
+    assert payload["store"] is False and payload["stream"] is False
+    assert payload["reasoning"]["effort"] == "high" and payload["tools"][0]["name"] == "bash"
+    assert not {"max_output_tokens", "max_tokens", "messages"} & payload.keys()
+    assert reply.calls == [("c1", "pwd")] and reply.metadata["finish_reason"] == "tool_calls"
+    assert epcc.api.tokens == 30 and reply.metadata["usage"]["reasoning_tokens"] == 2
+    output = tool_result("epcc", "c1", "/app")
+    assert output == dict(type="function_call_output", call_id="c1", output="/app")
+    followup = body(inputs + reply.items + [output], dict(cfg, max_completion_tokens=256))
+    assert followup["input"][-2:] == [response["output"][0], output] and followup["max_output_tokens"] == 256
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", "invalid key"])
+def test_epcc_requires_environment_credential(epcc, value):
+    if value is not None:
+        epcc.env["EPCC_API_KEY"] = value
+    with pytest.raises(ValueError, match="provider credential"):
+        epcc.api.enable_online()
+    assert epcc.api.key is None
+    epcc.post.assert_not_called()
+
+
+def test_epcc_pinned_endpoint(epcc):
+    epcc.env["EPCC_API_KEY"] = "fixture-env"
+    epcc.api.enable_online()
+    reply = asyncio.run(epcc.api.decide([], "redirect", time.monotonic_ns))
+    epcc.post.assert_called_once()
+    args, kwargs = epcc.post.call_args
+    assert args == ("https://llm-epcc.com/v1/responses",)
+    assert kwargs["allow_redirects"] is False
+    assert kwargs["headers"]["Authorization"] == "Bearer fixture-env"
+    assert reply.metadata["finish_reason"] == "provider_failure"
+    assert "fixture-" not in repr(reply.metadata)
+    with pytest.raises(ValueError):
+        provider_config(dict(epcc.cfg, endpoint="https://example.invalid/v1/responses"))

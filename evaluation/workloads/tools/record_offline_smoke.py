@@ -18,7 +18,7 @@ class FixedReplies:
     """The controller generates fresh observations, costs no API tokens and never reads credentials."""
     cfg = dict(provider="fixture")
     cost = active = peak = 0
-    indeterminate = False
+    indeterminate = halted = False
 
     def __init__(self, events):
         self.commands = {e["payload"]["call_id"]: e["payload"]["command"]

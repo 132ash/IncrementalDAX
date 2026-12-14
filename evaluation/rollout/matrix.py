@@ -8,8 +8,10 @@ import random
 
 from .backends import A_DEFAULTS, MAIN_BACKENDS, UPSTREAM, a_options, backend_options, get_profile, require_upstream
 from .comparison import policy_error
+from .diagnostics import captured_feedback
 from .events import check, identity, load_campaign
 from .replay import Replay, timing_plan, wait_ns
+from .replay.engine import tool_check
 from .replay.cache_control import load_control
 from .replay.cluster import ClusterReplay, load_mix
 from .replay.tvcache import validate_cache_policy
@@ -28,6 +30,16 @@ def validate_receipt(case, result):
     for key in ("case_id", "backend", "build_id", "config_id", "host_id", "events_sha256"):
         check(result.get(key) and result[key] == case[key], "campaign receipt differs on " + key)
     if result.get("status") == "PASS":
+        if "checkpoint_pause_ns" in case:
+            check(result.get("checkpoint_pause_ns") == case["checkpoint_pause_ns"], "different checkpoint pause")
+        if case.get("require_prepared"):
+            check(all(result.get(k) is True for k in ("require_prepared", "image_cache_reused",
+                                                       "prepared_cache_verified")), "missing prepared image receipt")
+        if "tool_check" in case:
+            check(result.get("tool_check") == case["tool_check"], "different tool checks")
+            if case["tool_check"] == "execution":
+                check(type(result.get("planned_tools")) is int and result["planned_tools"] == result.get("returned_tools"),
+                      "incomplete tool execution")
         if any(k in case for k in A_DEFAULTS):
             error = policy_error(result)
             if error:
@@ -73,9 +85,11 @@ def target_identity(backend, target, meta):
 
 def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
                    targets=None, host=None, seed=0, cache=False, verify=False, memory_cap=None,
-                   mix=None, expected_rollouts=None, control_id=None):
+                   mix=None, expected_rollouts=None, control_id=None, checkpoint_pause_ns=0):
     check(rounds > 0 and backends and len(set(backends)) == len(backends), "empty or duplicate matrix axis")
     wait_ns(dict(observed_wait_ns=0, attempts=[]), wait)
+    check(checkpoint_pause_ns >= 0 and not (checkpoint_pause_ns and (mix or cache)),
+          "checkpoint pause requires a single campaign and a nonnegative duration")
     if cache:
         check(mix is None, "TVCache is scoped to one cold campaign")
         validate_cache_policy(meta.get("cache_policy", {}), require_commands=meta["source"] == "live_llm")
@@ -112,10 +126,17 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
                        campaign_identity=campaign_identity, resources=resources, source=meta["source"])
             if expected_rollouts is not None:
                 row["expected_rollouts"] = expected_rollouts
+            if checkpoint_pause_ns:
+                row["checkpoint_pause_ns"] = checkpoint_pause_ns
             if control_id is not None:
                 row["cache_control_id"] = control_id
             if not target.get("default_storage", True):
                 row["storage"] = target["storage"]
+            if target.get("require_prepared"):
+                row["require_prepared"] = True
+                if target.get("storage"):
+                    row["storage"] = target["storage"]
+            row["tool_check"] = "per-campaign" if mix else tool_check(meta, cache)
             row["case_id"] = identity(row)[:20]
             cases.append(row)
     return cases
@@ -133,27 +154,29 @@ def campaign_workload(meta, cache=None):
 
 
 def validate_sampling_target(meta, target, *, reference):
-    """A sensitivity run may vary exactly the two switches, never the capture identity."""
+    """Only a reference run purports to recreate the original sampling host setup."""
+    if not reference:
+        return
     check(target["build_id"] == meta["build_id"], "sampling build differs from replay A")
-    if reference and "sampling_cold" in meta:
+    if "sampling_cold" in meta:
         check(target.get("drop_host_caches", False) is meta["sampling_cold"],
               "reference cache policy differs from capture")
     recorded = meta.get("sampling_a_settings")
     if recorded is not None:
         check(set(recorded) == set(A_DEFAULTS), "incomplete A settings in capture")
         recorded = a_options(recorded)
-        if reference:
-            check(a_options(target) == recorded, "reference A switches differ from capture")
+        check(a_options(target) == recorded, "reference A switches differ from capture")
     original = dict(target, **(recorded or {}))
     check(meta.get("sampling_config_id") == target_identity(UPSTREAM, original, meta),
           "effective sampling configuration differs from A")
 
 
-def campaign_targets(args, backends):
+def campaign_targets(args, backends, *, require_prepared=False):
     """Bind all rows to the same A settings, even when planning without a build."""
     from .runtime import resolve_target, storage_layout
 
-    target = {"idax_root": str(ROOT / "IDAX_sandbox"), "drop_host_caches": False}
+    target = {"idax_root": str(ROOT / "IDAX_sandbox"), "drop_host_caches": False,
+              "require_prepared": require_prepared}
     if args.target:
         target.update(json.loads(args.target.read_text()))
     if UPSTREAM not in backends:
@@ -183,18 +206,23 @@ def run_campaign(args, execute_matrix, run_case, write_json):
                 require_upstream(name)
         backends = [UPSTREAM]
     wait, monitor = args.wait or "recorded", args.monitor_profile or "light"
-    verify = args.reference or args.verify or monitor == "audit" or meta["source"] == "fixture"
+    verify = args.reference or args.verify is not False or monitor == "audit" or meta["source"] == "fixture"
     if args.reference:
         check(wait == "recorded" and not args.tvcache, "reference replay requires recorded waits and no cache")
     control = None
     if args.tvcache_control:
         check(args.tvcache and not mix, "--tvcache-control requires --tvcache and one cold campaign")
         control = load_control(args.tvcache_control, meta, events)
-    rounds = 1 if args.rounds is None else args.rounds
+    paired = meta["source"] == "live_llm" and set(backends) == set(MAIN_BACKENDS)
+    rounds = (2 if paired else 1) if args.rounds is None else args.rounds
     if args.memory_cap_gib is not None:
         check(args.memory_cap_gib > 0, "memory cap must be positive")
     host = host_identity()
-    targets = campaign_targets(args, backends)
+    targets = campaign_targets(args, backends, require_prepared=paired and not mix)
+    if paired:
+        a, c = (targets[b] for b in MAIN_BACKENDS)
+        for key in ("require_prepared", "drop_host_caches", "cpu_frequency_settings", "storage"):
+            check(a.get(key) == c.get(key), "inconsistent system comparison setting: " + key)
     if args.execute and UPSTREAM in targets:
         for member, _ in campaigns:
             if member["source"] == "live_llm" or "sampling_config_id" in member:
@@ -203,7 +231,8 @@ def run_campaign(args, execute_matrix, run_case, write_json):
                    for _, group in campaigns for e in group)
     cases = campaign_cases(meta, backends, rounds, wait=wait, monitor=monitor, targets=targets, host=host,
                            seed=args.seed, cache=args.tvcache, verify=verify, memory_cap=args.memory_cap_gib,
-                           mix=mix, expected_rollouts=expected, control_id=identity(control) if control else None)
+                           mix=mix, expected_rollouts=expected, control_id=identity(control) if control else None,
+                           checkpoint_pause_ns=getattr(args, "checkpoint_pause_ms", 0) * 10**6)
     args.output.mkdir(parents=True, exist_ok=True)
     if not args.execute:
         timing = mix.timing(wait) if mix else timing_plan(events, wait)
@@ -213,13 +242,16 @@ def run_campaign(args, execute_matrix, run_case, write_json):
         return 0
     workloads = [campaign_workload(m, args.asset_cache) for m, _ in campaigns]
     plan = mix.plan(workloads) if mix else dict(mode="campaign")
+    # Only the immediate reference needs the capture journal for diagnosis.
+    original = captured_feedback(args.campaign, events) if args.reference and not mix else None
 
     async def runner(case, directory):
         def engine(backend, policy):
             if mix:
                 return ClusterReplay(backend, mix, wait=wait, monitor=policy, verify=verify)
             return Replay(backend, campaigns[0], wait=wait, monitor=policy, verify=verify,
-                          cache=args.tvcache, control=control)
+                          checkpoint_pause_ns=case.get("checkpoint_pause_ns", 0),
+                          cache=args.tvcache, control=control, original_feedback=original)
         target = targets[case["backend"]]
         return await run_case(case, workloads[0], plan, target, directory,
                               engine_factory=engine, memory_cap_gib=args.memory_cap_gib)

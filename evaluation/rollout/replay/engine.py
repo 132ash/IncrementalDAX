@@ -5,7 +5,8 @@ from decimal import Decimal, InvalidOperation
 import time
 import uuid
 
-from ..events import check, feedback, identity, observation, semantic_evidence, wait_components
+from ..diagnostics import exception_details, feedback_change, verifier_summary
+from ..events import check, execution_matches, feedback, identity, observation, semantic_evidence, wait_components
 from .cache_control import controlled_schedule, decision_fields
 from .errors import Divergence
 from .tvcache import ToolCache
@@ -20,7 +21,7 @@ class Clock:
 
 
 def wait_ns(payload, mode):
-    recorded = payload["observed_wait_ns"]
+    recorded = payload.get("imported_wait_ns", payload["observed_wait_ns"])
     if mode == "recorded":
         return recorded
     if mode == "zero":
@@ -49,9 +50,15 @@ def timing_plan(events, mode="recorded", *, gate_ns=0, arrival_offset_ns=0):
     return dict(wait_ns=total, critical_path_ns=max(finish.values(), default=0))
 
 
+def tool_check(meta, cache=False):
+    """Only explicit output fixtures and shared cache entries assert tool text."""
+    return "output" if cache or (meta["source"] == "fixture" and "input_trace_sha256" not in meta) else "execution"
+
+
 class Replay:
     def __init__(self, backend, campaign, *, wait="recorded", monitor=None, verify=True,
-                 clock=None, cache=False, run_id=None, control=None):
+                 clock=None, cache=False, run_id=None, control=None, original_feedback=None,
+                 checkpoint_pause_ns=0):
         self.backend, self.monitor = backend, monitor
         self.meta, self.events = campaign
         self.clock, self.wait, self.verify = clock or Clock(), wait, verify
@@ -65,6 +72,7 @@ class Replay:
             check(cache, "frozen cache decisions require TVCache")
             self.schedule = controlled_schedule(self.events, control)
         self.cache = ToolCache(self) if cache else None
+        self.tool_check = tool_check(self.meta, cache)
         self.tools = []
         self.birth = {}
         self.snapshot_birth = {}
@@ -72,6 +80,8 @@ class Replay:
         self.life = []
         self.terminal = {}
         self.cleanup_errors = []
+        self.original_feedback = original_feedback
+        self.checkpoint_pause_ns = checkpoint_pause_ns
 
     def elapsed(self):
         return self.clock.now() - self.origin
@@ -100,9 +110,11 @@ class Replay:
             await self.monitor.milestone(label, group_id=event["group_id"], branch_id=event["branch_id"],
                                          generation=event["seq"])
 
-    async def command(self, key, p):
-        return await self.backend.exec(self.vms[key], dict(command=p["command"],
-                                                           timeout=p.get("timeout", 180), persistent=True))
+    async def command(self, key, p, *, tool=True):
+        step = dict(command=p["command"], timeout=p.get("timeout", 180), persistent=True)
+        if tool:
+            step["output_limit"] = self.meta["budgets"].get("max_tool_output_bytes", 4096)
+        return await self.backend.exec(self.vms[key], step)
 
     async def action(self, e, row, key):
         p, kind = e["payload"], e["kind"]
@@ -113,8 +125,12 @@ class Replay:
         elif kind == "START":
             if not self.cache:
                 await self.allocate(key)
+                row["vm_queue_ns"] = self.birth[key] - row["start_ns"]
         elif kind == "MODEL_WAIT":
             requested = wait_ns(p, self.wait)
+            if not requested:
+                row.update(requested_ns=0, actual_ns=0, wake_error_ns=0)
+                return
             start = self.clock.now()
             await self.clock.until(start + requested)
             actual = self.clock.now() - start
@@ -132,11 +148,30 @@ class Replay:
             mismatch = [k for k, value in p["expected"].items() if actual.get(k) != value]
             limit = self.meta["budgets"].get("max_tool_output_bytes", 4096)
             if "feedback_id" in p:
-                row["feedback_id"] = identity(feedback(result, limit))
+                visible = feedback(result, limit)
+                row["feedback_id"] = identity(visible)
                 if row["feedback_id"] != p["feedback_id"]:
                     mismatch.append("model feedback")
             row.update(strict_match=not mismatch, semantic_match=not mismatch)
+            if mismatch and self.original_feedback is not None and "model feedback" in mismatch:
+                row["feedback_change"] = feedback_change(self.original_feedback.get(p["feedback_id"]), visible)
+            if self.tool_check == "execution":
+                # Ordinary nonzero exits (including exploration) are part of the
+                # workload. An unexpected exit invalidates the comparison but
+                # still lets us run the remaining commands and the task verifier.
+                row["execution_match"] = execution_matches(p["expected"], actual)
+                if mismatch:
+                    row["different"] = mismatch
+                    if self.meta["strategy"] == "oracle-tvcache" and p.get("oracle_shared"):
+                        # Retain the mismatch evidence even when execution itself
+                        # succeeded. Descendants cannot inherit this result.
+                        raise Divergence("shared prefix feedback differs: " + ", ".join(mismatch))
+                if actual["timed_out"] or actual["signal"] != p["expected"]["signal"]:
+                    raise Divergence("tool timed out or received a different signal")
+                return
             if mismatch:
+                if result.get("shell_diagnostics"):
+                    row["shell_diagnostics"] = result["shell_diagnostics"]
                 eligible = {"stdout_visible", "stderr_visible", "stdout_bytes", "stderr_bytes", "model feedback"}
                 if (self.meta.get("feedback_policy") == "shell-v1" and "semantic_feedback_id" in p
                         and "model feedback" in mismatch and set(mismatch) <= eligible
@@ -157,8 +192,14 @@ class Replay:
                 self.snapshots[checkpoint] = await self.backend.snapshot(self.vms[key])
                 self.snapshot_birth[checkpoint] = self.elapsed()
                 await self.milestone("after_setup_ckpt", e)
+                if self.checkpoint_pause_ns:
+                    start = self.clock.now()
+                    await self.clock.until(start + self.checkpoint_pause_ns)
+                    row.update(checkpoint_pause_requested_ns=self.checkpoint_pause_ns,
+                               checkpoint_pause_ns=self.clock.now() - start)
         elif kind == "FORK":
             await self.allocate(key, self.snapshots[checkpoint])
+            row["vm_queue_ns"] = self.birth[key] - row["start_ns"]
             await self.milestone("after_fork_ready", e)
         elif kind == "TERMINAL":
             self.terminal[key] = dict(group_id=key[0], branch_id=key[1], end_ns=self.elapsed(),
@@ -170,7 +211,9 @@ class Replay:
                 return
             if self.cache:
                 await self.cache.materialize(key, row)
-            result = await self.command(key, p)
+            result = await self.command(key, p, tool=False)
+            if kind == "VERIFY":
+                row["verifier"] = verifier_summary(result)
             if result.get("timed_out") or result["exit_code"] in (124, 126, 127):
                 raise RuntimeError("verifier unavailable or timed out")
             score = int(result["exit_code"] == 0)
@@ -178,6 +221,11 @@ class Replay:
             row[field] = score
             if kind == "VERIFY":
                 self.terminal[key].update(task_reward=score)
+                expected = p.get("verifier", {})
+                if "exit_code" in expected and row["verifier"]["exit_code"] != expected["exit_code"]:
+                    raise Divergence("verifier exit differs")
+                if "pytest" in expected and row["verifier"].get("pytest") != expected["pytest"]:
+                    raise Divergence("pytest result differs")
             if score != p[field]:
                 raise Divergence(field + " differs")
         elif kind == "RETIRE":
@@ -214,12 +262,29 @@ class Replay:
                 if self.control is not None and eid in self.control:
                     if decision_fields(row) != self.control[eid]:
                         raise Divergence("controlled cache decision differs")
+        except asyncio.CancelledError as exc:
+            row.update(status="CANCELLED", **exception_details(exc))
+            raise
         except Exception as exc:
             self.failures.setdefault(key, eid)
-            row.update(status="DIVERGED" if isinstance(exc, Divergence) else "ERROR", reason=str(exc))
+            row.update(status="DIVERGED" if isinstance(exc, Divergence) else "ERROR", reason=str(exc),
+                       **exception_details(exc))
+            if e["kind"] == "RETIRE" and key in self.vms:
+                # The VM still holds its permit. Stop queued allocations and let
+                # run() retry cleanup after the other tasks have drained.
+                raise
         finally:
             row["end_ns"] = self.elapsed()
             row["elapsed_ns"] = row["end_ns"] - row["start_ns"]
+
+    def failure_diagnostics(self):
+        """Interrupted runs have no full receipt. Never synthesize completed events."""
+        keys = ("event_id", "kind", "group_id", "branch_id", "turn_id", "status", "start_ns",
+                "elapsed_ns", "error_type", "rpc_phase", "shell_diagnostics")
+        interrupted = [{k: row[k] for k in keys if k in row} for row in self.rows.values()
+                       if row["status"] in ("CANCELLED", "ERROR", "DIVERGED")]
+        return dict(started_events=len(self.rows), scheduled_events=len(self.schedule),
+                    interrupted=interrupted, cleanup_error_count=len(self.cleanup_errors))
 
     async def cleanup(self):
         for key in list(self.vms):
@@ -243,7 +308,7 @@ class Replay:
             for event in self.schedule:
                 deps = [tasks[dep] for dep in event["after"]]
                 tasks[event["event_id"]] = asyncio.create_task(self.consume(event, deps))
-            # Fail closed if a malformed scheduling constraint stalls admission.
+            # Older traces omit wall_seconds. An explicit null has no deadline.
             async with asyncio.timeout(self.meta["budgets"].get("wall_seconds", 14400)):
                 await asyncio.gather(*tasks.values())
         finally:
@@ -257,12 +322,17 @@ class Replay:
         totals = defaultdict(int)
         for row in rows:
             totals[row["kind"]] += row["elapsed_ns"]
+            if row.get("execution_match") is False and row["status"] == "PASS":
+                row.update(status="DIVERGED", reason="tool exit differs")
         first = min((r for r in rows if r["status"] in ("DIVERGED", "ERROR")),
                     key=lambda r: r["end_ns"], default=None)
         errors = any(r["status"] == "ERROR" for r in rows) or self.cleanup_errors
-        equivalent = not self.failures and not self.cleanup_errors
+        completed = [t for t in self.terminal.values() if t["sample"]]
+        missing = [(t["group_id"], t["branch_id"]) for t in completed if self.verify and t["task_reward"] is None]
+        equivalent = first is None and not self.failures and not self.cleanup_errors and not missing
         normalized = [r["event_id"] for r in rows if r.get("normalized_fields")]
-        completed = [r for key, r in self.terminal.items() if key not in self.failures and r["sample"]]
+        tools = [r for r in rows if r["kind"] == "TOOL"]
+        changed = [r["event_id"] for r in tools if r.get("strict_match") is False]
         arrivals = defaultdict(list)
         for row in rows:
             if row["kind"] == "ARRIVE":
@@ -281,10 +351,15 @@ class Replay:
                 logical[key] = dict(group_id=key[0], branch_id=key[1], start_ns=r["start_ns"])
             elif r["kind"] == "RETIRE" and key in logical:
                 logical[key]["end_ns"] = r["end_ns"]
+        pause_ns = sum(r.get("checkpoint_pause_ns", 0) for r in rows)
         return dict(status="PASS" if equivalent else "FAIL", mode=self.meta["strategy"], trace_version=2,
+                    checkpoint_pause_ns=self.checkpoint_pause_ns,
                     run_id=self.run_id, events_sha256=self.meta["events_sha256"], elapsed_ns=elapsed,
                     infra_status="error" if errors else "ok", replay_equivalent=equivalent,
-                    strict_equivalent=equivalent and not normalized, normalized_event_ids=normalized,
+                    strict_equivalent=equivalent and not changed, normalized_event_ids=normalized,
+                    tool_check=self.tool_check, unverified_branches=missing,
+                    planned_tools=len(tools), returned_tools=len(self.tools),
+                    different_tool_ids=changed,
                     feedback_policy=self.meta.get("feedback_policy", "strict"),
                     first_difference=first, events=rows, tools=self.tools, vm_lifetimes=self.life,
                     terminal=list(self.terminal.values()), completed_rollouts=len(completed),
@@ -298,7 +373,9 @@ class Replay:
                     last_terminal_ns=max((r["end_ns"] for r in self.terminal.values()), default=None),
                     cleanup_errors=self.cleanup_errors, cache=self.cache.stats if self.cache else None,
                     timing=dict(tool_wall_ns=totals["TOOL"], by_kind_ns=dict(totals),
-                                lifecycle_ns=sum(totals[k] for k in ("START", "FORK", "SNAPSHOT", "RETIRE", "RELEASE")),
+                                vm_queue_ns=sum(r.get("vm_queue_ns", 0) for r in rows),
+                                checkpoint_pause_ns=pause_ns,
+                                lifecycle_ns=sum(totals[k] for k in ("START", "FORK", "SNAPSHOT", "RETIRE", "RELEASE")) - pause_ns,
                                 monitor_pause_ns=self.monitor.monitor_pause_ns if self.monitor else 0,
                                 wait_requested_ns=sum(r.get("requested_ns", 0) for r in rows),
                                 wait_actual_ns=sum(r.get("actual_ns", 0) for r in rows)))

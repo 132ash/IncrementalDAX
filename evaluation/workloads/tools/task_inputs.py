@@ -46,9 +46,14 @@ def validate_contract(task):
             sha256(prompt["problem_statement"].encode()) != e["prompt_sha256"] or not any(
                 (row["url"], row["sha256"]) == (prompt["source_ref"], prompt["source_sha256"]) for row in assets.values()):
         raise ValueError("task statement has no matching source lock")
-    for upload in e["uploads"]:
+    destinations = set()
+    for upload in [*e.get("static_inputs", []), *e["uploads"]]:
+        dst = upload["destination"]
+        if not re.fullmatch(r"/opt/asb-input/[A-Za-z0-9_][A-Za-z0-9_.-]*", dst) or dst in destinations:
+            raise ValueError("invalid or duplicate input destination")
+        destinations.add(dst)
         if any(assets[upload["cache_key"]][key] != upload[key] for key in ("bytes", "sha256")):
-            raise ValueError("unlocked upload")
+            raise ValueError("unlocked upload or static input")
     rule = v["verification"]
     if rule["version"] != 1 or rule["reward"] != "exit_zero" or rule["timeout"] <= 0:
         raise ValueError("unknown verifier version or reward")
@@ -58,6 +63,9 @@ def validate_contract(task):
     elif rule["kind"] == "terminal-tests":
         if not rule["test_files"] or not set(rule["test_files"]) <= assets.keys():
             raise ValueError("missing pinned test files")
+        if "runner" in rule:
+            path = inside(task, rule["runner"])
+            compile(path.read_text(), str(path), "exec")
     elif rule["kind"] == "regression":
         if not rule["test_patch"].startswith("diff --git ") or not rule["tests"] or not m["base_commit"]:
             raise ValueError("missing upstream regression tests")
@@ -131,7 +139,11 @@ def verifier(task, rule, assets, cache, *, base=None):
                      " | base64 -d > /tests/" + path.name + " || exit 126")
     if task.name == "large-scale-text-editing":
         lines.append("python3 /tests/gen_large_csv.py input || exit 126")
-    lines.append("python3 -m pytest -q /tests/test_outputs.py")
+    if "runner" in rule:
+        code = inside(task, rule["runner"]).read_text()
+        lines.append("HF_HUB_OFFLINE=1 python3 -I - <<'ASB_VERIFY'\n" + code + "\nASB_VERIFY")
+    else:
+        lines.append("python3 -m pytest -q /tests/test_outputs.py")
     return "\n".join(lines)
 
 

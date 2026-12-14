@@ -4,11 +4,29 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import re
 import tempfile
 
 from catalog import LEGACY
-from common import REPO, ROOT, file_sha, read_json, write_bytes, write_json
+from common import REPO, ROOT, file_sha, inside, read_json, sha256, write_bytes, write_json
 from evaluation.workloads.contracts import adapter_spec
+
+
+def adapter_config_locks(adapter, assets):
+    """Select only ASB configs referenced by the adapter, never other local assets."""
+    locks = {}
+    for field in ("config", "recorded_config"):
+        if field not in adapter:
+            continue
+        config = adapter[field]
+        if not isinstance(config, str) or not re.fullmatch(r"configs/[A-Za-z0-9_.-]+\.json", config):
+            raise ValueError(f"invalid ASB adapter config path: {config}")
+        source = "evaluation/AgentSandboxBench/" + config
+        matches = [r for r in assets.get("local_source_files", []) if r["path"] == source]
+        if len(matches) != 1:
+            raise ValueError(f"expected one ASB adapter config lock for {source}")
+        locks[config] = matches[0]["sha256"]
+    return locks
 
 
 def export(root, destination, repo=REPO):
@@ -17,7 +35,10 @@ def export(root, destination, repo=REPO):
         if destination == protected or destination.is_relative_to(protected):
             raise ValueError("export destination is a protected input tree")
     mapping = dict(schema_version="1.0", legacy={}, asb={})
-    for manifest_path in sorted((root / "tasks").glob("*/manifest.json")):
+    manifests = sorted((root / "tasks").glob("*/manifest.json"))
+    if not manifests:
+        raise ValueError("no manifest.json under tasks/")
+    for manifest_path in manifests:
         task, spec = manifest_path.parent, read_json(manifest_path)
         task_id = task.name
         if spec["legacy_moti_ref"]:
@@ -36,12 +57,17 @@ def export(root, destination, repo=REPO):
                 base_commit=spec["base_commit"], image=spec["image"],
                 preparation="Use the existing paper_eval fixture/image preparation for identity.json; this export preserves trace inputs only.")
         if spec["asb_config_ref"]:
-            write_json(destination / "asb/configs/workloads" / (task_id + ".json"), adapter_spec(task))
-            for path in sorted((task / "compat").glob("*.json")):
-                target = destination / "asb/configs" / path.name
-                if target.exists() and target.read_bytes() != path.read_bytes():
+            view = adapter_spec(task)
+            locks = adapter_config_locks(view["adapter"], read_json(task / "assets.lock.json"))
+            for config, digest in locks.items():
+                data = inside(repo / "evaluation/AgentSandboxBench", config).read_bytes()
+                if sha256(data) != digest:
+                    raise ValueError("adapter config drift: " + config)
+                target = destination / "asb" / config
+                if target.exists() and target.read_bytes() != data:
                     raise ValueError("conflicting compatibility config: " + str(target))
-                write_bytes(target, path.read_bytes())
+                write_bytes(target, data)
+            write_json(destination / "asb/configs/workloads" / (task_id + ".json"), view)
             mapping["asb"][task_id] = "asb/configs/workloads/" + task_id + ".json"
     write_json(destination / "compatibility.json", mapping)
     return mapping
@@ -65,11 +91,13 @@ def check_export(root=ROOT, repo=REPO):
                 action_files += path.name == "actions.tsv"
         # Invoke the actual ASB schema reader in read-only mode. No task command
         # is run, no VM is started, and no ASB file is edited.
-        script = repo / "evaluation/AgentSandboxBench/scripts/workload_registry.py"
-        module_spec = importlib.util.spec_from_file_location("asb_compat_registry", script)
-        module = importlib.util.module_from_spec(module_spec)
-        module_spec.loader.exec_module(module)
-        loaded = module.load_registry(destination / "asb/configs/workloads")
+        loaded = {}
+        if mapping["asb"]:
+            script = repo / "evaluation/AgentSandboxBench/scripts/workload_registry.py"
+            module_spec = importlib.util.spec_from_file_location("asb_compat_registry", script)
+            module = importlib.util.module_from_spec(module_spec)
+            module_spec.loader.exec_module(module)
+            loaded = module.load_registry(destination / "asb/configs/workloads")
         if set(loaded) != set(mapping["asb"]):
             raise ValueError("ASB exported registry coverage differs")
         for task_id, value in loaded.items():

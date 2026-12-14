@@ -9,7 +9,7 @@ def import_registry(root=ROOT, repo=REPO):
     for path in sorted((repo / "evaluation/workloads/tasks").glob("*/manifest.json")):
         source = path.parent
         target = root / "tasks" / source.name
-        files = [*source.glob("*.json"), *source.glob("*.py"), *source.glob("compat/*.json")]
+        files = [*source.glob("*.json"), *source.glob("*.py")]
         for item in files:
             destination = target / item.relative_to(source)
             if item.name != "provenance.json" and not destination.exists():

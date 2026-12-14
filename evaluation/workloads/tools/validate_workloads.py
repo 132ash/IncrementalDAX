@@ -214,11 +214,13 @@ def validate_task(task, root=ROOT, repo=REPO, *, strict=False, raw_cache=None, v
     if strict and manifest["asb_config_ref"]:
         from evaluation.workloads.contracts import adapter_spec
         from common import json_bytes, sha256
+        from export_compat import adapter_config_locks
         require(manifest["asb_config_ref"] == f"evaluation/workloads/tasks/{task.name}/manifest.json",
                 "ASB reference must name the canonical task")
         spec = adapter_spec(task)
         require(sha256(json_bytes(spec)) == manifest["compatibility"]["historical_sha256"],
                 "historical ASB adapter has changed")
+        adapter_config_locks(spec["adapter"], assets)
         for reference in assets.get("local_source_files", []):
             require(file_sha(inside(repo, reference["path"])) == reference["sha256"], "adapter config drift")
     from catalog import GROUPS

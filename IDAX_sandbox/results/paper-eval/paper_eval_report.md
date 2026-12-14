@@ -234,7 +234,7 @@ handoff-off 的三个子均有 8192 个热点文件页位于普通 RAM，但逐�
 
 既有机制结果单独引用，不与本批次样本合并：
 
-- [M1.5 两轮正式对照](../../improvements/M1.5_fork/experiment/report.md)：相对 M1 的 early/late fork 中位数降低 50.2% / 76.6%；包含重连和预填预算的独立 A/B。
+- [M1.5 两轮正式对照](../comparison.md)：相对 M1 的 early/late fork 中位数降低 50.2% / 76.6%。
 - [Round 2](../../../idaxfs/improvement/IDAX-next/idax_round2_optimization_report.md)：source-only 交接 101.794→91.184 ms。
 - [Round 3](../../../idaxfs/improvement/round3/idax_round3_optimization_report.md)：交接 98.083→26.394 ms，降低 73.09%；保留了被否决的全局按需方案数据。
 - [Round 1 归因背景](../../../idaxfs/improvement/IDAX-next/idax_root_cause_and_optimization_plan.md)：旁路削减 80–95% 查询未降低端到端 CPU。它是历史结论的出处，不是本批次新增样本。

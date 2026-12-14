@@ -17,18 +17,23 @@ from evaluation.rollout.events import canonical, identity
 PROVIDERS = {
     "deepseek": ("https://api.deepseek.com/v1/chat/completions", "DEEPSEEK_API_KEY"),
     "openai": ("https://api.openai.com/v1/responses", "OPENAI_API_KEY"),
+    "epcc": ("https://llm-epcc.com/v1/responses", "EPCC_API_KEY"),
 }
 DEFAULT_PROFILE = ROOT / "profiles/v2/deepseek.json"
-OUTPUT_GUIDANCE = {
-    "reproducible-v1": (
-        "Keep Bash output concise and reproducible while preserving failures and meaningful results. "
-        "For directory inspection, show sorted names, counts or small deterministic samples. "
-        "Avoid long listings, raw process or socket tables, PIDs, timestamps, timings and progress bars. "
-        "Avoid pipelines that close early and cause broken pipes. For readiness checks, use bounded "
-        "retries and report the final functional result. Keep background logs separate from tool output. "
-        "Run the required checks on the full inputs and report errors accurately."
-    ),
-}
+
+
+def completion_reservation(cfg):
+    """Reserve the documented server default without sending a client limit."""
+    if cfg["max_completion_tokens"] is not None:
+        return cfg["max_completion_tokens"]
+    if cfg["provider"] == "epcc":
+        # Conservative reservation based on the local gpt-6.2-sol catalog window.
+        # No reply limit is sent. Unused reservations are released on receipt.
+        return 500000
+    # https://api-docs.deepseek.com/api/create-chat-completion/ (max_tokens)
+    if cfg["thinking"] == "disabled":
+        return 8192
+    return 131072 if cfg["reasoning_effort"] == "max" else 65536
 
 
 def provider_config(profile=DEFAULT_PROFILE):
@@ -39,8 +44,14 @@ def provider_config(profile=DEFAULT_PROFILE):
     allowed = {"provider", "model", "reasoning_effort", "pricing_version", "pricing_per_million",
                "max_completion_tokens", "max_context_tokens", "api_timeout_sec", "max_retries",
                "response_model"}
+    if provider == "epcc":
+        config.setdefault("max_completion_tokens", None)
+        allowed.add("retry_unanswered")
+        if type(config.get("retry_unanswered", False)) is not bool:
+            raise ValueError("invalid retry_unanswered")
     if provider == "deepseek":
         allowed.add("thinking")
+        config.setdefault("max_completion_tokens", None)
         if config.get("thinking") not in ("enabled", "disabled"):
             raise ValueError("invalid thinking mode")
     if set(config) - allowed:
@@ -51,8 +62,13 @@ def provider_config(profile=DEFAULT_PROFILE):
             raise ValueError("missing " + name)
     if config.get("reasoning_effort") not in ("low", "medium", "high", "max", "xhigh"):
         raise ValueError("invalid reasoning_effort")
+    config.setdefault("max_context_tokens", None)
     for key in ("max_completion_tokens", "max_context_tokens", "api_timeout_sec", "max_retries"):
-        if type(config[key]) is not int or config[key] < (0 if key == "max_retries" else 1):
+        if key == "max_context_tokens" and config[key] is None:
+            continue
+        if key == "max_completion_tokens" and provider in ("deepseek", "epcc") and config[key] is None:
+            continue
+        if type(config.get(key)) is not int or config[key] < (0 if key == "max_retries" else 1):
             raise ValueError("invalid " + key)
     rates = config["pricing_per_million"]
     if set(rates) != {"cache_hit", "cache_miss", "output"} or not all(
@@ -62,22 +78,47 @@ def provider_config(profile=DEFAULT_PROFILE):
     return config
 
 
-def initial_messages(prompt, inputs=(), *, output_guidance=None):
-    system = DEFAULT_SYSTEM_PROMPT + " Internet access is disabled."
+def initial_messages(prompt, inputs=(), *, repo_guidance=False, guide=None, opening=()):
+    system = (DEFAULT_SYSTEM_PROMPT + " Internet access is disabled."
+              " Use a subshell for exit, exec or set -e/-u so the tool session survives."
+              " Use shell variables or PID files for background jobs.")
     if inputs:
         system += " Read-only local inputs: " + ", ".join(i["destination"] for i in inputs) + "."
-    if output_guidance is not None:
-        system += " " + OUTPUT_GUIDANCE[output_guidance]
+    if repo_guidance:
+        system += (
+            " You start in the repository at the pinned base commit. Search this checkout for source and tests."
+            " Avoid looking for alternate implementations in Git history, package caches or other installations."
+            " Reproduce the issue and fix its underlying cause. Check the resulting behavior and related edge"
+            " cases, including whether existing tests encode the old behavior."
+        )
+    if guide and guide.get("mode") == "history":
+        system += (" " + guide["guidance"] +
+                   " Keep setup and diagnostics reproducible. Use separate turns for distinct checks,"
+                   " with one concise bash invocation per turn. Prefer sorted names and sizes, not"
+                   " long listings, timestamps, PIDs, elapsed times or random paths. Inspect results"
+                   " before editing. Do not combine initial exploration with writing a solution.")
+        if opening:
+            system += ("\nIn this fresh VM, begin with the following reusable exploration steps."
+                       " Each JSON array is one turn. Issue its bash command(s) verbatim in order,"
+                       " decoding JSON escapes, then read your own results. If inappropriate or a step"
+                       " fails, adapt immediately. After the last step solve and verify independently.\n"
+                       + "\n".join(json.dumps(turn, ensure_ascii=False) for turn in opening))
+    elif guide:
+        system += (" " + guide["guidance"] + "\nFor reproducible setup, begin with these exact bash commands,"
+                   " one per turn in order. Copy each line verbatim with no other tool calls in its turn."
+                   " After these calls, proceed independently.\n" + "\n".join(guide["prefix"]))
     return [dict(role="system", content=system), dict(role="user", content=prompt)]
 
 
 def body(messages, cfg):
     if cfg["provider"] == "deepseek":
         return request_body(messages, cfg)
-    return {"model": cfg["model"], "input": messages, "store": False, "stream": False,
-            "reasoning": {"effort": cfg["reasoning_effort"]}, "include": ["reasoning.encrypted_content"],
-            "max_output_tokens": cfg["max_completion_tokens"],
-            "tools": [{"type": "function", **BASH_TOOL["function"], "strict": True}]}
+    payload = {"model": cfg["model"], "input": messages, "store": False, "stream": False,
+               "reasoning": {"effort": cfg["reasoning_effort"]}, "include": ["reasoning.encrypted_content"],
+               "tools": [{"type": "function", **BASH_TOOL["function"], "strict": True}]}
+    if cfg["max_completion_tokens"] is not None:
+        payload["max_output_tokens"] = cfg["max_completion_tokens"]
+    return payload
 
 
 def parse_payload(data, cfg):
@@ -93,6 +134,10 @@ def parse_payload(data, cfg):
         items = [msg]
         calls = msg.get("tool_calls") or []
         finish = choice["finish_reason"]
+        if finish == "length" and isinstance(calls, list):
+            # A billed reply can end mid-argument. Discard the entire batch,
+            # including any complete calls before the truncated one.
+            calls = []
         if finish == "tool_calls" and not calls or calls and finish != "tool_calls":
             raise ValueError("incomplete tool reply")
         if calls and cfg["thinking"] == "enabled" and not isinstance(msg.get("reasoning_content"), str):
@@ -134,7 +179,7 @@ def parse_payload(data, cfg):
 
 
 def tool_result(provider, cid, content):
-    if provider == "openai":
+    if provider in ("openai", "epcc"):
         return dict(type="function_call_output", call_id=cid, output=content)
     return dict(role="tool", tool_call_id=cid, content=content)
 
@@ -156,9 +201,11 @@ class Provider:
         self.sleep = sleep
         self.budgets = budgets
         self.slots = asyncio.Semaphore(budgets["max_inflight_requests"])
+        # Include outstanding reservations until a receipt settles or releases them.
         self.tokens = self.cost = self.active = self.peak = 0
         self.fingerprint = None
         self.indeterminate = False
+        self.halted = False
 
     def enable_online(self):
         key = os.environ.get(self.key_variable, "").strip()
@@ -192,22 +239,33 @@ class Provider:
         # Use the serialized byte count plus framing allowance as a conservative
         # prompt reservation. Never discount cache hits until usage arrives.
         prompt = len(canonical(payload)) + 128 + 16 * len(messages)
-        generated = self.cfg["max_completion_tokens"]
+        generated = completion_reservation(self.cfg)
+        log["completion_reserved_tokens"] = generated
         total = prompt + generated
         reserved_cost = max(self.price(prompt, generated), self.price(prompt, generated, prompt))
-        if total > self.cfg["max_context_tokens"]:
+        if self.cfg["max_context_tokens"] is not None and total > self.cfg["max_context_tokens"]:
             log["admission"] = dict(limit="max_context_tokens", requested=total,
                                     remaining=self.cfg["max_context_tokens"])
             return finish("context_limit")
+
+        def release():
+            self.tokens -= total
+            self.cost -= reserved_cost
+
+        def uncertain(reason):
+            self.indeterminate = True
+            log["request_budget"] = dict(requested_tokens=total, requested_cost_usd=reserved_cost)
+            return finish(reason)
+
         queued = now()
         async with self.slots:
-            log.update(slot_ns=now(), queue_ns=0)
+            log["slot_ns"] = now()
             log["queue_ns"] = log["slot_ns"] - queued
-            if self.indeterminate:
+            if self.halted or self.indeterminate:
                 return finish("provider_halted")
             for limit, used, requested in (("max_total_tokens", self.tokens, total),
                                            ("max_cost_usd", self.cost, reserved_cost)):
-                if used + requested > self.budgets[limit]:
+                if self.budgets[limit] is not None and used + requested > self.budgets[limit]:
                     log["admission"] = dict(limit=limit, requested=requested,
                                             remaining=self.budgets[limit] - used)
                     return finish("budget_exhausted")
@@ -221,31 +279,45 @@ class Provider:
                     log["attempts"].append(attempt)
                     try:
                         response = await self.transport(payload)
-                    except (requests.RequestException, TimeoutError):
-                        attempt.update(end_ns=now(), status="indeterminate")
+                    except asyncio.CancelledError as exc:
+                        # Dispatch began, but no HTTP receipt reached the coroutine.
+                        # Neither cancellation nor an open reservation proves billing.
                         self.indeterminate = True
-                        return finish("indeterminate")
-                    attempt.update(end_ns=now(), status=response.status_code)
-                    if response.status_code == 200:
+                        exc.attempt_number = index + 1
+                        exc.request_budget = dict(requested_tokens=total, requested_cost_usd=reserved_cost)
+                        raise
+                    except (requests.RequestException, TimeoutError) as exc:
+                        # Never log exception text, request bodies or headers.
+                        attempt.update(end_ns=now(), status="indeterminate", error_type=type(exc).__name__)
+                    else:
+                        attempt.update(end_ns=now(), status=response.status_code)
+                    status = attempt["status"]
+                    if status == 200:
                         break
-                    # A gateway or upstream error may follow an already billed
-                    # completion. Only 503 is a registered retryable server rejection.
-                    if 500 <= response.status_code < 600 and response.status_code != 503:
-                        self.indeterminate = True
-                        return finish("indeterminate")
-                    if response.status_code not in (429, 503) or index == self.cfg["max_retries"]:
-                        self.tokens -= total
-                        self.cost -= reserved_cost
+                    # EPCC uses stateless requests. Retry only before any reply
+                    # has been accepted, never a tool. Billing may be unknown.
+                    if status == "indeterminate" or (500 <= status < 600 and status != 503):
+                        attempt["usage_unknown"] = True
+                        if (not self.cfg.get("retry_unanswered") or status not in ("indeterminate", 500, 502, 504)
+                                or index == self.cfg["max_retries"] or self.budgets["max_total_tokens"] is not None
+                                or self.budgets["max_cost_usd"] is not None):
+                            return uncertain("indeterminate")
+                    elif status not in (429, 503) or index == self.cfg["max_retries"]:
+                        release()
                         return finish("provider_failure")
-                    attempt["backoff_start_ns"] = now()
-                    await self.sleep(min(30, 2**index))
-                    attempt["backoff_end_ns"] = now()
-                    log["backoff_ns"] += attempt["backoff_end_ns"] - attempt["backoff_start_ns"]
-                    if self.indeterminate:
+                    if not (self.halted or self.indeterminate):
+                        attempt["backoff_start_ns"] = now()
+                        try:
+                            await self.sleep(min(30, 2**index))
+                        except asyncio.CancelledError:
+                            release()
+                            raise
+                        attempt["backoff_end_ns"] = now()
+                        log["backoff_ns"] += attempt["backoff_end_ns"] - attempt["backoff_start_ns"]
+                    if self.halted or self.indeterminate:
                         # This attempt was rejected. Keep the other caller's
                         # reservation and never send this retry after a halt.
-                        self.tokens -= total
-                        self.cost -= reserved_cost
+                        release()
                         return finish("provider_halted")
                 stage = "invalid_json"
                 try:
@@ -272,13 +344,13 @@ class Provider:
                     consumed = usage["prompt_tokens"] + usage["completion_tokens"]
                     self.tokens += consumed - total
                     self.cost += cost - reserved_cost
-                    if consumed > total or cost > reserved_cost:
+                    if ((self.budgets["max_total_tokens"] is not None and consumed > total) or
+                            (self.budgets["max_cost_usd"] is not None and cost > reserved_cost)):
                         self.indeterminate = True
                         return finish("usage_exceeded_reservation")
                     return finish(reason, items, calls)
                 except (ValueError, TypeError, KeyError, IndexError, AttributeError):
-                    self.indeterminate = True
                     log["protocol_error"] = stage
-                    return finish("provider_protocol_error")
+                    return uncertain("provider_protocol_error")
             finally:
                 self.active -= 1

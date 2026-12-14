@@ -113,6 +113,14 @@
     {
       "path": "evaluation/AgentSandboxBench/configs/external-hf-model-inference-measured.json",
       "sha256": "ee484b666d1ef2e8ebf78529a3f68950b10b53a1669a9c5ef39b0825dbfcb8c2"
+    },
+    {
+      "path": "evaluation/workloads/tools/prepare_hf_c4_images.py",
+      "sha256": "204caf2c030dcaf2d1602c6df78fd7137cff47a7fe0bb03dc2fd7f2c82f4907d"
+    },
+    {
+      "path": "evaluation/workloads/tools/hf_c4_tools.lock.json",
+      "sha256": "2bcb24e1b2bec73a4f288a7c24cc94647e1830e6a1ea1e384ba3ca59fc332d23"
     }
   ],
   "required_offline_assets": [
@@ -121,8 +129,8 @@
     "requirements.lock"
   ],
   "image": {
-    "reference": "docker.io/alexgshaw/hf-model-inference@sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
-    "digest": "sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+    "reference": "localhost:15000/pilot/hf-model-inference@sha256:7c68ab663bba69da11227d1fd337537dc3cd7766503aaeeadde10ca7515483b3",
+    "digest": "sha256:7c68ab663bba69da11227d1fd337537dc3cd7766503aaeeadde10ca7515483b3",
     "digest_type": "manifest"
   },
   "unresolved_offline_assets": [
@@ -141,5 +149,12 @@
       "status": "local_manifest_required",
       "reason": "ASB registry lists this archive but does not publish its bytes or SHA256; supply a verified ASB assets manifest before execution."
     }
-  ]
+  ],
+  "image_recipe": {
+    "platform_manifest_digest": "sha256:a88d98a849e81bf42754973d1ed58f5971eb76315bf94d2b19cabedd7d7af9c7",
+    "layer_digest": "sha256:89d000c4fe552d88fe45a405ee04556ebe93f69770ce3c607c39e89b6287d043",
+    "rebuild": "python3 evaluation/workloads/tools/prepare_hf_c4_images.py --fetch",
+    "tools_image_digest": "sha256:62571201a4585f87f044105a42a0d4e5743a7743f9833b5728e06a4fd43da46d",
+    "source_layer_digest": "sha256:2be43512188cf27e6987c3662b8978b2a132ae61a6f56a6e8f4dc509b25c09e7"
+  }
 }

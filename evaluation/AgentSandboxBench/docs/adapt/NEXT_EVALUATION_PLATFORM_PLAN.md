@@ -1,5 +1,7 @@
 # AgentSandboxBench 下一步实验平台改进计划（Codex 执行规范）
 
+> 历史平台记录。当前入口见[三任务步骤](../../../README.md)，计时和对照条件以[本轮实测](../../../../docs/evaluation/RESULTS.md)为准。
+
 > 2026-12-09：Step 0 精简及内核 A.4/A.5 已完成，M1–M6 软件实现与离线验收已交付。模块对应、测试、运行配置及尚需实机测量的边界见 [EVALUATION_PLATFORM_STATUS.md](EVALUATION_PLATFORM_STATUS.md)。原精简记录见 [CONSOLIDATION_STATUS.md](CONSOLIDATION_STATUS.md)，内核验收见 [KERNEL_BUILD_STATUS.md](KERNEL_BUILD_STATUS.md)。
 
 > **本文定位**：面向 **Codex** 编写的可直接分阶段执行的工程改进计划。目标是把 `evaluation/AgentSandboxBench` 升级为 **IncrementalDAX 论文 Evaluation 的统一实验编排、观测与分析平台**，无缝支持 [docs/evaluation/02-evaluation-guide.md](../../../../docs/evaluation/02-evaluation-guide.md) 中定义的 **6 类 Baseline（不含 DeltaBox）**、**8+3 跨领域真实 Workload** 与 **5 种真实 RL Rollout 模式**。

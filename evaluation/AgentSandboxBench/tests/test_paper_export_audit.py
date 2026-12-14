@@ -19,6 +19,19 @@ def complete():
 
 
 class ExportTests(unittest.TestCase):
+    def test_export_distinguishes_unreported_residency_from_a_cold_base(self):
+        row=complete()
+        self.assertIsNone(flattened(row)['pre_run_native_base_resident_bytes'])
+        row.update(peak_live=1,pre_run_backing_by_kind=dict(
+            overlaybd=dict(page_bytes=8192,resident_bytes=8192),
+            native_base=dict(page_bytes=4096,resident_bytes=0)))
+        flat=flattened(row)
+        self.assertEqual(flat['pre_run_overlaybd_resident_bytes'],8192)
+        self.assertEqual(flat['pre_run_native_base_resident_bytes'],0)
+        self.assertEqual(flat['pre_run_native_base_page_bytes'],4096)
+        self.assertIsNone(flat['pre_run_other_resident_bytes'])
+        self.assertEqual(flat['peak_live'],1)
+
     def test_unstarted_failures_are_retained_without_inventing_guest_measurements(self):
         failed=dict(status='FAIL',rollout_started=False,service_cleanup=complete()['service_cleanup'])
         report=audit_records([complete(),failed])

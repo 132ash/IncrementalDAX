@@ -51,8 +51,9 @@ def resolve_target(backend, target):
         raise ValueError('target belongs to a different backend or build')
     if 'damon_parameters' in target:
         raise ValueError('use a_damon with the locked upstream parameters')
-    if type(target.get('drop_host_caches', False)) is not bool:
-        raise ValueError('drop_host_caches must be a JSON boolean')
+    for key in ('drop_host_caches', 'require_prepared'):
+        if type(target.get(key, False)) is not bool:
+            raise ValueError(key + ' must be a JSON boolean')
     if target.get('service_template'):
         raise ValueError('manifest runs do not accept external service templates')
     for key, name in [('server', 'server'), ('cli', 'aenv')]:
@@ -68,6 +69,7 @@ def resolve_target(backend, target):
     result.update(a_options(target))
     result.update(storage_layout(backend, result))
     result.setdefault('drop_host_caches', False)
+    result.setdefault('require_prepared', False)
     for key in ('guest_census_helper', 'guest_census_kernel_sha256'):
         result.pop(key, None)
     return result
@@ -85,7 +87,9 @@ def service_environment(profile, port, token, credentials_root, home):
     env.update(API_ADDR=f'127.0.0.1:{port}', AENV_API_KEY=token, XDG_CONFIG_HOME=str(credentials_root))
     if profile['name'] == IDAX:
         env.update(profile['env'])
-        env.update(IDAX_IMAGE_GC='on', IDAX_GC_TRACE=str(Path(home)/'native-gc-trace.jsonl'))
+        env['IDAX_IMAGE_GC'] = 'on'
+        if 'IDAX_NATIVE_GC_TRACE' in profile['env']:
+            env['IDAX_GC_TRACE'] = str(Path(home)/'native-gc-trace.jsonl')
     elif profile['env']:
         raise ValueError('upstream AgentENV requires an unmodified environment')
     return env
