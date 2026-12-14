@@ -38,4 +38,4 @@ Rust `clock_gettime(CLOCK_MONOTONIC)` 与 Python `time.monotonic_ns()` 使用同
 
 阶段合计使用最后就绪子分支的区间，三子并发耗时不相加；内部子区间不重复计入。为了对应计划六阶段，表中将 VMM launch 与 FD 登记相加，将 load_snapshot 与 restore-ready 相加；真实执行次序是 launch → load → FD → restore-ready → resume/thaw → envd，时间线图保留该次序。API/调度间隙单列余量。计时 JSONL 写入 L1 专用实验盘，实验结束后才复制到外部目录。
 
-观测版、重连 A/B、预填预算 A/B 均使用完整同一轨迹；正式结果仍取两轮交替四组。旧 M1 缺少细分区间，不能将新的阶段数字反填成旧样本的精确分解。M1 原摘要另存于 `improvements/M1.5_fork/experiment/results/m1-baseline/`。
+观测版、重连 A/B、预填预算 A/B 均使用完整同一轨迹；正式结果仍取两轮交替四组。旧 M1 缺少细分区间，不能将新的阶段数字反填成旧样本的精确分解。M1 原摘要可按[M1 报告](M1-report.md)中的 Git 版本查询。四路实测的当前指标见[测量范围](../../docs/evaluation/RESULTS.md#测量范围)。

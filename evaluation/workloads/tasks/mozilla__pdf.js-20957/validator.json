@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "task_id": "mozilla__pdf.js-20957",
+  "rules": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "local functional/artifact check; not the official benchmark hidden verifier"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/mozilla__pdf.js-20957.json",
+  "source_sha256": "3980a64fb3f795429b72600dcbd2b29d248c259f9871d5df6db6f72bce2f0396",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "regression",
+    "test_patch": "diff --git a/test/unit/api_spec.js b/test/unit/api_spec.js\nindex 965fd4b63475b..02710e4561176 100644\n--- a/test/unit/api_spec.js\n+++ b/test/unit/api_spec.js\n@@ -4027,34 +4027,19 @@ Caron Broadcasting, Inc., an Ohio corporation (“Lessee”).`)\n       const { items } = await pdfPage.getTextContent({\n         disableNormalization: true,\n       });\n+      // The pdf has 3 different fonts but with the same underlying font data\n+      // so we have finally one chunk.\n       expect(items).toEqual([\n         jasmine.objectContaining({\n-          str: \"ABC\",\n+          str: \"ABCDEFGHI\",\n           dir: \"ltr\",\n-          width: 20.56,\n+          width: 57.779999999999994,\n           height: 10,\n           transform: [10, 0, 0, 10, 100, 100],\n           hasEOL: false,\n         }),\n-        jasmine.objectContaining({\n-          str: \"DEF\",\n-          dir: \"ltr\",\n-          width: 20,\n-          height: 10,\n-          transform: [10, 0, 0, 10, 120, 100],\n-          hasEOL: false,\n-        }),\n-        jasmine.objectContaining({\n-          str: \"GHI\",\n-          dir: \"ltr\",\n-          width: 17.78,\n-          height: 10,\n-          transform: [10, 0, 0, 10, 140, 100],\n-          hasEOL: false,\n-        }),\n       ]);\n-      expect(items[0].fontName).toEqual(items[2].fontName);\n-      expect(items[1].fontName).not.toEqual(items[0].fontName);\n+      await loadingTask.destroy();\n     });\n \n     it(\"gets text content with word spacing (issue 20319)\", async function () {\n",
+    "scope": "Apply upstream test patch and run focused tests in the pinned checkout.",
+    "tests": "./node_modules/.bin/gulp unittestcli"
+  }
+}

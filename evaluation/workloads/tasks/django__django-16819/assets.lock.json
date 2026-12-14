@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "task_id": "django__django-16819",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/django__django-16819/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/django__django-16819/provenance.json",
+      "sha256": "ea4f283727aa31284b8844fb96cf8b2ab0fbb932ea45d47613a2cb7097ae02d8"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/hngl/swebench-verified-sample-100-Qwen3-30B-eval/151694b6e97e29679076086b2e0f90e532676570/django__django-16819__CbaXz2n/agent/trajectory.json",
+      "url": "https://huggingface.co/datasets/hngl/swebench-verified-sample-100-Qwen3-30B-eval/resolve/151694b6e97e29679076086b2e0f90e532676570/django__django-16819__CbaXz2n/agent/trajectory.json",
+      "sha256": "9225e8df8c39416b05caa8c270fb1b3b6d4cc9c56147d80a08254f8e1bc9c01a"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/django__django-16819/django__django-16819.traj.json",
+      "sha256": "aeab2fdaefc487182ea018ca805ae463648d362cd901787a4a045b01b493bfca"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/django__django-16819/django__django-16819.traj.json",
+      "sha256": "b2ff945e6a8b156618d3890657ac1689b271303bbffcf1aca2a9ec4575af4947"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/django__django-16819/django__django-16819.traj.json",
+      "sha256": "f1e57911c74afa71a3a5512a565dcd6a5b7ef7594a905618023c1bff6cd84182"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/django__django-16819/django__django-16819.traj.json",
+      "sha256": "35feab8a41523c33e787fb0b3a3d09e821c3715a27588ecb35f619289b743602"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/django__django-16819/django__django-16819.traj.json",
+      "sha256": "7771cf75a0dad19d89b7f8fe957498f475642592df45781426c4a90271585ab9"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/django__django-16819/django__django-16819.traj.json",
+      "sha256": "5671d4da43c69c068fc02047becef54d545bcd56c16d1a695b71fce8a5fcd70b"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/django__django-16819/django__django-16819.traj.json",
+      "sha256": "0f71dbd542ec9e933fa412ee6e3e98c26ffb427889674caa45f6417f26b4695d"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/django__django-16819/django__django-16819.traj.json",
+      "sha256": "9bf0d0721276617e76ff8b7f9d3c6e6bc4b774fa148203b4e6b3ce1239f77b3f"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/django__django-16819/django__django-16819.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/django__django-16819/django__django-16819.traj.json",
+      "sha256": "756e53f6788e973f0afd8b1fbf28e4c90b0382668bb5ae982d16358e9b7eaa53"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00015-of-00032.parquet",
+      "url": "https://huggingface.co/datasets/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/resolve/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00015-of-00032.parquet",
+      "sha256": "c1d61409f81bf769fb77342486a94ac8ab3c2da6f29b665e17d16f44612ecf35"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "hf/princeton-nlp/SWE-bench_Verified/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet",
+      "url": "https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified/resolve/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet",
+      "sha256": "a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd",
+      "bytes": 2096679
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-django16819-light.json",
+      "sha256": "b9c006fe68133dbdd7413c512ef0f30f2132bea8ae1888c42f04d7851abdd0d7"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "docker.io/swebench/sweb.eval.x86_64.django_1776_django-16819@sha256:6c46d22aaf692840f16209fe29b1d0c940bed043fce8047eb12169215222f044",
+    "digest": "sha256:6c46d22aaf692840f16209fe29b1d0c940bed043fce8047eb12169215222f044",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "task_id": "duckdb__duckdb-23413",
+  "assets": [
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/instance.json",
+      "url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/instance.json",
+      "sha256": "e01a01fe6fd8f1c693f4d7502951fef8dc520fb102f563d67be95456d0032cbe"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/result.json",
+      "url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/result.json",
+      "sha256": "e0bcb5edcffc5677cd64672a7e59cec9d0a0cac60748bfa820d2ef07fdfa6ae0"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/setup.log",
+      "url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/setup.log",
+      "sha256": "09778e443a2ae698504fb4e6187debe75a617fec1bd7150652a64025e4463acc"
+    }
+  ],
+  "image": {
+    "reference": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/result.json",
+    "digest": "sha256:e0bcb5edcffc5677cd64672a7e59cec9d0a0cac60748bfa820d2ef07fdfa6ae0",
+    "digest_type": "build_recipe",
+    "scope": "Pinned official RepoLaunch result.json build recipe; published OCI tag repolaunch/cpp:duckdb__duckdb-23413_linux was not anonymously pullable. Build/pin OCI before experiments."
+  }
+}

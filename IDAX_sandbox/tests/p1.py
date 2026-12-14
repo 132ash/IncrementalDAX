@@ -51,16 +51,16 @@ def main():
         source.write_bytes(payload)
         source.chmod(0o444)
         base = directory / "root.ext4"
-        run("cp", "--reflink=auto", str(ROOT / "build/smoke-root.ext4"), str(base))
+        run("cp", "--reflink=auto", str(ROOT / "build/integrated/smoke-root.ext4"), str(base))
         run("debugfs", "-w", "-R", f"write {source} /probe.bin", str(base))
         observations = []
         for n in range(2):
             disk = directory / f"root-{n}.ext4"
             run("cp", "--reflink=auto", str(base), str(disk))
             config = {
-                "boot-source":{"kernel_image_path":str(ROOT / "build/kernel/vmlinux"),
+                "boot-source":{"kernel_image_path":str(ROOT / "build/integrated/kernel/vmlinux"),
                     "boot_args":"console=ttyS0 reboot=k panic=1 pci=off mitigations=off init=/init damon_reclaim.enabled=N"},
-                "drives":[{"drive_id":"tools","path_on_host":str(ROOT / "build/tools.ext4"),"is_root_device":True,"is_read_only":True},
+                "drives":[{"drive_id":"tools","path_on_host":str(ROOT / "build/integrated/tools.ext4"),"is_root_device":True,"is_read_only":True},
                           {"drive_id":"user","path_on_host":str(disk),"is_root_device":False,"is_read_only":False}],
                 "machine-config":{"vcpu_count":2,"mem_size_mib":512,"track_dirty_pages":True},
                 "vsock":{"guest_cid":3+n,"uds_path":str(link / f"vsock-{n}")},
@@ -71,7 +71,7 @@ def main():
             log = open(directory / f"serial-{n}.log", "wb")
             streams.append(log)
             device = link / f"idax-{n}"
-            process = subprocess.Popen([str(ROOT / "build/firecracker-target/x86_64-unknown-linux-musl/release/firecracker"),
+            process = subprocess.Popen([str(ROOT / "build/integrated/firecracker-target/x86_64-unknown-linux-musl/release/firecracker"),
                 "--api-sock",str(link / f"api-{n}"),"--config-file",str(config_path)],
                 env=dict(os.environ, IDAX_CONTROL_SOCKET=str(device)),stdout=log,stderr=subprocess.STDOUT)
             processes.append(process)

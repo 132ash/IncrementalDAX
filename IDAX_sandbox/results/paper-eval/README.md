@@ -1,6 +1,6 @@
 # 论文评估补跑
 
-评估问题与要求见[原计划](../docs/idax_firecracker_paper_eval_plan.md)。本批次采用 M1.5 默认恢复策略，按 E1 → E2 → E3 → E4 串行执行；历史 M1/M1.5 数据保留在原位置。
+评估问题与要求见[原计划](../docs/idax_firecracker_paper_eval_plan.md)。本批次采用 M1.5 默认恢复策略，按 E1 → E2 → E3 → E4 串行执行；数据随本批次归档。原始运行目录已清理，历史回执中的路径只用于识别当时的样本。重新生成详细报告和运行完整验收需要新一轮原始输出。
 
 | 实验 | 配置清单 | 重复次数 | 核验 |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ E2 使用相同的每 VM 工作量，独立于 E1 的异构七分支图。E3 的
 - [汇总 CSV](paper_eval_summary.csv)：`row_type=run` 表示一组独立运行，`row_type=generation` 表示 E3 链内的一代，两者不能合并计作独立重复。`raw` 相对于 `IDAX_sandbox/`；空单元格表示该实验不采集此项。
 - [statistics.json](statistics.json)、[scaling.csv](scaling.csv)、[memory_stages.csv](memory_stages.csv)：统计量、边际内存和各采样阶段；误差范围均为 min/max，不是置信区间。
 - [逐组验收](run_checklist.csv)、[最终验证](validation.json)、[清理记录](cleanup.json)、[环境](environment.json)：控制变量与验收证据。`task-output/` 保存各真实任务七条分支的补丁。
-- `evidence/e3/` 和 `evidence/e4/`：每子、每页的 GPA、host PFN 和来源 inode/offset。完整逐页 JSON、命令输出及 GC 日志保留在被忽略的原始 run 中。
+- `evidence/e3/` 和 `evidence/e4/`：每子、每页的 GPA、host PFN 和来源 inode/offset。完整逐页 JSON、命令输出及 GC 日志只在运行时生成。
 
 从仓库根目录执行：
 

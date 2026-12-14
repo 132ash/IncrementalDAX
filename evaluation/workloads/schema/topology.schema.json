@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "topology.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "topology_kind": {
+      "enum": [
+        "single_trace",
+        "grpo_cold",
+        "tvcache_trie",
+        "bpo_tree",
+        "grpo_setup",
+        "mcts_chain",
+        "legacy_exp3_bpo",
+        "mcts_tree"
+      ]
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "source_rollouts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rollout_id": {
+            "type": "string"
+          },
+          "step_range": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "is_checkpoint": {
+            "type": "boolean"
+          },
+          "is_setup_boundary": {
+            "type": "boolean"
+          },
+          "source_provenance_id": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "rollout_id": {
+                  "type": "string"
+                },
+                "step_range": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  ],
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "required": [
+                "rollout_id",
+                "step_range"
+              ]
+            },
+            "minItems": 1
+          },
+          "milestone": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "basis": {
+                "const": "recorded_command_boundary"
+              },
+              "source_locator": {
+                "type": "string"
+              },
+              "validated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label",
+              "basis",
+              "source_locator",
+              "validated"
+            ]
+          },
+          "checkpoint_image_digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "generation_depth": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pruned": {
+            "type": "boolean"
+          },
+          "verifier_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "validated": {
+            "type": "boolean"
+          },
+          "pruned_at_step": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "backtracked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "node_id",
+          "parent_id",
+          "rollout_id",
+          "step_range",
+          "is_checkpoint",
+          "is_setup_boundary",
+          "source_provenance_id",
+          "source_refs"
+        ]
+      },
+      "minItems": 1
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "total_steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unique_steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "prefix_reuse_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "unique_step_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_fanout": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_shared_prefix_depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "branching_nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trajectory_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total_steps",
+        "unique_steps",
+        "prefix_reuse_ratio",
+        "unique_step_ratio",
+        "max_depth",
+        "max_fanout",
+        "max_shared_prefix_depth",
+        "branching_nodes",
+        "trajectory_count"
+      ]
+    },
+    "setup_checkpoint_step": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "branch_points": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "campaign_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "topology_kind",
+    "task_id",
+    "source_rollouts",
+    "nodes",
+    "paths",
+    "stats"
+  ]
+}

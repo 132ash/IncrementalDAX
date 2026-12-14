@@ -1,6 +1,0 @@
-[submodule "baselines/TrEnv-X"]
-	path = baselines/TrEnv-X
-	url = https://github.com/132ash/TrEnv-X_forked.git
-[submodule "baselines/AgentENV"]
-	path = baselines/AgentENV
-	url = https://github.com/132ash/AgentENV_forked.git

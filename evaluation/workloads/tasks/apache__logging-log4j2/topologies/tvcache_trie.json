@@ -1,0 +1,152 @@
+{
+  "schema_version": "1.0",
+  "topology_kind": "tvcache_trie",
+  "task_id": "apache__logging-log4j2",
+  "source_rollouts": [
+    "public-19e22df6a70e666a",
+    "public-5089e60242629b18",
+    "public-892c3f89a3713e5c",
+    "public-acb6c07f7338b730"
+  ],
+  "nodes": [
+    {
+      "node_id": "n0000",
+      "parent_id": null,
+      "rollout_id": "public-19e22df6a70e666a",
+      "step_range": [
+        1,
+        7
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-19e22df6a70e666a",
+      "source_refs": [
+        {
+          "rollout_id": "public-19e22df6a70e666a",
+          "step_range": [
+            1,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0001",
+      "parent_id": null,
+      "rollout_id": "public-5089e60242629b18",
+      "step_range": [
+        1,
+        1
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-5089e60242629b18",
+      "source_refs": [
+        {
+          "rollout_id": "public-5089e60242629b18",
+          "step_range": [
+            1,
+            1
+          ]
+        },
+        {
+          "rollout_id": "public-acb6c07f7338b730",
+          "step_range": [
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0002",
+      "parent_id": "n0001",
+      "rollout_id": "public-5089e60242629b18",
+      "step_range": [
+        2,
+        9
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-5089e60242629b18",
+      "source_refs": [
+        {
+          "rollout_id": "public-5089e60242629b18",
+          "step_range": [
+            2,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0003",
+      "parent_id": "n0001",
+      "rollout_id": "public-acb6c07f7338b730",
+      "step_range": [
+        2,
+        7
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-acb6c07f7338b730",
+      "source_refs": [
+        {
+          "rollout_id": "public-acb6c07f7338b730",
+          "step_range": [
+            2,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0004",
+      "parent_id": null,
+      "rollout_id": "public-892c3f89a3713e5c",
+      "step_range": [
+        1,
+        12
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-892c3f89a3713e5c",
+      "source_refs": [
+        {
+          "rollout_id": "public-892c3f89a3713e5c",
+          "step_range": [
+            1,
+            12
+          ]
+        }
+      ]
+    }
+  ],
+  "paths": {
+    "public-19e22df6a70e666a": [
+      "n0000"
+    ],
+    "public-5089e60242629b18": [
+      "n0001",
+      "n0002"
+    ],
+    "public-892c3f89a3713e5c": [
+      "n0004"
+    ],
+    "public-acb6c07f7338b730": [
+      "n0001",
+      "n0003"
+    ]
+  },
+  "stats": {
+    "total_steps": 35,
+    "unique_steps": 34,
+    "prefix_reuse_ratio": 0.02857142857142858,
+    "unique_step_ratio": 0.9714285714285714,
+    "max_depth": 12,
+    "max_fanout": 3,
+    "max_shared_prefix_depth": 1,
+    "branching_nodes": 1,
+    "trajectory_count": 4
+  }
+}

@@ -1,10 +1,14 @@
 # 05. 实验复现与新实验接入指南（Reproducing & Extending Experiments）
 
-> **一句话理解本章**：为了方便团队成员**一键复现论文结果**，并快速在现有基础设施上**接入全新的实验脚本、新代码仓库工作负载或新消融开关**，本章先给出全部既有实验的复现命令，再逐步演示如何基于 `benchmark.py` / `common.py` / `core_agent_suite.py` 扩展新实验。
+当前四路工作流使用[统一入口](../../evaluation/README.md)。后文另列历史 E1–E4 和独立文件系统的复现实验，扩展时应为不同实验分配独立的结果目录。
 
 ---
 
-## 1. 一键复现已有全部实验
+## 1. 复现实验
+
+### 四路 Agent Rollout
+
+先读[实验指南](../../evaluation/README.md)准备镜像。`DAG_PROVIDER=epcc evaluation/run.sh plan xarray grpo` 可在不调用模型的情况下核对配置。复用已有轨迹请按[冻结批次说明](../evaluation/RESULTS.md#复查和复现)设置路径，重放不需要模型凭据。旧的阶段优化脚本可按[改进记录](../../IDAX_sandbox/improvements/README.md)查询。
 
 ### 1.1 复现 Firecracker 论文评估（E1–E4，40 组）
 确保已完成 [03. 构建指南](03-build-and-environment.md#31-首次全量构建与本地-registry--工作负载准备) 中的 `build.sh`、`prepare-registry.sh` 和 `paper_eval/prepare.py`：
@@ -20,38 +24,6 @@ python3 IDAX_sandbox/scripts/paper_eval/report.py
 # 停止本地 registry 并执行最终验收（含 1 MiB / 清理 / 覆盖核对）
 docker stop idax-m1-registry
 python3 IDAX_sandbox/scripts/paper_eval/validate.py
-```
-
-### 1.1b 复现 `fork_compact` 闭环优化评估（F1–F4 与密度对照）
-所有 cell 必须串行运行（每次使用独立输出目录），完整脚本索引见 [fork_compact/experiment/README.md](../../IDAX_sandbox/improvements/fork_compact/experiment/README.md)：
-
-```bash
-# 示例：运行 F1（Xarray / Sphinx / Prettier / 独立 late）、F2（12 代收敛）、F3（Selective vs Full-Suffix）、F4（预算 4）
-sudo -n python3 IDAX_sandbox/scripts/benchmark.py \
-  --output-dir IDAX_sandbox/improvements/fork_compact/experiment/results/f1-xarray \
-  --test-script improvements/fork_compact/experiment/scripts/f1_xarray.py
-
-# 其余脚本依次替换 --test-script：f1_sphinx.py | f1_prettier.py | late.py | f2.py | f3.py | f4.py | handoff_workloads.py
-
-# 精简 >1 MiB 的大报告（保留完整原件在被忽略的 runs/ 中），汇总 CSV/SVG、核对 PFN 并验收
-sudo -n python3 IDAX_sandbox/improvements/fork_compact/experiment/scripts/artifacts.py f2-final f3 f4-final
-python3 IDAX_sandbox/improvements/fork_compact/experiment/scripts/analyze.py
-python3 IDAX_sandbox/improvements/fork_compact/experiment/scripts/export_evidence.py
-python3 IDAX_sandbox/improvements/fork_compact/experiment/scripts/validate.py
-```
-
-### 1.1c 复现 `rust_broker` 与 VSOCK 共享预算矩阵（B1–B3 / B1-vsock）
-完整说明与开关默认值见 [rust_broker/experiment/README.md](../../IDAX_sandbox/improvements/rust_broker/experiment/README.md)：
-
-```bash
-# B2（合并启动 A/B）与 B1/B3（OverlayBD vs Python Broker vs Rust Broker）
-sudo -n python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/run_matrix.py b2 --suffix=-new
-sudo -n python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/run_matrix.py \
-  --combined on b1-xarray b1-sphinx b1-prettier b1-late b3-generations b3-selective --suffix=-new
-
-# 精简大 JSON、汇总 CSV/SVG 与检查构建/幂等/1 MiB 门禁
-sudo -n python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/analyze.py --compact
-python3 IDAX_sandbox/improvements/rust_broker/experiment/scripts/checks.py
 ```
 
 ### 1.2 复现独立 `idaxfs/` Round 3 Canary 与 18 场景矩阵

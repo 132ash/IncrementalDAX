@@ -1,0 +1,449 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "provenance.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "trajectories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rollout_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+$"
+          },
+          "split": {
+            "enum": [
+              "legacy_exp3",
+              "public_multi",
+              "live_llm"
+            ]
+          },
+          "source_kind": {
+            "enum": [
+              "public_hf_dataset",
+              "public_github_repo",
+              "legacy_moti_deepseek_sample",
+              "live_llm_sample"
+            ]
+          },
+          "repo_id": {
+            "type": "string",
+            "minLength": 3
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40,64}$"
+          },
+          "source_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "model_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sampling_params": {
+            "type": "object"
+          },
+          "raw_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "normalized_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sequence_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "step_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "upstream_passed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "normalized_path": {
+            "type": "string"
+          },
+          "parser": {
+            "type": "string"
+          },
+          "raw_cache_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ]
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "rollout_id",
+          "split",
+          "source_kind",
+          "repo_id",
+          "revision",
+          "source_path",
+          "source_url",
+          "model_name",
+          "sampling_params",
+          "raw_sha256",
+          "normalized_sha256",
+          "sequence_sha256",
+          "step_count",
+          "upstream_passed",
+          "fetched_at",
+          "normalized_path",
+          "parser",
+          "raw_cache_key",
+          "source_files",
+          "notes"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "split": {
+                  "const": "live_llm"
+                }
+              },
+              "required": [
+                "split"
+              ]
+            },
+            "then": {
+              "properties": {
+                "source_kind": {
+                  "const": "live_llm_sample"
+                },
+                "parser": {
+                  "const": "live_deepseek_bash_v1"
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "sampling_params": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "campaign_id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                    },
+                    "sampling_mode": {
+                      "enum": [
+                        "independent",
+                        "continuation",
+                        "beam_mcts"
+                      ]
+                    },
+                    "thinking": {
+                      "enum": [
+                        "enabled",
+                        "disabled"
+                      ]
+                    },
+                    "reasoning_effort": {
+                      "enum": [
+                        "low",
+                        "high",
+                        "max",
+                        null
+                      ]
+                    },
+                    "temperature": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 2
+                    },
+                    "rollout_index": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "system_fingerprint": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "actual_model": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "max_steps": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "max_tool_output_bytes": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "system_prompt_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "task_prompt_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "tool_schema_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "container_image_ref": {
+                      "type": "string"
+                    },
+                    "container_image_digest": {
+                      "type": "string",
+                      "pattern": "^sha256:[a-f0-9]{64}$"
+                    },
+                    "network_isolated": {
+                      "type": "boolean"
+                    },
+                    "parent_rollout_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "branch_step": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "checkpoint_image_digest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^sha256:[a-f0-9]{64}$"
+                    },
+                    "parent_checkpoint_image_digest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^sha256:[a-f0-9]{64}$"
+                    },
+                    "generation_depth": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pruned_at_step": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "verifier_score": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "verifier_passed": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "verifier_basis": {
+                      "type": "string"
+                    },
+                    "timing_sidecar_path": {
+                      "type": "string"
+                    },
+                    "timing_sidecar_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "initial_messages_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "final_messages_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "checkpoint",
+                        "pruned",
+                        "paused"
+                      ]
+                    },
+                    "backtracked": {
+                      "type": "boolean"
+                    },
+                    "setup_step": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "hot_paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "config_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "campaign_id",
+                    "sampling_mode",
+                    "thinking",
+                    "reasoning_effort",
+                    "temperature",
+                    "rollout_index",
+                    "system_fingerprint",
+                    "actual_model",
+                    "max_steps",
+                    "max_tool_output_bytes",
+                    "system_prompt_sha256",
+                    "task_prompt_sha256",
+                    "tool_schema_sha256",
+                    "container_image_ref",
+                    "container_image_digest",
+                    "network_isolated",
+                    "parent_rollout_id",
+                    "branch_step",
+                    "checkpoint_image_digest",
+                    "parent_checkpoint_image_digest",
+                    "generation_depth",
+                    "pruned_at_step",
+                    "verifier_score",
+                    "verifier_passed",
+                    "verifier_basis",
+                    "timing_sidecar_path",
+                    "timing_sidecar_sha256",
+                    "initial_messages_sha256",
+                    "final_messages_sha256",
+                    "status",
+                    "backtracked",
+                    "setup_step",
+                    "hot_paths",
+                    "config_sha256"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "fetch_attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "no_exact_match",
+              "unsupported_format",
+              "partial",
+              "duplicate"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "matched": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "imported": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checked_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "revision",
+          "status",
+          "message",
+          "matched",
+          "imported",
+          "checked_at"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "task_id",
+    "trajectories",
+    "fetch_attempts"
+  ]
+}

@@ -1,0 +1,351 @@
+{
+  "schema_version": "1.0",
+  "topology_kind": "legacy_exp3_bpo",
+  "task_id": "sphinx-doc__sphinx-7590",
+  "source_rollouts": [
+    "legacy-exp3-backbone",
+    "legacy-exp3-early_1",
+    "legacy-exp3-early_2",
+    "legacy-exp3-early_3",
+    "legacy-exp3-late_1",
+    "legacy-exp3-late_2",
+    "legacy-exp3-late_3"
+  ],
+  "nodes": [
+    {
+      "node_id": "n0000",
+      "parent_id": null,
+      "rollout_id": "legacy-exp3-backbone",
+      "step_range": [
+        1,
+        13
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-backbone",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-backbone",
+          "step_range": [
+            1,
+            13
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_1",
+          "step_range": [
+            1,
+            13
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_2",
+          "step_range": [
+            1,
+            13
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_3",
+          "step_range": [
+            1,
+            13
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_1",
+          "step_range": [
+            1,
+            13
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            1,
+            13
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            1,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0001",
+      "parent_id": "n0000",
+      "rollout_id": "legacy-exp3-backbone",
+      "step_range": [
+        14,
+        29
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-backbone",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-backbone",
+          "step_range": [
+            14,
+            29
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_1",
+          "step_range": [
+            14,
+            29
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            14,
+            29
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            14,
+            29
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0002",
+      "parent_id": "n0001",
+      "rollout_id": "legacy-exp3-backbone",
+      "step_range": [
+        30,
+        30
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-backbone",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-backbone",
+          "step_range": [
+            30,
+            30
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            30,
+            30
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            30,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0003",
+      "parent_id": "n0002",
+      "rollout_id": "legacy-exp3-backbone",
+      "step_range": [
+        31,
+        35
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-backbone",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-backbone",
+          "step_range": [
+            31,
+            35
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0004",
+      "parent_id": "n0002",
+      "rollout_id": "legacy-exp3-late_2",
+      "step_range": [
+        31,
+        40
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-late_2",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            31,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0005",
+      "parent_id": "n0002",
+      "rollout_id": "legacy-exp3-late_3",
+      "step_range": [
+        31,
+        40
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-late_3",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            31,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0006",
+      "parent_id": "n0001",
+      "rollout_id": "legacy-exp3-late_1",
+      "step_range": [
+        30,
+        40
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-late_1",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-late_1",
+          "step_range": [
+            30,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0007",
+      "parent_id": "n0000",
+      "rollout_id": "legacy-exp3-early_1",
+      "step_range": [
+        14,
+        25
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-early_1",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-early_1",
+          "step_range": [
+            14,
+            25
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0008",
+      "parent_id": "n0000",
+      "rollout_id": "legacy-exp3-early_2",
+      "step_range": [
+        14,
+        25
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-early_2",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-early_2",
+          "step_range": [
+            14,
+            25
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0009",
+      "parent_id": "n0000",
+      "rollout_id": "legacy-exp3-early_3",
+      "step_range": [
+        14,
+        25
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-early_3",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-early_3",
+          "step_range": [
+            14,
+            25
+          ]
+        }
+      ]
+    }
+  ],
+  "paths": {
+    "legacy-exp3-backbone": [
+      "n0000",
+      "n0001",
+      "n0002",
+      "n0003"
+    ],
+    "legacy-exp3-early_1": [
+      "n0000",
+      "n0007"
+    ],
+    "legacy-exp3-early_2": [
+      "n0000",
+      "n0008"
+    ],
+    "legacy-exp3-early_3": [
+      "n0000",
+      "n0009"
+    ],
+    "legacy-exp3-late_1": [
+      "n0000",
+      "n0001",
+      "n0006"
+    ],
+    "legacy-exp3-late_2": [
+      "n0000",
+      "n0001",
+      "n0002",
+      "n0004"
+    ],
+    "legacy-exp3-late_3": [
+      "n0000",
+      "n0001",
+      "n0002",
+      "n0005"
+    ]
+  },
+  "stats": {
+    "total_steps": 230,
+    "unique_steps": 102,
+    "prefix_reuse_ratio": 0.5565217391304348,
+    "unique_step_ratio": 0.4434782608695652,
+    "max_depth": 40,
+    "max_fanout": 4,
+    "max_shared_prefix_depth": 30,
+    "branching_nodes": 3,
+    "trajectory_count": 7
+  }
+}

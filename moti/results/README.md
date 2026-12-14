@@ -30,4 +30,4 @@ Exp3 根目录的 `agentenv/`、`agentenv-balloon-on/`、`agentenv-balloon-off/`
 
 ## 解释限制
 
-当前 Exp3 每任务、每调度、每系统只有一次成对运行，不能估计方差。样本按 segment 里程碑配对而非同时刻配对，文件内容峰值也可能漏掉段内波动。两系统终态 patch 相同证明回放一致性，不能替代独立隐藏测试。完整指标定义和复算命令见[执行与验收](../../docs/moti/deployment/experiments.md)。
+当前 Exp3 每任务、每调度、每系统只有一次成对运行，不能估计方差。样本按 segment 里程碑配对而非同时刻配对，文件内容峰值也可能漏掉段内波动。两系统终态 patch 相同证明回放一致性，不能替代独立隐藏测试。完整指标定义和复算命令见[执行与验收](../../moti/experiments/environment.md)。

@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "task_id": "build-cython-ext",
+  "rules": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "Original NumPy 2.3.0 snippet, two 18-test contexts and three compiled .so imports; original exclusions retained, no official hidden verifier"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/build-cython-ext.json",
+  "source_sha256": "74706964033edc01a5513d331e4dc122e39f8297ecd668815b344eb55a1caf57",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "terminal-tests",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-cython-ext/tests/test_outputs.py"
+    ],
+    "scope": "Offline run of official tests with prepared interpreter.",
+    "install": "python3 -m pip install --disable-pip-version-check --no-index --find-links=/opt/offline-cache/wheels pytest==9.2.0"
+  }
+}

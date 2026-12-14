@@ -80,13 +80,13 @@ impl Scope {
         let config = self.work.join("native/image.json");
         let image = read_json(&config)?;
         let mut roots = Roots {
-            bindings: self.bindings.clone(),
+            bindings: self.bindings.iter().map(fs::canonicalize).collect::<std::io::Result<_>>()?,
             ..Default::default()
         };
         roots.paths.insert(config);
         for key in ["data", "index"] {
             if let Some(path) = image["upper"][key].as_str().filter(|s| !s.is_empty()) {
-                roots.paths.insert(PathBuf::from(path));
+                roots.paths.insert(fs::canonicalize(path)?);
             }
         }
         let root = PathBuf::from(
@@ -95,7 +95,7 @@ impl Scope {
                 .context("GC requires native root")?,
         );
         let value = read_json(&root)?;
-        roots.paths.insert(root);
+        roots.paths.insert(fs::canonicalize(root)?);
         for kind in ["sources", "nodes"] {
             for source in value[kind]
                 .as_array()
@@ -105,7 +105,7 @@ impl Scope {
             {
                 let path = PathBuf::from(source["path"].as_str().context("GC source path")?);
                 ensure!(path.is_absolute(), "GC refuses relative resource path");
-                roots.paths.insert(path);
+                roots.paths.insert(fs::canonicalize(path)?);
             }
         }
         Ok(roots)
@@ -680,6 +680,31 @@ mod tests {
             },
         );
         (temp, pool)
+    }
+
+    #[test]
+    fn directory_aliases_preserve_live_roots_and_bindings() -> Result<()> {
+        let (temp, mut pool) = fixture();
+        let work = temp.path().join("runtime");
+        let alias = temp.path().join("alias"); symlink(&work, &alias)?;
+        let native = work.join("native");
+        for name in ["image.json", "index-live.json"] {
+            let path = native.join(name);
+            let value = fs::read_to_string(&path)?
+                .replace(work.to_str().unwrap(), alias.to_str().unwrap());
+            fs::write(path, value)?;
+        }
+        let bound = work.join("idax-restored/source-held"); fs::write(&bound, b"held")?;
+        pool.scopes.get_mut(&work).unwrap().bindings.insert(alias.join("idax-restored/source-held"));
+        let dead = native.join("upper-dead.data"); fs::write(&dead, b"dead")?;
+        for _ in 0..4 {
+            assert_eq!(pool.collect(64)["errors"], json!([]));
+        }
+        assert!(!dead.exists() && bound.exists());
+        for name in ["upper-live.data", "upper-live.index", "index-live.json", "index-live.nodes"] {
+            assert!(native.join(name).exists(), "live alias was collected: {name}");
+        }
+        Ok(())
     }
 
     #[test]

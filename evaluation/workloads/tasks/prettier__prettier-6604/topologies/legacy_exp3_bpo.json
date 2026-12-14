@@ -1,0 +1,389 @@
+{
+  "schema_version": "1.0",
+  "topology_kind": "legacy_exp3_bpo",
+  "task_id": "prettier__prettier-6604",
+  "source_rollouts": [
+    "legacy-exp3-backbone",
+    "legacy-exp3-early_1",
+    "legacy-exp3-early_2",
+    "legacy-exp3-early_3",
+    "legacy-exp3-late_1",
+    "legacy-exp3-late_2",
+    "legacy-exp3-late_3"
+  ],
+  "nodes": [
+    {
+      "node_id": "n0000",
+      "parent_id": null,
+      "rollout_id": "legacy-exp3-backbone",
+      "step_range": [
+        1,
+        11
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-backbone",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-backbone",
+          "step_range": [
+            1,
+            11
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_1",
+          "step_range": [
+            1,
+            11
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_2",
+          "step_range": [
+            1,
+            11
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_3",
+          "step_range": [
+            1,
+            11
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_1",
+          "step_range": [
+            1,
+            11
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            1,
+            11
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            1,
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0001",
+      "parent_id": "n0000",
+      "rollout_id": "legacy-exp3-backbone",
+      "step_range": [
+        12,
+        24
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-backbone",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-backbone",
+          "step_range": [
+            12,
+            24
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_1",
+          "step_range": [
+            12,
+            24
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            12,
+            24
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            12,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0002",
+      "parent_id": "n0001",
+      "rollout_id": "legacy-exp3-backbone",
+      "step_range": [
+        25,
+        29
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-backbone",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-backbone",
+          "step_range": [
+            25,
+            29
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0003",
+      "parent_id": "n0001",
+      "rollout_id": "legacy-exp3-late_1",
+      "step_range": [
+        25,
+        28
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-late_1",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-late_1",
+          "step_range": [
+            25,
+            28
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            25,
+            28
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            25,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0004",
+      "parent_id": "n0003",
+      "rollout_id": "legacy-exp3-late_1",
+      "step_range": [
+        29,
+        32
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-late_1",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-late_1",
+          "step_range": [
+            29,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0005",
+      "parent_id": "n0003",
+      "rollout_id": "legacy-exp3-late_2",
+      "step_range": [
+        29,
+        32
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-late_2",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-late_2",
+          "step_range": [
+            29,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0006",
+      "parent_id": "n0003",
+      "rollout_id": "legacy-exp3-late_3",
+      "step_range": [
+        29,
+        33
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-late_3",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-late_3",
+          "step_range": [
+            29,
+            33
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0007",
+      "parent_id": "n0000",
+      "rollout_id": "legacy-exp3-early_1",
+      "step_range": [
+        12,
+        15
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-early_1",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-early_1",
+          "step_range": [
+            12,
+            15
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_2",
+          "step_range": [
+            12,
+            15
+          ]
+        },
+        {
+          "rollout_id": "legacy-exp3-early_3",
+          "step_range": [
+            12,
+            15
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0008",
+      "parent_id": "n0007",
+      "rollout_id": "legacy-exp3-early_1",
+      "step_range": [
+        16,
+        21
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-early_1",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-early_1",
+          "step_range": [
+            16,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0009",
+      "parent_id": "n0007",
+      "rollout_id": "legacy-exp3-early_2",
+      "step_range": [
+        16,
+        21
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-early_2",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-early_2",
+          "step_range": [
+            16,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0010",
+      "parent_id": "n0007",
+      "rollout_id": "legacy-exp3-early_3",
+      "step_range": [
+        16,
+        21
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "legacy-exp3-early_3",
+      "source_refs": [
+        {
+          "rollout_id": "legacy-exp3-early_3",
+          "step_range": [
+            16,
+            21
+          ]
+        }
+      ]
+    }
+  ],
+  "paths": {
+    "legacy-exp3-backbone": [
+      "n0000",
+      "n0001",
+      "n0002"
+    ],
+    "legacy-exp3-early_1": [
+      "n0000",
+      "n0007",
+      "n0008"
+    ],
+    "legacy-exp3-early_2": [
+      "n0000",
+      "n0007",
+      "n0009"
+    ],
+    "legacy-exp3-early_3": [
+      "n0000",
+      "n0007",
+      "n0010"
+    ],
+    "legacy-exp3-late_1": [
+      "n0000",
+      "n0001",
+      "n0003",
+      "n0004"
+    ],
+    "legacy-exp3-late_2": [
+      "n0000",
+      "n0001",
+      "n0003",
+      "n0005"
+    ],
+    "legacy-exp3-late_3": [
+      "n0000",
+      "n0001",
+      "n0003",
+      "n0006"
+    ]
+  },
+  "stats": {
+    "total_steps": 189,
+    "unique_steps": 68,
+    "prefix_reuse_ratio": 0.6402116402116402,
+    "unique_step_ratio": 0.35978835978835977,
+    "max_depth": 33,
+    "max_fanout": 3,
+    "max_shared_prefix_depth": 28,
+    "branching_nodes": 4,
+    "trajectory_count": 7
+  }
+}

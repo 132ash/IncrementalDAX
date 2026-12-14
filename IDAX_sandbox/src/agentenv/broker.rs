@@ -4,6 +4,8 @@
 mod capture;
 #[path = "broker_io.rs"]
 mod io;
+#[path = "static_upper.rs"]
+pub(super) mod static_upper;
 use anyhow::{bail, ensure, Context, Result};
 use io::*;
 use serde_json::{json, Value};
@@ -224,6 +226,11 @@ impl Broker {
         } else {
             broker.last_root = cached_base(&broker.config, &broker.handle)?;
         }
+        if !enabled("IDAX_INCREMENTAL_SEAL", true)? {
+            let root = read_json(&broker.last_root)?;
+            ensure!(rows(&root, "sources")?.iter().skip(1).all(Value::is_null),
+                    "Static-DAX permits only base source slot 0");
+        }
         let queues: u16 = std::env::var("IDAX_NATIVE_QUEUES")
             .unwrap_or_else(|_| "1".into())
             .parse()?;
@@ -234,7 +241,8 @@ impl Broker {
         let fast_poll = enabled("IDAX_BROKER_READY_POLL", true)?;
         // B2 two-round medians and both C1-C3 variants passed; off retains
         // the separate-process path for same-binary regression comparisons.
-        let combined = enabled("IDAX_NATIVE_COMBINED_START", true)?;
+        let combined = enabled("IDAX_NATIVE_COMBINED_START", true)?
+            && broker.saved.as_ref().is_none_or(|s| s.get("private_upper").is_none());
         if !combined {
             let _timing = super::fork_timing::span(&broker.config.work, "broker_native_init");
             let size = broker.config.size.to_string();
@@ -249,6 +257,10 @@ impl Broker {
                     broker.last_root.as_os_str(),
                 ],
             )?;
+            if let Some(upper) = broker.saved.as_ref().and_then(|s| s.get("private_upper")) {
+                ensure!(!enabled("IDAX_INCREMENTAL_SEAL", true)?, "Static-DAX snapshot requires IDAX_INCREMENTAL_SEAL=off");
+                static_upper::restore_upper(upper, &broker.native_dir)?;
+            }
         }
         let serve_started = Instant::now();
         let mut command = Command::new(&broker.config.native);
@@ -290,10 +302,11 @@ impl Broker {
             let deadline = Instant::now() + Duration::from_secs(30);
             let mut delay = if fast_poll { 1 } else { 20 };
             while !broker.native_dir.join("ublk.json").is_file() {
-                ensure!(
-                    broker.child.as_mut().unwrap().try_wait()?.is_none(),
-                    "native process exited; see native.log"
-                );
+                if let Some(status) = broker.child.as_mut().unwrap().try_wait()? {
+                    anyhow::bail!("native process exited ({status}): {}",
+                        fs::read_to_string(broker.config.work.join("native.log"))
+                            .unwrap_or_else(|error| format!("read native.log: {error}")));
+                }
                 ensure!(Instant::now() < deadline, "native ublk startup timeout");
                 std::thread::sleep(Duration::from_millis(delay));
                 if fast_poll {

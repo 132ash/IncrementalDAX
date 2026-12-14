@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "task_id": "caffe-cifar-10",
+  "assets": [
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/environment/Dockerfile",
+      "sha256": "b3b8adc915a1afa035b604273af3bc1aa8b90999d2dfd72763218b34cb87abcd"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/instruction.md",
+      "sha256": "46907b0ee048f74269c29a15e0e086546b2b1220149597017da8b5ccc05a0cea"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/task.toml",
+      "sha256": "2831165ad9d9e8bbc646e6d85c0a2290640dcc4f13749547a2937c7675012a8b"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test.sh",
+      "sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/tests/test_outputs.py",
+      "sha256": "e99b9f6284e923388fbc21488b1af99fdde46d4a809d3557b0788dbf1cb6b281"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/caffe-cifar-10/agent/omp-caffe-cifar-10-1787109342628887287/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/caffe-cifar-10/agent/omp-caffe-cifar-10-1787109342628887287/omp.jsonl",
+      "sha256": "a06d0529b3058f0976751f20841c0dc3027dc150fa237781e283adcc89341e2f"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/caffe-cifar-10/agent/dsh-session.jsonl",
+      "url": "https://huggingface.co/datasets/openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories/resolve/3f5b93ff1c5ea84b2c94cf479d0c942227191b4a/trajectories/dsh/caffe-cifar-10/agent/dsh-session.jsonl",
+      "sha256": "1c334974ddb19cd4f4d2b54ff14c19bb1ec8bc81b8809459c12f3ec3ff86604a"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa"
+    }
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/caffe-cifar-10@sha256:929a6d631b592c82e0d0f5d4a65cf03c946dc554cfc9bb09916e82076e7d3215",
+    "digest": "sha256:929a6d631b592c82e0d0f5d4a65cf03c946dc554cfc9bb09916e82076e7d3215",
+    "digest_type": "manifest"
+  },
+  "build_recipe": {
+    "reference": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/caffe-cifar-10/environment/Dockerfile",
+    "digest": "sha256:b3b8adc915a1afa035b604273af3bc1aa8b90999d2dfd72763218b34cb87abcd",
+    "digest_type": "dockerfile",
+    "scope": "Pinned official Dockerfile bytes; build required, not an OCI image digest"
+  }
+}

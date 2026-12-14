@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "task_id": "train-fasttext",
+  "rules": {
+    "kind": "fasttext",
+    "exit_code": 0,
+    "max_model_bytes": 157286400,
+    "min_accuracy": 0.62,
+    "scope": "pinned public Yelp holdout; hidden verifier not claimed"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/train-fasttext.json",
+  "source_sha256": "4c161cd70c2f9b499f0b1b0b31be4a65f3def27ae4b9547a192b7b1c02aa5022",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "terminal-tests",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/tests/test_outputs.py"
+    ],
+    "scope": "Offline run of official tests with prepared interpreter."
+  }
+}

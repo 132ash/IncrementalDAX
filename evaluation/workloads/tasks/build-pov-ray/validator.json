@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "task_id": "build-pov-ray",
+  "rules": {
+    "kind": "official_task_tests",
+    "entrypoint": [
+      "bash",
+      "/tests/test.sh"
+    ],
+    "test_assets": [
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/reference_illum1.png",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/reference_illum1.png",
+        "sha256": "bb084f430bbc9d5b623a656920670dc06cee6d9132a9d550be4a1b99e41ab9e0"
+      },
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/test.sh",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/test.sh",
+        "sha256": "928d1497ad21aef0c456294e3784f1fddf8493410f23584da89f9e02ec6bd134"
+      },
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/test_outputs.py",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/test_outputs.py",
+        "sha256": "64d6ce107503714ada346e5606832ee886be9950971cf81523e73d8ba28e8d37"
+      }
+    ],
+    "acceptance": {
+      "path": "/logs/verifier/reward.txt",
+      "content": "1\n"
+    }
+  },
+  "source_ref": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/test.sh",
+  "source_sha256": "928d1497ad21aef0c456294e3784f1fddf8493410f23584da89f9e02ec6bd134",
+  "setup_evidence": [],
+  "scope": "Pinned official verifier contract, to be run inside the prepared task environment. Not executed by this integration; a zero shell exit alone is insufficient.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "terminal-tests",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/reference_illum1.png",
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/build-pov-ray/tests/test_outputs.py"
+    ],
+    "scope": "Offline run of official tests with prepared interpreter."
+  }
+}

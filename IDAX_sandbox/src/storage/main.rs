@@ -1,6 +1,6 @@
 //! Reuse the native storage implementation without depending on AgentENV's
 //! server crate (and therefore without a workspace dependency cycle).
-#[path = "../../build/native-support/native.rs"]
+#[path = "../../build/integrated/native-support/native.rs"]
 mod native;
 mod combined;
 

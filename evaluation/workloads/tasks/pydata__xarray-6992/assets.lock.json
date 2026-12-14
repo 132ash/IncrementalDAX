@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0",
+  "task_id": "pydata__xarray-6992",
+  "assets": [
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/hngl/swebench-verified-sample-100-Qwen3-30B-eval/151694b6e97e29679076086b2e0f90e532676570/pydata__xarray-6992__qeK4UQp/agent/trajectory.json",
+      "url": "https://huggingface.co/datasets/hngl/swebench-verified-sample-100-Qwen3-30B-eval/resolve/151694b6e97e29679076086b2e0f90e532676570/pydata__xarray-6992__qeK4UQp/agent/trajectory.json",
+      "sha256": "c1b2e885ef0baa6051a2ccbf25c6d61fefba149ac30f3264b824fbf525c94596"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "1b706806194a936344bb516d93422accc0a1a73e227e9d1541a8cc31f7bfeb8e"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "76f1fb5d66d11adb330b5ad9c4c43cb62f27ac9f44a0f29c44a5be74bd70fac9"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "a168b485e3d7ced1ef998d4e2b563990a67122e17d95f40342e673c39cb6283a"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "7b5dc54f6d10254bd5d5edee7e10353459cc91c4736e28b25730c956dc983374"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "8cb289a9eebe8fc2fc66070a377817e3b1334f3c4489c345f65d82247fad2a60"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "0545b33b13481a1ac5e0c4c109d19855693044ca6f3fc2d6ae9afa2dd02a19ab"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "e867f7bcfe43446b9ce4f6aad791fd81f9946afc85465ccf10b1eb9939a3bb88"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "9b36724d3a8c4b15fe504bc74c4671c565e5733d87a608402811f1cee0404cc1"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/pydata__xarray-6992/pydata__xarray-6992.traj.json",
+      "sha256": "fd95e7b2d89bde102a62b811e3a060bfe00ee9d7a147b307398808ea0666716e"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00019-of-00032.parquet",
+      "url": "https://huggingface.co/datasets/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/resolve/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00019-of-00032.parquet",
+      "sha256": "e1faf1cf292bccfe8e8960d0636d803a0b663bf430c160e7e2c740ab42d95add"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "hf/princeton-nlp/SWE-bench_Verified/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet",
+      "url": "https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified/resolve/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet",
+      "sha256": "a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd",
+      "bytes": 2096679
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/xarray6992-backbone.json",
+      "sha256": "bd66187fd0d5c4cf256da34d5729d42fbee20adb37b3ebe95d0740f3c84458dd"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "ghcr.io/epoch-research/swe-bench.eval.x86_64.pydata__xarray-6992@sha256:c05101ef7105599eca1b7d15279a2928ac5453876cd2b83008deb9165d752655",
+    "digest": "sha256:c05101ef7105599eca1b7d15279a2928ac5453876cd2b83008deb9165d752655",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

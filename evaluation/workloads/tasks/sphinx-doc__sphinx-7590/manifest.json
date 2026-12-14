@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "task_id": "sphinx-doc__sphinx-7590",
+  "group": "A",
+  "tier": 2,
+  "category": "swe",
+  "benchmark": "SWE-bench",
+  "language": [
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "ghcr.io/epoch-research/swe-bench.eval.x86_64.sphinx-doc__sphinx-7590@sha256:577ebfcce825e4c9621e066dc1c8375443be94bbc6de30b9368e422b8f123731",
+    "digest": "sha256:577ebfcce825e4c9621e066dc1c8375443be94bbc6de30b9368e422b8f123731",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 4096,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [
+    "/testbed"
+  ],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 10,
+  "legacy_trajectory_count": 7,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "mcts_chain",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/sphinx-doc__sphinx-7590/manifest.json",
+  "legacy_moti_ref": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork",
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "2e506c5ab457cba743bb47eb5b8c8eb9dd51d23d",
+  "compatibility": {
+    "asb": {
+      "kind": "swe-trace",
+      "config": "configs/sphinx7590-backbone.json"
+    },
+    "asb_setup_checkpoint_step": 2,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "divergent_sampled",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "ae0090b35fe8813ad7e71c0176c2f529ee8d4b370b81ee7479be476e13d547cf"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/testbed",
+    "bootstrap": [
+      "test -d /testbed"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "prompt_sha256": "23b9b88e30541f1109b04492ccf35a93a15fdeecb2b736bf22be5a2a6173f84e"
+  }
+}

@@ -1,0 +1,297 @@
+{
+  "schema_version": "1.0",
+  "topology_kind": "grpo_cold",
+  "task_id": "matplotlib__matplotlib-24177",
+  "source_rollouts": [
+    "public-0c4ac6d4c8477672",
+    "public-17ee1ab3f778f172",
+    "public-1ce045bb90265ab6",
+    "public-21bc29f7ad51d2a3",
+    "public-44f8a0b826664029",
+    "public-5a34dba3bbe1ef08",
+    "public-7101cb041943d2de",
+    "public-9d291c671270fb3c",
+    "public-aed72684aad4e936",
+    "public-c2f037b39f0221fa",
+    "public-c5373945eb865d82"
+  ],
+  "nodes": [
+    {
+      "node_id": "n0000",
+      "parent_id": null,
+      "rollout_id": "public-0c4ac6d4c8477672",
+      "step_range": [
+        1,
+        89
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-0c4ac6d4c8477672",
+      "source_refs": [
+        {
+          "rollout_id": "public-0c4ac6d4c8477672",
+          "step_range": [
+            1,
+            89
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0001",
+      "parent_id": null,
+      "rollout_id": "public-17ee1ab3f778f172",
+      "step_range": [
+        1,
+        39
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-17ee1ab3f778f172",
+      "source_refs": [
+        {
+          "rollout_id": "public-17ee1ab3f778f172",
+          "step_range": [
+            1,
+            39
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0002",
+      "parent_id": null,
+      "rollout_id": "public-1ce045bb90265ab6",
+      "step_range": [
+        1,
+        79
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-1ce045bb90265ab6",
+      "source_refs": [
+        {
+          "rollout_id": "public-1ce045bb90265ab6",
+          "step_range": [
+            1,
+            79
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0003",
+      "parent_id": null,
+      "rollout_id": "public-21bc29f7ad51d2a3",
+      "step_range": [
+        1,
+        44
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-21bc29f7ad51d2a3",
+      "source_refs": [
+        {
+          "rollout_id": "public-21bc29f7ad51d2a3",
+          "step_range": [
+            1,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0004",
+      "parent_id": null,
+      "rollout_id": "public-44f8a0b826664029",
+      "step_range": [
+        1,
+        62
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-44f8a0b826664029",
+      "source_refs": [
+        {
+          "rollout_id": "public-44f8a0b826664029",
+          "step_range": [
+            1,
+            62
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0005",
+      "parent_id": null,
+      "rollout_id": "public-5a34dba3bbe1ef08",
+      "step_range": [
+        1,
+        54
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-5a34dba3bbe1ef08",
+      "source_refs": [
+        {
+          "rollout_id": "public-5a34dba3bbe1ef08",
+          "step_range": [
+            1,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0006",
+      "parent_id": null,
+      "rollout_id": "public-7101cb041943d2de",
+      "step_range": [
+        1,
+        100
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-7101cb041943d2de",
+      "source_refs": [
+        {
+          "rollout_id": "public-7101cb041943d2de",
+          "step_range": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0007",
+      "parent_id": null,
+      "rollout_id": "public-9d291c671270fb3c",
+      "step_range": [
+        1,
+        51
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-9d291c671270fb3c",
+      "source_refs": [
+        {
+          "rollout_id": "public-9d291c671270fb3c",
+          "step_range": [
+            1,
+            51
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0008",
+      "parent_id": null,
+      "rollout_id": "public-aed72684aad4e936",
+      "step_range": [
+        1,
+        86
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-aed72684aad4e936",
+      "source_refs": [
+        {
+          "rollout_id": "public-aed72684aad4e936",
+          "step_range": [
+            1,
+            86
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0009",
+      "parent_id": null,
+      "rollout_id": "public-c2f037b39f0221fa",
+      "step_range": [
+        1,
+        16
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-c2f037b39f0221fa",
+      "source_refs": [
+        {
+          "rollout_id": "public-c2f037b39f0221fa",
+          "step_range": [
+            1,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "node_id": "n0010",
+      "parent_id": null,
+      "rollout_id": "public-c5373945eb865d82",
+      "step_range": [
+        1,
+        98
+      ],
+      "is_checkpoint": false,
+      "is_setup_boundary": false,
+      "source_provenance_id": "public-c5373945eb865d82",
+      "source_refs": [
+        {
+          "rollout_id": "public-c5373945eb865d82",
+          "step_range": [
+            1,
+            98
+          ]
+        }
+      ]
+    }
+  ],
+  "paths": {
+    "public-0c4ac6d4c8477672": [
+      "n0000"
+    ],
+    "public-17ee1ab3f778f172": [
+      "n0001"
+    ],
+    "public-1ce045bb90265ab6": [
+      "n0002"
+    ],
+    "public-21bc29f7ad51d2a3": [
+      "n0003"
+    ],
+    "public-44f8a0b826664029": [
+      "n0004"
+    ],
+    "public-5a34dba3bbe1ef08": [
+      "n0005"
+    ],
+    "public-7101cb041943d2de": [
+      "n0006"
+    ],
+    "public-9d291c671270fb3c": [
+      "n0007"
+    ],
+    "public-aed72684aad4e936": [
+      "n0008"
+    ],
+    "public-c2f037b39f0221fa": [
+      "n0009"
+    ],
+    "public-c5373945eb865d82": [
+      "n0010"
+    ]
+  },
+  "stats": {
+    "total_steps": 718,
+    "unique_steps": 718,
+    "prefix_reuse_ratio": 0.0,
+    "unique_step_ratio": 1.0,
+    "max_depth": 100,
+    "max_fanout": 11,
+    "max_shared_prefix_depth": 0,
+    "branching_nodes": 0,
+    "trajectory_count": 11
+  }
+}

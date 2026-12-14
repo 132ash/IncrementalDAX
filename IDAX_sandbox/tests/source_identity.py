@@ -19,7 +19,12 @@ def main():
         root.write_text(json.dumps(dict(sources=[dict(path=str(source))],nodes=[])))
         metadata.write_text(json.dumps(dict(root=str(root),bindings=[dict(path=str(source),
             device=stat.st_dev,inode=stat.st_ino,file_size=stat.st_size)])))
-        saved=clone_bundle(metadata,directory/'child');child=Path(saved['bindings'][0]['path'])
+        alias=directory/'alias';alias.symlink_to(directory,target_is_directory=True)
+        saved=clone_bundle(metadata,alias/'child');child=Path(saved['bindings'][0]['path'])
+        assert child==child.resolve() and Path(saved['root'])==Path(saved['root']).resolve()
+        saved=clone_bundle(alias/'child/idax.json',alias/'grandchild')
+        grandchild=Path(saved['bindings'][0]['path'])
+        assert grandchild==grandchild.resolve() and grandchild.stat().st_ino==stat.st_ino
         assert (child.stat().st_dev,child.stat().st_ino)==(stat.st_dev,stat.st_ino)
         source.unlink();assert child.read_bytes()==content
         with tempfile.TemporaryDirectory(dir='/dev/shm') as remote:

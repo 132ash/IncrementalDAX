@@ -8,10 +8,10 @@ bash moti/experiments/run.sh trenvx prettier-14400 setup
 bash moti/experiments/run.sh trenvx prettier-14400
 ```
 
-先按[部署说明](../../../../../docs/moti/deployment/trenvx-baseline.md)准备 host 权限；启动脚本从项目根目录解析 `config.toml` 中的 `envd_path`。
+先按[部署说明](../../../../../moti/experiments/environment.md)准备 host 权限；启动脚本从项目根目录解析 `config.toml` 中的 `envd_path`。
 
 `setup.sh` 构建派生 workload 镜像、指定 Cloud Hypervisor、TrEnv-X 组件，并在缺少 CH guest kernel 时调用 `build-kernel.sh`，最后生成 snapshot 模板。已有模板时拒绝覆盖；有意重建才设置 `REBUILD_TEMPLATE=1`。
 
 `run.sh` 启动实验专用本地 orchestrator，创建单个 sandbox，核验 pmem/DAX，采集原始数据、删除实例并更新对比报告。setup 和 run 都要求激活 `hybridfs`。
 
-运行资产位于 `/var/lib/trenvx`，结果位于 `moti/results/exp1-single-app-smoke/trenvx/`。源码修改与后续实验的差异见 [TrEnv-X baseline](../../../../../docs/moti/baselines/trenvx.md)。
+运行资产位于 `/var/lib/trenvx`，结果位于 `moti/results/exp1-single-app-smoke/trenvx/`。源码修改与后续实验的差异见 [TrEnv-X baseline](../../../../../moti/experiments/environment.md)。

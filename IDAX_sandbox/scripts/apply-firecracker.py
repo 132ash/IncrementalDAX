@@ -9,19 +9,19 @@ from firecracker_memory import install as install_memory
 
 ROOT = Path(__file__).resolve().parents[1]
 TREE = ROOT / "vendor/firecracker"
-REV = "90288c397"
-LAST = ROOT / "build/firecracker-integration-last"
+REV = json.loads((ROOT / "config/sources.lock.json").read_text())["firecracker"]["commit"]
+LAST = ROOT / "build/integrated/firecracker-integration-last"
 
 
 def main():
-    head = subprocess.check_output(["git", "-C", str(TREE), "rev-parse", "HEAD"], text=True).strip()
-    if not head.startswith(REV):
+    head = json.loads((TREE / ".git/source.json").read_text())["commit"]
+    if head != REV:
         raise SystemExit(f"Expected {REV}, found {head}")
     edits = {}
 
     def edit(name, old, new):
         if name not in edits:
-            edits[name] = subprocess.check_output(["git", "-C", str(TREE), "show", "HEAD:"+name], text=True)
+            edits[name] = subprocess.check_output(["git", "-C", str(TREE), "show", "refs/idax/release:"+name], text=True)
         if edits[name].count(old) != 1:
             raise SystemExit(f"Non-unique integration anchor: {name}: {old[:80]}")
         edits[name] = edits[name].replace(old,new)
@@ -79,7 +79,7 @@ def main():
     MSR_RANGE!(0x0000_0da0), // IA32_XSS
     MSR_RANGE!(0x0000_01c4, 2), // IA32_XFD, IA32_XFD_ERR""")
     seccomp="resources/seccomp/x86_64-unknown-linux-musl.json"
-    original=subprocess.check_output(["git","-C",str(TREE),"show","HEAD:"+seccomp],text=True)
+    original=subprocess.check_output(["git","-C",str(TREE),"show","refs/idax/release:"+seccomp],text=True)
     filters=json.loads(original)
     for name in ("vmm","vcpu"):
         rules=filters[name]["filter"]
@@ -107,22 +107,23 @@ def main():
     # Check all hooks before changing any file. Re-running this generator may
     # update our output but must never erase a separate local source edit.
     for name,changed in edits.items():
-        original=subprocess.check_output(["git","-C",str(TREE),"show","HEAD:"+name],text=True)
+        original=subprocess.check_output(["git","-C",str(TREE),"show","refs/idax/release:"+name],text=True)
         accepted=[original,changed]
         if (LAST/name).exists():accepted.append((LAST/name).read_text())
         if (TREE/name).read_text() not in accepted:
             raise SystemExit('Unrecognized source edits: '+name)
     for name,changed in edits.items():
         path=TREE/name
-        original=subprocess.check_output(["git","-C",str(TREE),"show","HEAD:"+name],text=True)
+        original=subprocess.check_output(["git","-C",str(TREE),"show","refs/idax/release:"+name],text=True)
         # Our hooks may be regenerated after fixing them; preserve any other
         # source edits by requiring an explicit diff review in that case.
-        path.write_text(changed)
+        if path.read_text() != changed:
+            path.write_text(changed)
         saved=LAST/name;saved.parent.mkdir(parents=True,exist_ok=True);saved.write_text(changed)
         patches.extend(difflib.unified_diff(original.splitlines(True),changed.splitlines(True),
                                            fromfile="a/"+name,tofile="b/"+name))
     shutil.copy2(ROOT/"src/firecracker/idax.rs",TREE/base/"devices/idax.rs")
-    (ROOT/"patches/firecracker.patch").write_text("".join(patches))
+    (ROOT/"build/integrated/patches/firecracker.patch").write_text("".join(patches))
     print(f"Applied IDAX hooks to {head}")
 
 

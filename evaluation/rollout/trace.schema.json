@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentSandboxBench v2 campaign or event",
+  "oneOf": [{"$ref": "#/$defs/campaign"}, {"$ref": "#/$defs/event"}],
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "ns": {"type": "integer", "minimum": 0},
+    "campaign": {
+      "type": "object",
+      "required": ["trace_version", "campaign_id", "task_id", "backend", "build_id", "source", "strategy", "image", "resources", "budgets", "sealed", "events_file", "events_sha256", "event_count"],
+      "dependentRequired": {"sampling_a_settings": ["sampling_config_id"]},
+      "properties": {
+        "trace_version": {"const": 2},
+        "campaign_id": {"$ref": "#/$defs/id"},
+        "task_id": {"$ref": "#/$defs/id"},
+        "backend": {"const": "agentenv-upstream"},
+        "sampling_config_id": {"$ref": "#/$defs/id"},
+        "sampling_cold": {"type": "boolean"},
+        "sampling_a_settings": {
+          "type": "object",
+          "required": ["a_direct_io", "a_damon"],
+          "additionalProperties": false,
+          "properties": {
+            "a_direct_io": {"type": "boolean"},
+            "a_damon": {"type": "boolean"}
+          }
+        },
+        "build_id": {"$ref": "#/$defs/id"},
+        "source": {"enum": ["fixture", "live_llm"]},
+        "input_trace_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "feedback_policy": {"enum": ["strict", "shell-v1"]},
+        "output_guidance": {"enum": ["reproducible-v1", "reproducible-v2"]},
+        "strategy": {"enum": ["cold-grpo", "setup-prefix", "branch-uniform", "beam-search", "mcts", "cluster-mix", "bpo", "oracle-tvcache"]},
+        "branch_turn": {"type": "integer", "minimum": 1},
+        "guide": {
+          "type": "object", "required": ["guidance"],
+          "oneOf": [{"required": ["prefix"]}, {"required": ["mode", "selection"]}],
+          "properties": {
+            "mode": {"const": "history"},
+            "selection": {"enum": ["subtrees-v1", "subtrees-v2"]},
+            "prefix": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "guidance": {"type": "string"}
+          }
+        },
+        "offline_prefix": {
+          "type": "object",
+          "required": ["source_campaign_id", "source_events_sha256", "allowlist_sha256"],
+          "properties": {
+            "source_campaign_id": {"$ref": "#/$defs/id"},
+            "source_events_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "allowlist_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "repo_guidance": {"type": "boolean"},
+        "complete_leaves": {"type": "boolean"},
+        "beam_schedule": {"const": "bounded-waves-v1"},
+        "static_inputs": {"type": "array"},
+        "image": {
+          "type": "object",
+          "required": ["reference", "digest_type", "digest"],
+          "properties": {
+            "reference": {"$ref": "#/$defs/id"},
+            "digest_type": {"const": "manifest"},
+            "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+          }
+        },
+        "resources": {"type": "object", "required": ["memory_mib", "vcpu"]},
+        "budgets": {
+          "type": "object",
+          "required": ["max_tools", "max_turns", "max_live_vms", "max_snapshots"],
+          "properties": {
+            "max_tools": {"type": ["integer", "null"], "minimum": 0},
+            "max_turns": {"type": ["integer", "null"], "minimum": 1},
+            "wall_seconds": {"type": ["integer", "null"], "minimum": 1},
+            "max_total_tokens": {"type": ["integer", "null"], "minimum": 1},
+            "max_cost_usd": {"type": ["number", "null"], "exclusiveMinimum": 0},
+            "max_live_vms": {"type": "integer", "minimum": 1},
+            "max_snapshots": {"type": "integer", "minimum": 0}
+          }
+        },
+        "sealed": {"const": true},
+        "events_file": {"const": "events.jsonl"},
+        "events_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "event_count": {"type": "integer", "minimum": 1}
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "seq", "group_id", "branch_id", "turn_id", "kind", "after", "start_ns", "end_ns", "payload"],
+      "properties": {
+        "event_id": {"$ref": "#/$defs/id"},
+        "seq": {"type": "integer", "minimum": 0},
+        "group_id": {"$ref": "#/$defs/id"},
+        "branch_id": {"$ref": "#/$defs/id"},
+        "turn_id": {"type": ["integer", "null"], "minimum": 0},
+        "kind": {"enum": ["ARRIVE", "START", "MODEL_WAIT", "TOOL", "TURN_END", "SNAPSHOT", "FORK", "SCORE", "SELECT", "PRUNE", "TERMINAL", "VERIFY", "RETIRE", "RELEASE"]},
+        "after": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+        "start_ns": {"$ref": "#/$defs/ns"},
+        "end_ns": {"$ref": "#/$defs/ns"},
+        "payload": {"type": "object"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "ARRIVE"}}},
+          "then": {"properties": {"payload": {"properties": {"reference": {
+            "type": "object", "required": ["source_branch_id", "turns", "prefix_sha256"],
+            "properties": {
+              "source_branch_id": {"type": ["string", "null"]},
+              "turns": {"$ref": "#/$defs/ns"},
+              "prefix_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+            }
+          }}}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "MODEL_WAIT"}}},
+          "then": {"properties": {"payload": {
+            "required": ["request_id", "call_ids", "observed_wait_ns", "attempts"],
+            "properties": {
+              "observed_wait_ns": {"$ref": "#/$defs/ns"},
+              "oracle_prefix_wait": {"const": true},
+              "prefix_owner": {"$ref": "#/$defs/id"},
+              "imported_wait_ns": {"$ref": "#/$defs/ns"},
+              "call_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+              "attempts": {"type": "array", "items": {"type": "object", "required": ["start_ns", "end_ns"]}}
+            }
+          }}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "TOOL"}}},
+          "then": {"properties": {"payload": {"required": ["command", "call_id", "expected"]}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "TURN_END"}}},
+          "then": {"properties": {"payload": {"required": ["call_ids", "history_id", "continuable"]}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "SNAPSHOT"}}},
+          "then": {"properties": {"payload": {"required": ["checkpoint_id", "history_id", "purpose"]}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "FORK"}}},
+          "then": {"properties": {"payload": {"required": ["parent_branch_id", "parent_turn_id", "checkpoint_id", "history_id"]}}}
+        }
+      ]
+    }
+  }
+}

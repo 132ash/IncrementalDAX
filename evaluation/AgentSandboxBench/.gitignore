@@ -1,0 +1,10 @@
+.artifacts/
+.cache/
+runtime/
+AgentENV/
+IncrementalDAX_moti/
+AGENTS.md
+__pycache__/
+*.pyc
+results/
+disk-guard.jsonl

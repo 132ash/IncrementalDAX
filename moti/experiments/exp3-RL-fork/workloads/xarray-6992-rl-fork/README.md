@@ -1,6 +1,6 @@
 # Xarray #6992：七条冻结修复轨迹
 
-任务、固定 commit/镜像、分支目标和验证方式见[workload 说明](../../../../../docs/moti/workload/workload-xarray-6992.md)。
+任务、固定 commit/镜像、分支目标和验证方式见[workload 说明](../../../../../docs/evaluation/workloads.md)。
 
 - `task.json`：任务元数据与镜像来源。
 - `agent-sampling.json`：DeepSeek 采样消息、命令、退出码和输出。

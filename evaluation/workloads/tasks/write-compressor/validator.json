@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "task_id": "write-compressor",
+  "rules": {
+    "kind": "official_task_tests",
+    "entrypoint": [
+      "bash",
+      "/tests/test.sh"
+    ],
+    "test_assets": [
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-data.txt",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-data.txt",
+        "sha256": "0fc483d0fb31128dfa41ed11adca56c88688888189826ef9daeafd7559b4fa4e"
+      },
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-decomp.c",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-decomp.c",
+        "sha256": "7f8d9ef66943f912a217aa48f4ef5efc967b44c2b21d0f56df029b5ab413f62a"
+      },
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test.sh",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test.sh",
+        "sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334"
+      },
+      {
+        "kind": "official_task_definition",
+        "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test_outputs.py",
+        "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test_outputs.py",
+        "sha256": "809f486053e3ffbce852111dee1f63d80ab31297bd33172389e50278bed384e2"
+      }
+    ],
+    "acceptance": {
+      "path": "/logs/verifier/reward.txt",
+      "content": "1\n"
+    }
+  },
+  "source_ref": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test.sh",
+  "source_sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334",
+  "setup_evidence": [],
+  "scope": "Pinned official verifier contract, to be run inside the prepared task environment. Not executed by this integration; a zero shell exit alone is insufficient.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "terminal-tests",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-data.txt",
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/original-decomp.c",
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/write-compressor/tests/test_outputs.py"
+    ],
+    "scope": "Offline run of official tests with prepared interpreter."
+  }
+}

@@ -1,6 +1,7 @@
 /target/
 /toolchains/rust/
 /linux/vendor/
+/vendor/
 /build/
 /runtime/
 /results/

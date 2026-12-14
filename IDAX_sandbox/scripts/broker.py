@@ -85,11 +85,26 @@ def identity(path):
     return [stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns]
 
 
+def copy_private_upper(upper, destination):
+    import shutil
+    result = dict(upper)
+    for key in ('data', 'index'):
+        source = Path(upper[key]); before = identity(source)
+        target = destination / ('private-upper.' + key)
+        with source.open('rb') as src, target.open('xb') as dst:
+            shutil.copyfileobj(src, dst)
+            dst.flush(); os.fchmod(dst.fileno(), 0o444); os.fsync(dst.fileno())
+        if identity(source) != before:
+            raise RuntimeError('private upper changed while copying')
+        result[key] = str(target)
+    return result
+
+
 def clone_bundle(metadata,destination):
     """Give each branch owned hardlinks, including sources from older tokens."""
     saved=json.loads(Path(metadata).read_text())
     root=json.loads(Path(saved['root']).read_text())
-    destination.mkdir();links={}
+    destination.mkdir();destination=destination.resolve();links={}
     for binding in saved['bindings']:
         source=Path(binding['path']);st=source.stat()
         if [st.st_dev,st.st_ino,st.st_size]!=[binding['device'],binding['inode'],binding['file_size']]:
@@ -102,8 +117,10 @@ def clone_bundle(metadata,destination):
             if source:source['path']=links[source['path']]
     saved['root']=str(destination/'root.json')
     saved['image']=str(destination/'image.json')
+    upper = copy_private_upper(saved['private_upper'], destination) if 'private_upper' in saved else {}
+    if upper:saved['private_upper'] = upper
     publish_json([(Path(saved['root']),root),
-        (Path(saved['image']),dict(lowers=[],upper={},nativeIndex=saved['root'],idaxMetadata=str(destination/'idax.json'))),
+        (Path(saved['image']),dict(lowers=[],upper=upper,nativeIndex=saved['root'],idaxMetadata=str(destination/'idax.json'))),
         (destination/'idax.json',saved)])
     return saved
 
@@ -173,8 +190,20 @@ class Broker:
             self.binding_generations={int(k):v for k,v in self.saved.get('binding_generations',{}).items()}
             for b in self.bindings:self.binding_generations[b['index']]=b['generation']
         else:self.last_root=cached_base(config)
+        if not enabled('IDAX_INCREMENTAL_SEAL') and any(json.loads(self.last_root.read_text())['sources'][1:]):
+            raise RuntimeError('Static-DAX permits only base source slot 0')
         with span(self.work, 'broker_native_init'):
             subprocess.run([config['native'],'native-init-hybrid',str(self.native_dir),str(config['size']),'--block-root',str(self.last_root)],check=True)
+            if self.saved and 'private_upper' in self.saved:
+                import shutil
+                if enabled('IDAX_INCREMENTAL_SEAL'):
+                    raise RuntimeError('Static-DAX snapshot requires IDAX_INCREMENTAL_SEAL=off')
+                image = json.loads((self.native_dir/'image.json').read_text())
+                for key in ('data', 'index'):
+                    target = Path(image['upper'][key])
+                    if target.parent != self.native_dir:raise ValueError('upper outside native directory')
+                    shutil.copyfile(self.saved['private_upper'][key], target)
+                    target.chmod(0o644)
         self.log=(self.work/'native.log').open('wb')
         queues=int(os.environ.get('IDAX_NATIVE_QUEUES','1'))
         if not 1<=queues<=16:raise ValueError('IDAX_NATIVE_QUEUES must be 1..=16')
@@ -363,7 +392,9 @@ class Broker:
         # Any error from this point is terminal: no partially sealed capture is
         # published and the lifecycle owner stops the VM before releasing I/O.
         self.fault('seal')
-        tick=time.monotonic_ns();sealed,files=self.call_native('checkpoint')
+        incremental=enabled('IDAX_INCREMENTAL_SEAL')
+        tick=time.monotonic_ns();sealed,files=self.call_native('checkpoint' if incremental else 'flush')
+        detail['incremental_seal']=incremental
         for fd in files:os.close(fd)
         detail['native_checkpoint_ns']=time.monotonic_ns()-tick
         tick=time.monotonic_ns();root=self.root()
@@ -374,7 +405,7 @@ class Broker:
         rooted=time.monotonic_ns()
         command(self.device,dict(op='eager',enabled=False))
         installed=0;ino=page=0
-        handoff=enabled('IDAX_CAPTURE_HANDOFF');batch=enabled('IDAX_HANDOFF_BATCH')
+        handoff=incremental and enabled('IDAX_CAPTURE_HANDOFF');batch=enabled('IDAX_HANDOFF_BATCH')
         detail.update(ranges_vsock_ns=0,ranges_calls=0,range_rows=0,ranges_ioctl_ns=0,
             prepare_source_rpc_ns=0,prepare_source_calls=0,source_ioctl_ns=0,hints_update_ns=0,
             source_ioctl_count=0,guest_handoff_ns=0,guest_handoff_ioctl_ns=0,handoff_calls=0,
@@ -463,7 +494,7 @@ class Broker:
         detail['report_free_ns']=time.monotonic_ns()-tick
         reuse_result=self.guest.call('reuse',tx=self.tx,bytes=reuse['bytes']) if reuse else None
         publish_started=time.monotonic_ns()
-        bundle=destination/'idax';bundle.mkdir()
+        bundle=destination/'idax';bundle.mkdir();bundle=bundle.resolve()
         links={};bindings=[]
         for b in self.bindings:
             src=Path(b['path']);dst=bundle/f"source-{b['device']}-{b['inode']}"
@@ -483,8 +514,10 @@ class Broker:
             reuse_probe=reuse_result,
             metrics=dict(freeze_ns=frozen-started,seal_root_ns=rooted-frozen,handoff_ns=handed-rooted,installed_pages=installed,
                 handoff_enabled=handoff,**detail))
+        upper = {} if incremental else copy_private_upper(json.loads((self.native_dir/'image.json').read_text())['upper'], bundle)
+        if upper:metadata['private_upper']=upper
         publish_json([(root_path,root_value),
-            (image,dict(lowers=[],upper={},nativeIndex=str(root_path),idaxMetadata=str(bundle/'idax.json'))),
+            (image,dict(lowers=[],upper=upper,nativeIndex=str(root_path),idaxMetadata=str(bundle/'idax.json'))),
             (bundle/'idax.json',metadata)])
         metadata['metrics']['bundle_publish_ns']=time.monotonic_ns()-publish_started
         metadata['metrics']['bundle_fsync_count']=4 if enabled('IDAX_BUNDLE_BATCH_SYNC') else 6

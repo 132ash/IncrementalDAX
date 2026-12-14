@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0",
+  "task_id": "apache__logging-log4j2",
+  "group": "B1",
+  "tier": 1,
+  "category": "env-build",
+  "benchmark": "EnvBench (JVM)",
+  "language": [
+    "Java",
+    "Shell"
+  ],
+  "image": {
+    "reference": "localhost/asbp-log4j2@sha256:62640316ab1c15923796d7731028e8bdc594c8cbce2243d5d1db522912b5a990",
+    "digest": "sha256:62640316ab1c15923796d7731028e8bdc594c8cbce2243d5d1db522912b5a990",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [
+    "/opt/asb-work/jdk",
+    "/opt/asb-work/maven-repo",
+    "/opt/asb-work/project/target"
+  ],
+  "setup_checkpoint_step": null,
+  "setup_status": "pending_runtime_evidence",
+  "multi_trajectory_status": "public_multi_partial",
+  "real_trajectory_count": 4,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/apache__logging-log4j2/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "204d8251295dfa816b9b28d8d9cfaebab500f415",
+  "compatibility": {
+    "asb": {
+      "kind": "incremental",
+      "assets": [
+        "jdk.tar",
+        "maven.tar",
+        "maven-repo.tar",
+        "project.tar"
+      ],
+      "recorded_config": "configs/external-apache__logging-log4j2-measured.json"
+    },
+    "asb_setup_checkpoint_step": 1,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "setup_prefix_grpo",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "5276f9285e6a95717f9f289ebab5e313d77a667e6de505c2eb263240765f037e",
+    "historical_image": {
+      "reference": "localhost/asbp-log4j2:204d8251295d",
+      "digest": "sha256:9c6aca2ed1f81bbe68f2119af7e4b16d576e0686540ff0c5a0c57081061dbd5d",
+      "digest_type": "config"
+    }
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/data/project/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [
+      "original OCI export",
+      "jdk.tar",
+      "maven.tar",
+      "maven-repo.tar"
+    ],
+    "prompt_sha256": "618599b2c39cb61f8b7fd13e3c4f6fdc40476831459d7289105a10fb37306e0e"
+  }
+}

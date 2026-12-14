@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "task_id": "django__django-16819",
+  "rules": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "Original syntax check only; no official Django test suite"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/django__django-16819.json",
+  "source_sha256": "d3664c7401dc8736843f41edfa29bd97b4e1588f14827b998d4df5fa61338989",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "regression",
+    "test_patch": "diff --git a/tests/migrations/test_optimizer.py b/tests/migrations/test_optimizer.py\n--- a/tests/migrations/test_optimizer.py\n+++ b/tests/migrations/test_optimizer.py\n@@ -1158,3 +1158,17 @@ def test_rename_index(self):\n                 ),\n             ]\n         )\n+\n+    def test_add_remove_index(self):\n+        self.assertOptimizesTo(\n+            [\n+                migrations.AddIndex(\n+                    \"Pony\",\n+                    models.Index(\n+                        fields=[\"weight\", \"pink\"], name=\"idx_pony_weight_pink\"\n+                    ),\n+                ),\n+                migrations.RemoveIndex(\"Pony\", \"idx_pony_weight_pink\"),\n+            ],\n+            [],\n+        )\n",
+    "scope": "Apply upstream test patch and run focused tests in the pinned checkout.",
+    "tests": "if test -f /opt/miniconda3/etc/profile.d/conda.sh; then source /opt/miniconda3/etc/profile.d/conda.sh && conda activate testbed || exit 126; fi\npython tests/runtests.py migrations.test_optimizer --parallel 1"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "model": "deepseek-flash",
+  "thinking": "enabled",
+  "reasoning_effort": "low",
+  "max_steps": 40,
+  "max_tool_output_bytes": 4096,
+  "step_timeout_sec": 180,
+  "mode": "beam_mcts",
+  "depth_d": 3,
+  "beam_width_b": 2,
+  "fanout_k": 2,
+  "steps_per_expand": 8,
+  "backtrack_prob": 0.25
+}

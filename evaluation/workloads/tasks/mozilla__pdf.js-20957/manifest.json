@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0",
+  "task_id": "mozilla__pdf.js-20957",
+  "group": "B1",
+  "tier": 2,
+  "category": "swe",
+  "benchmark": "RepoLaunch",
+  "language": [
+    "JavaScript"
+  ],
+  "image": {
+    "reference": "localhost:15000/pilot/mozilla-pdfjs-20957@sha256:34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+    "digest": "sha256:34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "pending_runtime_evidence",
+  "multi_trajectory_status": "single_public_trace_only",
+  "real_trajectory_count": 1,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "single_trace",
+  "eligible_rollouts": [
+    "single_trace"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/mozilla__pdf.js-20957/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "484518614d75c1ac1f1a8db41c943774b5231de6",
+  "compatibility": {
+    "asb": {
+      "kind": "external-trace",
+      "config": "configs/external-mozilla__pdf.js-20957-measured.json"
+    },
+    "asb_setup_checkpoint_step": 0,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "same_path_fanout",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "3980a64fb3f795429b72600dcbd2b29d248c259f9871d5df6db6f72bce2f0396",
+    "historical_image": {
+      "reference": "localhost/asbp-pdfjs:484518614d75",
+      "digest": "sha256:7978236cab552f316c5d54e867a8b1cfcc4620ba3b1703b483ae5a0c3f795e60",
+      "digest_type": "config"
+    }
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/testbed",
+    "bootstrap": [
+      "test ! -d /testbed/node_modules && test -d /opt/offline-cache/npm-cache/_cacache"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "setup_probe": "test -x /testbed/node_modules/.bin/gulp && cd /testbed && npm ls --offline --depth=0 >/dev/null",
+    "prompt_sha256": "d9f5543f461bf87f359b925555230ea7112c77c67973d776312d6b92cd9a0b0b",
+    "env": {
+      "npm_config_cache": "/opt/offline-cache/npm-cache",
+      "npm_config_offline": "true"
+    }
+  }
+}

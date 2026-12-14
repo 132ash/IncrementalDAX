@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "task_id": "count-dataset-tokens",
+  "group": "B2",
+  "tier": 2,
+  "category": "data-io",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/count-dataset-tokens@sha256:9c513c4ba342bd95be501f6f5eadd4806a2b18749c87c251615825100130232d",
+    "digest": "sha256:9c513c4ba342bd95be501f6f5eadd4806a2b18749c87c251615825100130232d",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 16,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/count-dataset-tokens/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": {
+      "kind": "external-trace",
+      "config": "configs/external-count-dataset-tokens-measured.json"
+    },
+    "asb_setup_checkpoint_step": 0,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "same_path_fanout",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "cda9cb17c84e11ab8dec78d59b0654d73a498033f6016abf0a769bb655e93d2b"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [
+      "chmod 0444 /opt/asb-input/metadata.parquet /opt/asb-input/tokenizer.json /opt/asb-input/README.md /opt/asb-input/pyarrow-22.0.0-cp313-cp313-manylinux_2_28_x86_64.whl /opt/asb-input/tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [
+      {
+        "cache_key": "hf/ryanmarten/OpenThoughts-1k-sample/a82400884621626d41bef89b7604f8054e7e00e0/metadata/train-00000-of-00001.parquet",
+        "sha256": "235faa2830b56e8e8bc863c72cdefe1cc2a6a402129ec9a623360f95a7215323",
+        "destination": "/opt/asb-input/metadata.parquet",
+        "bytes": 13308003
+      },
+      {
+        "cache_key": "models/Qwen/Qwen2.5-1.5B-Instruct/989aa7980e4cf806f80c7fef2b1adb7bc71aa306/tokenizer.json",
+        "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+        "destination": "/opt/asb-input/tokenizer.json",
+        "bytes": 7031645
+      },
+      {
+        "cache_key": "hf/ryanmarten/OpenThoughts-1k-sample/a82400884621626d41bef89b7604f8054e7e00e0/README.md",
+        "sha256": "25cb039e1b2c5624f27b3ea52c8c1320747fe4434fc4d732ee2bd72447ca3572",
+        "destination": "/opt/asb-input/README.md",
+        "bytes": 8483
+      },
+      {
+        "cache_key": "wheels/pyarrow-22.0.0-cp313-cp313-manylinux_2_28_x86_64.whl",
+        "sha256": "e0a15757fccb38c410947df156f9749ae4a3c89b2393741a50521f39a8cf202a",
+        "bytes": 47724601,
+        "destination": "/opt/asb-input/pyarrow-22.0.0-cp313-cp313-manylinux_2_28_x86_64.whl"
+      },
+      {
+        "cache_key": "wheels/tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "sha256": "51b7eabb104f46c1c50b486520555715457ae833d5aee9ff6ae853d1130506ff",
+        "bytes": 3115426,
+        "destination": "/opt/asb-input/tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+      }
+    ],
+    "requires": [],
+    "prompt_sha256": "baa843c8da9804d68ced71b2e4dea91afb19dd33de2c867b4a15542563a888f9",
+    "env": {
+      "PIP_NO_INDEX": "1",
+      "PIP_FIND_LINKS": "/opt/asb-input"
+    }
+  }
+}

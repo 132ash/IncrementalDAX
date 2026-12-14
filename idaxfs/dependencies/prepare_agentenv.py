@@ -1,31 +1,18 @@
 #!/usr/bin/env python3
-"""Apply the published IDAX storage changes to the pinned AgentENV checkout."""
+"""Install only the IDAX storage patch on the same release as the sandbox."""
 from pathlib import Path
-import subprocess
+import sys
 
-
-BASE = "6c67f92afb8e697bd4d5eb1715864119c1e10c5d"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent))
+from IDAX_sandbox.scripts.prepare import LOCK, prepare_source, validate_source
 
 
 def main():
-    here = Path(__file__).resolve().parent
-    checkout = here.parents[1] / "baselines" / "AgentENV"
-    patch = here / "agentenv.patch"
-    if not (checkout / "Cargo.toml").is_file():
-        raise SystemExit("Run: git submodule update --init baselines/AgentENV")
-    prefix = ["git", "-C", str(checkout), "apply"]
-    applied = subprocess.run(prefix + ["--reverse", "--check", str(patch)],
-                             capture_output=True).returncode == 0
-    if applied:
-        print("IDAX AgentENV storage patch is already applied.")
-        return
-    head = subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"],
-                                   text=True).strip()
-    if head != BASE:
-        raise SystemExit(f"Use a checkout at {BASE}; the existing checkout was left unchanged.")
-    subprocess.run(prefix + ["--check", str(patch)], check=True)
-    subprocess.run(prefix + [str(patch)], check=True)
-    print("Applied IDAX AgentENV storage patch.")
+    tree = ROOT / "vendor/agentenv"
+    prepare_source("agentenv", tree, storage_patch=True)
+    validate_source(tree, dict(LOCK["agentenv"], patch=LOCK["storage_patch"]), clean=True)
+    print(tree)
 
 
 if __name__ == "__main__":

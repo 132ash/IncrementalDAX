@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0",
+  "task_id": "apache__logging-log4j2",
+  "trajectories": [
+    {
+      "rollout_id": "public-19e22df6a70e666a",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "JetBrains-Research/EnvBench-trajectories",
+      "revision": "4ffd02bed0f39fd87bffe3be7edf2440aba16cd1",
+      "source_path": "jvm/installamatic_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "model_name": "gpt-4o-mini-2024-07-18",
+      "sampling_params": {},
+      "raw_sha256": "5117ed555cba0126ec3abc56c97d213991f3023e2096850d09539ee4e7e58042",
+      "normalized_sha256": "9953ee74275523e1cadf893bc4359269f0d266647083f73d7ccb341591009c8e",
+      "sequence_sha256": "bf46ed0a52c02669ec71e33eeec7aa925905f70b5809216feff233a9deb1e10c",
+      "step_count": 7,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:28:12+00:00",
+      "normalized_path": "trajectories/normalized/public-19e22df6a70e666a.jsonl",
+      "parser": "envbench_v1",
+      "raw_cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_files": [],
+      "notes": [
+        "Initial cwd is not declared in this transcript; tool session state must be preserved."
+      ]
+    },
+    {
+      "rollout_id": "public-5089e60242629b18",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "JetBrains-Research/EnvBench-trajectories",
+      "revision": "4ffd02bed0f39fd87bffe3be7edf2440aba16cd1",
+      "source_path": "jvm/bash_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "model_name": "gpt-4o-2024-11-20",
+      "sampling_params": {},
+      "raw_sha256": "106f205cb55d55e787b363047f2093d60f9b7b10a23e0e8ce321d4c18bbce68e",
+      "normalized_sha256": "455c47c621c816b479ca487e2d1afe93cf9c801e8fffc71275e2d06393a27813",
+      "sequence_sha256": "1b95e4b76c54306cf323d2b5273e8ba0034e3258b8ca2cd727e22de99f29e06d",
+      "step_count": 9,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:28:11+00:00",
+      "normalized_path": "trajectories/normalized/public-5089e60242629b18.jsonl",
+      "parser": "envbench_v1",
+      "raw_cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_files": [],
+      "notes": [
+        "Initial cwd is not declared in this transcript; tool session state must be preserved."
+      ]
+    },
+    {
+      "rollout_id": "public-892c3f89a3713e5c",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "JetBrains-Research/EnvBench-trajectories",
+      "revision": "4ffd02bed0f39fd87bffe3be7edf2440aba16cd1",
+      "source_path": "jvm/installamatic_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "model_name": "gpt-4o-2024-11-20",
+      "sampling_params": {},
+      "raw_sha256": "6ee2eef42d942bea833bb0e1cc50de46325aa7275d2112ef2f546049a2a4fef3",
+      "normalized_sha256": "57a9b799b274f3ed04ee3d43d69da1764d19a87b9db1e2a7fe8dfdd67320694b",
+      "sequence_sha256": "86563c9f9c9088d4b80762885002d76d666881d6ed569fc814b02cdd72e579ab",
+      "step_count": 12,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:28:14+00:00",
+      "normalized_path": "trajectories/normalized/public-892c3f89a3713e5c.jsonl",
+      "parser": "envbench_v1",
+      "raw_cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/installamatic_agent-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_files": [],
+      "notes": [
+        "Initial cwd is not declared in this transcript; tool session state must be preserved."
+      ]
+    },
+    {
+      "rollout_id": "public-acb6c07f7338b730",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "JetBrains-Research/EnvBench-trajectories",
+      "revision": "4ffd02bed0f39fd87bffe3be7edf2440aba16cd1",
+      "source_path": "jvm/bash_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_url": "https://huggingface.co/datasets/JetBrains-Research/EnvBench-trajectories/resolve/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "model_name": "gpt-4o-mini-2024-07-18",
+      "sampling_params": {},
+      "raw_sha256": "12f81a2be43d45d8c2c685be1dd66f04291863389f6b2a7e856eb196d36fc822",
+      "normalized_sha256": "3a49f1b02798cf8fe2c473aef0db96f6fd84ce1c7851215e11b396e86ad2f2f1",
+      "sequence_sha256": "17dcb78c7addcb36230043bacf714097629e34d23fd5581175530996d978f3ab",
+      "step_count": 7,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:28:09+00:00",
+      "normalized_path": "trajectories/normalized/public-acb6c07f7338b730.jsonl",
+      "parser": "envbench_v1",
+      "raw_cache_key": "hf/JetBrains-Research/EnvBench-trajectories/4ffd02bed0f39fd87bffe3be7edf2440aba16cd1/jvm/bash_agent-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl",
+      "source_files": [],
+      "notes": [
+        "Initial cwd is not declared in this transcript; tool session state must be preserved."
+      ]
+    }
+  ],
+  "fetch_attempts": [
+    {
+      "repo_id": "JetBrains-Research/EnvBench-trajectories",
+      "revision": "4ffd02bed0f39fd87bffe3be7edf2440aba16cd1",
+      "status": "partial",
+      "message": "jvm/zero_shot-4o-mini/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl: no recorded executable tool calls found\njvm/zero_shot-4o/trajectories/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415.jsonl: no recorded executable tool calls found",
+      "matched": 6,
+      "imported": 4,
+      "checked_at": "2026-12-10T04:28:17+00:00"
+    },
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a",
+      "status": "ok",
+      "message": "Upstream provenance locked. Adapted ASB replay scripts excluded from public_multi; original logs fetched from the cited repositories.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:18+00:00"
+    }
+  ]
+}

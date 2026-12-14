@@ -13,7 +13,7 @@ subnet = "10.165.0.0/30"
 kernel_debug_output = false
 rootfs_build_mode = "normal"
 template_id = "prettier-6604-exp5-rl-fork-ch-layered"
-envd_path = "baselines/TrEnv-X/packages/envd/bin/envd"
+envd_path = "@ENVD@"
 
 [log_collector]
 port = 10809

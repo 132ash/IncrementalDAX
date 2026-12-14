@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "task_id": "large-scale-text-editing",
+  "rules": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "Original exit sequence, both solve variants and byte-exact output.csv versus expected.csv; original judging scope retained"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/large-scale-text-editing.json",
+  "source_sha256": "682fbb00ab02f31abe495de720421b6a68dde9af3b456f14fe15a915f7d6cb11",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "terminal-tests",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/large-scale-text-editing/tests/test_outputs.py",
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/large-scale-text-editing/environment/gen_large_csv.py"
+    ],
+    "scope": "Offline run of official tests with prepared interpreter.",
+    "install": "python3 -m venv /tmp/asb-verify && /tmp/asb-verify/bin/python -m pip --disable-pip-version-check install --no-index --no-deps /opt/asb-input/*.whl && export PATH=/tmp/asb-verify/bin:$PATH"
+  }
+}

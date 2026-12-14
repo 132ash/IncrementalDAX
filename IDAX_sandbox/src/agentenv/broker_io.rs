@@ -163,6 +163,7 @@ pub(super) fn clone_bundle(metadata: &Path, destination: &Path) -> Result<Value>
     let mut saved = read_json(metadata)?;
     let mut root = read_json(&path(&saved, "root")?)?;
     fs::create_dir(destination)?;
+    let destination = fs::canonicalize(destination)?;
     let mut links = BTreeMap::new();
     for binding in saved["bindings"].as_array_mut().context("saved bindings")? {
         let source = path(binding, "path")?;
@@ -190,11 +191,16 @@ pub(super) fn clone_bundle(metadata: &Path, destination: &Path) -> Result<Value>
     let output = destination.join("idax.json");
     saved["root"] = json!(root_path);
     saved["image"] = json!(image);
+    let upper = if let Some(upper) = saved.get("private_upper") {
+        let copied = super::static_upper::copy_upper(upper, &destination)?;
+        saved["private_upper"] = copied.clone();
+        copied
+    } else { json!({}) };
     publish_json(&[
         (root_path.clone(), root),
         (
             image,
-            json!({"lowers":[],"upper":{},"nativeIndex":root_path,"idaxMetadata":output}),
+            json!({"lowers":[],"upper":upper,"nativeIndex":root_path,"idaxMetadata":output}),
         ),
         (output, saved.clone()),
     ])?;

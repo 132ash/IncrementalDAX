@@ -3,6 +3,35 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 
 #[test]
+fn cloned_bundles_keep_canonical_paths_and_source_inode_through_directory_aliases() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let alias = temp.path().join("alias");
+    let real = temp.path().join("real"); fs::create_dir(&real)?;
+    std::os::unix::fs::symlink(&real, &alias)?;
+    let source = real.join("source"); fs::write(&source, b"sealed source")?;
+    let st = source.metadata()?;
+    let root = real.join("root.json");
+    let mut metadata = real.join("idax.json");
+    publish_json(&[
+        (root.clone(), json!({"sources":[{"path":source}],"nodes":[]})),
+        (metadata.clone(), json!({"root":root,"bindings":[{"path":source,
+            "device":st.dev(),"inode":st.ino(),"file_size":st.len()}]})),
+    ])?;
+    for generation in 1..=2 {
+        let saved = clone_bundle(&metadata, &alias.join(format!("child-{generation}")))?;
+        let root = path(&saved,"root")?;
+        assert_eq!(root, fs::canonicalize(&root)?);
+        let root = read_json(&root)?;
+        let body = path(&root["sources"][0],"path")?;
+        assert_eq!(body, fs::canonicalize(&body)?);
+        assert_eq!(saved["bindings"][0]["path"], json!(body));
+        assert_eq!((body.metadata()?.dev(),body.metadata()?.ino()), (st.dev(),st.ino()));
+        metadata = path(&saved,"image")?.with_file_name("idax.json");
+    }
+    Ok(())
+}
+
+#[test]
 fn ready_pipe_is_bounded_and_inherited_only_via_child_stdio() -> Result<()> {
     let (reader, writer) = ready_pipe()?;
     assert_ne!(

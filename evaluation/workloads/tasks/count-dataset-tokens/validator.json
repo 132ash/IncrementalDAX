@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "task_id": "count-dataset-tokens",
+  "rules": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "local artifact/smoke check only; recorded trajectory completion is independent of official benchmark correctness"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/count-dataset-tokens.json",
+  "source_sha256": "cda9cb17c84e11ab8dec78d59b0654d73a498033f6016abf0a769bb655e93d2b",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "script",
+    "path": "verify.py",
+    "scope": "Recompute from pinned dataset and tokenizer.",
+    "install": "python3 -m venv /tmp/asb-verify && /tmp/asb-verify/bin/python -m pip --disable-pip-version-check install --no-index --no-deps /opt/asb-input/*.whl && export PATH=/tmp/asb-verify/bin:$PATH"
+  }
+}

@@ -6,7 +6,7 @@
 
 ## 一键运行
 
-前置条件与 [当前部署说明](../../../../../docs/moti/deployment/agentenv-baseline.md) 相同：`aenv-server` 容器健康、
+前置条件与 [当前部署说明](../../../../../moti/experiments/environment.md) 相同：`aenv-server` 容器健康、
 CLI 已认证、x86_64/KVM/ublk 可用，且 host 可无交互 `sudo` 读取 Firecracker
 `smaps_rollup`。为避免 host 内存归因混淆，脚本要求开始时没有 active sandbox。
 从空机器开始部署时，先按 [`DEPLOYMENT.md`](DEPLOYMENT.md) 完成检查。

@@ -42,7 +42,7 @@
 
 将研究原型落地到真实 Agent 沙箱平台 **AgentENV（基于 Firecracker 微虚拟机）**，远不止“把 C 设备翻译成 Rust”。Firecracker 的极简架构（默认无 PCI、强 seccomp 沙箱、增量 LSMT 内存快照、VSOCK 通信、本地 POSIX Repository）带来了**七个独立文件系统阶段未曾遇到的特有工程挑战**。
 
-为不污染 `idaxfs/` 与 `baselines/AgentENV/`，移植工作在独立目录 `IDAX_sandbox/` 中完成：通过脚本在 `vendor/` 中生成隔离副本并应用 `src/` 模块与 `patches/` 补丁。核心设计目标非常克制：**外部 `SandboxBackend` trait、全部 `aenv` CLI 命令和 HTTP API 保持 100% 不变**，仅在内部配置中增加 `firecracker.storage_mode = "overlaybd" | "idax"` 开关；并直接继承 Round 3 定版优化（内置 `handoff_source_only` + `handoff_lazy_windows`，明确不带入未证成立或默认关闭的 `sidecar`、`direct-pfn` 与 `singleflight`）。
+`IDAX_sandbox/` 在 `vendor/` 下独立准备上游和集成源码。集成构建应用[存储补丁](../../idaxfs/dependencies/agentenv.patch)，再由脚本注入 `src/` 中的模块，自动导出 `IDAX_sandbox/build/integrated/patches/` 供复查。外部 `SandboxBackend`、`aenv` 和 HTTP API 保持原样。集成服务内部用 `firecracker.storage_mode` 选择根盘。
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ flowchart LR
 
 四项均不满足“顺畅复用”，因此果断采用 **Platform-MMIO + 独立 64-bit 只读 GPA aperture**，两侧（IDAX 与 OverlayBD）统一保持 `pci=off` 与 virtio-MMIO：
 - **地址布局**：`128 KiB` 控制 MMIO 位于 32 位 MMIO 区（通常 `0xc0020000`，使用 GSI 5）；`64 GiB` 数据 aperture 位于高地址（通常 `0x4000000000`，顶部 `1 GiB` 为紧凑 mmap 窗口），通过启动参数 `idax_mmio=<ctrl>,<aperture>,<cap>,<gsi> memmap=<cap_KiB>$<aperture> idax.lazy_memmap=1` 暴露给 guest。
-- **Guest 发现层解耦（`src/guest-platform.inc` + `patches/guest-discovery.patch`）**：将原有 `idax` 驱动中对 `&d->pci->dev` 的依赖抽象为通用 `struct device *dev`（保留 PCI 驱动完整可用），并显式校验 `region_intersects(..., IORESOURCE_SYSTEM_RAM) == REGION_DISJOINT`，确保 aperture 永不误入 buddy allocator。
+- **Guest 发现层解耦（`src/guest-platform.inc` + `build/integrated/patches/guest-discovery.patch`）**：将原有 `idax` 驱动中对 `&d->pci->dev` 的依赖抽象为通用 `struct device *dev`（保留 PCI 驱动完整可用），并显式校验 `region_intersects(..., IORESOURCE_SYSTEM_RAM) == REGION_DISJOINT`，确保 aperture 永不误入 buddy allocator。
 - **攻克 Linux `6.19.9` 在 Firecracker 下的两处底层坑点**：
   1. **ACPI GSI → Linux IRQ 翻译**：因 `idax-mmio` 走启动参数而非 DSDT ACPI 资源，不能把 GSI 5 直接当成 Linux IRQ 5，必须在 `idax_platform_probe()` 中调用 `acpi_register_gsi(dev, irq, ACPI_EDGE_SENSITIVE, ACPI_ACTIVE_HIGH)` 获取真实 IRQ；
   2. **补齐 xstate MSR 保存白名单**：原 Firecracker 未保存 `IA32_XSS`（`0x0da0`）与 `IA32_XFD`/`IA32_XFD_ERR`（`0x01c4`），导致 Linux `6.19.9` 恢复时触发 `XRSTORS #GP`，已在 `msr.rs` 中补齐。
@@ -130,7 +130,7 @@ flowchart LR
 | **VMM 底座** | QEMU `8.2.2` | Firecracker `1.15.1-patch-v1`（musl + seccomp） |
 | **设备总线与容量** | PCI 设备（BAR0 128 KiB + BAR2 4 GiB） | Platform-MMIO（128 KiB 控制区 + 64 GiB 独立 GPA aperture，保持 `pci=off`） |
 | **控制与 FD 传递** | QEMU QMP（`getfd` + `x-idax-*`） | 每沙箱内部 Unix Socket（JSON + `SCM_RIGHTS` + `prepare-source-batch`） |
-| **Guest 交互通道** | 实验控制器直连 guest agent | 常驻静态 Guest Helper（只读 `/dev/vda`，tools `0.1.0-idax.10`，`AF_VSOCK :10555`，缓冲单次写 + 严格事务 ID） |
+| **Guest 交互通道** | 实验控制器直连 guest agent | 常驻静态 Guest Helper（只读 `/dev/vda`，tools `0.1.0-idax.12`，`AF_VSOCK :10555`，缓冲单次写 + 严格事务 ID） |
 | **VM 内存快照链路** | QEMU 完整迁移快照 | 复用 AgentENV 增量 RAM LSMT + memory ublk + File Backend + **显式 `zeroed` 导出** |
 | **恢复期预填上限** | 保留提示预填上限 `2 MiB` | M1.5 收口为整机同步预填上限 `128 KiB`（全部 hint 元数据完整恢复） |
 | **版本回收与后缀合并** | 已实现有界 `BlockGC`（32 代零积压） | 已完整实现 **`NativeBlockGC` + Guest `native_drain.inc` + DAX 感知选择性后缀 Compaction**（12 代活链 native 空间收敛、300 代突破 256 槽位） |

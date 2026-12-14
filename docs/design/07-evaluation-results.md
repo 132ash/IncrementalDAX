@@ -1,6 +1,6 @@
 # 第 7 章：实验结果与深入分析（Evaluation Results & Analysis）
 
-> **一句话理解本章**：本章完整呈现 IncrementalDAX 在两套平台上的全部最新实测数据——第 7.1 节聚焦生产形态的 **AgentENV / Firecracker 论文评估（E1–E4，共 40 组有效运行，及 M1.5 对比）**；第 7.2 节呈现独立文件系统 **`idaxfs/` 的 Round 3 优化、18 场景全矩阵与 K1–K3 机制微基准**；第 7.3 节客观总结关键发现、剩余瓶颈与透明的结论边界。
+> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 早期阶段的脚本与图表可按[改进记录](../../IDAX_sandbox/improvements/README.md)查阅。
 
 ---
 
@@ -103,7 +103,7 @@
 1. **显式 `zeroed` RAM 导出是 Firecracker 侧的决定性收益支柱**：开启后 RAM 快照增量暴降 **71.7%**（`2030.6→574.8 MiB`）、`save` 快 **68.6%**、`fork` 快 **45.6%**、恢复后总 PFN 降低 **56.9%**（`5151.7→2218.8 MiB`）。
 2. **增量交接（`handoff`）的精确作用机制**：开启交接使 3 子的 `32 MiB` 热点文件全部迁入只读 DAX（普通 RAM 占用归 `0`），并使整体 fork-ready 文件缓存 PFN 下降 **25.7%**（`349.7→259.7 MiB`），代价是单次 repository snapshot 增加交接时间（`+80.1%`）。一个极具学术价值的观察是：`handoff-off` 虽然让全部 `24,576` 页留在普通 RAM，但由于 Firecracker File-backed memory ublk 在只读恢复时本身会通过内核页缓存共享同一快照文件的只读页（`7,926–8,056 / 8,192` 页共享），因此单次静态读取场景下 `handoff-off` 的新增文件并集仅为 `32.79 MiB`（而非 `96 MiB`），但一旦结合多分支异构冷读或内存回收，不交接的页会继续滞留在 RAM 快照与普通文件缓存中。
 
-#### 配套机制消融：M1 → M1.5 Fork 路径优化（[M1.5 完整报告](../../IDAX_sandbox/improvements/M1.5_fork/experiment/report.md)）
+#### 配套机制消融：M1 → M1.5 Fork 路径优化（[M1.5 汇总](../../IDAX_sandbox/results/comparison.md)）
 | 消融项 | 对照基线 | 优化后 | 独立收益 |
 | :--- | :---: | :---: | :--- |
 | **VSOCK 快速重连（`fast` vs `legacy`）** | early `2522.1` / late `2984.8 ms` | early `1266.9` / late `712.5 ms` | 子分支 `resume/thaw` 由 `1120–1135 ms` 降至 **`101–117 ms`** |
@@ -114,7 +114,7 @@
 
 ### 7.1.5 最新闭环优化 `fork_compact` 评估结果（F1–F4，tools `0.1.0-idax.10`）
 
-针对 E1 的 `early fork` 捕获开销与 E3 的活链 native 回收/合并缺口，`fork_compact` 完成了全套实现与 **F1–F4 + 文件密度对照 + 独立 `late fork`** 验证（完整报告见 [fork_compact/experiment/report.md](../../IDAX_sandbox/improvements/fork_compact/experiment/report.md)，逐轮原始表见 [f1-rounds.md](../../IDAX_sandbox/improvements/fork_compact/experiment/f1-rounds.md)）。
+针对 E1 的 `early fork` 捕获开销与 E3 的活链 native 回收/合并缺口，`fork_compact` 完成了全套实现与 **F1–F4 + 文件密度对照 + 独立 `late fork`** 验证。
 
 #### A. F1：三仓库端到端回归与独立 `late fork`（每侧 2 轮反序中位数）
 *(注：同构建 `M1.5 消融` 为关闭本轮新开关的对照；Xarray 独立 `late fork` 在 `late` 前**不**执行 `repository snapshot`，用以隔离前置快照影响。)*
@@ -136,10 +136,10 @@
 | | PFN / 文件缓存 / `cgroup peak` (MiB) | 3587.1 / 374.0 / 4451.8 | 3019.9 / 200.3 / 3890.5 | **2962.8 / 201.5 / 3792.7** | −1.9% / +0.6% / −2.5% | **−17.4% / −46.1% / −14.8%** |
 | | Tool CPU (s) | 70.19 | 71.09 | **69.75** | −1.89% | −0.63% |
 
-- **捕获加速根因与文件密度验证**：启用 `IDAX_GUEST_REPLY_BATCH` + `IDAX_HANDOFF_BATCH` 后，Xarray `ranges` VSOCK 往返从 `83.81 → 11.41 ms`、`handoff` 从 `104.24 → 23.53 ms`；在 `4,096 × 4 KiB` 高密度小文件补充对照（16 次）中，`handoff_batch` 将来源 RPC 从 `4,104 → 9 次`（`205.2 → 32.4 ms`），三子 fork 加速 **`18.48%`**（`939.3 → 765.7 ms`）。剩余 `early fork` 差距主要来自 `FIFREEZE` 强一致刷盘（`82–147 ms`）与每子冷启动独立 Python `broker.py`（`136–151 ms`，其中实际初始化仅 `~37 ms`）。图表见 [f1-fork.svg](../../IDAX_sandbox/improvements/fork_compact/experiment/f1-fork.svg)。
+- **捕获加速根因与文件密度验证**：启用 `IDAX_GUEST_REPLY_BATCH` + `IDAX_HANDOFF_BATCH` 后，Xarray `ranges` VSOCK 往返从 `83.81 → 11.41 ms`、`handoff` 从 `104.24 → 23.53 ms`；在 `4,096 × 4 KiB` 高密度小文件补充对照（16 次）中，`handoff_batch` 将来源 RPC 从 `4,104 → 9 次`（`205.2 → 32.4 ms`），三子 fork 加速 **`18.48%`**（`939.3 → 765.7 ms`）。剩余 `early fork` 差距主要来自 `FIFREEZE` 强一致刷盘（`82–147 ms`）与每子冷启动独立 Python `broker.py`（`136–151 ms`，其中实际初始化仅 `~37 ms`）。
 
 #### B. F2：12 代活链演化与空间收敛（破解“部分小残余钉死整块”）
-每代原地覆写 `16 MiB` 热点 + `16 MiB` 交替槽，并保留 `16 KiB` 合法小文件模拟元数据残余（三组各 2 轮共 72 代，图表见 [f2-convergence.svg](../../IDAX_sandbox/improvements/fork_compact/experiment/f2-convergence.svg)）：
+每代原地覆写 `16 MiB` 热点 + `16 MiB` 交替槽，并保留 `16 KiB` 合法小文件模拟元数据残余（三组各 2 轮共 72 代）：
 
 | 策略（第 1 → 第 12 代中位数） | native 磁盘 (MiB) | native 正文 PFN (MiB) | 整体 PFN（含 RAM 链）(MiB) | 12 代累计回收 | capture / compact / GC 步进 (ms) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -150,7 +150,7 @@
 - **关键结论**：纯 `Native BlockGC` 因 `16 KiB` 小残余被彻底钉死（12 代仅回收 `1.34 MiB`）；开启 **Selective Compact + `native_drain.inc`** 后，native 磁盘与正文 PFN 从第 2–3 代即进入完全水平平台（`pinned_retired_bindings = 0`，全部 72 代新子分支 `4096/4096` 共享，首代小文件逐字节正确），仅增 `11.02 ms` 合并耗时（两子 fork 总时长仅增 `+2.5%`）。同时诚实记录：**整机 PFN 尚未收敛**，因为 AgentENV 原有增量 RAM 快照祖先链（`retired_ram_backing_pfn`）从 `167.8` 增至 `1111.7 MiB`，属于正交的 RAM 层合并问题。
 
 #### C. F3 & F4：DAX 共享取舍（选择性 vs 全后缀合并）与 256+ 代槽位突破
-F3 构造 2 个高存活热层（各 `32 MiB`）+ 2 个被覆写仅剩 `32 KiB` 残余的碎片层（各 `32 MiB`），在老兄弟与 2 个新分支共存期间逐页核对全部 `16,384` 个热页（图表见 [f3-tradeoff.svg](../../IDAX_sandbox/improvements/fork_compact/experiment/f3-tradeoff.svg)）：
+F3 构造 2 个高存活热层（各 `32 MiB`）+ 2 个被覆写仅剩 `32 KiB` 残余的碎片层（各 `32 MiB`），在老兄弟与 2 个新分支共存期间逐页核对全部 `16,384` 个热页：
 
 | F3 对比指标（2 轮中位数） | **Selective Compact（IDAX）** | Full-Suffix Compact（仿传统块合并） | 差异 |
 | :--- | ---: | ---: | :--- |
@@ -162,7 +162,7 @@ F3 构造 2 个高存活热层（各 `32 MiB`）+ 2 个被覆写仅剩 `32 KiB` 
 - **F4 与 300 代突破 256 槽位**：真实存储+GC **300 代压测**自动触发 24 次合并，活跃来源峰值 **23**、节点峰值 **2**，分配空间峰值仅 `1.82 MiB`（第 300 代 `1.43 MiB`），全盘逐字节等价；真实 VM 收紧预算至 `4` 跑 12 代自动合并 5 次，正文/节点槽位峰值均为 **3**，每代 4,096 热点页 100% 共享。
 
 ### 7.1.6 `rust_broker` 进程内控制器、合并启动与 VSOCK 共享预算（B1–B3 与 B1-vsock）
-在保持同一 guest 内核、Firecracker、tools `.10` 与 `scripts/broker.py` 逐字节不变的前提下，通过 `IDAX_BROKER_IMPL=rust` + `IDAX_NATIVE_COMBINED_START=on` 消除每沙箱 Python 冷启动（`broker_process_start` 从 `136–160 ms` 压至 **`29–36 ms`**）与 4 个并发 Python 进程，并随后修复 VSOCK 重连的双重满额超时与 180 ms 指数悬崖（完整报告见 [rust_broker/report.md](../../IDAX_sandbox/improvements/rust_broker/experiment/report.md)）。
+在保持同一 guest 内核、Firecracker、tools `.10` 与 `scripts/broker.py` 逐字节不变的前提下，通过 `IDAX_BROKER_IMPL=rust` + `IDAX_NATIVE_COMBINED_START=on` 消除每沙箱 Python 冷启动（`broker_process_start` 从 `136–160 ms` 压至 **`29–36 ms`**）与 4 个并发 Python 进程，并随后修复 VSOCK 重连的双重满额超时与 180 ms 指数悬崖。
 
 #### A. B1-vsock：三仓库 + 独立 `late` 端到端完整回归（同二进制 2 轮反序中位数）
 | 仓库 | 指标 | OverlayBD | Python Broker | **Rust Broker（VSOCK 修复后）** | vs Python | vs OverlayBD |
@@ -185,7 +185,7 @@ F3 构造 2 个高存活热层（各 `32 MiB`）+ 2 个被覆写仅剩 `32 KiB` 
   1. **四组 `early fork` 全面跑赢 Python（−4.3% 至 −16.4%）**：Xarray `early` 在两组实验中均追平并反超 OverlayBD（`820.3 vs 820.6 ms`、`793.2 vs 804.2 ms`），Sphinx 与 Prettier 相对 OverlayBD 的差距从 E1 的 `+43.4%–65.3%` 压缩至仅 **`+13.9%–14.8%`**（`+83–86 ms`，主要为 `FIFREEZE` 与上游冷启排队）；
   2. **`late fork` 全面占优**：Xarray **−29.4%**、独立 Xarray `late` **−25.8%**，**Sphinx `late` 亦反超 OverlayBD（−1.1%）**，且首轮 B1 中 Prettier `late` 反超 OBD **−13.2%**（`683.7 vs 787.3 ms`）；
   3. **移除 4 个 Python 进程带来净内存收益**：在首轮 B1（4/4 组 PFN 净降 −1.1% 至 −2.9%）与 B1-vsock（Sphinx/Prettier/独立 late PFN 净降 −1.6% 至 −5.7%，`b1-xarray-vsock` 存在轮间 RAM 波动 +3.5% 但文件缓存更低）均验证了进程数归零与 `native_server_fds() == 0`；
-  4. **B3 12 代活链与选择性合并零退化**：native 磁盘收敛至 `65.77–65.92 MiB`、正文 PFN 收敛至 `45.72 MiB`、`4096/4096` 全共享、`retired_pins = 0`，F3 依然保持 `0` vs `64 MiB` 热页重复与 `0.11` vs `128.46 MiB` 复制量（图表见 [b1-fork.svg](../../IDAX_sandbox/improvements/rust_broker/experiment/b1-fork.svg)、[b1-memory.svg](../../IDAX_sandbox/improvements/rust_broker/experiment/b1-memory.svg) 与 [b3-convergence.svg](../../IDAX_sandbox/improvements/rust_broker/experiment/b3-convergence.svg)）。
+  4. **B3 12 代活链与选择性合并零退化**：native 磁盘收敛至 `65.77–65.92 MiB`、正文 PFN 收敛至 `45.72 MiB`、`4096/4096` 全共享、`retired_pins = 0`，F3 依然保持 `0` vs `64 MiB` 热页重复与 `0.11` vs `128.46 MiB` 复制量。
 
 ---
 
@@ -242,7 +242,7 @@ F3 构造 2 个高存活热层（各 `32 MiB`）+ 2 个被覆写仅剩 `32 KiB` 
 
 1. **核心收益已跨双平台、跨生态验证**：无论是在独立 QEMU/KVM 原型还是真实 AgentENV/Firecracker 沙箱中，IDAX 均将文件缓存物理并集削减 **46.1%–79.7%**、总物理内存削减 **11.0%–43.0%**、连续峰值与内存积分同步下降 **12%–42%**，并使 Firecracker 侧 `start` 加快 **8.1%–19.1%**、`repository snapshot` 加快 **18.7%–49.2%**、独立 Xarray `late fork` 加快 **25.8%**、Xarray `early fork` 追平反超 OverlayBD、Sphinx `late fork` 反超 OverlayBD、独立版 `restore` 加快 **13.5%–35.9%**。
 2. **存储回收与 DAX 感知合并已形成完整闭环**：`fork_compact` 与 `rust_broker` 补齐了 Firecracker 侧的进程内控制器 + `NativeBlockGC` + Guest `native_drain.inc` + 选择性后缀 Compaction，破解了“活链小残余钉死整块”（12 代 native 磁盘 `−83.0%`、正文 PFN `−77.9%`）与 256 槽位硬上限（300 代压测活跃来源峰值 23），并用 F3/B3 直接量化证明选择性合并相比传统全后缀合并消除 `64 MiB` 共存热页重复与 `1,427×` 写放大。
-3. **严格划定的剩余边界与透明限制**（对应 [coverage_checklist.csv](../../IDAX_sandbox/results/paper-eval/coverage_checklist.csv)、[fork_compact/report.md](../../IDAX_sandbox/improvements/fork_compact/experiment/report.md) 与 [rust_broker/report.md](../../IDAX_sandbox/improvements/rust_broker/experiment/report.md)）：
+3. **严格划定的剩余边界与透明限制**（对应 [coverage_checklist.csv](../../IDAX_sandbox/results/paper-eval/coverage_checklist.csv)及[改进记录](../../IDAX_sandbox/improvements/README.md)）：
    - **整机 PFN 仍受增量 RAM 快照祖先链影响**：F2/B3 中 native 磁盘与正文 PFN 已完全收敛至平台，但 AgentENV 增量 RAM 祖先层随 12 代单链继续增长（`168 → 1112 MiB`），两者在报告与图表中明确分列；
    - **小 RAM 仓库 `early fork` 剩余差距与两轮波动**：`rust_broker` + VSOCK 共享预算已使 Xarray `early fork` 追平反超 OverlayBD，Sphinx 与 Prettier 的 `early fork` 相对 OverlayBD 仍留有 `+13.9%–14.8%`（约 `+83–86 ms`，源自 `FIFREEZE` 一致性刷盘与 AgentENV 上游冷态 `start_resume` 排队）；两轮小样本对照中个别单轮仍存在轻微 RAM/时延波动，全部原始样本与上升项均透明保留，不宣称“统计显著的严格零退化”；
    - **不宣称实测最大单机饱和密度**：E2 测试 `1/4/7` 并发未触顶 `24 GiB` 宿主；

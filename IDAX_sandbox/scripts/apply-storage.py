@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small additive integration on the preserved local OverlayBD worktree."""
+"""Apply sandbox extensions after the locked IDAX storage patch."""
 from pathlib import Path
 import difflib
 import shutil
@@ -7,8 +7,8 @@ from native_runtime import install as install_native_runtime
 
 ROOT=Path(__file__).resolve().parents[1]
 TREE=ROOT/'vendor/agentenv/storage/overlaybd/src'
-BASE=ROOT/'build/storage-integration-base'
-LAST=ROOT/'build/storage-integration-last'
+BASE=ROOT/'build/integrated/storage-integration-base'
+LAST=ROOT/'build/integrated/storage-integration-last'
 edits={}
 
 def edit(name,old,new):
@@ -95,11 +95,12 @@ edit('image/native_snapshot.rs','''            block_index,
 
 patches=[]
 for name,changed in edits.items():
-    (TREE/name).write_text(changed)
+    if (TREE/name).read_text() != changed:
+        (TREE/name).write_text(changed)
     last=LAST/name;last.parent.mkdir(parents=True,exist_ok=True);last.write_text(changed)
     patches.extend(difflib.unified_diff((BASE/name).read_text().splitlines(True),changed.splitlines(True),
         fromfile='a/storage/overlaybd/src/'+name,tofile='b/storage/overlaybd/src/'+name))
 patches.append(install_native_runtime(ROOT))
-(ROOT/'patches/storage.patch').write_text(''.join(patches))
+(ROOT/'build/integrated/patches/storage.patch').write_text(''.join(patches))
 shutil.copy2(ROOT/'src/storage/materialize.rs',TREE/'image/materialize.rs')
 shutil.copy2(ROOT/'src/storage/shared_compact.rs',TREE/'lsmt/shared_compact.rs')

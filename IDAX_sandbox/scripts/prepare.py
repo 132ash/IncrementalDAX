@@ -1,80 +1,181 @@
 #!/usr/bin/env python3
-"""Create isolated source trees from the current IDAX/AgentENV worktrees."""
+"""Prepare independent trees from the pinned public archives and local project sources."""
 import argparse
+from hashlib import file_digest
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
+import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-FIRECRACKER_REV = "90288c397d6d3fa576f9d367d997bdeebf835f10"
+LOCK = json.loads((ROOT / "config/sources.lock.json").read_text())
+FLAVORS = ("upstream", "integrated")
 
 
-def run(*args, **kwargs):
-    return subprocess.run(args, check=True, **kwargs)
+def file_sha256(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
 
 
-def clone_worktree(source, target):
+def verify_input(path, spec):
+    if not path.is_file() or path.is_symlink() or (
+            "size" in spec and path.stat().st_size != spec["size"]):
+        raise ValueError(f"Invalid or incomplete input: {path}")
+    if file_sha256(path) != spec["sha256"]:
+        raise ValueError(f"SHA-256 mismatch for locked input: {path}")
+
+
+def acquire(spec, regctl=None):
+    """Use a supplied offline input directory strictly, or fetch missing public inputs."""
+    cache = Path(os.environ.get("IDAX_INPUTS", ROOT / "build/inputs")).resolve()
+    target = cache / spec["file"]
     if target.exists():
-        print(f"Using existing {target}; not resetting local edits", flush=True)
+        verify_input(target, spec)
+    else:
+        if "IDAX_INPUTS" in os.environ:
+            raise FileNotFoundError(f"Missing locked input: {target}")
+        cache.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=cache) as staging:
+            temp = Path(staging) / target.name
+            if "image" in spec:
+                command = [regctl, "image", "get-file", spec["image"], "/tools.ext4", temp]
+            else:
+                command = ["curl", "-fsSL", "--retry", "2", "--connect-timeout", "20",
+                           "--proto", "=https", spec["url"], "-o", temp]
+            subprocess.run(command, check=True)
+            verify_input(temp, spec)
+            temp.replace(target)
+    return target
+
+
+def git(tree, *args, input=None):
+    # A caller's GIT_INDEX_FILE or alternate object store belongs to the outer checkout.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    return subprocess.check_output(["git", "-C", tree, *args], env=env,
+                                   text=True, input=input).rstrip("\n")
+
+
+def validate_source(tree, spec, *, clean=False):
+    marker = tree / ".git/source.json"
+    if (tree.is_symlink() or (tree / ".git").is_symlink() or not marker.is_file()
+            or (tree / ".git/objects/info/alternates").exists()
+            or json.loads(marker.read_text()) != spec):
+        raise ValueError(f"Unrecognized source tree {tree}. Move it aside to keep your work before preparing.")
+    if clean and (git(tree, "diff", "--name-only", "refs/idax/release", "--") or
+                  git(tree, "ls-files", "--others")):
+        raise ValueError(f"Unexpected edits in {tree}. Preserve the tree before rebuilding.")
+
+
+def prepare_source(name, target, storage_patch=False):
+    spec = dict(LOCK[name])
+    if storage_patch:
+        spec["patch"] = LOCK["storage_patch"]
+    if target.exists():
+        validate_source(target, spec, clean=name == "agentenv" and not storage_patch)
         return
-    run("git", "clone", "--shared", "--no-hardlinks", str(source), str(target))
-    changes = subprocess.check_output(["git", "-C", str(source), "diff", "HEAD", "--binary"])
-    if changes:
-        run("git", "-C", str(target), "apply", "-", input=changes)
-    untracked = subprocess.check_output([
-        "git", "-C", str(source), "ls-files", "--others", "--exclude-standard", "-z"])
-    for raw in untracked.split(b"\0"):
-        if not raw:
-            continue
-        name = raw.decode()
-        destination = target / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source / name, destination)
+    archive = acquire(spec)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        with tarfile.open(archive) as source:
+            if name != "linux" and source.pax_headers.get("comment") != spec["commit"]:
+                raise ValueError(f"Unexpected Git revision in {archive}")
+            source.extractall(tmp, filter="data")
+        tree, = Path(tmp).iterdir()
+        # A private Git index holds originals used by the generators, without shared objects.
+        git(tree, "init", "-q")
+        if name == "linux":
+            for patch in spec["patches"]:
+                git(tree, "apply", str(REPO / patch))
+            driver = REPO / "idaxfs/linux/idax"
+            shutil.copytree(driver, tree / "drivers/block/idax",
+                            ignore=shutil.ignore_patterns("*.py", "__pycache__"))
+            shutil.copy2(driver / "native_cache.h", tree / "include/linux/idax_native_cache.h")
+            shutil.copy2(driver.parent / "host-kvm/idax_hints.h", tree / "arch/x86/kvm/idax_hints.h")
+        else:
+            if storage_patch:
+                git(tree, "apply", str(REPO / spec["patch"]))
+            files = git(tree, "ls-files", "--others", "-z")
+            git(tree, "update-index", "--add", "-z", "--stdin", input=files)
+            git(tree, "update-ref", "refs/idax/release", git(tree, "write-tree"))
+        (tree / ".git/source.json").write_text(json.dumps(spec))
+        tree.rename(target)
 
 
-def install_native_input(tree):
-    """Replay the native storage input on a clean submodule checkout.
+def prepare_assets(flavor):
+    output = ROOT / "build" / flavor
+    assets = output / "assets"
+    agent = ROOT / "vendor" / ("agentenv-upstream" if flavor == "upstream" else "agentenv")
+    deps = tomllib.loads((agent / "config/deps_manifest.toml").read_text())
+    locked = LOCK["assets"]
+    for name, asset in locked.items():
+        dep = deps[name].get("kvm", deps[name])
+        if asset["version"] != dep["version"]:
+            raise ValueError(f"{name} version disagrees with config/deps_manifest.toml")
+    installed = output / "build-manifest.json"
+    if installed.exists() and (flavor == "upstream" or (output / "tools-source.ext4").is_file()):
+        if __package__:
+            from .build_manifest import load_manifest
+        else:
+            from build_manifest import load_manifest
+        try:
+            load_manifest(installed, flavor, verify=True)
+            if flavor == "integrated":
+                verify_input(output / "tools-source.ext4", locked["tools"])
+        except (ValueError, FileNotFoundError):
+            pass
+        else:
+            return
+    regctl = assets / "regctl" / locked["regclient"]["version"] / "regctl"
+    regctl.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(acquire(locked["regclient"]), regctl)
+    regctl.chmod(0o755)
+    overlay = assets / "overlaybd"
+    overlay.mkdir(exist_ok=True)
+    with tarfile.open(acquire(locked["overlaybd"])) as package:
+        package.extractall(overlay, filter="data")
+    (overlay / "tools-release.json").write_text(json.dumps({
+        "tag_name": locked["overlaybd"]["version"],
+        "asset_name": Path(locked["overlaybd"]["url"]).name, "digest": None}))
+    tools = acquire(locked["tools"], regctl)
+    if flavor == "upstream":
+        (output / "kernel").mkdir(exist_ok=True)
+        shutil.copyfile(acquire(locked["kernel"]), output / "kernel/vmlinux")
+        with tarfile.open(acquire(locked["firecracker"])) as package:
+            package.extractall(output / "firecracker-target", filter="data")
+        shutil.copyfile(tools, output / "tools.ext4")
+    else:
+        shutil.copyfile(tools, output / "tools-source.ext4")
 
-    The original checkout remains untouched. A current local worktree may
-    already contain the complete patch; unrelated edits are never reset.
-    """
-    patch = ROOT / "patches/agentenv-native-input.patch"
-    check = ["git", "-C", str(tree), "apply", "--check"]
-    if subprocess.run([*check, "--reverse", str(patch)], capture_output=True).returncode == 0:
-        return
-    if subprocess.run([*check, str(patch)], capture_output=True).returncode:
-        raise SystemExit("Native input differs from the recorded patch; preserve and review " + str(tree))
-    run("git", "-C", str(tree), "apply", str(patch))
+
+def prepare(flavor, tree):
+    output = ROOT / "build" / flavor
+    (output / "patches").mkdir(parents=True, exist_ok=True)
+    if tree in ("agentenv", "all"):
+        name = "agentenv-upstream" if flavor == "upstream" else "agentenv"
+        prepare_source("agentenv", ROOT / "vendor" / name, storage_patch=flavor == "integrated")
+    if flavor == "integrated":
+        for component in ("linux", "firecracker"):
+            if tree in (component, "all"):
+                prepare_source(component, ROOT / "vendor" / component)
+    if tree in ("assets", "all"):
+        prepare_assets(flavor)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tree", choices=["linux", "agentenv", "firecracker", "all"], default="all", nargs="?")
+    parser.add_argument("tree", choices=["linux", "agentenv", "firecracker", "assets", "all"],
+                        default="all", nargs="?")
+    parser.add_argument("--flavor", choices=[*FLAVORS, "all"], default="integrated")
     args = parser.parse_args()
-    (ROOT / "vendor").mkdir(exist_ok=True)
-    if args.tree in ("linux", "all"):
-        tree = ROOT / "vendor/linux"
-        fresh = not tree.exists()
-        clone_worktree(REPO / "idaxfs/linux/vendor/linux", tree)
-        # Source-of-truth is the current driver, including Round 3/4 changes.
-        if fresh:
-            shutil.copytree(REPO / "idaxfs/linux/idax", tree / "drivers/block/idax",
-                            dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.py", "__pycache__"))
-            shutil.copy2(REPO / "idaxfs/linux/idax/native_cache.h", tree / "include/linux/idax_native_cache.h")
-            shutil.copy2(REPO / "idaxfs/linux/host-kvm/idax_hints.h", tree / "arch/x86/kvm/idax_hints.h")
-    if args.tree in ("agentenv", "all"):
-        tree = ROOT / "vendor/agentenv"
-        clone_worktree(REPO / "baselines/AgentENV", tree)
-        install_native_input(tree)
-    if args.tree in ("firecracker", "all"):
-        tree = ROOT / "vendor/firecracker"
-        if not tree.exists():
-            run("git", "clone", "--no-checkout", "https://github.com/kvcache-ai/firecracker.git", str(tree))
-            run("git", "-C", str(tree), "checkout", "--detach", FIRECRACKER_REV)
-        head = subprocess.check_output(["git", "-C", str(tree), "rev-parse", "HEAD"], text=True).strip()
-        if head != FIRECRACKER_REV:
-            raise SystemExit(f"Expected Firecracker {FIRECRACKER_REV}, found {head}; tree left unchanged")
+    if args.flavor == "upstream" and args.tree in ("linux", "firecracker"):
+        parser.error("upstream uses the KVM release assets shipped for AgentENV")
+    for flavor in FLAVORS if args.flavor == "all" else [args.flavor]:
+        prepare(flavor, args.tree)
 
 
 if __name__ == "__main__":

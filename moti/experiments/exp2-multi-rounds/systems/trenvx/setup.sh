@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+trenv_resolver="$script_dir/../../../lib/trenv_source.py"
+trenv_root="$(python3 "$trenv_resolver")"
+trenv_config="$(mktemp --suffix=.toml)"
+trap 'rm -f -- "$trenv_config"' EXIT
+python3 "$trenv_resolver" "$script_dir/config.toml" > "$trenv_config"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
 cd -- "$repo_root"
-trenv_root="$repo_root/baselines/TrEnv-X"
 source "$script_dir/config.env"
 [[ ${CONDA_DEFAULT_ENV:-} == hybridfs ]] || { echo 'activate hybridfs first' >&2; exit 1; }
 for tool in cargo docker git go make rustup sudo; do command -v "$tool" >/dev/null || { echo "missing command: $tool" >&2; exit 1; }; done
@@ -36,5 +40,5 @@ if [[ -e $template_dir ]]; then
   [[ ${REBUILD_TEMPLATE:-0} == 1 ]] || { echo "template exists: $template_dir (set REBUILD_TEMPLATE=1)" >&2; exit 1; }
   rm -rf -- "$template_dir"
 fi
-"$trenv_root/packages/template-manager/bin/template-manager" --config "$script_dir/config.toml"
+"$trenv_root/packages/template-manager/bin/template-manager" --config "$trenv_config"
 echo "template ready: $template_dir"

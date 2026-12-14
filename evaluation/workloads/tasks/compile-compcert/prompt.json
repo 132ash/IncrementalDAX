@@ -1,0 +1,6 @@
+{
+  "source_ref": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/instruction.md",
+  "source_sha256": "d6efce07c47484fcd13c7918f68bd4af6314392de43751c4cad1e62530c2ad06",
+  "instance_id": "compile-compcert",
+  "problem_statement": "Under /tmp/CompCert/, build the CompCert C verified compiler (version 3.13.1) from source,\nconfiguring it to the operating system and instruction set architecture of the development\nenvironment. Ensure that CompCert can be invoked through /tmp/CompCert/ccomp. CompCert must\nbe freshly built from source and fully functional.\n"
+}

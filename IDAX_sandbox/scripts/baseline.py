@@ -1,46 +1,42 @@
 #!/usr/bin/env python3
-"""Record the actual local trees and capabilities; never reset their edits."""
+"""Record the selected builds and local host capabilities without touching old reports."""
+import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import platform
-import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+from build_manifest import FLAVORS, ROOT, load_manifest
 
 
-def command(*args):
-    result = subprocess.run(args, text=True, capture_output=True)
-    return {"exit_code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+def read_capability(path):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return "unknown"
 
 
 def main():
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-    output = ROOT / "results" / "baseline.json"
-    if output.exists():
-        raise SystemExit(f"Refusing to overwrite initial baseline: {output}")
-    trees = {}
-    for name, path in {
-        "repository": REPO,
-        "agentenv": REPO / "baselines/AgentENV",
-        "linux": REPO / "idaxfs/linux/vendor/linux",
-        "firecracker": ROOT / "vendor/firecracker",
-    }.items():
-        trees[name] = {"path": str(path),
-                       "commit": command("git", "-C", str(path), "rev-parse", "HEAD"),
-                       "status": command("git", "-C", str(path), "status", "--short")}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--flavor", choices=[*FLAVORS, "all"], default="all")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    flavors = FLAVORS if args.flavor == "all" else [args.flavor]
+    manifests = {f: load_manifest(ROOT / "build" / f / "build-manifest.json", f) for f in flavors}
     result = {
-        "recorded_at": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(),
-        "host": platform.uname()._asdict(), "trees": trees,
-        "devices": {p: os.access(p, os.R_OK | os.W_OK)
-                    for p in ("/dev/kvm", "/dev/ublk-control")},
-        "ksm_run": Path("/sys/kernel/mm/ksm/run").read_text().strip(),
-        "nested": Path("/sys/module/kvm_intel/parameters/nested").read_text().strip(),
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "host": platform.uname()._asdict(),
+        "builds": manifests,
+        "devices": {p: os.access(p, os.R_OK | os.W_OK) for p in ("/dev/kvm", "/dev/ublk-control")},
+        "ksm_run": read_capability("/sys/kernel/mm/ksm/run"),
+        "nested": read_capability("/sys/module/kvm_intel/parameters/nested"),
     }
+    output = args.output or ROOT / "build" / ("baseline-" + args.flavor + ".json")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2) + "\n")
+    with output.open("x") as stream:
+        json.dump(result, stream, indent=2)
+        stream.write("\n")
     print(output)
 
 

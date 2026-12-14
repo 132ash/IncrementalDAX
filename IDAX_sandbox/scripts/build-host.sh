@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
+[[ "$IDAX_BUILD_FLAVOR" == integrated ]] || { echo "Requires the integrated build." >&2; exit 2; }
 kernel_tree="$IDAX_SANDBOX_ROOT/vendor/linux"
-kernel_output="$IDAX_SANDBOX_ROOT/build/kernel-host"
+kernel_output="$IDAX_BUILD_ROOT/kernel-host"
 mkdir -p "$kernel_output"
-if [[ ! -f "$kernel_output/.config" ]]; then
-    cp "$IDAX_REPO_ROOT/idaxfs/build/kernel-native-host/.config" "$kernel_output/.config"
-fi
+cp "$IDAX_SANDBOX_ROOT/config/host-base.config" "$kernel_output/.config"
 for option in KVM KVM_INTEL BLK_DEV_UBLK TUN VETH BRIDGE BRIDGE_NETFILTER NET_NS \
     NF_TABLES NF_TABLES_INET NF_TABLES_NETDEV NF_CONNTRACK NF_NAT NFT_CT NFT_NAT \
     NFT_MASQ NFT_REDIR NFT_LOG NFT_FIB NFT_FIB_INET NFT_FIB_IPV4 NFT_FIB_IPV6 \
@@ -23,4 +22,4 @@ done
 "$kernel_tree/scripts/config" --file "$kernel_output/.config" --set-str LOCALVERSION '-idax-firecracker-host'
 make -s -C "$kernel_tree" O="$kernel_output" olddefconfig
 make -s -C "$kernel_tree" O="$kernel_output" -j"${IDAX_BUILD_JOBS:-16}" bzImage
-cp "$kernel_output/.config" "$IDAX_SANDBOX_ROOT/results/host.config"
+cp "$kernel_output/.config" "$IDAX_BUILD_ROOT/host.config"

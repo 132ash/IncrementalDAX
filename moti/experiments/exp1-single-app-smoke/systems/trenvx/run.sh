@@ -2,6 +2,8 @@
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+trenv_resolver="$script_dir/../../../lib/trenv_source.py"
+trenv_root="$(python3 "$trenv_resolver")"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
 # shellcheck source=config.env
@@ -76,7 +78,7 @@ test -r "$cgroup_dir/memory.current"
   printf 'sandbox_cpu=%s\n' "$SANDBOX_CPU"
   printf 'sandbox_memory_mib=%s\n' "$SANDBOX_MEMORY_MIB"
   printf 'action_manifest_sha256=%s\n' "$(sha256sum "$experiment_root/workloads/${MIXFS_WORKLOAD_NAME:-$WORKLOAD_NAME}/actions.tsv" | awk '{print $1}')"
-  printf 'trenvx_commit=%s\n' "$(git -C "$repo_root/baselines/TrEnv-X" rev-parse HEAD)"
+  printf 'trenvx_commit=%s\n' "$(git -C "$trenv_root" rev-parse HEAD)"
   printf 'cloud_hypervisor_commit=%s\n' "$(git -C "$CH_SOURCE" rev-parse HEAD)"
   printf 'cloud_hypervisor_rust_toolchain=%s\n' "$CH_RUST_TOOLCHAIN"
   printf 'cloud_hypervisor_version=%s\n' "$($CH_SOURCE/target/release/cloud-hypervisor --version)"

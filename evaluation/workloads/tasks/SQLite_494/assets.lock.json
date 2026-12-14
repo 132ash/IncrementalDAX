@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "task_id": "SQLite_494",
+  "assets": [
+    {
+      "kind": "official_task_definition",
+      "cache_key": "hf/birdsql/bird-critic-1.0-sqlite/af2b1c3e2f8b3480e5569212198761c770df06d0/sqlite-00000-of-00001.jsonl",
+      "url": "https://huggingface.co/datasets/birdsql/bird-critic-1.0-sqlite/resolve/af2b1c3e2f8b3480e5569212198761c770df06d0/sqlite-00000-of-00001.jsonl",
+      "sha256": "4abb18afbc7c1f8e9c566d04707ebbdc8508247924ced01b927ef716393fd468",
+      "bytes": 928636
+    },
+    {
+      "kind": "database",
+      "cache_key": "hf/birdsql/bird-critic-1.0-sqlite/af2b1c3e2f8b3480e5569212198761c770df06d0/database/european_football_2/european_football_2_template.sqlite",
+      "url": "https://huggingface.co/datasets/birdsql/bird-critic-1.0-sqlite/resolve/af2b1c3e2f8b3480e5569212198761c770df06d0/database/european_football_2/european_football_2_template.sqlite",
+      "sha256": "6dbc0eeec1ad305a9e924a1b325cf5ba7de078d03b161704298a6bf3f25cd666",
+      "bytes": 597754880
+    }
+  ],
+  "image": {
+    "reference": "docker.io/library/python@sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest": "sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6",
+    "digest_type": "manifest"
+  }
+}

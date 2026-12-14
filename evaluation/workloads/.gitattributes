@@ -1,0 +1,2 @@
+# Frozen compatibility inputs must retain their historical whitespace byte-for-byte.
+tasks/*/trajectories/legacy_exp3/** -whitespace

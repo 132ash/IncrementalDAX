@@ -1,6 +1,8 @@
 # IncrementalDAX（IDAX）技术文档
 
-**IncrementalDAX（IDAX）** 是一套面向**有状态 Agent 沙箱**的增量式直接映射文件系统与沙箱存储协同方案。它的核心目标非常明确：**在保证每个 Agent 沙箱拥有独立虚拟机（VM）强隔离和完整 `ext4` 文件语义的前提下，借助 checkpoint 时的天然封层（不可变）边界，让同源派生的多个子沙箱在宿主机上增量共享只读文件物理页，从而大幅降低多分支并发场景下的宿主机内存开销与快照体积。**
+IncrementalDAX 在保留 VM 隔离和 ext4 文件语义的同时，让多个沙箱共享基础镜像和后续 checkpoint 封存的只读页。每个沙箱的写入进入自己的私有层。
+
+查看[最新四路实验](evaluation/RESULTS.md)、[逐次测量](evaluation/metrics.csv)或从[运行步骤](../evaluation/README.md)开始。代码结构和接口见[实现指南](implementation/README.md)。
 
 ---
 
@@ -17,11 +19,17 @@
 
 ## 文档整体结构与阅读路径
 
-本套文档参考 **FAST / OSDI** 等顶级系统会议论文的组织方式，严格划分为 **第一部分：系统设计（`design/`）** 与 **第二部分：代码实现与实验指南（`implementation/`）**，由浅入深、分级分目录组织：
-
 ```text
 docs/
 ├── README.md                                  # 本页：项目总览、核心收益速览与阅读导航
+├── evaluation/                                # 四路 Agent Rollout 的实测数据、计量口径与任务选择
+├── vs-agentenv/                               # ★【论文写作与全栈对比专刊】相对原版 AgentENV 的逐层设计与流程详解
+│   ├── README.md                              # 总览：六层差异速查表、主要机制 vs 次要优化分界原则
+│   ├── 01-architecture-diff.md                # 1. 自顶向下全栈架构对比（两张完整架构图 + 六层 Diff + 内存布局）
+│   ├── 02-lifecycle-flows.md                  # 2. 全生命周期端到端流程图对比（Start / Read / Write / Fork / GC）
+│   ├── 03-primary-mechanisms.md               # 3. 四大主要核心机制详述（论文 §3 System Design 主体）
+│   ├── 04-secondary-optimizations-and-tradeoffs.md # 4. 四项次要工程优化、4 项实证否决方案与设计权衡（论文 §4 & §6）
+│   └── 05-paper-writing-blueprint.md          # 5. 论文 §1–§6 写作蓝图、审稿人拷问应答与全量实验证据索引
 ├── design/                                    # 【第一部分】系统设计（论文式结构，由浅入深）
 │   ├── README.md                              # 设计部分导读与逻辑主线
 │   ├── 00-story-and-key-ideas.md              # ★ 核心思路全景（观察 → 核心思想 → 三大机制挑战与解法 → 权衡与边界 → 实验结果）
@@ -45,8 +53,10 @@ docs/
 
 ### 按角色推荐阅读路径
 
-- **初次接触项目 / 10 分钟抓住核心挑战、解法与最新结果（推荐首读）**：
-  [★ 核心思路全景（RASK 论文式导读）](design/00-story-and-key-ideas.md) → [7. 完整实验结果](design/07-evaluation-results.md)
+- **准备写论文 / 自顶向下与原版 AgentENV 逐层对齐（强烈推荐）**：
+  按顺序通读 [vs-agentenv/](vs-agentenv/README.md) 全部 5 篇（架构对比 → 全生命周期流程图 → 四大主要机制 → 次要工程优化与权衡 → 论文 §1–§6 写作蓝图与证据总表）。
+- **初次接触项目 / 10 分钟抓住核心挑战、解法与四路结果**：
+  [★ 核心思路全景（RASK 论文式导读）](design/00-story-and-key-ideas.md) → [四路实测](evaluation/RESULTS.md) → [历史实验结果](design/07-evaluation-results.md)
 - **深入理解系统设计与论文写作素材**：
   按顺序通读 [design/](design/README.md) 全部 7 章（从动机到局限，完整对应论文的 Motivation → Design → Implementation → Evaluation）。
 - **接手代码开发 / 编译运行 / 接入新实验**：
@@ -54,13 +64,17 @@ docs/
 
 ---
 
-## 核心实测效果速览
+## 四路 Agent Rollout
 
-项目包含两套并行的实测实现：**生产形态沙箱移植版 `IDAX_sandbox/`（AgentENV + Firecracker，Linux 6.19.9，2.0 GHz）** 与 **独立文件系统原型 `idaxfs/`（QEMU + KVM，Linux 6.19.9，2.8 GHz）**。两者均与同栈 OverlayBD（均开启正文 `O_DIRECT` 与 durable `FLUSH`、关闭 KSM）进行严格公平对照：
+上游 AgentENV 与 IDAX 在同一台物理机交替执行 9 张冻结图，每个场景两对。IDAX 在 9 个场景均降低 cgroup 峰值和内存时间积分，两项降幅的中位数分别为 34.5% 和 33.7%。8 个场景的平均墙钟增加。详见[测量条件、逐组差值和 C4 的关键路径](evaluation/RESULTS.md)。
+
+## 历史同栈与文件系统实验
+
+下表列出沙箱移植版 `IDAX_sandbox/` 与文件系统原型 `idaxfs/` 的阶段实验。表中的同栈 OverlayBD 沿用当时的直接 I/O 与持久化设置。当前[统一评测](../evaluation/README.md)默认对比上游 AgentENV 和完整 IDAX，配置与历史批次分开记录。
 
 | 平台与实验批次 | 代表场景与规模 | 物理 PFN 并集节省 | 文件缓存并集节省 | 快照 / 恢复表现 | 工具 CPU 变化 | 详细分析 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Firecracker + AgentENV**（最新 `rust_broker` + VSOCK 共享预算 B1-vsock） | Xarray / Sphinx / Prettier + 独立 `late`（4 并发、7 分支）+ 12 代活链（B3） | **−17.9% 至 −35.7%**（移除 4 个 Python 进程，3 组较 Python 净降 1.6%–5.7%） | **−46.1% 至 −67.8%** | `start` **−8.1% 至 −19.1%**；`snapshot` **−20.1% 至 −47.7%**；**Xarray `early` 追平反超（−0.04% / −1.37%），Sphinx/Prettier `early` 缩至 +13.9%–14.8%**；**Xarray/Sphinx `late` 全反超（−1.1% 至 −29.4%）** | **−0.6% 至 +1.5%**（基本持平） | [B1–B3 详表](design/07-evaluation-results.md) |
+| **Firecracker + AgentENV**（历史 `rust_broker` + VSOCK 共享预算 B1-vsock） | Xarray / Sphinx / Prettier + 独立 `late`（4 并发、7 分支）+ 12 代活链（B3） | **−17.9% 至 −35.7%**（移除 4 个 Python 进程，3 组较 Python 净降 1.6%–5.7%） | **−46.1% 至 −67.8%** | `start` **−8.1% 至 −19.1%**；`snapshot` **−20.1% 至 −47.7%**；**Xarray `early` 追平反超（−0.04% / −1.37%），Sphinx/Prettier `early` 缩至 +13.9%–14.8%**；**Xarray/Sphinx `late` 全反超（−1.1% 至 −29.4%）** | **−0.6% 至 +1.5%**（基本持平） | [B1–B3 详表](design/07-evaluation-results.md) |
 | **Firecracker + AgentENV**（`fork_compact` F1–F4） | Xarray / Sphinx / Prettier（4 并发、7 分支）+ 12 代活链 + 300 代压测 | **−17.4% 至 −36.8%**（12 代活链 native 磁盘 **−83.0%**、正文 PFN **−77.9%**） | **−46.1% 至 −68.0%** | `snapshot` **−11.9% 至 −49.2%**；独立 `late fork` **−10.3%**；F3 选择性合并热页重复 **0 vs 64 MiB** | **−0.6% 至 +0.6%**（基本持平） | [F1–F4 详表](design/07-evaluation-results.md) |
 | **Firecracker + AgentENV**（论文评估 E1–E4 基线） | Xarray / Sphinx / Prettier（3 轮）+ 1/4/7 并发扩展（E2） | E1 **−15.6% 至 −35.8%**；E2 边际内存 **−28.7% 至 −32.9%** | E1 **−46.5% 至 −67.9%**；E2 7 并发 **−72.7%** | E1 `snapshot` **−8.2% 至 −43.6%**；E4 显式 `zeroed` 使 RAM 增量 **−71.7%** | **−0.3% 至 +1.0%** | [E1–E4 详表](design/07-evaluation-results.md) |
 | **独立 `idaxfs`（Round 3 当前实现）** | Sphinx/GRPO、Xarray/GRPO、Xarray/BPO（7 轨迹） | **−21.7% 至 −43.0%** | **−66.9% 至 −79.7%** | Xarray/BPO 交接 **26.39 ms（−73.1%）**，完整保存 `0.92×`，平均 restore `0.73×` | **+2.8% 至 +15.6%** | [Round 3 详表](design/07-evaluation-results.md) |
@@ -75,7 +89,7 @@ docs/
 | 仓库目录 | 定位与核心内容 |
 | :--- | :--- |
 | [idaxfs/](../idaxfs/README.md) | 独立文件系统实现：Guest `ext4`/IDAX 内核补丁、Host KVM 扩展、QEMU 设备、Rust 存储服务、单测与 18 场景性能框架 |
-| [IDAX_sandbox/](../IDAX_sandbox/README.md) | AgentENV + Firecracker 沙箱移植版：Platform-MMIO 设备、显式 ZERO RAM 导出、Guest Helper、M1/M1.5 优化与 E1–E4 论文评估 |
+| [IDAX_sandbox/](../IDAX_sandbox/README.md) | AgentENV + Firecracker 沙箱移植版：Platform-MMIO 设备、显式 ZERO RAM 导出、Guest Helper、上游与集成构建 |
 | [moti/](../moti/README.md) | 研究动机实验（Exp1 单应用、Exp2 多轮 C/R、Exp3 RL 分叉）、固定 Agent 轨迹与基线结果摘要 |
-| [baselines/](../baselines/README.md) | 对比基线子模块（AgentENV、TrEnv-X） |
+| [evaluation/](../evaluation/README.md) | 任务采样、前缀编译、配对回放与审计 |
 | [docs/](README.md) | 本技术文档目录 |

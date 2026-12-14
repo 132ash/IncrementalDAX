@@ -1,0 +1,307 @@
+{
+  "status": "PASS_OFFLINE_SCOPE",
+  "live_control": "NOT_RUN",
+  "scope": "Saved cold-prefix metadata; no file payload reads, new cache queries or service operations.",
+  "rounds": 5,
+  "checkpoints": [
+    {
+      "round": 1,
+      "sandboxes": 1,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-20261024/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T052045Z-746827",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 1,
+      "sandboxes": 7,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-20261024/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T052045Z-746827",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 2,
+      "sandboxes": 1,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-2/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T055519Z-757177",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 2,
+      "sandboxes": 7,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-2/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T055519Z-757177",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 3,
+      "sandboxes": 1,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-3/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T060040Z-764052",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 3,
+      "sandboxes": 7,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-3/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T060040Z-764052",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 4,
+      "sandboxes": 1,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-4/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T060606Z-770974",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 4,
+      "sandboxes": 7,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-4/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T060606Z-770974",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 5,
+      "sandboxes": 1,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-5/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T061127Z-777910",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    },
+    {
+      "round": 5,
+      "sandboxes": 7,
+      "objects": 19,
+      "all_pages_resident": true,
+      "all_users_confirmed": true,
+      "source": ".artifacts/host-sharing-reference-repeats-20261024/round-5/analysis.json",
+      "storage": ".artifacts/storage-isolated-service/20261024T061127Z-777910",
+      "payload_bytes": 5565854720,
+      "resident_bytes": 5565911040
+    }
+  ],
+  "ordered_rootfs_manifest": [
+    {
+      "index": 0,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-9bf15ea9d4d121232a9a606e719968c4000f78461bdb489d37d441a7aa66080b/overlaybd.commit",
+        "digest": "sha256:9bf15ea9d4d121232a9a606e719968c4000f78461bdb489d37d441a7aa66080b",
+        "size": 159992832
+      },
+      "size": 159992832
+    },
+    {
+      "index": 1,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-0d9411f394ec828afca47d8a60fbb8e86a036d277d44189d81fe25794e3f1650/overlaybd.commit",
+        "digest": "sha256:0d9411f394ec828afca47d8a60fbb8e86a036d277d44189d81fe25794e3f1650",
+        "size": 910349312
+      },
+      "size": 910349312
+    },
+    {
+      "index": 2,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-20c91c8603bb0951d635d85cf8bedb0919e91a51c8626a71a8423869554aa935/overlaybd.commit",
+        "digest": "sha256:20c91c8603bb0951d635d85cf8bedb0919e91a51c8626a71a8423869554aa935",
+        "size": 67556352
+      },
+      "size": 67556352
+    },
+    {
+      "index": 3,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-09530519512597bcf958afd56607f97b7b9c9721746babe0588a599e34759602/overlaybd.commit",
+        "digest": "sha256:09530519512597bcf958afd56607f97b7b9c9721746babe0588a599e34759602",
+        "size": 206099456
+      },
+      "size": 206099456
+    },
+    {
+      "index": 4,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-313eb616335e4079e746fc5a5c479cda5c1d979b22823a71e0c2b54bd0c092e1/overlaybd.commit",
+        "digest": "sha256:313eb616335e4079e746fc5a5c479cda5c1d979b22823a71e0c2b54bd0c092e1",
+        "size": 768267264
+      },
+      "size": 768267264
+    },
+    {
+      "index": 5,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-e8a9843b7d1969e4252a4ac60b556e179a13780e30ab4ff65d274b6422cbace4/overlaybd.commit",
+        "digest": "sha256:e8a9843b7d1969e4252a4ac60b556e179a13780e30ab4ff65d274b6422cbace4",
+        "size": 67818496
+      },
+      "size": 67818496
+    },
+    {
+      "index": 6,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-90528ddd158f6a8ce28a947aac9d3e559a447ce22b2b2f62ad14e569e5a36d7e/overlaybd.commit",
+        "digest": "sha256:90528ddd158f6a8ce28a947aac9d3e559a447ce22b2b2f62ad14e569e5a36d7e",
+        "size": 282514432
+      },
+      "size": 282514432
+    },
+    {
+      "index": 7,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-e306bbd39def34c85d8e9e50491f5dd8228b9ed7db2b3a2a39eb5164174dae0e/overlaybd.commit",
+        "digest": "sha256:e306bbd39def34c85d8e9e50491f5dd8228b9ed7db2b3a2a39eb5164174dae0e",
+        "size": 360109056
+      },
+      "size": 360109056
+    },
+    {
+      "index": 8,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-55c76efbf5e02626eb341d1836a52654c1bc4db867a450669c030201c60930d3/overlaybd.commit",
+        "digest": "sha256:55c76efbf5e02626eb341d1836a52654c1bc4db867a450669c030201c60930d3",
+        "size": 289199104
+      },
+      "size": 289199104
+    },
+    {
+      "index": 9,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-a0e974d7f57fdc848c70252679b4d6ee1c8e2414ff91bf90080f49fdacf9ac52/overlaybd.commit",
+        "digest": "sha256:a0e974d7f57fdc848c70252679b4d6ee1c8e2414ff91bf90080f49fdacf9ac52",
+        "size": 934466560
+      },
+      "size": 934466560
+    },
+    {
+      "index": 10,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-e2aa361b4bcb13568c742c9598b9012950cf750a47989454a5dcfd9802e70e96/overlaybd.commit",
+        "digest": "sha256:e2aa361b4bcb13568c742c9598b9012950cf750a47989454a5dcfd9802e70e96",
+        "size": 69522432
+      },
+      "size": 69522432
+    },
+    {
+      "index": 11,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-3dcb39acedaca178a1c58adef3d2b757084677bd739a1393882d27e629aeb26b/overlaybd.commit",
+        "digest": "sha256:3dcb39acedaca178a1c58adef3d2b757084677bd739a1393882d27e629aeb26b",
+        "size": 67425280
+      },
+      "size": 67425280
+    },
+    {
+      "index": 12,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-4409233ba7e0a45b5182d3d6cd0f79e8f83f8663daa6432608876779bedee4fe/overlaybd.commit",
+        "digest": "sha256:4409233ba7e0a45b5182d3d6cd0f79e8f83f8663daa6432608876779bedee4fe",
+        "size": 271504384
+      },
+      "size": 271504384
+    },
+    {
+      "index": 13,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-ccdf2b43bef118a40ad35630c83f84a56f68d08d6957f3939f0cf5b5da1218e8/overlaybd.commit",
+        "digest": "sha256:ccdf2b43bef118a40ad35630c83f84a56f68d08d6957f3939f0cf5b5da1218e8",
+        "size": 738120704
+      },
+      "size": 738120704
+    },
+    {
+      "index": 14,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-f98aea01c738a6fd26fad029db859cf15b6b3bffaee2caf68aa6acd49683241d/overlaybd.commit",
+        "digest": "sha256:f98aea01c738a6fd26fad029db859cf15b6b3bffaee2caf68aa6acd49683241d",
+        "size": 67818496
+      },
+      "size": 67818496
+    },
+    {
+      "index": 15,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-49a811f5f45403abadf9adfbe39ab63893ab6ab38d56921afc349d4f2e24ce86/overlaybd.commit",
+        "digest": "sha256:49a811f5f45403abadf9adfbe39ab63893ab6ab38d56921afc349d4f2e24ce86",
+        "size": 67818496
+      },
+      "size": 67818496
+    },
+    {
+      "index": 16,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-6822268b9eb0dee1b6602de0b6ae6d4e261d4f7c170be5bcff93788505bcc961/overlaybd.commit",
+        "digest": "sha256:6822268b9eb0dee1b6602de0b6ae6d4e261d4f7c170be5bcff93788505bcc961",
+        "size": 67556352
+      },
+      "size": 67556352
+    },
+    {
+      "index": 17,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-c5f820e8afe1a6ca4e8b48e0f9273816715bb139021eace2f73999bb552b5530/overlaybd.commit",
+        "digest": "sha256:c5f820e8afe1a6ca4e8b48e0f9273816715bb139021eace2f73999bb552b5530",
+        "size": 101766144
+      },
+      "size": 101766144
+    },
+    {
+      "index": 18,
+      "reference": {
+        "file": "../../../image-cache/commits/sha256-51837fa7934cf000da18c91fab488b8bccdedf72879499a34cddbb38c9767421/overlaybd.commit",
+        "digest": "sha256:51837fa7934cf000da18c91fab488b8bccdedf72879499a34cddbb38c9767421",
+        "size": 67949568
+      },
+      "size": 67949568
+    }
+  ],
+  "proposed_control": {
+    "sandboxes_per_group": 2,
+    "services_per_group": 2,
+    "actions_per_guest": 11,
+    "actions_per_pair": 44,
+    "shared_unique_files": 19,
+    "private_unique_files": 38,
+    "single_set_payload_bytes": 5565854720,
+    "private_sets_payload_bytes": 11131709440,
+    "single_set_page_capacity_bytes": 5565911040,
+    "capacity_difference_if_both_fully_resident_bytes": 5565911040,
+    "caveat": "Capacity illustration only, not an observed private-copy result.",
+    "concurrent_volume_capacity_bytes": 34359738368,
+    "minimum_available_bytes_exclusive": 62277025792,
+    "outcome": "Direct private-minus-shared target residency, before guests and after equal prefixes; keep preparation and runtime changes separate."
+  }
+}

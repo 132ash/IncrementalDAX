@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "task_id": "build-cython-ext",
+  "group": "B2",
+  "tier": 1,
+  "category": "env-build",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "Python",
+    "Cython",
+    "C"
+  ],
+  "image": {
+    "reference": "localhost:15000/pilot/build-cython-ext@sha256:7c1175dcfed55863ed5c7ff3ab240c598bad3b3db47110909a0f9029da62a725",
+    "digest": "sha256:7c1175dcfed55863ed5c7ff3ab240c598bad3b3db47110909a0f9029da62a725",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 16,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "mcts_chain",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": "evaluation/workloads/tasks/build-cython-ext/manifest.json",
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "441c807dbec2ee32e1da572e24e58d52a4eb7afa",
+  "compatibility": {
+    "asb": {
+      "kind": "external-trace",
+      "config": "configs/external-cython-light.json"
+    },
+    "asb_setup_checkpoint_step": 0,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "same_path_fanout",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "74706964033edc01a5513d331e4dc122e39f8297ecd668815b344eb55a1caf57",
+    "historical_image": {
+      "reference": "docker.io/alexgshaw/build-cython-ext@sha256:3612a38fadb89a96f74a1a951fb0b0af734198fd160571eeaba6401593234594",
+      "digest": "sha256:3612a38fadb89a96f74a1a951fb0b0af734198fd160571eeaba6401593234594",
+      "digest_type": "manifest"
+    }
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [
+      "test ! -d /app/pyknotid && test \"$(git -C /opt/offline-cache/pyknotid.git rev-parse refs/tags/0.5.3)\" = 441c807dbec2ee32e1da572e24e58d52a4eb7afa && test -d /opt/offline-cache/wheels"
+    ],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "prompt_sha256": "7e52874e45f88505bd21540229719de6639a401477557d814489981d472f0e34",
+    "env": {
+      "PIP_NO_INDEX": "1",
+      "PIP_FIND_LINKS": "/opt/offline-cache/wheels",
+      "GIT_CONFIG_COUNT": "1",
+      "GIT_CONFIG_KEY_0": "url.file:///opt/offline-cache/pyknotid.git.insteadOf",
+      "GIT_CONFIG_VALUE_0": "https://github.com/SPOCKnots/pyknotid.git"
+    }
+  }
+}

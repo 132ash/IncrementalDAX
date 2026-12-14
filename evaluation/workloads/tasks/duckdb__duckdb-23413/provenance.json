@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "task_id": "duckdb__duckdb-23413",
+  "trajectories": [
+    {
+      "rollout_id": "public-1d9f411a6acf98d7",
+      "split": "public_multi",
+      "source_kind": "public_github_repo",
+      "repo_id": "SWE-bench-Live/RepoLaunch-trajectory-archive",
+      "revision": "f02d57e354ee2b971dd78ebf36d43c6e5498ec7e",
+      "source_path": "adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/setup.log",
+      "source_url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/setup.log",
+      "model_name": "unreported",
+      "sampling_params": {},
+      "raw_sha256": "09778e443a2ae698504fb4e6187debe75a617fec1bd7150652a64025e4463acc",
+      "normalized_sha256": "8d6ef5627d41d9b25c1d86918c156c2b57ef47c2222b1f499e65966d0e8d7fdd",
+      "sequence_sha256": "16161a3f555d3540c71b717ceae803745edb31b72f7bb8ad0318d8615fa47976",
+      "step_count": 8,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:30:29+00:00",
+      "normalized_path": "trajectories/normalized/public-1d9f411a6acf98d7.jsonl",
+      "parser": "repolaunch_v1",
+      "raw_cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/adjacent_commit_run_examples/cpp/playground/duckdb__duckdb-23413/setup.log",
+      "source_files": [],
+      "notes": [
+        "setup.log does not identify the model; repeated identical commands inside one AI message are not separate executions."
+      ]
+    }
+  ],
+  "fetch_attempts": [
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a",
+      "status": "no_exact_match",
+      "message": "No provenance for this exact task in the pinned archive.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:23+00:00"
+    },
+    {
+      "repo_id": "SWE-bench-Live/RepoLaunch-trajectory-archive",
+      "revision": "f02d57e354ee2b971dd78ebf36d43c6e5498ec7e",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 1,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:38:37+00:00"
+    }
+  ]
+}

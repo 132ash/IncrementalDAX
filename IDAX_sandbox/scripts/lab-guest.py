@@ -48,15 +48,26 @@ def setup_service(mode='idax',launch=True):
         REGCTL_CONFIG=str(ROOT/'runtime/regctl.json'),API_ADDR='127.0.0.1:18080',AENV_API_KEY=secrets.token_urlsafe(32))
     # Use the matching loader as well as libc for host-built ELF binaries.
     for name in ('server','aenv','uvm-ublk-daemon','idax-native'):
-        path=ROOT/'build/cargo/release'/name;path.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(Path('/host/build/cargo/release')/name,path)
+        path=ROOT/'build/integrated/cargo/release'/name;path.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(Path('/host/build/integrated/cargo/release')/name,path)
     shutil.copytree('/host/config',ROOT/'config')
-    # The server installs our explicit tools version from build/tools.ext4.
-    for name in ('regctl','overlaybd'):
-        run('cp','-r','--sparse=always',f'/host/build/assets/{name}',str(ROOT/'build/assets')) if (ROOT/'build/assets').exists() else None
-    (ROOT/'build/assets').mkdir(exist_ok=True)
-    for name in ('regctl','overlaybd'):
-        if not (ROOT/'build/assets'/name).exists():run('cp','-r',f'/host/build/assets/{name}',str(ROOT/'build/assets'))
+    build = ROOT / 'build/integrated'
+    source = Path('/host/build/integrated')
+    (build / 'assets').mkdir(exist_ok=True)
+    for name in ('regctl', 'overlaybd'):
+        run('cp', '-r', '--sparse=always', source / 'assets' / name, build / 'assets')
+    # The host already verified the source build. Copying into the lab changes
+    # local filesystem identities, while the portable build ID stays unchanged.
+    rollout = ROOT.parent / 'evaluation/rollout'
+    rollout.mkdir(parents=True)
+    shutil.copy2(package / 'backends.py', rollout / 'backends.py')
+    sys.path.insert(0, str(ROOT.parent))
+    from IDAX_sandbox.scripts.build_manifest import artifacts, build_identity
+    manifest = json.loads((source / 'build-manifest.json').read_text())
+    manifest['artifacts'] = artifacts(build, 'integrated')
+    if build_identity(manifest) != manifest['build_id']:
+        raise RuntimeError('Copied lab artifacts differ from host build')
+    (build / 'build-manifest.json').write_text(json.dumps(manifest))
     (ROOT/'runtime/aenv').mkdir(parents=True)
     run('cp','-r','--sparse=always',str(package/'image-cache'),str(ROOT/'runtime/aenv'))
     for path in (ROOT/'runtime/aenv/image-cache').rglob('*.json'):
@@ -69,7 +80,7 @@ def setup_service(mode='idax',launch=True):
     threading.Thread(target=proxy.serve_forever,daemon=True).start()
     if not launch:return None,proxy,None
     log=open(ROOT/'results/server.log','wb')
-    server=subprocess.Popen([str(ROOT/'build/cargo/release/server'),'--config',str(ROOT/f'runtime/{mode}.toml')],stdout=log,stderr=subprocess.STDOUT)
+    server=subprocess.Popen([str(ROOT/'build/integrated/cargo/release/server'),'--config',str(ROOT/f'runtime/{mode}.toml')],stdout=log,stderr=subprocess.STDOUT)
     deadline=time.monotonic()+30
     while True:
         if server.poll() is not None:raise RuntimeError('AgentENV exited; see server.log')
@@ -90,8 +101,8 @@ def main():
     ROOT.mkdir(parents=True)
     for name in ('scripts', 'tests'):
         shutil.copytree(Path('/host') / name, ROOT / name)
-    for name in ('build/kernel/vmlinux', 'build/tools.ext4', 'build/smoke-root.ext4',
-                 'build/firecracker-target/x86_64-unknown-linux-musl/release/firecracker'):
+    for name in ('build/integrated/kernel/vmlinux', 'build/integrated/tools.ext4', 'build/integrated/smoke-root.ext4',
+                 'build/integrated/firecracker-target/x86_64-unknown-linux-musl/release/firecracker'):
         target = ROOT / name
         target.parent.mkdir(parents=True, exist_ok=True)
         run('cp', '--sparse=always', str(Path('/host') / name), str(target))

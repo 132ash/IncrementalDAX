@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "task_id": "hf-model-inference",
+  "rules": {
+    "kind": "hf-inference",
+    "exit_code": 0,
+    "weights_bytes": 267832558,
+    "predictions": [
+      "POSITIVE",
+      "NEGATIVE"
+    ]
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/hf-model-inference.json",
+  "source_sha256": "5f77d72832d2bfda6fd9bf112abc43ead6915013f6e3e4fb7c71e7659a0b487f",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 900,
+    "kind": "terminal-tests",
+    "scope": "Pinned Terminal-Bench 2.1 model, service, six sentiment and HTTP error checks. Offline source files are preinstalled.",
+    "runner": "verify.py",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/hf-model-inference/tests/test_outputs.py"
+    ]
+  }
+}

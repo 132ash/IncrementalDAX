@@ -14,7 +14,7 @@ CREDS = tomllib.loads((ROOT / "runtime/cli/aenv/credentials").read_text())
 
 
 def cli(*args):
-    p = subprocess.run([str(ROOT / "build/cargo/release/aenv"), *args],
+    p = subprocess.run([str(ROOT / "build/integrated/cargo/release/aenv"), *args],
                        env=ENV, capture_output=True, text=True, timeout=180)
     if p.returncode:
         raise RuntimeError(p.stderr.strip())

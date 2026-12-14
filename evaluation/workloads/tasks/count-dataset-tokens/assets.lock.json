@@ -1,0 +1,132 @@
+{
+  "schema_version": "1.0",
+  "task_id": "count-dataset-tokens",
+  "assets": [
+    {
+      "kind": "asb_upstream_provenance",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/count-dataset-tokens/provenance.json",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/experiments/container-screening/workloads/count-dataset-tokens/provenance.json",
+      "sha256": "6d4f4fd01ecc7358ea19601dd8816d0358ecc5ca621c6bea85448e519159caeb"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/oci-origin.json",
+      "sha256": "9ac5cd830185485fd9e6a31182168489995537712e75662be970b512ce1e8cea",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/oci-origin.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/replay-inputs.json",
+      "sha256": "49c81742ec349c1b2b6f359c26c6e1bb22581dc27f182030130425bc8d2f98e6",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/replay-inputs.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/run.json",
+      "sha256": "eee3079624617beafdfa6941b86a344893686976f3781348660b57c222df83e8",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/run.json"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/steps.csv",
+      "sha256": "d93b1281978ade79d1231e2f8d5f3a8b50bf411055dce964520899990661fade",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/steps.csv"
+    },
+    {
+      "kind": "asb_recorded_input",
+      "cache_key": "github/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/validation.json",
+      "sha256": "dfac6caddc2584fdcd3826fe868d1c5851e7bbc0387ea37cc65a9a7f6f19ec95",
+      "url": "https://raw.githubusercontent.com/RyanShen30/AgentSandboxWorkloadResults/cbe767b2aa23ceb59875b1cb0a7a6141c749312a/results/agentenv/count-dataset-tokens/runs/count-dataset-tokens-20261025T060205Z-976683/validation.json"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/environment/Dockerfile",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/environment/Dockerfile",
+      "sha256": "972a00802b1b51e9b833a9f12d62e609db16748a1b4161246eeb21bece3f7e54"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/instruction.md",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/instruction.md",
+      "sha256": "baa843c8da9804d68ced71b2e4dea91afb19dd33de2c867b4a15542563a888f9"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/task.toml",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/task.toml",
+      "sha256": "8220a1b8e6e08ecb95556920de358b6aa74b112d8a79625db6915f6b316ccd18"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/tests/test.sh",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/tests/test.sh",
+      "sha256": "4770437ea96c3cc84684b4f99d55fb148fcac09f9ea1e8ef49de487716e6c334"
+    },
+    {
+      "kind": "official_task_definition",
+      "cache_key": "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/tests/test_outputs.py",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/count-dataset-tokens/tests/test_outputs.py",
+      "sha256": "5c11065dc97e9266c960548165f15797a8c99c72026173a65ebef0cc924a2212"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/count-dataset-tokens/agent/omp-count-dataset-tokens-1787142937616519096/omp.jsonl",
+      "url": "https://huggingface.co/datasets/Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces/resolve/dbf15f8e97ec7510c55f97fd66748888b2a27ad5/xhigh/traces/count-dataset-tokens/agent/omp-count-dataset-tokens-1787142937616519096/omp.jsonl",
+      "sha256": "269440a88c365173b72e2fa75d699119df9cbe86549f4d8aa1097977668b4689"
+    },
+    {
+      "kind": "raw_trajectory",
+      "cache_key": "hf/yoonholee/terminalbench-trajectories/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "url": "https://huggingface.co/datasets/yoonholee/terminalbench-trajectories/resolve/04e8940f5b6736a7ce8d22224fe2f2af74163ed2/data/train-00000-of-00002.parquet",
+      "sha256": "e95bc8dc9f3e1b2f3c6c383d0a060064205d87e93e9ac9541847d1c511effdfa"
+    },
+    {
+      "kind": "dataset_input",
+      "cache_key": "hf/ryanmarten/OpenThoughts-1k-sample/a82400884621626d41bef89b7604f8054e7e00e0/metadata/train-00000-of-00001.parquet",
+      "url": "https://huggingface.co/datasets/ryanmarten/OpenThoughts-1k-sample/resolve/a82400884621626d41bef89b7604f8054e7e00e0/metadata/train-00000-of-00001.parquet",
+      "sha256": "235faa2830b56e8e8bc863c72cdefe1cc2a6a402129ec9a623360f95a7215323",
+      "bytes": 13308003
+    },
+    {
+      "kind": "dataset_input",
+      "cache_key": "models/Qwen/Qwen2.5-1.5B-Instruct/989aa7980e4cf806f80c7fef2b1adb7bc71aa306/tokenizer.json",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/resolve/989aa7980e4cf806f80c7fef2b1adb7bc71aa306/tokenizer.json",
+      "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+      "bytes": 7031645
+    },
+    {
+      "kind": "dataset_input",
+      "cache_key": "hf/ryanmarten/OpenThoughts-1k-sample/a82400884621626d41bef89b7604f8054e7e00e0/README.md",
+      "url": "https://huggingface.co/datasets/ryanmarten/OpenThoughts-1k-sample/resolve/a82400884621626d41bef89b7604f8054e7e00e0/README.md",
+      "sha256": "25cb039e1b2c5624f27b3ea52c8c1320747fe4434fc4d732ee2bd72447ca3572",
+      "bytes": 8483
+    },
+    {
+      "kind": "verification_wheel",
+      "url": "https://files.pythonhosted.org/packages/1b/8b/5362443737a5307a7b67c1017c42cd104213189b4970bf607e05faf9c525/pyarrow-22.0.0-cp313-cp313-manylinux_2_28_x86_64.whl",
+      "cache_key": "wheels/pyarrow-22.0.0-cp313-cp313-manylinux_2_28_x86_64.whl",
+      "sha256": "e0a15757fccb38c410947df156f9749ae4a3c89b2393741a50521f39a8cf202a",
+      "bytes": 47724601
+    },
+    {
+      "kind": "verification_wheel",
+      "url": "https://files.pythonhosted.org/packages/f2/90/273b6c7ec78af547694eddeea9e05de771278bd20476525ab930cecaf7d8/tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "cache_key": "wheels/tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "51b7eabb104f46c1c50b486520555715457ae833d5aee9ff6ae853d1130506ff",
+      "bytes": 3115426
+    }
+  ],
+  "local_source_files": [
+    {
+      "path": "evaluation/AgentSandboxBench/configs/external-count-dataset-tokens-measured.json",
+      "sha256": "0703604be7b8de032ff1ae60d292248a1659988f5e89fa750bc959bb08b0fd03"
+    }
+  ],
+  "required_offline_assets": [],
+  "image": {
+    "reference": "docker.io/alexgshaw/count-dataset-tokens@sha256:9c513c4ba342bd95be501f6f5eadd4806a2b18749c87c251615825100130232d",
+    "digest": "sha256:9c513c4ba342bd95be501f6f5eadd4806a2b18749c87c251615825100130232d",
+    "digest_type": "manifest"
+  },
+  "unresolved_offline_assets": []
+}

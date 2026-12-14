@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sampling_profile.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "mode": {
+      "enum": [
+        "independent",
+        "continuation",
+        "beam_mcts"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "thinking": {
+      "enum": [
+        "enabled",
+        "disabled"
+      ]
+    },
+    "reasoning_effort": {
+      "enum": [
+        "low",
+        "high",
+        "max",
+        null
+      ]
+    },
+    "temperature": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2
+    },
+    "temperature_schedule": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 2
+      }
+    },
+    "num_rollouts": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_steps": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_tool_output_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_completion_tokens": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fanout_k": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "depth_d": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "beam_width_b": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "steps_per_expand": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "step_timeout_sec": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "api_timeout_sec": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "api_base": {
+      "type": "string",
+      "format": "uri"
+    },
+    "max_retries": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "checkpoint_trigger": {
+      "enum": [
+        "hotpath_ready",
+        "step_points",
+        "stage_boundary"
+      ]
+    },
+    "fork_steps": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "uniqueItems": true
+    },
+    "backtrack_prob": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "allow_container_network": {
+      "type": "boolean"
+    },
+    "asset_mounts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "off_peak_only": {
+      "type": "boolean"
+    },
+    "max_total_tokens": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "max_cost_usd": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "pricing_per_million": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cache_hit": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cache_miss": {
+          "type": "number",
+          "minimum": 0
+        },
+        "output": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "cache_hit",
+        "cache_miss",
+        "output"
+      ]
+    },
+    "off_peak_dates": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
+    },
+    "checkpoint_probe_cmd": {
+      "type": "string"
+    },
+    "presence_penalty": {
+      "type": "number",
+      "minimum": -2,
+      "maximum": 2
+    },
+    "frequency_penalty": {
+      "type": "number",
+      "minimum": -2,
+      "maximum": 2
+    }
+  },
+  "required": []
+}

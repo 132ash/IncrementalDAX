@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "task_id": "caffe-cifar-10",
+  "group": "C",
+  "tier": 1,
+  "category": "ml-runtime",
+  "benchmark": "Terminal-Bench 2.1",
+  "language": [
+    "C++",
+    "Python",
+    "Shell"
+  ],
+  "image": {
+    "reference": "docker.io/alexgshaw/caffe-cifar-10@sha256:929a6d631b592c82e0d0f5d4a65cf03c946dc554cfc9bb09916e82076e7d3215",
+    "digest": "sha256:929a6d631b592c82e0d0f5d4a65cf03c946dc554cfc9bb09916e82076e7d3215",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 8192,
+    "vcpus": 4,
+    "disk_gib_hint": 10,
+    "basis": "pinned official task.toml [environment]"
+  },
+  "incremental_layer_profile": [],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "public_multi_complete",
+  "real_trajectory_count": 16,
+  "legacy_trajectory_count": 0,
+  "recommended_primary_rollout": "bpo_tree",
+  "eligible_rollouts": [
+    "bpo_tree",
+    "grpo_cold",
+    "mcts_chain",
+    "tvcache_trie"
+  ],
+  "asb_config_ref": null,
+  "legacy_moti_ref": null,
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": null,
+  "compatibility": {
+    "asb": null,
+    "asb_setup_checkpoint_step": null,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers."
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/app",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [
+      "pytest-runtime.tar"
+    ],
+    "prompt_sha256": "46907b0ee048f74269c29a15e0e086546b2b1220149597017da8b5ccc05a0cea"
+  }
+}

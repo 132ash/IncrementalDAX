@@ -1,6 +1,6 @@
 # 实验脚本
 
-每个实验包含 `workloads/`（固定任务输入）和 `systems/{agentenv,trenvx}/`（系统适配）；`lib/` 提供 host cgroup、VMM PSS 和内存映射采集器。部署要求见 [docs/deployment](../../docs/moti/deployment/README.md)。所有命令从仓库根目录执行。
+每个实验包含 `workloads/`（固定任务输入）和 `systems/{agentenv,trenvx}/`（系统适配）；`lib/` 提供 host cgroup、VMM PSS 和内存映射采集器。部署要求见 [docs/deployment](../../moti/experiments/environment.md)。所有命令从仓库根目录执行。
 
 ## 可用实验
 
@@ -25,7 +25,7 @@ bash moti/experiments/run.sh trenvx prettier-6604
 python3 moti/experiments/exp2-multi-rounds/compare.py
 ```
 
-Exp3 必须同时选择任务镜像、模板和结果目录，完整命令见[多分支测试流程](../../docs/moti/deployment/experiments.md)。首次运行 TrEnv-X 执行 `setup`；已有同名模板时脚本拒绝覆盖。只有有意重建时才使用 `REBUILD_TEMPLATE=1`。
+Exp3 必须同时选择任务镜像、模板和结果目录，完整命令见[多分支测试流程](../../moti/experiments/environment.md)。首次运行 TrEnv-X 执行 `setup`；已有同名模板时脚本拒绝覆盖。只有有意重建时才使用 `REBUILD_TEMPLATE=1`。
 
 ## 入口与目录解析
 
@@ -43,4 +43,4 @@ cgroup、guest 路径和已创建模板的名称继续与本地运行环境对�
 - Exp1/2 的动作位于 `actions/*.sh`；manifest 固定顺序和哈希。Exp3 用 `rollouts.json` 表示轨迹图，用 `segments/*/actions.tsv` 保存实际命令，`plan.py` 只验证冻结输入。
 - 输出使用独立 `raw/<run-id>/`；`RUN_ID` 可显式指定，已有目录会被拒绝覆盖。Exp3 按 `<task>/<system>/<scenario>` 归档。
 - 工具时间只覆盖动作本身；生命周期时间单独记录。guest `Cached`、host cgroup `file`、VMM PSS 和 DAX 映射容量含义不同，不得混加。
-- 分析器会重写所属结果目录的 `summary.md`、图表或派生表；raw 保持逐次归档。当前 checkout 未包含被 Git 忽略的 raw，重建已有报告前需从实验机补齐。验收标准见[部署与测试](../../docs/moti/deployment/experiments.md)。
+- 分析器会重写所属结果目录的 `summary.md`、图表或派生表；raw 保持逐次归档。当前 checkout 未包含被 Git 忽略的 raw，重建已有报告前需从实验机补齐。验收标准见[部署与测试](../../moti/experiments/environment.md)。

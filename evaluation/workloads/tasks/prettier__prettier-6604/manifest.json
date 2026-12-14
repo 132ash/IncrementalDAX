@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "task_id": "prettier__prettier-6604",
+  "group": "A",
+  "tier": 1,
+  "category": "swe",
+  "benchmark": "SWE-PolyBench",
+  "language": [
+    "JavaScript",
+    "TypeScript"
+  ],
+  "image": {
+    "reference": "ghcr.io/timesler/swe-polybench.eval.x86_64.prettier__prettier-6604@sha256:8159d38fcbd6d5f09402d93d3e15cf2a891058ddd835a224f1d6b3357a87cc94",
+    "digest": "sha256:8159d38fcbd6d5f09402d93d3e15cf2a891058ddd835a224f1d6b3357a87cc94",
+    "digest_type": "manifest"
+  },
+  "resources": {
+    "memory_mib": 4096,
+    "vcpus": 2,
+    "disk_gib_hint": 32,
+    "basis": "ASB memory budget; vcpus=2 replay convention; disk is a planning hint"
+  },
+  "incremental_layer_profile": [
+    "/testbed"
+  ],
+  "setup_checkpoint_step": null,
+  "setup_status": "not_applicable",
+  "multi_trajectory_status": "fetch_pending_network",
+  "real_trajectory_count": 0,
+  "legacy_trajectory_count": 7,
+  "recommended_primary_rollout": null,
+  "eligible_rollouts": [],
+  "asb_config_ref": "evaluation/workloads/tasks/prettier__prettier-6604/manifest.json",
+  "legacy_moti_ref": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork",
+  "metadata_refs": [
+    "docs/evaluation/workloads.md"
+  ],
+  "base_commit": "affa24ce764bd14ac087abeef0603012f5c635d6",
+  "compatibility": {
+    "asb": {
+      "kind": "swe-trace",
+      "config": "configs/prettier6604-backbone.json",
+      "recorded_source_image": "mixfs/prettier-6604:exp2"
+    },
+    "asb_setup_checkpoint_step": 2,
+    "note": "ASB checkpoint numbers describe its adapter stages, not public transcript step numbers.",
+    "branch_type": "divergent_sampled",
+    "historical_revision": "9e5193ca4c39fd0770009667316e9252444f7c5d",
+    "historical_sha256": "5a13c071af4062b5ee359e13f278bacac09932154c1a3a2547f7c4c0f6626a2d"
+  },
+  "execution": {
+    "architecture": "linux/amd64",
+    "network": "offline",
+    "cwd": "/testbed",
+    "bootstrap": [],
+    "prompt_ref": "prompt.json",
+    "uploads": [],
+    "requires": [],
+    "prompt_sha256": "aa3e26392d2902cb9646637d2aa8ab5dc9e528d3a273411cf7b486674775e5c7"
+  }
+}

@@ -1,0 +1,1247 @@
+{
+  "schema_version": "1.0",
+  "task_id": "sphinx-doc__sphinx-7590",
+  "trajectories": [
+    {
+      "rollout_id": "legacy-exp3-backbone",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "backbone"
+      },
+      "raw_sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a",
+      "normalized_sha256": "eae5dc958e7ceee2c6dd36478ded8b1baedba9d69da21d51ba70c1d64ca7fc7c",
+      "sequence_sha256": "2b459a99289de007ea61caf0fa0d45d7c1818ac247761c665774e4445ef16dcf",
+      "step_count": 35,
+      "upstream_passed": null,
+      "fetched_at": "20260919T034025Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-backbone.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "258a348ceb5b234def716a184193e2395f3f3f42f18cd9dcef2f89fad65a2579"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "20a5ea61246eb12dc97aa631d41512e8a157fb30ba7d579203891286fe1ac60b"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "c564926e3f84ee511b5b5b20c65eb5f0fb41d450bd56b75b83b0670120eb1a62"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "9d47f106572804d5eab92a5e4c9d78155a84a334520374cf2df523e4c2a722e2"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "5b897438f9bee7899a5f1199ca86a3d4d9f79562a7f37c4cfb15eb27e8165116"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "815a7e245ffce5130c697e0a6c6d826413a679127ec4b08d489893205fd08a33"
+        },
+        {
+          "path": "segments/early_1_finish/actions.tsv",
+          "sha256": "c710f4b34d9e8895236f2d3c220697721cdab52b78be84bb1c3cffa84b76b961"
+        },
+        {
+          "path": "segments/early_1_inspect/actions.tsv",
+          "sha256": "178cdda613540bb454b5bd504fc0f46675a109cca3b6255c5247d69d91fb210a"
+        },
+        {
+          "path": "segments/early_2_finish/actions.tsv",
+          "sha256": "0141e5a45702880313c2afc5e71530cd38aa0fd47bde8c2276e4846b62b90f94"
+        },
+        {
+          "path": "segments/early_2_inspect/actions.tsv",
+          "sha256": "c3b3921b4cca57988a15dfad19ea4f9e18cba9b832d654298f54c286f026756d"
+        },
+        {
+          "path": "segments/early_3_finish/actions.tsv",
+          "sha256": "6ccd74b35a107f8fe0f954af3e32af4e6e59de0e5b5f93a711dfd3d750083b22"
+        },
+        {
+          "path": "segments/early_3_inspect/actions.tsv",
+          "sha256": "9e5f4619c607ed864641aa86acbe60abd29ca41f98bf592fbeca99773559706c"
+        },
+        {
+          "path": "segments/late_1_finish/actions.tsv",
+          "sha256": "778bf4047a9c0243f0e713b29bce8cf51da3e7d2d319ec3bcdf255cd23f71a29"
+        },
+        {
+          "path": "segments/late_1_inspect/actions.tsv",
+          "sha256": "c29ba13d103a0efa57168ea2a334e1ce89474b6cfc791ba8aa22af457363fe7d"
+        },
+        {
+          "path": "segments/late_2_finish/actions.tsv",
+          "sha256": "80c4816d105c840023abb428fd6b545bafd3a0518be72f6d2ed47e393553860a"
+        },
+        {
+          "path": "segments/late_2_inspect/actions.tsv",
+          "sha256": "61237dbb90bee309f36fc585fb7fb6732de2310a38a43fad1ec027c3938a8c8d"
+        },
+        {
+          "path": "segments/late_3_finish/actions.tsv",
+          "sha256": "52aa61ac38c3e159d8339224f3c340bc7c522b00a3fdd3c7f08b0076797bd742"
+        },
+        {
+          "path": "segments/late_3_inspect/actions.tsv",
+          "sha256": "e37221ed3fd604f5fca4929671ce731005fb73b48cfdef3fb35e260b0da3aebc"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "6a41e01621cf6f7d07bf587dcd991e5bb7b003276624020105135fedc5eb8fb9"
+        },
+        {
+          "path": "segments/trace_cpp_parser/actions.tsv",
+          "sha256": "930a4f2afbe03451920b33fcad9bdeef47fa9e011f721fde9b9631e63c7834e9"
+        },
+        {
+          "path": "task.json",
+          "sha256": "f421f73f269cbe4e8c2678d857c8fbf55029106061967d85ca7d9ba383dfd75b"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-early_1",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "early_1"
+      },
+      "raw_sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a",
+      "normalized_sha256": "ce0e92500a3a769871afe7e5d79c963aa484ad1a13b78f7e2560d8f288d8d13f",
+      "sequence_sha256": "e80e5f037aa31b619aa4e1d619ab400fbdc043a66fcf875b2f5ffd3a903af951",
+      "step_count": 25,
+      "upstream_passed": null,
+      "fetched_at": "20260919T034025Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-early_1.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "258a348ceb5b234def716a184193e2395f3f3f42f18cd9dcef2f89fad65a2579"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "20a5ea61246eb12dc97aa631d41512e8a157fb30ba7d579203891286fe1ac60b"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "c564926e3f84ee511b5b5b20c65eb5f0fb41d450bd56b75b83b0670120eb1a62"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "9d47f106572804d5eab92a5e4c9d78155a84a334520374cf2df523e4c2a722e2"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "5b897438f9bee7899a5f1199ca86a3d4d9f79562a7f37c4cfb15eb27e8165116"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "815a7e245ffce5130c697e0a6c6d826413a679127ec4b08d489893205fd08a33"
+        },
+        {
+          "path": "segments/early_1_finish/actions.tsv",
+          "sha256": "c710f4b34d9e8895236f2d3c220697721cdab52b78be84bb1c3cffa84b76b961"
+        },
+        {
+          "path": "segments/early_1_inspect/actions.tsv",
+          "sha256": "178cdda613540bb454b5bd504fc0f46675a109cca3b6255c5247d69d91fb210a"
+        },
+        {
+          "path": "segments/early_2_finish/actions.tsv",
+          "sha256": "0141e5a45702880313c2afc5e71530cd38aa0fd47bde8c2276e4846b62b90f94"
+        },
+        {
+          "path": "segments/early_2_inspect/actions.tsv",
+          "sha256": "c3b3921b4cca57988a15dfad19ea4f9e18cba9b832d654298f54c286f026756d"
+        },
+        {
+          "path": "segments/early_3_finish/actions.tsv",
+          "sha256": "6ccd74b35a107f8fe0f954af3e32af4e6e59de0e5b5f93a711dfd3d750083b22"
+        },
+        {
+          "path": "segments/early_3_inspect/actions.tsv",
+          "sha256": "9e5f4619c607ed864641aa86acbe60abd29ca41f98bf592fbeca99773559706c"
+        },
+        {
+          "path": "segments/late_1_finish/actions.tsv",
+          "sha256": "778bf4047a9c0243f0e713b29bce8cf51da3e7d2d319ec3bcdf255cd23f71a29"
+        },
+        {
+          "path": "segments/late_1_inspect/actions.tsv",
+          "sha256": "c29ba13d103a0efa57168ea2a334e1ce89474b6cfc791ba8aa22af457363fe7d"
+        },
+        {
+          "path": "segments/late_2_finish/actions.tsv",
+          "sha256": "80c4816d105c840023abb428fd6b545bafd3a0518be72f6d2ed47e393553860a"
+        },
+        {
+          "path": "segments/late_2_inspect/actions.tsv",
+          "sha256": "61237dbb90bee309f36fc585fb7fb6732de2310a38a43fad1ec027c3938a8c8d"
+        },
+        {
+          "path": "segments/late_3_finish/actions.tsv",
+          "sha256": "52aa61ac38c3e159d8339224f3c340bc7c522b00a3fdd3c7f08b0076797bd742"
+        },
+        {
+          "path": "segments/late_3_inspect/actions.tsv",
+          "sha256": "e37221ed3fd604f5fca4929671ce731005fb73b48cfdef3fb35e260b0da3aebc"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "6a41e01621cf6f7d07bf587dcd991e5bb7b003276624020105135fedc5eb8fb9"
+        },
+        {
+          "path": "segments/trace_cpp_parser/actions.tsv",
+          "sha256": "930a4f2afbe03451920b33fcad9bdeef47fa9e011f721fde9b9631e63c7834e9"
+        },
+        {
+          "path": "task.json",
+          "sha256": "f421f73f269cbe4e8c2678d857c8fbf55029106061967d85ca7d9ba383dfd75b"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-early_2",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "early_2"
+      },
+      "raw_sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a",
+      "normalized_sha256": "42c47c628adeb7a2bb110f0e6e2e19bcc998f2cec908fedcb8e909e3a3bdcf9d",
+      "sequence_sha256": "39bb91e475c79e026749db03193715791ede9a6a235bcd1c03b275c02fd1fd58",
+      "step_count": 25,
+      "upstream_passed": null,
+      "fetched_at": "20260919T034025Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-early_2.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "258a348ceb5b234def716a184193e2395f3f3f42f18cd9dcef2f89fad65a2579"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "20a5ea61246eb12dc97aa631d41512e8a157fb30ba7d579203891286fe1ac60b"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "c564926e3f84ee511b5b5b20c65eb5f0fb41d450bd56b75b83b0670120eb1a62"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "9d47f106572804d5eab92a5e4c9d78155a84a334520374cf2df523e4c2a722e2"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "5b897438f9bee7899a5f1199ca86a3d4d9f79562a7f37c4cfb15eb27e8165116"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "815a7e245ffce5130c697e0a6c6d826413a679127ec4b08d489893205fd08a33"
+        },
+        {
+          "path": "segments/early_1_finish/actions.tsv",
+          "sha256": "c710f4b34d9e8895236f2d3c220697721cdab52b78be84bb1c3cffa84b76b961"
+        },
+        {
+          "path": "segments/early_1_inspect/actions.tsv",
+          "sha256": "178cdda613540bb454b5bd504fc0f46675a109cca3b6255c5247d69d91fb210a"
+        },
+        {
+          "path": "segments/early_2_finish/actions.tsv",
+          "sha256": "0141e5a45702880313c2afc5e71530cd38aa0fd47bde8c2276e4846b62b90f94"
+        },
+        {
+          "path": "segments/early_2_inspect/actions.tsv",
+          "sha256": "c3b3921b4cca57988a15dfad19ea4f9e18cba9b832d654298f54c286f026756d"
+        },
+        {
+          "path": "segments/early_3_finish/actions.tsv",
+          "sha256": "6ccd74b35a107f8fe0f954af3e32af4e6e59de0e5b5f93a711dfd3d750083b22"
+        },
+        {
+          "path": "segments/early_3_inspect/actions.tsv",
+          "sha256": "9e5f4619c607ed864641aa86acbe60abd29ca41f98bf592fbeca99773559706c"
+        },
+        {
+          "path": "segments/late_1_finish/actions.tsv",
+          "sha256": "778bf4047a9c0243f0e713b29bce8cf51da3e7d2d319ec3bcdf255cd23f71a29"
+        },
+        {
+          "path": "segments/late_1_inspect/actions.tsv",
+          "sha256": "c29ba13d103a0efa57168ea2a334e1ce89474b6cfc791ba8aa22af457363fe7d"
+        },
+        {
+          "path": "segments/late_2_finish/actions.tsv",
+          "sha256": "80c4816d105c840023abb428fd6b545bafd3a0518be72f6d2ed47e393553860a"
+        },
+        {
+          "path": "segments/late_2_inspect/actions.tsv",
+          "sha256": "61237dbb90bee309f36fc585fb7fb6732de2310a38a43fad1ec027c3938a8c8d"
+        },
+        {
+          "path": "segments/late_3_finish/actions.tsv",
+          "sha256": "52aa61ac38c3e159d8339224f3c340bc7c522b00a3fdd3c7f08b0076797bd742"
+        },
+        {
+          "path": "segments/late_3_inspect/actions.tsv",
+          "sha256": "e37221ed3fd604f5fca4929671ce731005fb73b48cfdef3fb35e260b0da3aebc"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "6a41e01621cf6f7d07bf587dcd991e5bb7b003276624020105135fedc5eb8fb9"
+        },
+        {
+          "path": "segments/trace_cpp_parser/actions.tsv",
+          "sha256": "930a4f2afbe03451920b33fcad9bdeef47fa9e011f721fde9b9631e63c7834e9"
+        },
+        {
+          "path": "task.json",
+          "sha256": "f421f73f269cbe4e8c2678d857c8fbf55029106061967d85ca7d9ba383dfd75b"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-early_3",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "early_3"
+      },
+      "raw_sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a",
+      "normalized_sha256": "06d180029eb9a6de6af6229db2fab99f369209e87f3de70e5f70342ab3f35a33",
+      "sequence_sha256": "a110acd251f364c3c99a9bdcb68c6c31e015b2764093013080a7efa86131253f",
+      "step_count": 25,
+      "upstream_passed": null,
+      "fetched_at": "20260919T034025Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-early_3.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "258a348ceb5b234def716a184193e2395f3f3f42f18cd9dcef2f89fad65a2579"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "20a5ea61246eb12dc97aa631d41512e8a157fb30ba7d579203891286fe1ac60b"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "c564926e3f84ee511b5b5b20c65eb5f0fb41d450bd56b75b83b0670120eb1a62"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "9d47f106572804d5eab92a5e4c9d78155a84a334520374cf2df523e4c2a722e2"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "5b897438f9bee7899a5f1199ca86a3d4d9f79562a7f37c4cfb15eb27e8165116"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "815a7e245ffce5130c697e0a6c6d826413a679127ec4b08d489893205fd08a33"
+        },
+        {
+          "path": "segments/early_1_finish/actions.tsv",
+          "sha256": "c710f4b34d9e8895236f2d3c220697721cdab52b78be84bb1c3cffa84b76b961"
+        },
+        {
+          "path": "segments/early_1_inspect/actions.tsv",
+          "sha256": "178cdda613540bb454b5bd504fc0f46675a109cca3b6255c5247d69d91fb210a"
+        },
+        {
+          "path": "segments/early_2_finish/actions.tsv",
+          "sha256": "0141e5a45702880313c2afc5e71530cd38aa0fd47bde8c2276e4846b62b90f94"
+        },
+        {
+          "path": "segments/early_2_inspect/actions.tsv",
+          "sha256": "c3b3921b4cca57988a15dfad19ea4f9e18cba9b832d654298f54c286f026756d"
+        },
+        {
+          "path": "segments/early_3_finish/actions.tsv",
+          "sha256": "6ccd74b35a107f8fe0f954af3e32af4e6e59de0e5b5f93a711dfd3d750083b22"
+        },
+        {
+          "path": "segments/early_3_inspect/actions.tsv",
+          "sha256": "9e5f4619c607ed864641aa86acbe60abd29ca41f98bf592fbeca99773559706c"
+        },
+        {
+          "path": "segments/late_1_finish/actions.tsv",
+          "sha256": "778bf4047a9c0243f0e713b29bce8cf51da3e7d2d319ec3bcdf255cd23f71a29"
+        },
+        {
+          "path": "segments/late_1_inspect/actions.tsv",
+          "sha256": "c29ba13d103a0efa57168ea2a334e1ce89474b6cfc791ba8aa22af457363fe7d"
+        },
+        {
+          "path": "segments/late_2_finish/actions.tsv",
+          "sha256": "80c4816d105c840023abb428fd6b545bafd3a0518be72f6d2ed47e393553860a"
+        },
+        {
+          "path": "segments/late_2_inspect/actions.tsv",
+          "sha256": "61237dbb90bee309f36fc585fb7fb6732de2310a38a43fad1ec027c3938a8c8d"
+        },
+        {
+          "path": "segments/late_3_finish/actions.tsv",
+          "sha256": "52aa61ac38c3e159d8339224f3c340bc7c522b00a3fdd3c7f08b0076797bd742"
+        },
+        {
+          "path": "segments/late_3_inspect/actions.tsv",
+          "sha256": "e37221ed3fd604f5fca4929671ce731005fb73b48cfdef3fb35e260b0da3aebc"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "6a41e01621cf6f7d07bf587dcd991e5bb7b003276624020105135fedc5eb8fb9"
+        },
+        {
+          "path": "segments/trace_cpp_parser/actions.tsv",
+          "sha256": "930a4f2afbe03451920b33fcad9bdeef47fa9e011f721fde9b9631e63c7834e9"
+        },
+        {
+          "path": "task.json",
+          "sha256": "f421f73f269cbe4e8c2678d857c8fbf55029106061967d85ca7d9ba383dfd75b"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-late_1",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "late_1"
+      },
+      "raw_sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a",
+      "normalized_sha256": "f0f3f57da91d1ce41b6c44755040f9b7483e9d0560b3ca4d3be7a561a5d546be",
+      "sequence_sha256": "4d4acf7ba4f7d62bd1b9245b94984dcddae4bdb627285e669859d0e19ec28e4e",
+      "step_count": 40,
+      "upstream_passed": null,
+      "fetched_at": "20260919T034025Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-late_1.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "258a348ceb5b234def716a184193e2395f3f3f42f18cd9dcef2f89fad65a2579"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "20a5ea61246eb12dc97aa631d41512e8a157fb30ba7d579203891286fe1ac60b"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "c564926e3f84ee511b5b5b20c65eb5f0fb41d450bd56b75b83b0670120eb1a62"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "9d47f106572804d5eab92a5e4c9d78155a84a334520374cf2df523e4c2a722e2"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "5b897438f9bee7899a5f1199ca86a3d4d9f79562a7f37c4cfb15eb27e8165116"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "815a7e245ffce5130c697e0a6c6d826413a679127ec4b08d489893205fd08a33"
+        },
+        {
+          "path": "segments/early_1_finish/actions.tsv",
+          "sha256": "c710f4b34d9e8895236f2d3c220697721cdab52b78be84bb1c3cffa84b76b961"
+        },
+        {
+          "path": "segments/early_1_inspect/actions.tsv",
+          "sha256": "178cdda613540bb454b5bd504fc0f46675a109cca3b6255c5247d69d91fb210a"
+        },
+        {
+          "path": "segments/early_2_finish/actions.tsv",
+          "sha256": "0141e5a45702880313c2afc5e71530cd38aa0fd47bde8c2276e4846b62b90f94"
+        },
+        {
+          "path": "segments/early_2_inspect/actions.tsv",
+          "sha256": "c3b3921b4cca57988a15dfad19ea4f9e18cba9b832d654298f54c286f026756d"
+        },
+        {
+          "path": "segments/early_3_finish/actions.tsv",
+          "sha256": "6ccd74b35a107f8fe0f954af3e32af4e6e59de0e5b5f93a711dfd3d750083b22"
+        },
+        {
+          "path": "segments/early_3_inspect/actions.tsv",
+          "sha256": "9e5f4619c607ed864641aa86acbe60abd29ca41f98bf592fbeca99773559706c"
+        },
+        {
+          "path": "segments/late_1_finish/actions.tsv",
+          "sha256": "778bf4047a9c0243f0e713b29bce8cf51da3e7d2d319ec3bcdf255cd23f71a29"
+        },
+        {
+          "path": "segments/late_1_inspect/actions.tsv",
+          "sha256": "c29ba13d103a0efa57168ea2a334e1ce89474b6cfc791ba8aa22af457363fe7d"
+        },
+        {
+          "path": "segments/late_2_finish/actions.tsv",
+          "sha256": "80c4816d105c840023abb428fd6b545bafd3a0518be72f6d2ed47e393553860a"
+        },
+        {
+          "path": "segments/late_2_inspect/actions.tsv",
+          "sha256": "61237dbb90bee309f36fc585fb7fb6732de2310a38a43fad1ec027c3938a8c8d"
+        },
+        {
+          "path": "segments/late_3_finish/actions.tsv",
+          "sha256": "52aa61ac38c3e159d8339224f3c340bc7c522b00a3fdd3c7f08b0076797bd742"
+        },
+        {
+          "path": "segments/late_3_inspect/actions.tsv",
+          "sha256": "e37221ed3fd604f5fca4929671ce731005fb73b48cfdef3fb35e260b0da3aebc"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "6a41e01621cf6f7d07bf587dcd991e5bb7b003276624020105135fedc5eb8fb9"
+        },
+        {
+          "path": "segments/trace_cpp_parser/actions.tsv",
+          "sha256": "930a4f2afbe03451920b33fcad9bdeef47fa9e011f721fde9b9631e63c7834e9"
+        },
+        {
+          "path": "task.json",
+          "sha256": "f421f73f269cbe4e8c2678d857c8fbf55029106061967d85ca7d9ba383dfd75b"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-late_2",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "late_2"
+      },
+      "raw_sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a",
+      "normalized_sha256": "544b4b81953e379ab6ec6c5c390eae6091ab39183b7a8da6b5032a2fbc2087a2",
+      "sequence_sha256": "902dee8792d10e9ae06b75571c3576bb2bc0ce2b3b0dd8b254d75e23f176e518",
+      "step_count": 40,
+      "upstream_passed": null,
+      "fetched_at": "20260919T034025Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-late_2.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "258a348ceb5b234def716a184193e2395f3f3f42f18cd9dcef2f89fad65a2579"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "20a5ea61246eb12dc97aa631d41512e8a157fb30ba7d579203891286fe1ac60b"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "c564926e3f84ee511b5b5b20c65eb5f0fb41d450bd56b75b83b0670120eb1a62"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "9d47f106572804d5eab92a5e4c9d78155a84a334520374cf2df523e4c2a722e2"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "5b897438f9bee7899a5f1199ca86a3d4d9f79562a7f37c4cfb15eb27e8165116"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "815a7e245ffce5130c697e0a6c6d826413a679127ec4b08d489893205fd08a33"
+        },
+        {
+          "path": "segments/early_1_finish/actions.tsv",
+          "sha256": "c710f4b34d9e8895236f2d3c220697721cdab52b78be84bb1c3cffa84b76b961"
+        },
+        {
+          "path": "segments/early_1_inspect/actions.tsv",
+          "sha256": "178cdda613540bb454b5bd504fc0f46675a109cca3b6255c5247d69d91fb210a"
+        },
+        {
+          "path": "segments/early_2_finish/actions.tsv",
+          "sha256": "0141e5a45702880313c2afc5e71530cd38aa0fd47bde8c2276e4846b62b90f94"
+        },
+        {
+          "path": "segments/early_2_inspect/actions.tsv",
+          "sha256": "c3b3921b4cca57988a15dfad19ea4f9e18cba9b832d654298f54c286f026756d"
+        },
+        {
+          "path": "segments/early_3_finish/actions.tsv",
+          "sha256": "6ccd74b35a107f8fe0f954af3e32af4e6e59de0e5b5f93a711dfd3d750083b22"
+        },
+        {
+          "path": "segments/early_3_inspect/actions.tsv",
+          "sha256": "9e5f4619c607ed864641aa86acbe60abd29ca41f98bf592fbeca99773559706c"
+        },
+        {
+          "path": "segments/late_1_finish/actions.tsv",
+          "sha256": "778bf4047a9c0243f0e713b29bce8cf51da3e7d2d319ec3bcdf255cd23f71a29"
+        },
+        {
+          "path": "segments/late_1_inspect/actions.tsv",
+          "sha256": "c29ba13d103a0efa57168ea2a334e1ce89474b6cfc791ba8aa22af457363fe7d"
+        },
+        {
+          "path": "segments/late_2_finish/actions.tsv",
+          "sha256": "80c4816d105c840023abb428fd6b545bafd3a0518be72f6d2ed47e393553860a"
+        },
+        {
+          "path": "segments/late_2_inspect/actions.tsv",
+          "sha256": "61237dbb90bee309f36fc585fb7fb6732de2310a38a43fad1ec027c3938a8c8d"
+        },
+        {
+          "path": "segments/late_3_finish/actions.tsv",
+          "sha256": "52aa61ac38c3e159d8339224f3c340bc7c522b00a3fdd3c7f08b0076797bd742"
+        },
+        {
+          "path": "segments/late_3_inspect/actions.tsv",
+          "sha256": "e37221ed3fd604f5fca4929671ce731005fb73b48cfdef3fb35e260b0da3aebc"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "6a41e01621cf6f7d07bf587dcd991e5bb7b003276624020105135fedc5eb8fb9"
+        },
+        {
+          "path": "segments/trace_cpp_parser/actions.tsv",
+          "sha256": "930a4f2afbe03451920b33fcad9bdeef47fa9e011f721fde9b9631e63c7834e9"
+        },
+        {
+          "path": "task.json",
+          "sha256": "f421f73f269cbe4e8c2678d857c8fbf55029106061967d85ca7d9ba383dfd75b"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-late_3",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "late_3"
+      },
+      "raw_sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a",
+      "normalized_sha256": "81271fd1225dcac831097b857a26482b732441491085f63be31629da25e53d1b",
+      "sequence_sha256": "666473bdd03598a033aec05255b3ca02ce37e030506f93e90e4a0d288c7efef5",
+      "step_count": 40,
+      "upstream_passed": null,
+      "fetched_at": "20260919T034025Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-late_3.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "258a348ceb5b234def716a184193e2395f3f3f42f18cd9dcef2f89fad65a2579"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "0f866f4a49864c7dd0a3201c179134c856f332c955f3d1f03854ff37e2b6967a"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "20a5ea61246eb12dc97aa631d41512e8a157fb30ba7d579203891286fe1ac60b"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "c564926e3f84ee511b5b5b20c65eb5f0fb41d450bd56b75b83b0670120eb1a62"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "9d47f106572804d5eab92a5e4c9d78155a84a334520374cf2df523e4c2a722e2"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "5b897438f9bee7899a5f1199ca86a3d4d9f79562a7f37c4cfb15eb27e8165116"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "815a7e245ffce5130c697e0a6c6d826413a679127ec4b08d489893205fd08a33"
+        },
+        {
+          "path": "segments/early_1_finish/actions.tsv",
+          "sha256": "c710f4b34d9e8895236f2d3c220697721cdab52b78be84bb1c3cffa84b76b961"
+        },
+        {
+          "path": "segments/early_1_inspect/actions.tsv",
+          "sha256": "178cdda613540bb454b5bd504fc0f46675a109cca3b6255c5247d69d91fb210a"
+        },
+        {
+          "path": "segments/early_2_finish/actions.tsv",
+          "sha256": "0141e5a45702880313c2afc5e71530cd38aa0fd47bde8c2276e4846b62b90f94"
+        },
+        {
+          "path": "segments/early_2_inspect/actions.tsv",
+          "sha256": "c3b3921b4cca57988a15dfad19ea4f9e18cba9b832d654298f54c286f026756d"
+        },
+        {
+          "path": "segments/early_3_finish/actions.tsv",
+          "sha256": "6ccd74b35a107f8fe0f954af3e32af4e6e59de0e5b5f93a711dfd3d750083b22"
+        },
+        {
+          "path": "segments/early_3_inspect/actions.tsv",
+          "sha256": "9e5f4619c607ed864641aa86acbe60abd29ca41f98bf592fbeca99773559706c"
+        },
+        {
+          "path": "segments/late_1_finish/actions.tsv",
+          "sha256": "778bf4047a9c0243f0e713b29bce8cf51da3e7d2d319ec3bcdf255cd23f71a29"
+        },
+        {
+          "path": "segments/late_1_inspect/actions.tsv",
+          "sha256": "c29ba13d103a0efa57168ea2a334e1ce89474b6cfc791ba8aa22af457363fe7d"
+        },
+        {
+          "path": "segments/late_2_finish/actions.tsv",
+          "sha256": "80c4816d105c840023abb428fd6b545bafd3a0518be72f6d2ed47e393553860a"
+        },
+        {
+          "path": "segments/late_2_inspect/actions.tsv",
+          "sha256": "61237dbb90bee309f36fc585fb7fb6732de2310a38a43fad1ec027c3938a8c8d"
+        },
+        {
+          "path": "segments/late_3_finish/actions.tsv",
+          "sha256": "52aa61ac38c3e159d8339224f3c340bc7c522b00a3fdd3c7f08b0076797bd742"
+        },
+        {
+          "path": "segments/late_3_inspect/actions.tsv",
+          "sha256": "e37221ed3fd604f5fca4929671ce731005fb73b48cfdef3fb35e260b0da3aebc"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "6a41e01621cf6f7d07bf587dcd991e5bb7b003276624020105135fedc5eb8fb9"
+        },
+        {
+          "path": "segments/trace_cpp_parser/actions.tsv",
+          "sha256": "930a4f2afbe03451920b33fcad9bdeef47fa9e011f721fde9b9631e63c7834e9"
+        },
+        {
+          "path": "task.json",
+          "sha256": "f421f73f269cbe4e8c2678d857c8fbf55029106061967d85ca7d9ba383dfd75b"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "public-17072c60d525044a",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gemini-3-flash-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "gemini/gemini-3-flash-preview",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "394325afb8afbf3ae966dc4d03f2aaa86035a6e8a597b5423b004f40f4a990a4",
+      "normalized_sha256": "9b17a6cb844359f6572f966cf71691497eba210226f8a22d174d0a1872ce23e4",
+      "sequence_sha256": "a8e460bb0971a86f288ccd6c9ab9073f6f04b2f2dc18cb886b8888400e9f8dfa",
+      "step_count": 64,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:28+00:00",
+      "normalized_path": "trajectories/normalized/public-17072c60d525044a.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-flash-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-285ae0de4740e8b9",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gpt-5.2-codex/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "openai/gpt-5.2-2025-12-11",
+      "sampling_params": {
+        "text": {
+          "verbosity": "medium"
+        },
+        "reasoning": {
+          "effort": "high"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "76e3811cd4f25e9733131073d1426ca4ddb9c82fa500739bf6a701842fe16c38",
+      "normalized_sha256": "179d570e89d40c57cbfcc589fd8ece87c10d71fe89a24b8639e96e6f0f4ba62f",
+      "sequence_sha256": "526fd1dce038e8d6f52fab68fb67d3618eba686096b361d5eadb0bd06b9e73a2",
+      "step_count": 70,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:42+00:00",
+      "normalized_path": "trajectories/normalized/public-285ae0de4740e8b9.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5.2-codex/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-822e7c6a29cbfb34",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories",
+      "revision": "753f050488d4ec332491dbebedaafca79baac3aa",
+      "source_path": "trajectory/train-00024-of-00032.parquet",
+      "source_url": "https://huggingface.co/datasets/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/resolve/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00024-of-00032.parquet",
+      "model_name": "CoderForge-Preview-32B",
+      "sampling_params": {
+        "run_id": "1"
+      },
+      "raw_sha256": "13bb0adcb1ffc86b6e30e3188864474fca6dbf80592ae1f497b05d6ed4088920",
+      "normalized_sha256": "58e803463c3043480e0f2510ffddb211658026243b340672643a09d2d58a088b",
+      "sequence_sha256": "cfb44372d3860e157a63c4125f230cd965c8989b4cb56330d2c9e5b16513952c",
+      "step_count": 100,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:37:32+00:00",
+      "normalized_path": "trajectories/normalized/public-822e7c6a29cbfb34.jsonl",
+      "parser": "parquet_coderforge_v1@12",
+      "raw_cache_key": "hf/togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories/753f050488d4ec332491dbebedaafca79baac3aa/trajectory/train-00024-of-00032.parquet",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-8c5818fb8ae1e1a8",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/claude-opus-4.6/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "anthropic/claude-opus-4-6",
+      "sampling_params": {
+        "thinking": {
+          "type": "adaptive"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "extra_headers": {
+          "anthropic-beta": "interleaved-thinking-2025-05-14"
+        },
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "85dbd231a089c57136d38b6bdcba65c1ad50c23e4e3b3f0e9623bac5b4360c81",
+      "normalized_sha256": "474ba218e3bddca199a61659617bd21396574ed0f673e5e1f4b722fb71991dc1",
+      "sequence_sha256": "f589fafd76020fcf866f5cb14a01ca200f134631fc322090777c296ad13468e8",
+      "step_count": 74,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:27+00:00",
+      "normalized_path": "trajectories/normalized/public-8c5818fb8ae1e1a8.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-opus-4.6/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-9015c54e2c69b341",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/claude-4.5-haiku-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "anthropic/claude-haiku-4-5-20251001",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "extra_headers": {
+          "anthropic-beta": "interleaved-thinking-2025-05-14"
+        },
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "92f77ce59d54380a6125c9a609b04af09c3e93cb9b22a4f5ac3ffcc766845614",
+      "normalized_sha256": "990defcfd8eec6b36832687104a723bc86e085a4cddf3f6be84bc528398b42f2",
+      "sequence_sha256": "b12bce81033992573cf25689cd49b4dd953cb79abda70bcabae2066ac10b91d4",
+      "step_count": 98,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:23+00:00",
+      "normalized_path": "trajectories/normalized/public-9015c54e2c69b341.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-haiku-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-95c456d4f6ff7100",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gpt-5-mini/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "openai/gpt-5-mini",
+      "sampling_params": {
+        "text": {
+          "verbosity": "medium"
+        },
+        "reasoning": {
+          "effort": "medium"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "a5482cd3ce494b5e4bff7b167f14d85066e819b65936e7e99e8fdd5ade26af1d",
+      "normalized_sha256": "65eb96613f788ec048ad7316f8fa2194cbfacadc12670df6ce13e4c1735d9c62",
+      "sequence_sha256": "b8a568a5ebcd6e04b086753cfd13042eb698a892f9fabf08e575e1bccf1180ce",
+      "step_count": 33,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:40+00:00",
+      "normalized_path": "trajectories/normalized/public-95c456d4f6ff7100.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gpt-5-mini/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-b67481dfb3385c24",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/claude-4.5-opus-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "anthropic/claude-opus-4-5-20251101",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "extra_headers": {
+          "anthropic-beta": "interleaved-thinking-2025-05-14"
+        },
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "629c858e76fb86901e0c2d24cc33ba90d9dd98283846e1503340c9cba050704d",
+      "normalized_sha256": "9c4fda87809875d8b9afa23c978a182dde37a5e14fcbb5eb3cfd26637fae84e6",
+      "sequence_sha256": "72a8b7308bea099842922256342d2786b6d0191d592b8846133e5d5f23882c8b",
+      "step_count": 72,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:25+00:00",
+      "normalized_path": "trajectories/normalized/public-b67481dfb3385c24.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/claude-4.5-opus-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-d225575f56174d87",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/minimax-m2.5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "minimax/minimax-m2.5",
+      "sampling_params": {
+        "reasoning": {
+          "effort": "high"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "05b7a570be0559a369ea420f0955a41c2a4b43d2d28d76037d5ccf8be8964700",
+      "normalized_sha256": "a36f8a25884d8ec022208082fdf3822ca803b048763be1c2dcc1c34f8f16a510",
+      "sequence_sha256": "eb08470713207f7b937b118f11516648d2fadc62541a5ae8fb92dd7ca21ffe8e",
+      "step_count": 73,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:46+00:00",
+      "normalized_path": "trajectories/normalized/public-d225575f56174d87.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/minimax-m2.5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-f343f9614544ab62",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/glm-5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "z-ai/glm-5",
+      "sampling_params": {
+        "reasoning": {
+          "effort": "high"
+        },
+        "drop_params": true,
+        "temperature": null,
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "fe86e5e2433ebbb4dcaa66c89dbc712d2d458294320ea102d8aa5d6ce1ee0aa6",
+      "normalized_sha256": "86b7375d4ed5b6fd32e6c8b25719d9be0a100f5422c0bc2a8aa521be5d0c9fa4",
+      "sequence_sha256": "b0fd9673ca68437404617f4172bd26414c1ed562fe6595715b1a668b9ac5af86",
+      "step_count": 111,
+      "upstream_passed": false,
+      "fetched_at": "2026-12-10T04:33:32+00:00",
+      "normalized_path": "trajectories/normalized/public-f343f9614544ab62.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/glm-5-high/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    },
+    {
+      "rollout_id": "public-fd6aa973005b8b37",
+      "split": "public_multi",
+      "source_kind": "public_hf_dataset",
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "source_path": "swebench_verified_raw/gemini-3-pro/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_url": "https://huggingface.co/datasets/tarsur385/swebench-verified-trajectories/resolve/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "model_name": "gemini/gemini-3-pro-preview",
+      "sampling_params": {
+        "drop_params": true,
+        "temperature": null,
+        "reasoning_effort": "high",
+        "parallel_tool_calls": true
+      },
+      "raw_sha256": "62e86797412e15dee13a008e12a506bd07d084429e24cf0fcfefd5acf8e1d215",
+      "normalized_sha256": "39e948bde4b32ff4f991b41d834d10fee37d3171edc1519163ba44a63f58b577",
+      "sequence_sha256": "3b3b050b4994347c366e93b45f7112367dd3d403cfee6e499489919622d08b43",
+      "step_count": 49,
+      "upstream_passed": true,
+      "fetched_at": "2026-12-10T04:33:31+00:00",
+      "normalized_path": "trajectories/normalized/public-fd6aa973005b8b37.jsonl",
+      "parser": "miniswe_v1",
+      "raw_cache_key": "hf/tarsur385/swebench-verified-trajectories/773748a7c1222e8a642a7059821498e14293562a/swebench_verified_raw/gemini-3-pro/sphinx-doc__sphinx-7590/sphinx-doc__sphinx-7590.traj.json",
+      "source_files": [],
+      "notes": []
+    }
+  ],
+  "fetch_attempts": [
+    {
+      "repo_id": "JetBrains-Research/SWE-TaskFlow-SWE-Bench-Pro-Trajectories",
+      "revision": "a5ec6ad8428715a689ee62cf7cef82334773c958",
+      "status": "unsupported_format",
+      "message": "Parquet-only inventory requires row-level exact identity lookup; no filename-level identity claim is made.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:26+00:00"
+    },
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a",
+      "status": "no_exact_match",
+      "message": "No provenance for this exact task in the pinned archive.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:29+00:00"
+    },
+    {
+      "repo_id": "SWE-Gym/OpenHands-Sampled-Trajectories",
+      "revision": "baf3a4e4bff514d48ddc08a93a2ade5c126212c7",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:37:31+00:00"
+    },
+    {
+      "repo_id": "SWE-bench/SWE-smith-trajectories",
+      "revision": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4",
+      "status": "unsupported_format",
+      "message": "Parquet-only inventory requires row-level exact identity lookup; no filename-level identity claim is made.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:26+00:00"
+    },
+    {
+      "repo_id": "SWE-bench/experiments",
+      "revision": "40f164d5b8f1d249bf95a6df8b74b577fd8e519d",
+      "status": "no_exact_match",
+      "message": "Pinned repository contains submission metadata; trajectory artifacts live in submission asset repositories/S3, not trajs files in this tree.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:31+00:00"
+    },
+    {
+      "repo_id": "hngl/swebench-verified-sample-100-Qwen3-30B-eval",
+      "revision": "151694b6e97e29679076086b2e0f90e532676570",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:30+00:00"
+    },
+    {
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 10,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:38:12+00:00"
+    },
+    {
+      "repo_id": "togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories",
+      "revision": "753f050488d4ec332491dbebedaafca79baac3aa",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 1,
+      "imported": 1,
+      "checked_at": "2026-12-10T04:37:32+00:00"
+    }
+  ]
+}

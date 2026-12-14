@@ -1,0 +1,899 @@
+{
+  "schema_version": "1.0",
+  "task_id": "prettier__prettier-6604",
+  "trajectories": [
+    {
+      "rollout_id": "legacy-exp3-backbone",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "backbone"
+      },
+      "raw_sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1",
+      "normalized_sha256": "46e23c855d4f71ccb544a4b62d7e1e848ca009b3218933adaa7b5509b89206e3",
+      "sequence_sha256": "a2856e8a31a1eb3709a44a315c9287b143113d7690b0a2ac4b74fbe260f8d8ea",
+      "step_count": 29,
+      "upstream_passed": null,
+      "fetched_at": "20260918T155905Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-backbone.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "9ac47dd3a4ac5e1cdacb18fc4c75b25c889d5cd4ae5aff670167967223016eca"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1"
+        },
+        {
+          "path": "edit.py",
+          "sha256": "295b820d46d915b17a9502dfae875ddead8dc805168b42524bf84459e60900b0"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "df0a3d1875e49fb627f244f46ca57c9b74e02e8bcd8cb2a7979c7115665bec9a"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "14e599f5068e5d96b3b8284b91dc02baf798ae13a38dd6d7b279d7d4ab3995bd"
+        },
+        {
+          "path": "sample_rollouts.py",
+          "sha256": "bd8af3890e7fbe96e5010ce2e1a07f0bf9b7c19649942939388969aeafc97a27"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "853d193617db0587cf957cdeee3a9f0862df74d124fadb1d498ffd95d895e2ac"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "6739d180c3d07e67885ffeb4a7cfd29f3400c13cdc23bf4b47e5bb634a47fe6b"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "961e077f9d10be192ccdd3e9dba2fcaffa73e9e63caa372e5c6342c57144bfeb"
+        },
+        {
+          "path": "segments/early_1/actions.tsv",
+          "sha256": "7a691c9a7ea6b37a5f73f81bb5d96dda611189c9e735a6c0a346c0ce81a118eb"
+        },
+        {
+          "path": "segments/early_2/actions.tsv",
+          "sha256": "1514b8bc24b4e383d557c4f6b9c8e51d291a3238ee76357c9f72ba898b257b36"
+        },
+        {
+          "path": "segments/early_3/actions.tsv",
+          "sha256": "0995211c20ba73879a3ba01214395b1c6843c932a378f640c51186df1596257f"
+        },
+        {
+          "path": "segments/early_inspect/actions.tsv",
+          "sha256": "1a44782f5a903ba1cbcd5d74ef5ca0d187a83e09e62a8b758d9444aebf0ba7ed"
+        },
+        {
+          "path": "segments/late_1/actions.tsv",
+          "sha256": "092f7201cc663491ce4b805078852bd902f0dd1ab4c12b053bdb75d3f33acb86"
+        },
+        {
+          "path": "segments/late_2/actions.tsv",
+          "sha256": "e1f4bff61bd295396cbd3b799a2ea2a35c8c0ed3c71172d4c8d4ca6b182e5149"
+        },
+        {
+          "path": "segments/late_3/actions.tsv",
+          "sha256": "68a6b101983cc5202c3ad4f75fc6e524b066efdc270acc91c96a23d915c270c4"
+        },
+        {
+          "path": "segments/late_inspect/actions.tsv",
+          "sha256": "801ad8ae2a3471468118b0afc3a133caf97ebf5aae21cb2f3447ef02064e54a9"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "04535e51497aad6dcee378731875876f661382b95de6b38a3dfa7574df892fa2"
+        },
+        {
+          "path": "segments/read_typescript/actions.tsv",
+          "sha256": "6abe173e35c13a1534d98d0bffaae1cf7cc495123ddcb2441e49f3cd673afa15"
+        },
+        {
+          "path": "task.json",
+          "sha256": "1164559a49f1926ae210487bfe758ddfa74ced496f6d2600673daafa4e1c1249"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-early_1",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "early_1"
+      },
+      "raw_sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1",
+      "normalized_sha256": "539b3ea5efa3beaa89dc213d2191d27e14cfed3bca2b8a1792ad77869eb50e92",
+      "sequence_sha256": "0890267da753e858d25fc21ae40b0da0a9d4bb75ca608975b5ccb757e7939bbd",
+      "step_count": 21,
+      "upstream_passed": null,
+      "fetched_at": "20260918T155905Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-early_1.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "9ac47dd3a4ac5e1cdacb18fc4c75b25c889d5cd4ae5aff670167967223016eca"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1"
+        },
+        {
+          "path": "edit.py",
+          "sha256": "295b820d46d915b17a9502dfae875ddead8dc805168b42524bf84459e60900b0"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "df0a3d1875e49fb627f244f46ca57c9b74e02e8bcd8cb2a7979c7115665bec9a"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "14e599f5068e5d96b3b8284b91dc02baf798ae13a38dd6d7b279d7d4ab3995bd"
+        },
+        {
+          "path": "sample_rollouts.py",
+          "sha256": "bd8af3890e7fbe96e5010ce2e1a07f0bf9b7c19649942939388969aeafc97a27"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "853d193617db0587cf957cdeee3a9f0862df74d124fadb1d498ffd95d895e2ac"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "6739d180c3d07e67885ffeb4a7cfd29f3400c13cdc23bf4b47e5bb634a47fe6b"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "961e077f9d10be192ccdd3e9dba2fcaffa73e9e63caa372e5c6342c57144bfeb"
+        },
+        {
+          "path": "segments/early_1/actions.tsv",
+          "sha256": "7a691c9a7ea6b37a5f73f81bb5d96dda611189c9e735a6c0a346c0ce81a118eb"
+        },
+        {
+          "path": "segments/early_2/actions.tsv",
+          "sha256": "1514b8bc24b4e383d557c4f6b9c8e51d291a3238ee76357c9f72ba898b257b36"
+        },
+        {
+          "path": "segments/early_3/actions.tsv",
+          "sha256": "0995211c20ba73879a3ba01214395b1c6843c932a378f640c51186df1596257f"
+        },
+        {
+          "path": "segments/early_inspect/actions.tsv",
+          "sha256": "1a44782f5a903ba1cbcd5d74ef5ca0d187a83e09e62a8b758d9444aebf0ba7ed"
+        },
+        {
+          "path": "segments/late_1/actions.tsv",
+          "sha256": "092f7201cc663491ce4b805078852bd902f0dd1ab4c12b053bdb75d3f33acb86"
+        },
+        {
+          "path": "segments/late_2/actions.tsv",
+          "sha256": "e1f4bff61bd295396cbd3b799a2ea2a35c8c0ed3c71172d4c8d4ca6b182e5149"
+        },
+        {
+          "path": "segments/late_3/actions.tsv",
+          "sha256": "68a6b101983cc5202c3ad4f75fc6e524b066efdc270acc91c96a23d915c270c4"
+        },
+        {
+          "path": "segments/late_inspect/actions.tsv",
+          "sha256": "801ad8ae2a3471468118b0afc3a133caf97ebf5aae21cb2f3447ef02064e54a9"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "04535e51497aad6dcee378731875876f661382b95de6b38a3dfa7574df892fa2"
+        },
+        {
+          "path": "segments/read_typescript/actions.tsv",
+          "sha256": "6abe173e35c13a1534d98d0bffaae1cf7cc495123ddcb2441e49f3cd673afa15"
+        },
+        {
+          "path": "task.json",
+          "sha256": "1164559a49f1926ae210487bfe758ddfa74ced496f6d2600673daafa4e1c1249"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-early_2",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "early_2"
+      },
+      "raw_sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1",
+      "normalized_sha256": "5343fda148dc2c163eaad3b9267f94e91d36ed48ba0c74043cd37046e6c80f70",
+      "sequence_sha256": "32f6dd84a84ce1254f37f71c0ed932885f64472422bd3ddfb2b0370ebe314a4f",
+      "step_count": 21,
+      "upstream_passed": null,
+      "fetched_at": "20260918T155905Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-early_2.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "9ac47dd3a4ac5e1cdacb18fc4c75b25c889d5cd4ae5aff670167967223016eca"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1"
+        },
+        {
+          "path": "edit.py",
+          "sha256": "295b820d46d915b17a9502dfae875ddead8dc805168b42524bf84459e60900b0"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "df0a3d1875e49fb627f244f46ca57c9b74e02e8bcd8cb2a7979c7115665bec9a"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "14e599f5068e5d96b3b8284b91dc02baf798ae13a38dd6d7b279d7d4ab3995bd"
+        },
+        {
+          "path": "sample_rollouts.py",
+          "sha256": "bd8af3890e7fbe96e5010ce2e1a07f0bf9b7c19649942939388969aeafc97a27"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "853d193617db0587cf957cdeee3a9f0862df74d124fadb1d498ffd95d895e2ac"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "6739d180c3d07e67885ffeb4a7cfd29f3400c13cdc23bf4b47e5bb634a47fe6b"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "961e077f9d10be192ccdd3e9dba2fcaffa73e9e63caa372e5c6342c57144bfeb"
+        },
+        {
+          "path": "segments/early_1/actions.tsv",
+          "sha256": "7a691c9a7ea6b37a5f73f81bb5d96dda611189c9e735a6c0a346c0ce81a118eb"
+        },
+        {
+          "path": "segments/early_2/actions.tsv",
+          "sha256": "1514b8bc24b4e383d557c4f6b9c8e51d291a3238ee76357c9f72ba898b257b36"
+        },
+        {
+          "path": "segments/early_3/actions.tsv",
+          "sha256": "0995211c20ba73879a3ba01214395b1c6843c932a378f640c51186df1596257f"
+        },
+        {
+          "path": "segments/early_inspect/actions.tsv",
+          "sha256": "1a44782f5a903ba1cbcd5d74ef5ca0d187a83e09e62a8b758d9444aebf0ba7ed"
+        },
+        {
+          "path": "segments/late_1/actions.tsv",
+          "sha256": "092f7201cc663491ce4b805078852bd902f0dd1ab4c12b053bdb75d3f33acb86"
+        },
+        {
+          "path": "segments/late_2/actions.tsv",
+          "sha256": "e1f4bff61bd295396cbd3b799a2ea2a35c8c0ed3c71172d4c8d4ca6b182e5149"
+        },
+        {
+          "path": "segments/late_3/actions.tsv",
+          "sha256": "68a6b101983cc5202c3ad4f75fc6e524b066efdc270acc91c96a23d915c270c4"
+        },
+        {
+          "path": "segments/late_inspect/actions.tsv",
+          "sha256": "801ad8ae2a3471468118b0afc3a133caf97ebf5aae21cb2f3447ef02064e54a9"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "04535e51497aad6dcee378731875876f661382b95de6b38a3dfa7574df892fa2"
+        },
+        {
+          "path": "segments/read_typescript/actions.tsv",
+          "sha256": "6abe173e35c13a1534d98d0bffaae1cf7cc495123ddcb2441e49f3cd673afa15"
+        },
+        {
+          "path": "task.json",
+          "sha256": "1164559a49f1926ae210487bfe758ddfa74ced496f6d2600673daafa4e1c1249"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-early_3",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "early_3"
+      },
+      "raw_sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1",
+      "normalized_sha256": "98de7386933af88b0baf9ec1d4335e64bb5b9c98ca6e78971d473b4b1ddc68b6",
+      "sequence_sha256": "45b906c2c7c911eac8bbaf71e29d18c68cb3ed6d367971d6279aae2212e0ef57",
+      "step_count": 21,
+      "upstream_passed": null,
+      "fetched_at": "20260918T155905Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-early_3.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "9ac47dd3a4ac5e1cdacb18fc4c75b25c889d5cd4ae5aff670167967223016eca"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1"
+        },
+        {
+          "path": "edit.py",
+          "sha256": "295b820d46d915b17a9502dfae875ddead8dc805168b42524bf84459e60900b0"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "df0a3d1875e49fb627f244f46ca57c9b74e02e8bcd8cb2a7979c7115665bec9a"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "14e599f5068e5d96b3b8284b91dc02baf798ae13a38dd6d7b279d7d4ab3995bd"
+        },
+        {
+          "path": "sample_rollouts.py",
+          "sha256": "bd8af3890e7fbe96e5010ce2e1a07f0bf9b7c19649942939388969aeafc97a27"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "853d193617db0587cf957cdeee3a9f0862df74d124fadb1d498ffd95d895e2ac"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "6739d180c3d07e67885ffeb4a7cfd29f3400c13cdc23bf4b47e5bb634a47fe6b"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "961e077f9d10be192ccdd3e9dba2fcaffa73e9e63caa372e5c6342c57144bfeb"
+        },
+        {
+          "path": "segments/early_1/actions.tsv",
+          "sha256": "7a691c9a7ea6b37a5f73f81bb5d96dda611189c9e735a6c0a346c0ce81a118eb"
+        },
+        {
+          "path": "segments/early_2/actions.tsv",
+          "sha256": "1514b8bc24b4e383d557c4f6b9c8e51d291a3238ee76357c9f72ba898b257b36"
+        },
+        {
+          "path": "segments/early_3/actions.tsv",
+          "sha256": "0995211c20ba73879a3ba01214395b1c6843c932a378f640c51186df1596257f"
+        },
+        {
+          "path": "segments/early_inspect/actions.tsv",
+          "sha256": "1a44782f5a903ba1cbcd5d74ef5ca0d187a83e09e62a8b758d9444aebf0ba7ed"
+        },
+        {
+          "path": "segments/late_1/actions.tsv",
+          "sha256": "092f7201cc663491ce4b805078852bd902f0dd1ab4c12b053bdb75d3f33acb86"
+        },
+        {
+          "path": "segments/late_2/actions.tsv",
+          "sha256": "e1f4bff61bd295396cbd3b799a2ea2a35c8c0ed3c71172d4c8d4ca6b182e5149"
+        },
+        {
+          "path": "segments/late_3/actions.tsv",
+          "sha256": "68a6b101983cc5202c3ad4f75fc6e524b066efdc270acc91c96a23d915c270c4"
+        },
+        {
+          "path": "segments/late_inspect/actions.tsv",
+          "sha256": "801ad8ae2a3471468118b0afc3a133caf97ebf5aae21cb2f3447ef02064e54a9"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "04535e51497aad6dcee378731875876f661382b95de6b38a3dfa7574df892fa2"
+        },
+        {
+          "path": "segments/read_typescript/actions.tsv",
+          "sha256": "6abe173e35c13a1534d98d0bffaae1cf7cc495123ddcb2441e49f3cd673afa15"
+        },
+        {
+          "path": "task.json",
+          "sha256": "1164559a49f1926ae210487bfe758ddfa74ced496f6d2600673daafa4e1c1249"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-late_1",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "late_1"
+      },
+      "raw_sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1",
+      "normalized_sha256": "92a6c8cbf437cc6909d4cf264d0b7247f4a80ac3f2bdec305bc7f8de1df2a822",
+      "sequence_sha256": "932eb0bac7e0caf37d08030f6afdc5247d1886fd883b717b2da86d5c249f81d9",
+      "step_count": 32,
+      "upstream_passed": null,
+      "fetched_at": "20260918T155905Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-late_1.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "9ac47dd3a4ac5e1cdacb18fc4c75b25c889d5cd4ae5aff670167967223016eca"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1"
+        },
+        {
+          "path": "edit.py",
+          "sha256": "295b820d46d915b17a9502dfae875ddead8dc805168b42524bf84459e60900b0"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "df0a3d1875e49fb627f244f46ca57c9b74e02e8bcd8cb2a7979c7115665bec9a"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "14e599f5068e5d96b3b8284b91dc02baf798ae13a38dd6d7b279d7d4ab3995bd"
+        },
+        {
+          "path": "sample_rollouts.py",
+          "sha256": "bd8af3890e7fbe96e5010ce2e1a07f0bf9b7c19649942939388969aeafc97a27"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "853d193617db0587cf957cdeee3a9f0862df74d124fadb1d498ffd95d895e2ac"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "6739d180c3d07e67885ffeb4a7cfd29f3400c13cdc23bf4b47e5bb634a47fe6b"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "961e077f9d10be192ccdd3e9dba2fcaffa73e9e63caa372e5c6342c57144bfeb"
+        },
+        {
+          "path": "segments/early_1/actions.tsv",
+          "sha256": "7a691c9a7ea6b37a5f73f81bb5d96dda611189c9e735a6c0a346c0ce81a118eb"
+        },
+        {
+          "path": "segments/early_2/actions.tsv",
+          "sha256": "1514b8bc24b4e383d557c4f6b9c8e51d291a3238ee76357c9f72ba898b257b36"
+        },
+        {
+          "path": "segments/early_3/actions.tsv",
+          "sha256": "0995211c20ba73879a3ba01214395b1c6843c932a378f640c51186df1596257f"
+        },
+        {
+          "path": "segments/early_inspect/actions.tsv",
+          "sha256": "1a44782f5a903ba1cbcd5d74ef5ca0d187a83e09e62a8b758d9444aebf0ba7ed"
+        },
+        {
+          "path": "segments/late_1/actions.tsv",
+          "sha256": "092f7201cc663491ce4b805078852bd902f0dd1ab4c12b053bdb75d3f33acb86"
+        },
+        {
+          "path": "segments/late_2/actions.tsv",
+          "sha256": "e1f4bff61bd295396cbd3b799a2ea2a35c8c0ed3c71172d4c8d4ca6b182e5149"
+        },
+        {
+          "path": "segments/late_3/actions.tsv",
+          "sha256": "68a6b101983cc5202c3ad4f75fc6e524b066efdc270acc91c96a23d915c270c4"
+        },
+        {
+          "path": "segments/late_inspect/actions.tsv",
+          "sha256": "801ad8ae2a3471468118b0afc3a133caf97ebf5aae21cb2f3447ef02064e54a9"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "04535e51497aad6dcee378731875876f661382b95de6b38a3dfa7574df892fa2"
+        },
+        {
+          "path": "segments/read_typescript/actions.tsv",
+          "sha256": "6abe173e35c13a1534d98d0bffaae1cf7cc495123ddcb2441e49f3cd673afa15"
+        },
+        {
+          "path": "task.json",
+          "sha256": "1164559a49f1926ae210487bfe758ddfa74ced496f6d2600673daafa4e1c1249"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-late_2",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "late_2"
+      },
+      "raw_sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1",
+      "normalized_sha256": "c9cf888e231a15ad86a955bef6e659e597ca853685de84b349862609d3d13315",
+      "sequence_sha256": "ee5818ce223ceba7b33e0d94106d275a588a873c6a840594c33018fa1ab71532",
+      "step_count": 32,
+      "upstream_passed": null,
+      "fetched_at": "20260918T155905Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-late_2.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "9ac47dd3a4ac5e1cdacb18fc4c75b25c889d5cd4ae5aff670167967223016eca"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1"
+        },
+        {
+          "path": "edit.py",
+          "sha256": "295b820d46d915b17a9502dfae875ddead8dc805168b42524bf84459e60900b0"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "df0a3d1875e49fb627f244f46ca57c9b74e02e8bcd8cb2a7979c7115665bec9a"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "14e599f5068e5d96b3b8284b91dc02baf798ae13a38dd6d7b279d7d4ab3995bd"
+        },
+        {
+          "path": "sample_rollouts.py",
+          "sha256": "bd8af3890e7fbe96e5010ce2e1a07f0bf9b7c19649942939388969aeafc97a27"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "853d193617db0587cf957cdeee3a9f0862df74d124fadb1d498ffd95d895e2ac"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "6739d180c3d07e67885ffeb4a7cfd29f3400c13cdc23bf4b47e5bb634a47fe6b"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "961e077f9d10be192ccdd3e9dba2fcaffa73e9e63caa372e5c6342c57144bfeb"
+        },
+        {
+          "path": "segments/early_1/actions.tsv",
+          "sha256": "7a691c9a7ea6b37a5f73f81bb5d96dda611189c9e735a6c0a346c0ce81a118eb"
+        },
+        {
+          "path": "segments/early_2/actions.tsv",
+          "sha256": "1514b8bc24b4e383d557c4f6b9c8e51d291a3238ee76357c9f72ba898b257b36"
+        },
+        {
+          "path": "segments/early_3/actions.tsv",
+          "sha256": "0995211c20ba73879a3ba01214395b1c6843c932a378f640c51186df1596257f"
+        },
+        {
+          "path": "segments/early_inspect/actions.tsv",
+          "sha256": "1a44782f5a903ba1cbcd5d74ef5ca0d187a83e09e62a8b758d9444aebf0ba7ed"
+        },
+        {
+          "path": "segments/late_1/actions.tsv",
+          "sha256": "092f7201cc663491ce4b805078852bd902f0dd1ab4c12b053bdb75d3f33acb86"
+        },
+        {
+          "path": "segments/late_2/actions.tsv",
+          "sha256": "e1f4bff61bd295396cbd3b799a2ea2a35c8c0ed3c71172d4c8d4ca6b182e5149"
+        },
+        {
+          "path": "segments/late_3/actions.tsv",
+          "sha256": "68a6b101983cc5202c3ad4f75fc6e524b066efdc270acc91c96a23d915c270c4"
+        },
+        {
+          "path": "segments/late_inspect/actions.tsv",
+          "sha256": "801ad8ae2a3471468118b0afc3a133caf97ebf5aae21cb2f3447ef02064e54a9"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "04535e51497aad6dcee378731875876f661382b95de6b38a3dfa7574df892fa2"
+        },
+        {
+          "path": "segments/read_typescript/actions.tsv",
+          "sha256": "6abe173e35c13a1534d98d0bffaae1cf7cc495123ddcb2441e49f3cd673afa15"
+        },
+        {
+          "path": "task.json",
+          "sha256": "1164559a49f1926ae210487bfe758ddfa74ced496f6d2600673daafa4e1c1249"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    },
+    {
+      "rollout_id": "legacy-exp3-late_3",
+      "split": "legacy_exp3",
+      "source_kind": "legacy_moti_deepseek_sample",
+      "repo_id": "132ash/IncrementalDAX",
+      "revision": "b36812b46b214fe2f7730a2e518a6c23aef7f294",
+      "source_path": "moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "source_url": "https://github.com/132ash/IncrementalDAX/blob/b36812b46b214fe2f7730a2e518a6c23aef7f294/moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/agent-sampling.json",
+      "model_name": "deepseek-chat",
+      "sampling_params": {
+        "description": "one adaptive backbone and six checkpoint continuations",
+        "role": "late_3"
+      },
+      "raw_sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1",
+      "normalized_sha256": "f7f206823a17c7a0ab5ce7c63fbee0314fe845ad48b96dc66c760f16b07b0d3a",
+      "sequence_sha256": "ee7c24dfae5e9b42f839c1c806a06509430bd0794520e55df0e54e033e41e8fb",
+      "step_count": 33,
+      "upstream_passed": null,
+      "fetched_at": "20260918T155905Z",
+      "normalized_path": "trajectories/normalized/legacy-exp3-late_3.jsonl",
+      "parser": "legacy_exp3_v1",
+      "raw_cache_key": null,
+      "source_files": [
+        {
+          "path": "README.md",
+          "sha256": "9ac47dd3a4ac5e1cdacb18fc4c75b25c889d5cd4ae5aff670167967223016eca"
+        },
+        {
+          "path": "agent-sampling.json",
+          "sha256": "5a8ec5da148af843cb8237a206977a270ef567a9ed8e5f2c12bfe6448b18d8e1"
+        },
+        {
+          "path": "edit.py",
+          "sha256": "295b820d46d915b17a9502dfae875ddead8dc805168b42524bf84459e60900b0"
+        },
+        {
+          "path": "guest-runner.sh",
+          "sha256": "8bc17248c054342d169a9bae1eea9240a39ff802e28ada8422e9df53628f544d"
+        },
+        {
+          "path": "physical-cache-probe.py",
+          "sha256": "6f5937c2e0782c127fdab5cccaea5e43ca69d93e61fb4720eae80d14dbefb4e9"
+        },
+        {
+          "path": "plan.py",
+          "sha256": "df0a3d1875e49fb627f244f46ca57c9b74e02e8bcd8cb2a7979c7115665bec9a"
+        },
+        {
+          "path": "rollouts.json",
+          "sha256": "14e599f5068e5d96b3b8284b91dc02baf798ae13a38dd6d7b279d7d4ab3995bd"
+        },
+        {
+          "path": "sample_rollouts.py",
+          "sha256": "bd8af3890e7fbe96e5010ce2e1a07f0bf9b7c19649942939388969aeafc97a27"
+        },
+        {
+          "path": "segments/backbone_finish/actions.tsv",
+          "sha256": "853d193617db0587cf957cdeee3a9f0862df74d124fadb1d498ffd95d895e2ac"
+        },
+        {
+          "path": "segments/core_patch/actions.tsv",
+          "sha256": "6739d180c3d07e67885ffeb4a7cfd29f3400c13cdc23bf4b47e5bb634a47fe6b"
+        },
+        {
+          "path": "segments/core_verify/actions.tsv",
+          "sha256": "961e077f9d10be192ccdd3e9dba2fcaffa73e9e63caa372e5c6342c57144bfeb"
+        },
+        {
+          "path": "segments/early_1/actions.tsv",
+          "sha256": "7a691c9a7ea6b37a5f73f81bb5d96dda611189c9e735a6c0a346c0ce81a118eb"
+        },
+        {
+          "path": "segments/early_2/actions.tsv",
+          "sha256": "1514b8bc24b4e383d557c4f6b9c8e51d291a3238ee76357c9f72ba898b257b36"
+        },
+        {
+          "path": "segments/early_3/actions.tsv",
+          "sha256": "0995211c20ba73879a3ba01214395b1c6843c932a378f640c51186df1596257f"
+        },
+        {
+          "path": "segments/early_inspect/actions.tsv",
+          "sha256": "1a44782f5a903ba1cbcd5d74ef5ca0d187a83e09e62a8b758d9444aebf0ba7ed"
+        },
+        {
+          "path": "segments/late_1/actions.tsv",
+          "sha256": "092f7201cc663491ce4b805078852bd902f0dd1ab4c12b053bdb75d3f33acb86"
+        },
+        {
+          "path": "segments/late_2/actions.tsv",
+          "sha256": "e1f4bff61bd295396cbd3b799a2ea2a35c8c0ed3c71172d4c8d4ca6b182e5149"
+        },
+        {
+          "path": "segments/late_3/actions.tsv",
+          "sha256": "68a6b101983cc5202c3ad4f75fc6e524b066efdc270acc91c96a23d915c270c4"
+        },
+        {
+          "path": "segments/late_inspect/actions.tsv",
+          "sha256": "801ad8ae2a3471468118b0afc3a133caf97ebf5aae21cb2f3447ef02064e54a9"
+        },
+        {
+          "path": "segments/read_repo/actions.tsv",
+          "sha256": "04535e51497aad6dcee378731875876f661382b95de6b38a3dfa7574df892fa2"
+        },
+        {
+          "path": "segments/read_typescript/actions.tsv",
+          "sha256": "6abe173e35c13a1534d98d0bffaae1cf7cc495123ddcb2441e49f3cd673afa15"
+        },
+        {
+          "path": "task.json",
+          "sha256": "1164559a49f1926ae210487bfe758ddfa74ced496f6d2600673daafa4e1c1249"
+        }
+      ],
+      "notes": [
+        "Frozen historical rollout, excluded from public_multi counts.",
+        "Normalized executable commands are the byte-preserved TSV commands; original assistant calls remain in agent-sampling.json."
+      ]
+    }
+  ],
+  "fetch_attempts": [
+    {
+      "repo_id": "JetBrains-Research/SWE-TaskFlow-SWE-Bench-Pro-Trajectories",
+      "revision": "a5ec6ad8428715a689ee62cf7cef82334773c958",
+      "status": "unsupported_format",
+      "message": "Parquet-only inventory requires row-level exact identity lookup; no filename-level identity claim is made.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:26+00:00"
+    },
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a",
+      "status": "no_exact_match",
+      "message": "No provenance for this exact task in the pinned archive.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:27+00:00"
+    },
+    {
+      "repo_id": "SWE-Gym/OpenHands-Sampled-Trajectories",
+      "revision": "baf3a4e4bff514d48ddc08a93a2ade5c126212c7",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:37:31+00:00"
+    },
+    {
+      "repo_id": "SWE-bench/SWE-smith-trajectories",
+      "revision": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4",
+      "status": "unsupported_format",
+      "message": "Parquet-only inventory requires row-level exact identity lookup; no filename-level identity claim is made.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:26+00:00"
+    },
+    {
+      "repo_id": "SWE-bench/experiments",
+      "revision": "40f164d5b8f1d249bf95a6df8b74b577fd8e519d",
+      "status": "no_exact_match",
+      "message": "Pinned repository contains submission metadata; trajectory artifacts live in submission asset repositories/S3, not trajs files in this tree.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:31+00:00"
+    },
+    {
+      "repo_id": "hngl/swebench-verified-sample-100-Qwen3-30B-eval",
+      "revision": "151694b6e97e29679076086b2e0f90e532676570",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:27:29+00:00"
+    },
+    {
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:32:52+00:00"
+    },
+    {
+      "repo_id": "togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories",
+      "revision": "753f050488d4ec332491dbebedaafca79baac3aa",
+      "status": "no_exact_match",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:37:32+00:00"
+    }
+  ]
+}

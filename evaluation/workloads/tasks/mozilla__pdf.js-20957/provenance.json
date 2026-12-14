@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "task_id": "mozilla__pdf.js-20957",
+  "trajectories": [
+    {
+      "rollout_id": "public-4f2d9915b1bbccfc",
+      "split": "public_multi",
+      "source_kind": "public_github_repo",
+      "repo_id": "SWE-bench-Live/RepoLaunch-trajectory-archive",
+      "revision": "f02d57e354ee2b971dd78ebf36d43c6e5498ec7e",
+      "source_path": "linux_tasks/js/playground/mozilla__pdf.js-20957/setup.log",
+      "source_url": "https://raw.githubusercontent.com/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/setup.log",
+      "model_name": "unreported",
+      "sampling_params": {},
+      "raw_sha256": "26be7555b4f9d3bdf55be1c43a7efa3f4a767840ea1254d1a2648cabfe396b81",
+      "normalized_sha256": "71bf8021dad28e68b7620dbf407178206686c5de0dca711ab262393193ea249a",
+      "sequence_sha256": "ffc61ce628acb404a53be161203f5d4e1660b360467607cb82ac56fd4774436d",
+      "step_count": 5,
+      "upstream_passed": null,
+      "fetched_at": "2026-12-10T04:30:29+00:00",
+      "normalized_path": "trajectories/normalized/public-4f2d9915b1bbccfc.jsonl",
+      "parser": "repolaunch_v1",
+      "raw_cache_key": "github/SWE-bench-Live/RepoLaunch-trajectory-archive/f02d57e354ee2b971dd78ebf36d43c6e5498ec7e/linux_tasks/js/playground/mozilla__pdf.js-20957/setup.log",
+      "source_files": [],
+      "notes": [
+        "setup.log does not identify the model; repeated identical commands inside one AI message are not separate executions."
+      ]
+    }
+  ],
+  "fetch_attempts": [
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a",
+      "status": "ok",
+      "message": "Upstream provenance locked. Adapted ASB replay scripts excluded from public_multi; original logs fetched from the cited repositories.",
+      "matched": 0,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:28:27+00:00"
+    },
+    {
+      "repo_id": "SWE-bench-Live/RepoLaunch-trajectory-archive",
+      "revision": "f02d57e354ee2b971dd78ebf36d43c6e5498ec7e",
+      "status": "ok",
+      "message": "Exact task paths checked; command-sequence duplicates are counted once.",
+      "matched": 1,
+      "imported": 0,
+      "checked_at": "2026-12-10T04:38:40+00:00"
+    }
+  ]
+}

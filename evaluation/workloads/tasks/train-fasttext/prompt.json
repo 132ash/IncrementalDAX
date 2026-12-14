@@ -1,0 +1,6 @@
+{
+  "source_ref": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/train-fasttext/instruction.md",
+  "source_sha256": "b701c31f4c5eb6f7e9a6b74d62a52eb696dcae9548a8252c78c0fa850714f998",
+  "instance_id": "train-fasttext",
+  "problem_statement": "Please train a fasttext model on the yelp data in the data/ folder.\n\nThe final model size needs to be less than 150MB but get at least 0.62 accuracy on a private test set that comes from the same yelp review distribution.\n\nThe model should be saved as /app/model.bin\n"
+}

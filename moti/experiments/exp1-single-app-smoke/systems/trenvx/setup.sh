@@ -2,10 +2,14 @@
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+trenv_resolver="$script_dir/../../../lib/trenv_source.py"
+trenv_root="$(python3 "$trenv_resolver")"
+trenv_config="$(mktemp --suffix=.toml)"
+trap 'rm -f -- "$trenv_config"' EXIT
+python3 "$trenv_resolver" "$script_dir/config.toml" > "$trenv_config"
 experiment_root="${MIXFS_EXPERIMENT_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
 repo_root="$(cd -- "$experiment_root/../../.." && pwd)"
 cd -- "$repo_root"
-trenv_root="$repo_root/baselines/TrEnv-X"
 # shellcheck source=config.env
 source "$script_dir/config.env"
 
@@ -61,7 +65,7 @@ if [[ -e $template_dir ]]; then
   fi
   rm -rf -- "$template_dir"
 fi
-"$trenv_root/packages/template-manager/bin/template-manager" --config "$script_dir/config.toml"
+"$trenv_root/packages/template-manager/bin/template-manager" --config "$trenv_config"
 
 {
   printf 'created_utc=%s\n' "$(date -u --iso-8601=seconds)"

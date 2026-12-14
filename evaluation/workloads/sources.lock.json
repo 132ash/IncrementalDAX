@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "sources": [
+    {
+      "repo_id": "JetBrains-Research/EnvBench-trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "4ffd02bed0f39fd87bffe3be7edf2440aba16cd1"
+    },
+    {
+      "repo_id": "JetBrains-Research/SWE-TaskFlow-SWE-Bench-Pro-Trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "a5ec6ad8428715a689ee62cf7cef82334773c958"
+    },
+    {
+      "repo_id": "Lottolabs/terminal-bench-2.1-qwen3.8-27b-traces",
+      "source_kind": "public_hf_dataset",
+      "revision": "dbf15f8e97ec7510c55f97fd66748888b2a27ad5"
+    },
+    {
+      "repo_id": "RyanShen30/AgentSandboxWorkloadResults",
+      "source_kind": "public_github_repo",
+      "revision": "cbe767b2aa23ceb59875b1cb0a7a6141c749312a"
+    },
+    {
+      "repo_id": "SWE-Gym/OpenHands-Sampled-Trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "baf3a4e4bff514d48ddc08a93a2ade5c126212c7"
+    },
+    {
+      "repo_id": "SWE-bench-Live/RepoLaunch-trajectory-archive",
+      "source_kind": "public_github_repo",
+      "revision": "f02d57e354ee2b971dd78ebf36d43c6e5498ec7e"
+    },
+    {
+      "repo_id": "SWE-bench/SWE-smith-trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4"
+    },
+    {
+      "repo_id": "SWE-bench/experiments",
+      "source_kind": "public_github_repo",
+      "revision": "40f164d5b8f1d249bf95a6df8b74b577fd8e519d"
+    },
+    {
+      "repo_id": "harbor-framework/terminal-bench-2-1",
+      "source_kind": "public_github_repo",
+      "revision": "12b7565679ce5006230b820666353673a133db93"
+    },
+    {
+      "repo_id": "hngl/swebench-verified-sample-100-Qwen3-30B-eval",
+      "source_kind": "public_hf_dataset",
+      "revision": "151694b6e97e29679076086b2e0f90e532676570"
+    },
+    {
+      "repo_id": "openguardrails/terminal-bench-2.1-deepseek-v4-flash-trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "3f5b93ff1c5ea84b2c94cf479d0c942227191b4a"
+    },
+    {
+      "repo_id": "tarsur385/swebench-verified-trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "773748a7c1222e8a642a7059821498e14293562a"
+    },
+    {
+      "repo_id": "togethercomputer/CoderForge-Preview-32B-SWE-Bench-Verified-Evaluation-trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "753f050488d4ec332491dbebedaafca79baac3aa"
+    },
+    {
+      "repo_id": "yoonholee/terminalbench-trajectories",
+      "source_kind": "public_hf_dataset",
+      "revision": "04e8940f5b6736a7ce8d22224fe2f2af74163ed2"
+    }
+  ]
+}

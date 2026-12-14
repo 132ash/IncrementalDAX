@@ -272,7 +272,7 @@ python3 performance/scripts/core_agent_suite.py \
 
 诊断开关说明见 [`performance/scripts/README.md`](../../performance/scripts/README.md)。仅独立诊断启用 `--cpu-profile` / `--checkpoint-diagnostic` 和 `prefault_profile=true`；normal 不安装 kprobe，不输出逐窗口日志。Trace 在独占的实验 Host 内创建并回收，记录丢失与 probe miss 信息保留。
 
-原始证据按仓库规范留在本地 [`results/idax-round3`](../../results/idax-round3/)：
+原始证据按仓库规范留在本地 `results/idax-round3`：
 
 - `verified-baseline-bpo/`、`scoped-profile-bpo/`：统一时钟后的交接对照；`checkpoint-summary.json` 为细分汇总。
 - `profile-{sphinx,xarray,bpo}/`：第一阶段剖面；`final-profile-{sphinx,xarray}/`：实际 EPT 叶项补充证据，包含 eager / 全局按需 / OverlayBD。

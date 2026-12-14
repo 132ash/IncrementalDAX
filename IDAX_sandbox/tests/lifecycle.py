@@ -96,7 +96,7 @@ def native_server_fds():
     for proc in Path('/proc').iterdir():
         if not proc.name.isdigit():continue
         try:
-            if b'/build/cargo/release/server\x00' not in (proc/'cmdline').read_bytes():continue
+            if b'/build/integrated/cargo/release/server\x00' not in (proc/'cmdline').read_bytes():continue
             for fd in (proc/'fd').iterdir():
                 try:
                     target=os.readlink(fd)

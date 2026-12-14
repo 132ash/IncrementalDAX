@@ -1,0 +1,17 @@
+{
+  "arrival_source": "synthetic",
+  "max_active_groups": 2,
+  "max_live_vms": 3,
+  "groups": [
+    {
+      "campaign": "offline-smoke/campaign.json",
+      "group_id": "g0",
+      "arrival_ns": 0
+    },
+    {
+      "campaign": "offline-cold/campaign.json",
+      "group_id": "g0",
+      "arrival_ns": 250000000
+    }
+  ]
+}

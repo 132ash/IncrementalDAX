@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trajectory_step.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "step_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "tool": {
+      "enum": [
+        "bash",
+        "write_file",
+        "read_file",
+        "terminal_input",
+        "tool_call"
+      ]
+    },
+    "cwd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "expected_exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "output_tokens": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "token_source": {
+      "enum": [
+        "exact",
+        "char_estimated",
+        "unavailable"
+      ]
+    },
+    "token_basis": {
+      "enum": [
+        "assistant_turn_once",
+        "shared_turn_already_counted",
+        "not_recorded"
+      ]
+    },
+    "source_turn_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "source_locator": {
+      "type": "string",
+      "minLength": 1
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string"
+        },
+        "shell_options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "command": {
+      "type": "string"
+    },
+    "tool_name": {
+      "type": "string"
+    },
+    "arguments": {
+      "type": "object"
+    },
+    "path": {
+      "type": "string"
+    },
+    "content_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "content_inline": {
+      "type": "string"
+    },
+    "legacy_action_ref": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "step_id",
+    "tool",
+    "cwd",
+    "expected_exit_code",
+    "output_tokens",
+    "token_source",
+    "token_basis",
+    "source_turn_index",
+    "source_locator",
+    "execution"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "tool": {
+            "const": "bash"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "command"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tool": {
+            "const": "write_file"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "path",
+          "content_sha256",
+          "content_inline"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tool": {
+            "enum": [
+              "read_file",
+              "tool_call",
+              "terminal_input"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "tool_name",
+          "arguments"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "token_source": {
+            "const": "unavailable"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "output_tokens": {
+            "type": "null"
+          },
+          "token_basis": {
+            "const": "not_recorded"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "output_tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  ]
+}

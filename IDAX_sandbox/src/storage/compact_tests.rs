@@ -73,6 +73,40 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 
 #[test]
+fn static_upper_flush_copy_restore_preserves_private_runtime_writes() -> Result<()> {
+    runtime().block_on(async {
+        use crate::broker::static_upper::{copy_upper, restore_upper};
+        let temp = tempfile::tempdir()?;
+        let size = 2 << 20;
+        let (base, mappings) = body(&temp.path().join("base"), size, &[(0, vec![7; 4096])]).await?;
+        let root = SharedIndex::build(&temp.path().join("root.json"), size as u64, vec![Some(base)], &mappings)?;
+        let parent_dir = temp.path().join("parent");
+        let parent = image(&parent_dir, size, Some(&root.path)).await?;
+        parent.write_at(4096, &vec![42; 4096]).await?;
+        parent.sync().await?;
+        let config: serde_json::Value = serde_json::from_slice(&fs::read(parent_dir.join("image.json"))?)?;
+        let snapshot = temp.path().join("snapshot"); fs::create_dir(&snapshot)?;
+        let saved = copy_upper(&config["upper"], &snapshot)?;
+        parent.write_at(4096, &vec![99; 4096]).await?;
+        parent.sync().await?;
+        let child_dir = temp.path().join("child");
+        drop(image(&child_dir, size, Some(&root.path)).await?);
+        restore_upper(&saved, &child_dir)?;
+        let service = ImageService::from_config_path(child_dir.join("global.json")).await?;
+        let child = service.create_image_file(child_dir.join("image.json")).await?;
+        assert_eq!(child.read_at(0,4096).await?.as_ref(), &vec![7;4096]);
+        assert_eq!(child.read_at(4096,4096).await?.as_ref(), &vec![42;4096]);
+        child.write_at(8192, &vec![55;4096]).await?;
+        child.sync().await?;
+        assert_eq!(parent.read_at(4096,4096).await?.as_ref(), &vec![99;4096]);
+        assert_eq!(parent.read_at(8192,4096).await?.as_ref(), &vec![0;4096]);
+        let after: serde_json::Value = serde_json::from_slice(&fs::read(&root.path)?)?;
+        assert_eq!(after["sources"].as_array().unwrap().iter().filter(|v| !v.is_null()).count(), 1);
+        Ok(())
+    })
+}
+
+#[test]
 fn compact_empty_disk_recycles_zero_and_reads_legacy_roots() -> Result<()> {
     runtime().block_on(async {
         let temp = tempfile::tempdir()?;

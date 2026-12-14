@@ -1,0 +1,6 @@
+{
+  "source_ref": "https://raw.githubusercontent.com/JetBrains-Research/EnvBench/1ba2695018080df3a3606b100fc1dbfad96ea115/inference/src/agents/jvm/prompts.py",
+  "source_sha256": "9bdd6385b2daf996dc84aa44b048719f69f5584b09d415b4ccc8f4e8f10660bb",
+  "instance_id": "apache__logging-log4j2",
+  "problem_statement": "The build failed for our repository.\n\nPlease, fix the build failure by executing bash commands."
+}

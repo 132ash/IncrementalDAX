@@ -1,6 +1,6 @@
 # Exp2：四轮 checkpoint 与恢复
 
-以真实 Prettier #6604 修复任务为原型，整理为四轮有状态回放，每轮 8 个不同的读取、搜索、修改和 Node/Jest 验证动作。每轮末尾保存 checkpoint，再从它恢复；第四轮也执行保存与恢复，使生命周期一致。输入不是原 OpenHands 轨迹的逐字重放，详见[workload 说明](../../../docs/moti/workload/workload-prettier-6604.md)。
+以真实 Prettier #6604 修复任务为原型，整理为四轮有状态回放，每轮 8 个不同的读取、搜索、修改和 Node/Jest 验证动作。每轮末尾保存 checkpoint，再从它恢复；第四轮也执行保存与恢复，使生命周期一致。输入不是原 OpenHands 轨迹的逐字重放，详见[workload 说明](../../../docs/evaluation/workloads.md)。
 
 ## 运行矩阵
 
@@ -16,7 +16,7 @@ bash moti/experiments/run.sh trenvx prettier-6604
 python3 moti/experiments/exp2-multi-rounds/compare.py
 ```
 
-从仓库根目录运行，前置条件见[部署文档](../../../docs/moti/deployment/README.md)。资源为 2 vCPU / 4096 MiB；默认动作超时 300 s，guest 内存采样间隔 20 ms。
+从仓库根目录运行，前置条件见[部署文档](../../../moti/experiments/environment.md)。资源为 2 vCPU / 4096 MiB；默认动作超时 300 s，guest 内存采样间隔 20 ms。
 
 ## 两套保存与恢复方式
 

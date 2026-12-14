@@ -1,0 +1,36 @@
+{
+  "defaults": {
+    "groups": 1, "max_active_groups": 1, "max_live_vms": 2,
+    "max_inflight_requests": 2
+  },
+  "cases": {
+    "xarray-cold": {
+      "task": "pydata__xarray-6992", "strategy": "cold-grpo",
+      "limits": {"group_size": 4, "max_live_vms": 4, "max_inflight_requests": 4, "max_snapshots": 0}
+    },
+    "hf-cold": {
+      "task": "hf-model-inference", "strategy": "cold-grpo",
+      "limits": {"group_size": 4, "max_live_vms": 4, "max_inflight_requests": 4, "max_snapshots": 0}
+    },
+    "hf-setup": {
+      "task": "hf-model-inference", "strategy": "setup-prefix",
+      "limits": {"group_size": 2, "max_snapshots": 1}
+    },
+    "c4-cold": {
+      "task": "reshard-c4-data", "strategy": "cold-grpo",
+      "limits": {"group_size": 2, "max_snapshots": 0}
+    },
+    "xarray-branch": {
+      "task": "pydata__xarray-6992", "strategy": "branch-uniform",
+      "limits": {"branch_points": 1, "fanout": 5, "max_live_vms": 4, "max_inflight_requests": 4, "max_snapshots": 1}
+    },
+    "hf-beam": {
+      "task": "hf-model-inference", "strategy": "beam-search",
+      "limits": {"width": 1, "fanout": 2, "depth": 3, "max_snapshots": 2}
+    },
+    "c4-mcts": {
+      "task": "reshard-c4-data", "strategy": "mcts",
+      "limits": {"simulations": 4, "fanout": 2, "depth": 2, "max_snapshots": 4}
+    }
+  }
+}

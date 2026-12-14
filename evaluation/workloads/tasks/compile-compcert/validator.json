@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "task_id": "compile-compcert",
+  "rules": {
+    "kind": "recorded",
+    "exit_code": 0,
+    "scope": "local artifact/smoke check only; recorded trajectory completion is independent of official benchmark correctness"
+  },
+  "source_ref": "https://github.com/132ash/IncrementalDAX/blob/9e5193ca4c39fd0770009667316e9252444f7c5d/evaluation/AgentSandboxBench/configs/workloads/compile-compcert.json",
+  "source_sha256": "5c4827d9689ad38e4df4bc3fecd5ae1a00bfa7fc2f973be097198a9300b543b4",
+  "setup_evidence": [],
+  "scope": "Imported ASB oracle; not an assertion that new public trajectories pass.",
+  "verification": {
+    "version": 1,
+    "reward": "exit_zero",
+    "timeout": 1800,
+    "kind": "terminal-tests",
+    "test_files": [
+      "github/harbor-framework/terminal-bench-2-1/12b7565679ce5006230b820666353673a133db93/tasks/compile-compcert/tests/test_outputs.py"
+    ],
+    "scope": "Offline run of official tests with prepared interpreter."
+  }
+}
