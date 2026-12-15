@@ -2,6 +2,8 @@
 
 [九组实测和逐次数据](../docs/evaluation/results/FAIR-RESULTS.md) · [如何采样](workloads/README.md#如何采样) · [分叉与回放](rollout/README.md#四路离线前缀共享) · [宿主监控](AgentSandboxBench/README.md)
 
+独立的 [Shale-Seal 对照](shale/README.md)在 `evaluation/shale/` 下管理实现、测试和结果。
+
 ## 四组零驻留回放
 
 正式批次为 `fair-1215`。四组统一开启 DAMON、页报告和根盘正文 Direct I/O，S、C 共用封层恢复路径。[公平性协议](ablation/FAIR.md)说明版本和对照，[验收说明](ablation/README.md)列出逐次核查和输出字段。复用已冻结的九张图，无需重新采样或调用模型。构建、预制镜像、离线输入和原始回执留在 `cpu-15`。

@@ -149,14 +149,6 @@ $$
 - 在 A、S、C 之外加入[原生 Firecracker 快照](https://github.com/firecracker-microvm/firecracker/blob/main/docs/snapshotting/snapshot-support.md)与宿主 XFS reflink 根盘。S 用于同栈消融，相关工作分别讨论 [TrEnv-X](https://github.com/kvcache-ai/TrEnv-X) 和 [Picobox](https://arxiv.org/pdf/2612.16603#page=8) 的可写层。
 - 案例分析用 Xarray、C4、[整文件编辑](../../evaluation/workloads/tasks/large-scale-text-editing/manifest.json)解释基底读取、私有输出、整文件重写时的退化。只针对观测到的瓶颈单独改变驻留率、并发重叠或覆盖比例，找出 C 接近或慢于 S 的区间。
 
-### FAST 的核心对照
+### FAST 的独立对照
 
-在引言和相关工作引用 [Shale](https://arxiv.org/pdf/2612.20824#page=12)，优先用作者的 Shale-Seal 实现做同机比较。两者都支持原位封层与跨代共享。要检验的是**在封层后达到相近共享率时，缓冲写省下的时间能否覆盖冻结、交接与 RAM 导出的成本**。
-
-| 文件生命周期 | [Shale §3.2–3.4](https://arxiv.org/pdf/2612.20824#page=5) | IDAX |
-| --- | --- | --- |
-| 运行期写入 | 主路径使用 virtio-pmem 和 FS-DAX。KVM 按来源选择 EPT 映射，首次写已有 lower 页时向私有稀疏 upper 复制旧页。逻辑零区和已私有化范围直接写 upper。virtio-blk 是独立的兼容路径 | guest ext4 在[缓冲写](../../idaxfs/linux/idax/native_cache.c#L891-L939)或[可写映射缺页](../../idaxfs/linux/idax/native_cache.c#L1277-L1286)时将相应页私有化，普通脏页经块路径写回 |
-| 保存与继续 | 在暂停点协调 RAM、设备状态与 upper，完成索引并原位封层。guest 文件系统沿用原生实现 | [冻结 ext4、封层、切换来源根](../../IDAX_sandbox/src/agentenv/broker_capture.rs#L181-L256)，将[合格的干净页](../../idaxfs/linux/idax/native_cache.c#L1412-L1468)换成来源映射，释放旧缓存。脏页、正在写回的页和被固定的页保留普通路径 |
-| 后继读取 | 根据组合索引和 EPT 路由访问共享文件后备 | 改造后的 guest 文件缓存按 ext4 区间解析来源，同一 inode 可以同时包含共享区间和私有页 |
-
-先对照已封存非零页的整页覆盖和部分覆盖，统计旧页读入量、复制量、写回量与包含同步的耗时，另测[空洞填充](https://arxiv.org/pdf/2612.20824#page=11)。若长链运行触发压实，保留仍读取旧版本的兄弟分支，比较[选择性压实](../../IDAX_sandbox/src/storage/shared_compact.rs#L60-L134)与全后缀压实的搬运量、物理副本数和暂停时间。原型实验标明实现范围，系统性能结论采用完整实现。
+[Shale-Seal 与 IDAX 的对照](../../evaluation/shale/README.md)单独在 `evaluation/shale/` 开发和运行。专用实现放在 [src/](../../evaluation/shale/src/README.md)，测试与测量脚本放在 [tests/](../../evaluation/shale/tests/README.md)。该实验独立管理批次和结果，HF 的 12 个组合与四组消融保持原样。
