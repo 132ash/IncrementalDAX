@@ -6,7 +6,9 @@ import sys
 import time
 import uuid
 
+from .backends import DROP, ZERO_POLICY
 from .vm.evidence import observe_service, observe_vm
+from .vm.guest_drop import drop_guest
 from .vm.transport import ShellTransport
 from .vm.target import IMAGE_CACHE, resolve_target, service_environment, storage_layout, validate_profile
 
@@ -42,6 +44,12 @@ class AgentEnvRuntime:
         self._restoring = set()
         self._releasing = set()
         self._capturing = set()
+        self._snapshot_rows = {}
+        self._attempted_drops = set()
+        self.ablation = session.target.get('host_cache_policy') == ZERO_POLICY
+        self.guest_drop = session.target.get('backend') == DROP
+        if self.guest_drop != (session.target.get('guest_cache_policy') == 'sync-drop-1'):
+            raise ValueError('guest cache policy does not match backend')
         self._retiring = set()
         self.sandbox_ids = {}
         self.cli_observed = False
@@ -84,7 +92,8 @@ class AgentEnvRuntime:
         result = await self.command('start', '--cold', '-d', '--timeout', str(self.lease_seconds),
                                     '--cpu', spec.get('vcpu', 2), '--memory', spec['memory_mib'], reference)
         sid = self._register(result, workload)
-        self.lifecycle.append(dict(operation='start', start_request_ns=time.monotonic_ns() - start))
+        self.lifecycle.append(dict(operation='start', sandbox_id=self.sandbox_ids[sid],
+                                   start_request_ns=time.monotonic_ns() - start))
         return sid
 
     async def run_with_renewal(self, run, *args):
@@ -117,6 +126,19 @@ class AgentEnvRuntime:
             raise RuntimeError('snapshot in progress')
         return await self.shell.exec(sid, step)
 
+    async def rollout_snapshot(self, sid, event, row):
+        """Pass one replay event through the command backend's snapshot wrapper."""
+        if (sid not in self.live or sid in self._snapshot_rows or event['kind'] != 'SNAPSHOT'
+                or event['payload']['purpose'] != 'rollout'
+                or any(row[k] != event[k] for k in ('event_id', 'group_id', 'branch_id', 'turn_id'))):
+            raise ValueError('invalid rollout checkpoint owner')
+        row.update(sandbox_id=self.sandbox_ids[sid], checkpoint_id=event['payload']['checkpoint_id'])
+        self._snapshot_rows[sid] = row
+        try:
+            return await self.snapshot(sid)
+        finally:
+            del self._snapshot_rows[sid]
+
     async def snapshot(self, sid):
         if sid not in self.live:
             raise ValueError('snapshot outside owned sandbox')
@@ -126,11 +148,27 @@ class AgentEnvRuntime:
             raise RuntimeError('cannot snapshot an active foreground operation')
         start = time.monotonic_ns()
         self._capturing.add(sid)
+        row = self._snapshot_rows.get(sid)
+        drop = None
         try:
+            if self.guest_drop:
+                if row is None or not self.shell or sid in self._retiring:
+                    raise ValueError('A-drop requires an active rollout checkpoint')
+                key = (row['group_id'], row['checkpoint_id'])
+                if key in self._attempted_drops:
+                    raise ValueError('duplicate guest cleanup attempt')
+                self._attempted_drops.add(key)
+                drop = await drop_guest(self, sid, row)
+            create = time.monotonic_ns()
+            if drop is not None:
+                drop['gap_ns'] = create - drop['rpc_return_ns']
+                if drop['gap_ns'] < 0:
+                    raise ValueError('snapshot request precedes guest control')
             value = await self.command('snapshot', 'create', sid)
+            end = time.monotonic_ns()
         finally:
             self._capturing.remove(sid)
-        self.lifecycle.append(dict(operation='snapshot', commit_ns=time.monotonic_ns() - start))
+        self.lifecycle.append(dict(operation='snapshot', commit_ns=end - start))
         match = re.search(r'^Created snapshot (\S+)', value['stdout'], re.MULTILINE)
         if not match:
             raise ValueError('snapshot ID missing from CLI response')
@@ -138,6 +176,10 @@ class AgentEnvRuntime:
         if snap in self.snapshots:
             raise ValueError('duplicate snapshot handle')
         self.snapshots[snap] = self.live[sid]
+        if row is not None:
+            row.update(snapshot_id=snap, create_start_ns=create, create_ns=end - create)
+            if drop is not None:
+                drop.update(snapshot_id=snap, status='PASS')
         if self.shell:
             self.shell.snapshot(sid, snap)
         return snap

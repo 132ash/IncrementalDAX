@@ -172,7 +172,8 @@ impl Broker {
         self.captured = None;
         let mut detail = json!({"pre_freeze_connect_ns":ns(tick)});
         fs::create_dir_all(destination)?;
-        let observing = std::env::var_os("IDAX_FORK_TIMELINE").is_some_and(|s| !s.is_empty());
+        let observing = self.dax_scope.is_some()
+            || std::env::var_os("IDAX_FORK_TIMELINE").is_some_and(|s| !s.is_empty());
         if observing {
             detail["native_before_freeze"] = self.native("metrics", json!({}))?.0;
         }
@@ -189,17 +190,45 @@ impl Broker {
             detail["native_after_freeze"] = self.native("metrics", json!({}))?.0;
         }
         self.fault("seal")?;
+        if self.dax_scope.is_some() {
+            let image = read_json(&self.native_dir.join("image.json"))?;
+            for key in ["data", "index"] {
+                let st = path(&image["upper"], key)?.metadata()?;
+                detail["previous_upper"][key] =
+                    json!({"identity":[st.dev(),st.ino()],"bytes":st.len()});
+            }
+        }
         let tick = Instant::now();
         let incremental = enabled("IDAX_INCREMENTAL_SEAL", true)?;
         let sealed = self.native(if incremental { "checkpoint" } else { "flush" }, json!({}))?.0;
         detail["incremental_seal"] = json!(incremental);
         detail["native_checkpoint_ns"] = json!(ns(tick));
+        if self.dax_scope.is_some() {
+            let st = path(&sealed, "sealed_data")?.metadata()?;
+            ensure!(
+                json!([st.dev(), st.ino()]) == detail["previous_upper"]["data"]["identity"]
+                    && st.mode() & 0o222 == 0 && number(&sealed, "payload_copy_bytes")? == 0,
+                "native seal changed the body inode or copied payload"
+            );
+            detail["sealed_bytes"] = json!(st.len());
+        }
         let tick = Instant::now();
         let root = self.root()?;
         detail["broker_root_ns"] = json!(ns(tick));
+        if let Some(scope) = self.dax_scope {
+            detail["guest_root"] = json!({
+                "incremental_dax":scope.incremental, "base_identity":scope.base,
+                "generation":root["root"]["generation"], "resources":root["sources"]
+            });
+        }
         let tick = Instant::now();
-        self.guest("root", root)?;
+        let ack = self.guest("root", root)?;
         detail["guest_root_ns"] = json!(ns(tick));
+        if self.dax_scope.is_some() {
+            ensure!(ack["ok"] == true && ack["tx"] == json!(self.tx) && ack["frozen"] == true,
+                "guest rejected DAX root");
+            detail["guest_root"]["ack"] = ack;
+        }
         self.fault("root")?;
         let rooted = Instant::now();
         let handoff = incremental && enabled("IDAX_CAPTURE_HANDOFF", true)?;
@@ -287,7 +316,8 @@ impl Broker {
         let upper = if incremental { json!({}) } else {
             let config = read_json(&self.native_dir.join("image.json"))?;
             ensure!(rows(&root, "sources")?.iter().skip(1).all(Value::is_null), "Static-DAX permits only base source slot 0");
-            let upper = static_upper::copy_upper(&config["upper"], &bundle)?;
+            let (upper, stats) = static_upper::copy_upper_measured(&config["upper"], &bundle)?;
+            metadata["upper_copies"] = json!({"capture":stats});
             metadata["private_upper"] = upper.clone();
             upper
         };

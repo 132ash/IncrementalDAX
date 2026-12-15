@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from ..backends import IDAX, a_options, get_profile
+from ..backends import a_options, get_profile
 
 SANDBOX = Path(__file__).resolve().parents[3] / 'IDAX_sandbox'
 IMAGE_CACHE = Path(__file__).resolve().parents[2] / 'AgentSandboxBench/.artifacts/prepared-caches'
@@ -45,7 +45,10 @@ def resolve_target(backend, target):
     from IDAX_sandbox.scripts.configure import runtime_artifacts
     flavor = get_profile(backend)['build_flavor']
     root = Path(target.get('idax_root', SANDBOX)).resolve(strict=True)
-    path = root / 'build' / flavor / 'build-manifest.json'
+    base = root / 'build'
+    if target.get('fair'):
+        base /= 'fair'
+    path = base / flavor / 'build-manifest.json'
     manifest, paths = runtime_artifacts(backend, path)
     if target.get('backend', backend) != backend or target.get('build_id', manifest['build_id']) != manifest['build_id']:
         raise ValueError('target belongs to a different backend or build')
@@ -76,7 +79,7 @@ def resolve_target(backend, target):
 
 
 def validate_profile(profile, target=None):
-    expected = get_profile(profile['name'], **a_options(target or {}))
+    expected = get_profile(profile['name'], fair=(target or {}).get('fair', False), **a_options(target or {}))
     if profile != expected:
         raise ValueError('backend profile mismatch')
 
@@ -85,7 +88,7 @@ def service_environment(profile, port, token, credentials_root, home):
     allowed = ('PATH', 'LANG', 'LC_ALL', 'HOME', 'TMPDIR', 'RUST_LOG', 'TZ')
     env = {key: os.environ[key] for key in allowed if key in os.environ}
     env.update(API_ADDR=f'127.0.0.1:{port}', AENV_API_KEY=token, XDG_CONFIG_HOME=str(credentials_root))
-    if profile['name'] == IDAX:
+    if profile['storage_mode'] == 'idax':
         env.update(profile['env'])
         env['IDAX_IMAGE_GC'] = 'on'
         if 'IDAX_NATIVE_GC_TRACE' in profile['env']:

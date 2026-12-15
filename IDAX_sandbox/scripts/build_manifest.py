@@ -15,12 +15,16 @@ else:
     from prepare import FLAVORS, LOCK, ROOT, file_sha256, validate_source
 
 
-def provenance(flavor):
+def provenance(flavor, *, fair=False):
     if flavor not in FLAVORS:
         raise ValueError(f"Unknown build flavor: {flavor}")
     upstream = flavor == "upstream"
     assets = dict(LOCK["assets"])
     sources = {"agentenv": LOCK["agentenv"]}
+    if fair and upstream:
+        locked = json.loads((ROOT / "config/agentenv-fair.lock.json").read_text())
+        assets.update(locked["assets"])
+        sources["agentenv"] = locked["agentenv"]
     patches = []
     if not upstream:
         for key in ("firecracker", "kernel"):
@@ -32,7 +36,8 @@ def provenance(flavor):
                 tools_version=(assets["tools"]["version"] if upstream else
                                (ROOT / "config/tools-version").read_text().strip()),
                 envd_version=assets["tools"]["envd"],
-                expected_release_prefix=("6.1.175" if upstream else "6.19.9-idax-asb-guest"))
+                expected_release_prefix=(assets["kernel"].get("release", "6.1.175") if upstream
+                                         else "6.19.9-idax-asb-guest"))
 
 
 def artifact_paths(flavor):
@@ -113,7 +118,7 @@ def load_manifest(path, flavor, *, verify=False):
     if path.is_symlink() or path.parent.name != flavor:
         raise ValueError(f"Expected an independent {flavor} manifest at {path}")
     data = json.loads(path.read_text())
-    for key, expected in provenance(flavor).items():
+    for key, expected in provenance(flavor, fair=path.parent.parent.name == "fair").items():
         if data.get(key) != expected:
             raise ValueError(f"Wrong {key} in {path}")
     current = artifacts(path.parent, flavor, hash_contents=verify)
@@ -144,11 +149,11 @@ def check_tools_layout(drive, flavor):
         raise ValueError(f"Wrong tools drive for {flavor}")
 
 
-def check_tools(drive, flavor, expected):
+def check_tools(drive, flavor, expected, *, fair=False):
     check_tools_layout(drive, flavor)
     release = subprocess.check_output(
         ["debugfs", "-R", "cat /agentenv/tools-drive-version", drive], text=True).strip()
-    if release != provenance(flavor)["tools_version"]:
+    if release != provenance(flavor, fair=fair)["tools_version"]:
         raise ValueError(f"Unexpected {flavor} tools version: {release}")
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / "envd"

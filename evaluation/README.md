@@ -1,12 +1,44 @@
 # Agent Rollout 系统评测
 
-[九组实测和逐次数据](../docs/evaluation/RESULTS.md) · [如何采样](workloads/README.md#如何采样) · [分叉与回放](rollout/README.md#四路离线前缀共享) · [宿主监控](AgentSandboxBench/README.md)
+[九组实测和逐次数据](../docs/evaluation/results/FAIR-RESULTS.md) · [如何采样](workloads/README.md#如何采样) · [分叉与回放](rollout/README.md#四路离线前缀共享) · [宿主监控](AgentSandboxBench/README.md)
+
+## 四组零驻留回放
+
+正式批次为 `fair-1215`。四组统一开启 DAMON、页报告和根盘正文 Direct I/O，S、C 共用封层恢复路径。[公平性协议](ablation/FAIR.md)说明版本和对照，[验收说明](ablation/README.md)列出逐次核查和输出字段。复用已冻结的九张图，无需重新采样或调用模型。构建、预制镜像、离线输入和原始回执留在 `cpu-15`。
+
+只复查结果时，在仓库根运行 `evaluation/run.sh ablation report --check-docs`。脚本从本机回执重算六份发布文件并核对两处首页摘要。未指定 `DAG_OUT` 和 `DAG_BATCH` 时，`evaluation/run.sh report` 也默认导出本批次。
+
+### 复现实测
+
+宿主、集成构建与本地镜像按[准备步骤](#1-准备任务和宿主)配置。以下命令使用实验机已有的冻结图、目标文件和原有 `IDAX_sandbox/build/integrated/`。两侧构建单独放在 `IDAX_sandbox/build/fair/`。上游的锁定 OCI 工具层在准备阶段转为只读 ext4，并核对文件内容、权限、链接和版本。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+python3 -m evaluation.ablation.setup.provision
+python3 -m evaluation.ablation.setup.build_integrated
+
+run=evaluation/run.sh
+export DAG_TARGET=evaluation/.artifacts/systems-20261214/target.json
+"$run" ablation prepare
+"$run" ablation prepare --check
+batch="repeat-$(date +%Y%m%d-%H%M%S)"
+"$run" ablation run --batch "$batch" &&
+    "$run" ablation report --batch "$batch"
+~~~
+
+`prepare` 创建或复用三项任务共九份预制镜像。`run` 先核对两套构建、12 个镜像引用、独立基底内容、四组启动参数和冻结图，再按 [plan.csv](ablation/plan.csv) 串行执行，第二轮反序。运行前所有检查和正式回放中的检查均已内置，无需额外的功能批次。若只想预检，可使用 `"$run" ablation check --batch "check-$batch"`，它会单独保存预检清单。
+
+断点后用 `"$run" ablation run --batch "$batch" --resume`。若有失败尝试，先查验原因及清理回执，再追加 `--retry-reason "实际原因"`。续跑核对原批次的输入、已通过回执与执行顺序，保留所有尝试。任务得分为零也计入分母。完整批次通过审计后，报告写入 `evaluation/.artifacts/ablation/<批次>/`。
+
+## 采样和自然缓存双组流程
+
+以下保留新轨迹采样和历史 A/C 实验的命令。新采样不会进入冻结的四组回放。
 
 在上游 AgentENV 上用真实模型和工具生成轨迹，冻结后在同一宿主依次运行 AgentENV 和 IDAX。每个任务采集两组，每组 4 路。GRPO 与离线 TVCache 复用一组，BPO 另采一组。正式回放不请求模型，不注入模型等待，也不重放采样时的排队。每次 checkpoint 成功后，依赖该快照的下一阶段停留 100 ms 再继续。工具脚本内的等待保留。
 
 ## 一次实验怎么运行
 
-[run.sh](run.sh) 是三任务的统一入口。下文从仓库根目录用 Bash 执行。只有 `sample` 会访问模型并产生费用。已有本机镜像和 target 时，从第 2 步开始。复用 2026-12-14 的冻结轨迹时直接使用[原批次命令](../docs/evaluation/RESULTS.md#复查和复现)，无需配置凭据。
+[run.sh](run.sh) 是三任务的统一入口。下文从仓库根目录用 Bash 执行。只有 `sample` 会访问模型并产生费用。已有本机镜像和 target 时，从第 2 步开始。复查自然缓存批次见[原批次命令](../docs/evaluation/archive/2026-12-14/RESULTS.md#复查和复现)。
 
 刚检出代码时可用 `DAG_PROVIDER=epcc evaluation/run.sh plan xarray grpo` 查看模型、策略与缺少的输入。缺少默认 target 时，规划使用配置默认值。显式指定的 `DAG_TARGET` 必须存在。正式运行前仍需检查宿主和镜像。
 

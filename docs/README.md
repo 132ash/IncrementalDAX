@@ -2,7 +2,7 @@
 
 IncrementalDAX 在保留 VM 隔离和 ext4 文件语义的同时，让多个沙箱共享基础镜像和后续 checkpoint 封存的只读页。每个沙箱的写入进入自己的私有层。
 
-查看[最新四路实验](evaluation/RESULTS.md)、[逐次测量](evaluation/metrics.csv)或从[运行步骤](../evaluation/README.md)开始。代码结构和接口见[实现指南](implementation/README.md)。
+查看[评测资料索引](evaluation/README.md)、[最新四路实验](evaluation/results/FAIR-RESULTS.md)和[下一阶段优化计划](direction/next_step.md)。复现实验见[运行步骤](../evaluation/README.md)，代码结构和接口见[实现指南](implementation/README.md)。
 
 ---
 
@@ -23,6 +23,7 @@ IncrementalDAX 在保留 VM 隔离和 ext4 文件语义的同时，让多个沙�
 docs/
 ├── README.md                                  # 本页：项目总览、核心收益速览与阅读导航
 ├── evaluation/                                # 四路 Agent Rollout 的实测数据、计量口径与任务选择
+├── direction/next_step.md                     # 下一阶段的优化顺序、实验与验收
 ├── vs-agentenv/                               # ★【论文写作与全栈对比专刊】相对原版 AgentENV 的逐层设计与流程详解
 │   ├── README.md                              # 总览：六层差异速查表、主要机制 vs 次要优化分界原则
 │   ├── 01-architecture-diff.md                # 1. 自顶向下全栈架构对比（两张完整架构图 + 六层 Diff + 内存布局）
@@ -56,7 +57,7 @@ docs/
 - **准备写论文 / 自顶向下与原版 AgentENV 逐层对齐（强烈推荐）**：
   按顺序通读 [vs-agentenv/](vs-agentenv/README.md) 全部 5 篇（架构对比 → 全生命周期流程图 → 四大主要机制 → 次要工程优化与权衡 → 论文 §1–§6 写作蓝图与证据总表）。
 - **初次接触项目 / 10 分钟抓住核心挑战、解法与四路结果**：
-  [★ 核心思路全景（RASK 论文式导读）](design/00-story-and-key-ideas.md) → [四路实测](evaluation/RESULTS.md) → [历史实验结果](design/07-evaluation-results.md)
+  [★ 核心思路全景（RASK 论文式导读）](design/00-story-and-key-ideas.md) → [四路实测](evaluation/results/FAIR-RESULTS.md) → [历史实验结果](design/07-evaluation-results.md)
 - **深入理解系统设计与论文写作素材**：
   按顺序通读 [design/](design/README.md) 全部 7 章（从动机到局限，完整对应论文的 Motivation → Design → Implementation → Evaluation）。
 - **接手代码开发 / 编译运行 / 接入新实验**：
@@ -66,7 +67,7 @@ docs/
 
 ## 四路 Agent Rollout
 
-上游 AgentENV 与 IDAX 在同一台物理机交替执行 9 张冻结图，每个场景两对。IDAX 在 9 个场景均降低 cgroup 峰值和内存时间积分，两项降幅的中位数分别为 34.5% 和 33.7%。8 个场景的平均墙钟增加。详见[测量条件、逐组差值和 C4 的关键路径](evaluation/RESULTS.md)。
+2026-12-15 的[四组实测](evaluation/results/FAIR-RESULTS.md)覆盖九张冻结图。九个场景中，完整 IDAX 相对锁定版 AgentENV 的宿主峰值内存、内存积分和墙钟节省率中位数分别为 30.5%、31.1% 和 15.4%，其中 9 个场景的平均墙钟缩短。在六个有快照的场景中，完整 IDAX 相对 Static-DAX 的三项节省率中位数分别为 +1.2%、-0.1%、-0.7%。 负值表示开销增加。参见[执行计划和验收](../evaluation/ablation/README.md)。
 
 ## 历史同栈与文件系统实验
 

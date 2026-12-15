@@ -192,7 +192,8 @@ pub(super) fn clone_bundle(metadata: &Path, destination: &Path) -> Result<Value>
     saved["root"] = json!(root_path);
     saved["image"] = json!(image);
     let upper = if let Some(upper) = saved.get("private_upper") {
-        let copied = super::static_upper::copy_upper(upper, &destination)?;
+        let (copied, stats) = super::static_upper::copy_upper_measured(upper, &destination)?;
+        saved["upper_copies"]["clone"] = stats;
         saved["private_upper"] = copied.clone();
         copied
     } else { json!({}) };

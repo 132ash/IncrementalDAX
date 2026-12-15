@@ -2,11 +2,13 @@
 
 [三任务运行步骤](../README.md)涵盖镜像准备、四路采样、离线编译和双向回放。工作负载和模型客户端在宿主侧管理，只有工具命令在 VM 内执行。
 
-[任务目录](tasks/) 是采样和回放的唯一工作负载清单。各目录提供 `manifest.json`、`prompt.json`、`assets.lock.json`、`validator.json` 及来源记录。历史选型见[工作负载说明](../../docs/evaluation/workloads.md)。[输入缺口表](LIVE_SAMPLING_TODO.md)由清单生成，本阶段实测见[九组配对结果](../../docs/evaluation/RESULTS.md)。
+[任务目录](tasks/) 是采样和回放的唯一工作负载清单。各目录提供 `manifest.json`、`prompt.json`、`assets.lock.json`、`validator.json` 及来源记录。历史选型见[工作负载说明](../../docs/evaluation/workloads.md)。[输入缺口表](LIVE_SAMPLING_TODO.md)由清单生成，本阶段实测见[九组配对结果](../../docs/evaluation/results/FAIR-RESULTS.md)。
 
 19 个任务中包含独立的 SQLite 任务。任务库保留 199 条去重的公开轨迹和 21 条历史轨迹，记录原始命令和来源。这两类轨迹均不参与真实模型等待统计。ASB 的兼容适配器可从任务清单和验收器导出 14 项历史配置和三套 Exp3 输入。
 
 ## 无密钥使用
+
+[线性轨迹调查](../../docs/evaluation/analysis/trace-opportunities.md)按任务核对动作前缀、分歧位置和文件生成后的使用。执行 `python3 evaluation/workloads/tools/trace_opportunities.py --check` 可只读复查，不执行记录中的命令。
 
 从仓库根目录使用 Python 3.11 或更高版本。下列预检、测试和矩阵规划均不访问模型。
 

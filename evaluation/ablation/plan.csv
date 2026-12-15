@@ -1,0 +1,10 @@
+scenario,task_id,campaign,events_sha256,vcpus,memory_mib,starts,snapshots,forks,tools,saved_tools_vs_grpo,checkpoint_owners_and_turns,round_1_order,round_2_order
+hf-grpo,hf-model-inference,hf-hist-1214c-g1,a0b79d3fd80fe575c93bd56be1f04116e6faecd2b5b8a712f1a3277f07db6b73,2,8192,4,0,0,47,0,,A|A-drop|S|C,C|S|A-drop|A
+hf-bpo,hf-model-inference,hf-hist-1214c-b1,b0b863065ba58885e34ea3515a5a1864334b6c560feb8418925985159e156be4,2,8192,1,1,3,27,,r1@2,A-drop|C|A|S,S|A|C|A-drop
+hf-tvcache,hf-model-inference,hf-hist-1214c-g1-oracle,8687b6d05d3c8a77677ead9b84c0b961df9cd027f8ee6a1e4e864317d886859a,2,8192,1,3,3,34,13,r1@2|r1@6|r2@5,C|S|A-drop|A,A|A-drop|S|C
+c4-grpo,reshard-c4-data,c4-hist-1214d-g1,5fdc2267c550ba0e369f2e55e4971f20372e33298e14613f3565067aa5322618,2,8192,4,0,0,62,0,,S|A|C|A-drop,A-drop|C|A|S
+c4-bpo,reshard-c4-data,c4-hist-1214d-b1,13a98e71d00950dff1679d3db6a7aa23606dfbd8fcd23a56cdac395cfd57beaf,2,8192,1,1,3,36,,r1@2,A|A-drop|S|C,C|S|A-drop|A
+c4-tvcache,reshard-c4-data,c4-hist-1214d-g1-oracle,08963a5cb805be02f62651a86884dc9089daa14fa914503fb7c0fb712dcec475,2,8192,1,3,3,54,8,r1@1|r1@3|r3@4,A-drop|C|A|S,S|A|C|A-drop
+xarray-grpo,pydata__xarray-6992,xarray-hist-1214e-g1,1de0aa8c71274c1667074257e830693b812fc37e0fda04b99e89d8a3076c6eca,2,2048,4,0,0,86,0,,C|S|A-drop|A,A|A-drop|S|C
+xarray-bpo,pydata__xarray-6992,xarray-hist-1214e-b1,55886aebad49f96f9e9965c301c03d38c1e61055448b7a9c69cc27eb6255becb,2,2048,1,1,3,73,,r1@2,S|A|C|A-drop,A-drop|C|A|S
+xarray-tvcache,pydata__xarray-6992,xarray-hist-1214e-g1-oracle,e8eb6712f1e302099b41e8062fdf76dc5cc86230ff5717f325d766d0a313878f,2,2048,1,3,3,71,15,r1@1|r1@5|r2@9,A|A-drop|S|C,C|S|A-drop|A

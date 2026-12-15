@@ -1,6 +1,6 @@
 # AgentSandboxBench
 
-AgentSandboxBench 提供 VM 管理、宿主监控和结果导出。按[三任务步骤](../README.md)用[统一任务库](../workloads/README.md)采集轨迹后，按[回放说明](../rollout/README.md)比较原版 AgentENV（A）和完整 IDAX（C）。
+AgentSandboxBench 提供 VM 管理、宿主监控和结果导出。按[三任务步骤](../README.md)用[统一任务库](../workloads/README.md)采集轨迹后，按[公平性协议](../ablation/FAIR.md)在 A、A-drop、S 和 C 上回放冻结图。
 
 | 用途 | 入口 |
 | --- | --- |
@@ -20,7 +20,7 @@ bash evaluation/AgentSandboxBench/scripts/check-platform-offline.sh
 
 ## 历史实验
 
-[协作者指南](docs/COLLABORATOR_GUIDE.md)保留固定任务入口、模块索引和内核验收记录。[外部任务摘要](docs/EXTERNAL_WORKLOADS_SUMMARY.md)说明历史基线与预期非零退出。下表来自早期专项实验，当前 A/C 数据见[四路实测与逐次审计](../../docs/evaluation/RESULTS.md)。
+[协作者指南](docs/COLLABORATOR_GUIDE.md)保留固定任务入口、模块索引和内核验收记录。[外部任务摘要](docs/EXTERNAL_WORKLOADS_SUMMARY.md)说明历史基线与预期非零退出。下表来自早期专项实验，当前四组数据见[四路实测与逐次审计](../../docs/evaluation/results/FAIR-RESULTS.md)。
 
 | 问题 | 实测结果 | 阅读 |
 |---|---|---|

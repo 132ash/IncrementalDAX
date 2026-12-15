@@ -6,7 +6,10 @@ from pathlib import Path
 import re
 import shlex
 
-from common import ROOT, file_sha, inside, read_json, sha256
+if __package__:
+    from .common import ROOT, file_sha, inside, read_json, sha256
+else:
+    from common import ROOT, file_sha, inside, read_json, sha256
 from evaluation.workloads.contracts import PUBLIC, resolve_uploads
 
 

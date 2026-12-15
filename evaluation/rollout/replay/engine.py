@@ -7,6 +7,8 @@ import uuid
 
 from ..diagnostics import exception_details, feedback_change, verifier_summary
 from ..events import check, execution_matches, feedback, identity, observation, semantic_evidence, wait_components
+from ..vm.damon import GuestChecks, sample_guest
+from ..vm.dax_evidence import record_dax
 from .cache_control import controlled_schedule, decision_fields
 from .errors import Divergence
 from .tvcache import ToolCache
@@ -58,8 +60,13 @@ def tool_check(meta, cache=False):
 class Replay:
     def __init__(self, backend, campaign, *, wait="recorded", monitor=None, verify=True,
                  clock=None, cache=False, run_id=None, control=None, original_feedback=None,
-                 checkpoint_pause_ns=0):
+                 checkpoint_pause_ns=0, measure_rewards=False):
         self.backend, self.monitor = backend, monitor
+        self.ablation = getattr(backend, "ablation", False) is True
+        self.guest_checks = None
+        check(not measure_rewards or (self.ablation and verify), "measuring rewards requires verified ablation")
+        self.measure_rewards = measure_rewards
+        self.awaiting_first_tool = set()
         self.meta, self.events = campaign
         self.clock, self.wait, self.verify = clock or Clock(), wait, verify
         self.run_id = run_id or uuid.uuid4().hex
@@ -126,6 +133,8 @@ class Replay:
             if not self.cache:
                 await self.allocate(key)
                 row["vm_queue_ns"] = self.birth[key] - row["start_ns"]
+                if self.ablation:
+                    row["sandbox_id"] = self.backend.sandbox_ids[self.vms[key]]
         elif kind == "MODEL_WAIT":
             requested = wait_ns(p, self.wait)
             if not requested:
@@ -139,7 +148,13 @@ class Replay:
             if self.cache:
                 result = await self.cache.tool(key, e, row)
             else:
+                first = key in self.awaiting_first_tool
+                if first:
+                    self.awaiting_first_tool.remove(key)
+                    row["root_io_before"] = self.backend.root_io(self.vms[key])
                 result = await self.command(key, p)
+                if first:
+                    row["root_io_after"] = self.backend.root_io(self.vms[key])
             actual = observation(result)
             row.update(observed=actual, guest_ns=result.get("tool_wall_ns"))
             self.tools.append(dict(event_id=e["event_id"], cache_hit=row.get("cache_hit", False),
@@ -189,8 +204,16 @@ class Replay:
             if p["purpose"] != "rollout":
                 row["omitted"] = p["purpose"]
             else:
-                self.snapshots[checkpoint] = await self.backend.snapshot(self.vms[key])
+                if self.ablation:
+                    self.snapshots[checkpoint] = await self.backend.rollout_snapshot(self.vms[key], e, row)
+                else:
+                    self.snapshots[checkpoint] = await self.backend.snapshot(self.vms[key])
                 self.snapshot_birth[checkpoint] = self.elapsed()
+                if self.guest_checks:
+                    from ..vm.root_io import after_seal
+                    row["post_seal_io"] = after_seal(self.backend, self.vms[key])
+                if self.ablation:
+                    record_dax(self.backend, self.vms[key], self.snapshots[checkpoint], row)
                 await self.milestone("after_setup_ckpt", e)
                 if self.checkpoint_pause_ns:
                     start = self.clock.now()
@@ -200,6 +223,13 @@ class Replay:
         elif kind == "FORK":
             await self.allocate(key, self.snapshots[checkpoint])
             row["vm_queue_ns"] = self.birth[key] - row["start_ns"]
+            if self.ablation:
+                if hasattr(self.backend, "root_io"):
+                    self.awaiting_first_tool.add(key)
+                row.update(checkpoint_id=checkpoint[1], snapshot_id=self.snapshots[checkpoint],
+                           sandbox_id=self.backend.sandbox_ids[self.vms[key]],
+                           parent_branch_id=p["parent_branch_id"], parent_turn_id=p["parent_turn_id"])
+                record_dax(self.backend, self.vms[key], self.snapshots[checkpoint], row)
             await self.milestone("after_fork_ready", e)
         elif kind == "TERMINAL":
             self.terminal[key] = dict(group_id=key[0], branch_id=key[1], end_ns=self.elapsed(),
@@ -214,6 +244,10 @@ class Replay:
             result = await self.command(key, p, tool=False)
             if kind == "VERIFY":
                 row["verifier"] = verifier_summary(result)
+                if self.guest_checks:
+                    row["guest_capabilities"] = await sample_guest(
+                        self.backend, self.vms[key], self.guest_checks.memory_mib,
+                        self.guest_checks.root(row))
             if result.get("timed_out") or result["exit_code"] in (124, 126, 127):
                 raise RuntimeError("verifier unavailable or timed out")
             score = int(result["exit_code"] == 0)
@@ -221,6 +255,11 @@ class Replay:
             row[field] = score
             if kind == "VERIFY":
                 self.terminal[key].update(task_reward=score)
+                if self.measure_rewards:
+                    if result.get("signal") or result["exit_code"] < 0:
+                        raise RuntimeError("verifier interrupted")
+                    row["reward_matches_capture"] = score == p[field]
+                    return
                 expected = p.get("verifier", {})
                 if "exit_code" in expected and row["verifier"]["exit_code"] != expected["exit_code"]:
                     raise Divergence("verifier exit differs")
@@ -230,11 +269,15 @@ class Replay:
                 raise Divergence(field + " differs")
         elif kind == "RETIRE":
             if key in self.vms:
+                if self.ablation:
+                    row["sandbox_id"] = self.backend.sandbox_ids[self.vms[key]]
                 await self.milestone("before_final_retire", e)
             await self.retire(key)
             if self.cache:
                 self.cache.retire(key)
         elif kind == "RELEASE" and checkpoint in self.snapshots:
+            if self.ablation:
+                row.update(checkpoint_id=checkpoint[1], snapshot_id=self.snapshots[checkpoint])
             await self.backend.delete_snapshot(self.snapshots[checkpoint])
             self.snapshot_life.append(dict(group_id=checkpoint[0], checkpoint_id=checkpoint[1],
                                            start_ns=self.snapshot_birth.pop(checkpoint), end_ns=self.elapsed()))
@@ -259,6 +302,8 @@ class Replay:
                 row.update(status="BLOCKED", cause=self.failures[key])
             else:
                 await self.action(e, row, key)
+                if self.guest_checks:
+                    self.guest_checks.visit(row, record=True)
                 if self.control is not None and eid in self.control:
                     if decision_fields(row) != self.control[eid]:
                         raise Divergence("controlled cache decision differs")
@@ -269,6 +314,11 @@ class Replay:
             self.failures.setdefault(key, eid)
             row.update(status="DIVERGED" if isinstance(exc, Divergence) else "ERROR", reason=str(exc),
                        **exception_details(exc))
+            if self.guest_checks and e["kind"] in ("START", "FORK", "SNAPSHOT", "VERIFY"):
+                raise
+            if e["kind"] == "SNAPSHOT" and getattr(self.backend, "guest_drop", False) is True:
+                # A partially executed intervention cannot be retried or continued.
+                raise
             if e["kind"] == "RETIRE" and key in self.vms:
                 # The VM still holds its permit. Stop queued allocations and let
                 # run() retry cleanup after the other tasks have drained.
@@ -280,11 +330,15 @@ class Replay:
     def failure_diagnostics(self):
         """Interrupted runs have no full receipt. Never synthesize completed events."""
         keys = ("event_id", "kind", "group_id", "branch_id", "turn_id", "status", "start_ns",
-                "elapsed_ns", "error_type", "rpc_phase", "shell_diagnostics")
+                "elapsed_ns", "error_type", "rpc_phase", "shell_diagnostics", "guest_drop",
+                "guest_capabilities", "guest_config_id", "dax", "post_seal_io")
         interrupted = [{k: row[k] for k in keys if k in row} for row in self.rows.values()
                        if row["status"] in ("CANCELLED", "ERROR", "DIVERGED")]
-        return dict(started_events=len(self.rows), scheduled_events=len(self.schedule),
-                    interrupted=interrupted, cleanup_error_count=len(self.cleanup_errors))
+        details = dict(started_events=len(self.rows), scheduled_events=len(self.schedule),
+                       interrupted=interrupted, cleanup_error_count=len(self.cleanup_errors))
+        if self.guest_checks:
+            details.update(guest_capabilities=self.guest_checks.capabilities, vms=self.guest_checks.vms)
+        return details
 
     async def cleanup(self):
         for key in list(self.vms):
@@ -302,6 +356,10 @@ class Replay:
 
     async def run(self, workload, plan=None):
         self.workload = workload
+        if self.ablation and self.backend.session.profile.get("fair"):
+            self.guest_checks = GuestChecks(self.backend.vm_evidence, self.backend.capabilities,
+                                            workload["spec"]["memory_mib"],
+                                            self.backend.session.profile["build_flavor"] == "upstream")
         self.origin = self.clock.now()
         tasks = {}
         try:

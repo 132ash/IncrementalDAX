@@ -39,13 +39,13 @@ bash IDAX_sandbox/scripts/build.sh --flavor all
 
 ## Agent Rollout 评测
 
-从[实验步骤](evaluation/README.md)开始。用 [EPCC 采样](evaluation/workloads/README.md#如何采样)后，通过 [evaluation/run.sh](evaluation/run.sh) 编译、回放和汇总。只有采样需要 `EPCC_API_KEY`。已有冻结轨迹可直接复查或重放。
+2026-12-15 在 `cpu-15` 上对 HF 推理、C4 重分片和 Xarray 各测四路 GRPO、单切点 BPO 和离线 TVCache。四组统一开启 DAMON、页报告和根盘正文 Direct I/O，每次四路回放前逐文件确认镜像驻留 0 B。72 次回放中，288 / 288 路通过终验。
 
-2026-12-14 在同一物理机对 Xarray、HF 推理和 C4 重分片测量了四路 GRPO、单切点 BPO 和离线 TVCache。两套系统交替回放同一张图，保留自然缓存。计时涵盖冷启动、工具、快照、恢复、终验和回收，模型等待为零。每次成功 checkpoint 后停留 100 ms。
+**九个场景中，完整 IDAX 相对锁定版 AgentENV 的宿主峰值内存、内存积分和墙钟节省率中位数分别为 30.5%、31.1% 和 15.4%，其中 9 个场景的平均墙钟缩短。在六个有快照的场景中，完整 IDAX 相对 Static-DAX 的三项节省率中位数分别为 +1.2%、-0.1%、-0.7%。** 负值表示开销增加。Static-DAX 与完整 IDAX 同样封层并共享只读来源，两组差值包含增量映射和主动交接的合计效果。每组两轮，结果仅作描述性比较。
 
-**九个场景中，IDAX 的宿主峰值内存降幅中位数为 34.5%，内存积分降幅中位数为 33.7%。** 八个场景用时增加，墙钟变化中位数为 +3.6%。A 使用上游 AgentENV、OverlayBD 和原配 guest，C 使用完整 IDAX。两者共用带 IDAX KVM 补丁的宿主。每个场景只有两对测量，差异只能说明这批轨迹上的整套系统表现。
-
-- [九组对照、实际分叉树和失败诊断](docs/evaluation/RESULTS.md) · [36 次测量 CSV](docs/evaluation/metrics.csv)
+- [九场景四组对照与分项](docs/evaluation/results/FAIR-RESULTS.md) · [72 次测量 CSV](docs/evaluation/results/fair-metrics.csv) · [实验步骤](evaluation/README.md#四组零驻留回放)
+- [缓存与分叉审计](evaluation/ablation/README.md) · [2026-12-14 自然缓存历史实测](docs/evaluation/archive/2026-12-14/RESULTS.md)
+- [EPCC 采样](evaluation/workloads/README.md#如何采样)需要 `EPCC_API_KEY`。复用冻结图与复查回执不访问模型。在实验机执行 `evaluation/run.sh report` 可重算主结果。
 - [历史同栈 Firecracker 和独立文件系统实验](docs/design/07-evaluation-results.md) · [独立文件系统计时边界](idaxfs/performance/RESULTS.md)
 - [动机实验](moti/experiments/README.md) · [接入新实验](docs/implementation/05-extending-experiments.md)
 

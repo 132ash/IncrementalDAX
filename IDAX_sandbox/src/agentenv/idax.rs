@@ -37,15 +37,6 @@ impl Config {
                     !config.pool.firecracker.enabled && !config.pool.block.enabled,
                     "M1 IDAX requires both pools disabled"
                 );
-                ensure!(
-                    !config
-                        .firecracker
-                        .boot_args
-                        .as_deref()
-                        .unwrap_or("")
-                        .contains("damon_reclaim.enabled=Y"),
-                    "M1 requires DAMON disabled"
-                );
                 Ok(Some(Self {
                     broker: match broker_impl()? {
                         "python" => config
@@ -456,7 +447,8 @@ pub(crate) fn publish_bundle(metadata: &Path, destination: &Path) -> Result<Path
     value["root"] = json!(root_path);
     value["image"] = json!(image);
     let upper = if let Some(upper) = value.get("private_upper") {
-        let copied = static_upper::copy_upper(upper, &destination)?;
+        let (copied, stats) = static_upper::copy_upper_measured(upper, &destination)?;
+        value["upper_copies"]["publish"] = stats;
         value["private_upper"] = copied.clone();
         copied
     } else { json!({}) };

@@ -317,15 +317,22 @@ def report(root, *, sampling_root=None, oracle_root=None, wait="recorded", csv_p
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
-    parser.add_argument("--wait", choices=("recorded", "zero"), default="recorded")
+    parser.add_argument("root", type=Path, nargs="?", help="default is the published four-way batch")
+    parser.add_argument("--wait", choices=("recorded", "zero"))
     parser.add_argument("--sampling-root", type=Path, help="audit the original frozen traces and captures")
     parser.add_argument("--oracle-root", type=Path, help="reuse the derived graphs from another run")
     parser.add_argument("--output", type=Path, help="default ROOT/summary.json")
     parser.add_argument("--csv", type=Path, help="write one row per audited run")
     args = parser.parse_args(argv)
     try:
-        data = report(args.root, sampling_root=args.sampling_root, oracle_root=args.oracle_root, wait=args.wait,
+        if args.root is None or (args.root / "inputs.json").is_file():
+            from evaluation.ablation.report import ARTIFACTS, DEFAULT_BATCH, export
+            if args.wait == "recorded" or args.sampling_root or args.oracle_root:
+                parser.error("the four-way batch uses locked frozen inputs and zero wait")
+            root = args.root or ARTIFACTS / "ablation" / DEFAULT_BATCH
+            export(root, root, csv_path=args.csv, summary_path=args.output)
+            return 0
+        data = report(args.root, sampling_root=args.sampling_root, oracle_root=args.oracle_root, wait=args.wait or "recorded",
                       csv_path=args.csv)
         path = args.output or args.root / "summary.json"
         path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")

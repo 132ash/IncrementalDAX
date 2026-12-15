@@ -1,6 +1,6 @@
 # 第一部分：系统设计（System Design）
 
-> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
+> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/results/FAIR-RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
 
 本部分参考 **FAST / OSDI / SOSP** 等顶级系统会议论文的组织方式，系统性地阐述 **IncrementalDAX（IDAX）** 从问题提出、架构设计、关键机制、设计取舍、两阶段工程实现到实验评估的完整脉络。
 

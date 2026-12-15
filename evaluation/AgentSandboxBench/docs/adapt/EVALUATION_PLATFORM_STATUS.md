@@ -1,6 +1,6 @@
 # AgentSandboxBench v1 平台交付记录
 
-> 历史平台记录。当前入口见[三任务步骤](../../../README.md)，计时和对照条件以[本轮实测](../../../../docs/evaluation/RESULTS.md)为准。
+> 历史平台记录。当前入口见[三任务步骤](../../../README.md)，计时和对照条件以[本轮实测](../../../../docs/evaluation/results/FAIR-RESULTS.md)为准。
 
 > 本文保留 v1 固定任务的实验配置。当前 v2 [采样与回放流程](../../../rollout/README.md)从[任务清单](../../../workloads/tasks/)读取配置，默认保留宿主页缓存、按录制的模型等待回放并启用 `light` 监控。文中的 `configs/workloads/` 已由[兼容适配器](../../scripts/workload_registry.py)取代。
 

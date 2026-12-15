@@ -3,7 +3,7 @@ import json
 import hashlib
 from pathlib import Path
 
-ALLOWED_KERNEL_PREFIXES = ('6.1.175', '6.19.9')
+ALLOWED_KERNEL_PREFIXES = ('6.1.175', '6.18.0-agentenv-nestedvirt', '6.19.9')
 
 
 def supported_release(release, prefixes=ALLOWED_KERNEL_PREFIXES):

@@ -165,6 +165,41 @@ impl Drop for Preparation {
     }
 }
 
+/// The guest block ioctl treats kind 2 as an unshared body slot. Its radix
+/// entry stays valid, but faults fall back to the ordinary block device.
+/// Never derive eligibility from the current slot number or a path alias.
+#[derive(Clone, Copy)]
+struct DaxScope {
+    base: (u64, u64),
+    incremental: bool,
+}
+impl DaxScope {
+    fn new(root: &Value, saved: Option<&Value>, incremental: bool) -> Result<Self> {
+        let st = path(&root["sources"][0], "path")?.metadata()?;
+        let base = (st.dev(), st.ino());
+        if let Some(saved) = saved {
+            let previous = &saved["metrics"]["guest_root"];
+            ensure!(
+                previous["base_identity"] == json!(base)
+                    && previous["incremental_dax"] == incremental
+                    && previous["generation"] == root["generation"],
+                "restored DAX scope or root generation differs from capture"
+            );
+        } else {
+            ensure!(
+                rows(root, "sources")?.iter().skip(1).all(Value::is_null),
+                "initial DAX image must have one body source"
+            );
+        }
+        Ok(Self { base, incremental })
+    }
+
+    fn body_kind(self, binding: &Value) -> Result<u64> {
+        let identity = (number(binding, "device")?, number(binding, "inode")?);
+        Ok(if self.incremental || self.base == identity { 0 } else { 2 })
+    }
+}
+
 struct Broker {
     config: StartConfig,
     handle: Handle,
@@ -176,6 +211,7 @@ struct Broker {
     tx: Option<String>,
     bindings: Vec<Value>,
     binding_generations: BTreeMap<u64, u64>,
+    dax_scope: Option<DaxScope>,
     last_root: PathBuf,
     saved: Option<Value>,
     captured: Option<Value>,
@@ -204,6 +240,7 @@ impl Broker {
             tx: None,
             bindings: Vec::new(),
             binding_generations: BTreeMap::new(),
+            dax_scope: None,
             last_root: PathBuf::new(),
             saved: None,
             captured: None,
@@ -226,7 +263,19 @@ impl Broker {
         } else {
             broker.last_root = cached_base(&broker.config, &broker.handle)?;
         }
-        if !enabled("IDAX_INCREMENTAL_SEAL", true)? {
+        if std::env::var_os("IDAX_INCREMENTAL_DAX").is_some() {
+            let incremental = enabled("IDAX_INCREMENTAL_DAX", true)?;
+            ensure!(
+                enabled("IDAX_INCREMENTAL_SEAL", true)?
+                    && (incremental || !enabled("IDAX_CAPTURE_HANDOFF", true)?),
+                "base-only DAX requires shared seals and disabled handoff"
+            );
+            broker.dax_scope = Some(DaxScope::new(
+                &read_json(&broker.last_root)?,
+                broker.saved.as_ref(),
+                incremental,
+            )?);
+        } else if !enabled("IDAX_INCREMENTAL_SEAL", true)? {
             let root = read_json(&broker.last_root)?;
             ensure!(rows(&root, "sources")?.iter().skip(1).all(Value::is_null),
                     "Static-DAX permits only base source slot 0");
@@ -259,7 +308,8 @@ impl Broker {
             )?;
             if let Some(upper) = broker.saved.as_ref().and_then(|s| s.get("private_upper")) {
                 ensure!(!enabled("IDAX_INCREMENTAL_SEAL", true)?, "Static-DAX snapshot requires IDAX_INCREMENTAL_SEAL=off");
-                static_upper::restore_upper(upper, &broker.native_dir)?;
+                let stats = static_upper::restore_upper(upper, &broker.native_dir)?;
+                fs::write(broker.config.work.join("idax-upper-restore.json"), serde_json::to_vec(&stats)?)?;
             }
         }
         let serve_started = Instant::now();
@@ -471,6 +521,12 @@ impl Broker {
                     .get(number(source, "descriptor")? as usize)
                     .context("native source descriptor")?;
                 let b = self.bind(fd.as_raw_fd(), path)?;
+                // Keep the binding and lease on both systems so publication,
+                // cloning, compaction and GC share the same ownership graph.
+                if kind == 0 && self.dax_scope.map(|s| s.body_kind(&b)).transpose()? == Some(2) {
+                    sources.push(json!({"kind":2,"slot":slot,"offset":0,"length":0,"binding":0,"generation":0}));
+                    continue;
+                }
                 sources.push(json!({"kind":kind,"slot":slot,"offset":b["offset"],"length":b["length"],"binding":b["index"],"generation":b["generation"]}));
             }
             mutable.extend(rows(&value, "mutable")?.iter().cloned());
@@ -632,14 +688,30 @@ impl Broker {
                 }
             }
         };
+        if self.dax_scope.is_some() {
+            // Disconnecting the capture VSOCK invalidates the old session.
+            // Only restore-transaction may revalidate that frozen tx/root.
+            ensure!(status["frozen"] == true && status["valid"].is_boolean()
+                && tx.is_some() && status["tx"] == json!(tx), "guest lost frozen DAX transaction");
+        }
         if status["frozen"] == true {
             self.tx = tx.clone();
             let generation = read_json(&self.last_root)?["generation"].clone();
-            self.guest(
+            let ack = self.guest(
                 "restore-transaction",
                 json!({"tx":tx,"root_generation":generation}),
             )?;
-            self.guest("thaw", json!({"tx":tx,"consistent":true}))?;
+            let thawed = self.guest("thaw", json!({"tx":tx,"consistent":true}))?;
+            if self.dax_scope.is_some() {
+                ensure!(status["root_generation"] == generation
+                    && ack["ok"] == true && ack["tx"] == status["tx"] && ack["frozen"] == true
+                    && thawed["ok"] == true && thawed["frozen"] == false,
+                    "guest did not acknowledge DAX root");
+                fs::write(
+                    self.config.work.join("idax-root-ack.json"),
+                    serde_json::to_vec(&json!({"status":status,"restore":ack,"thaw":thawed}))?,
+                )?;
+            }
         }
         self.tx = None;
         let mut result = self.retire_bindings()?;

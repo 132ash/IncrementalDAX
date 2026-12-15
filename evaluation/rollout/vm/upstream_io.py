@@ -2,7 +2,7 @@
 
 AgentENV regenerates every global JSON on server startup. The unmodified
 daemon caches its default ImageService before reporting ready. Only its
---global-config selects the local root lowers. Upper data stays buffered.
+--global-config selects the local root lowers. Upper data uses its independent configured switch.
 """
 import json
 import os

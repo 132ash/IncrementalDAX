@@ -6,8 +6,9 @@ import platform
 from pathlib import Path
 import random
 
-from .backends import A_DEFAULTS, MAIN_BACKENDS, UPSTREAM, a_options, backend_options, get_profile, require_upstream
-from .comparison import policy_error
+from .backends import (A_DEFAULTS, MAIN_BACKENDS, UPSTREAM, VARIANTS, a_options, ablation_policy,
+                       backend_options, get_profile, require_upstream)
+from .comparison import is_ablation, policy_error
 from .diagnostics import captured_feedback
 from .events import check, identity, load_campaign
 from .replay import Replay, timing_plan, wait_ns
@@ -21,6 +22,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def validate_receipt(case, result):
     """Verify the recorded identity before merging planner fields or skipping a case."""
+    if is_ablation(case) or is_ablation(result):
+        check(case.get("backend") in VARIANTS.values(), "unknown ablation backend")
+        for key, expected in ablation_policy(case["backend"], lower_direct=case.get("a_direct_io"), fair=case.get("fair", False)).items():
+            check(case.get(key) == result.get(key) == expected, "different ablation setting: " + key)
+        for key in ("batch", "scenario", "sequence"):
+            check(case.get(key) and case[key] == result.get(key), "different ablation " + key)
+        check(case.get("cold") is False and case.get("require_prepared") is True
+              and case["case_id"] == identity({k: v for k, v in case.items() if k != "case_id"})[:20],
+              "inconsistent ablation case")
     check(result.get("cache_control_id") == case.get("cache_control_id"), "different cache control")
     if any(key in obj for key in A_DEFAULTS for obj in (case, result)):
         for key in A_DEFAULTS:
@@ -72,12 +82,15 @@ def target_identity(backend, target, meta):
     keys = ("build_id", "build_flavor", "tools_version", "envd_version", "ksm_policy",
             "cpu_frequency_settings")
     effective = {key: target.get(key) for key in keys}
+    if is_ablation(target):
+        effective.update({k: target[k] for k in ablation_policy(backend, fair=target.get("fair", False))})
+        effective["require_prepared"] = target["require_prepared"]
     # Preserve IDs for existing campaigns in the original directories. For
     # relocated measurements, bind the device and filesystem, not local paths.
     if not target.get("default_storage", True):
         effective["storage"] = target["storage"]
     image = target.get("images", {}).get(meta["task_id"], meta["image"])
-    return identity(dict(profile=get_profile(backend, **a_options(target)), target=effective, image=image,
+    return identity(dict(profile=get_profile(backend, fair=target.get("fair", False), **a_options(target)), target=effective, image=image,
                          resources=meta["resources"], cwd=meta.get("cwd", "/"),
                          env=meta.get("env", {}), network=meta.get("network", "offline"),
                          bootstrap=meta.get("bootstrap", []), uploads=meta.get("uploads", [])))
@@ -96,7 +109,29 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
         check(meta["strategy"] == "cold-grpo" and meta.get("cache_policy", {}).get("deterministic") is True,
               "TVCache needs a declared deterministic cold group")
     settings = a_options((targets or {}).get(UPSTREAM, {}))
-    profiles = {b: get_profile(b, **settings) for b in backends}
+    fair = (targets or {}).get(backends[0], {}).get("fair", False)
+    profiles = {b: get_profile(b, fair=fair, **settings) for b in backends}
+    strict = any(is_ablation(dict((targets or {}).get(b, {}), backend=b)) for b in backends)
+    if strict:
+        check(targets and all(b in targets for b in backends)
+              and mix is None and not cache and control_id is None and memory_cap is None and monitor == "light"
+              and verify and wait == "zero" and expected_rollouts == 4 and checkpoint_pause_ns == 100_000_000,
+              "ablation requires verified zero-wait four-path replay with 100 ms checkpoint pause")
+        first = targets[backends[0]]
+        # The lower-direct sensitivity run has its own label and never enters the four-way plan.
+        direct = settings["a_direct_io"]
+        if fair:
+            check(direct and set(backends) == set(VARIANTS.values()) and rounds == 2,
+                  "fair replay requires the two complete four-way rounds")
+        else:
+            check(not direct or list(backends) == [UPSTREAM], "A-lower must be planned separately")
+        for name in backends:
+            target = targets[name]
+            policy = ablation_policy(name, lower_direct=direct, fair=fair)
+            check(target.get("fair", False) is fair and all(target.get(k) == v for k, v in policy.items())
+                  and target.get("require_prepared") is True and not target.get("drop_host_caches")
+                  and all(target.get(k) and target[k] == first.get(k) for k in ("batch", "scenario"))
+                  and a_options(target) == dict(A_DEFAULTS, a_direct_io=direct), "inconsistent ablation settings for " + name)
     orders = [tuple(backends), tuple(reversed(backends))]
     if len(backends) == 3 and rounds > 1:
         # One balanced block covers all six positions, including carry-over pairs.
@@ -137,6 +172,9 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
                 if target.get("storage"):
                     row["storage"] = target["storage"]
             row["tool_check"] = "per-campaign" if mix else tool_check(meta, cache)
+            if strict:
+                row.update(ablation_policy(name, lower_direct=direct, fair=fair), batch=target["batch"], scenario=target["scenario"],
+                           sequence=len(cases) + 1)
             row["case_id"] = identity(row)[:20]
             cases.append(row)
     return cases

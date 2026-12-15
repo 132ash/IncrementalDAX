@@ -1,10 +1,12 @@
 # 四路 Agent Rollout 系统实测 · 2026-12-14
 
+本批采用自然宿主缓存，根 VM 冷启动时镜像已有驻留。[四组零驻留重测](../../../../evaluation/ablation/README.md)另行记录。本页保留原始采样、36 次自然缓存回放和迁移后排查。
+
 在 `cpu-15` 上用 EPCC 的 `gpt-6.2-sol` 和 `high` 完成了六组真实采样。三组独立轨迹各派生一张离线 TVCache 图，另三组为 BPO。两个后端对九张图各跑两次，**36 次正式回放、1,960 次实际工具执行、144 路独立终验全部通过执行审计，模型等待为零**。私有路径仍有反馈差异，见[逐次审计](#逐次审计)。
 
 **IDAX 在这批负载上节省内存。** 九个场景的峰值均降低，降幅为 13.2%–49.8%，中位数 34.5%。内存积分均降低，降幅中位数 33.7%。八个场景的平均墙钟增加，只有 HF BPO 缩短了 0.24 秒。没有观察到稳定的吞吐提升。每个场景只有两对测量，结果用于描述这批冻结轨迹。
 
-[采样器与复现步骤](../../evaluation/README.md) · [36 次回放明细](metrics.csv) · [审计程序](../../evaluation/rollout/dag_report.py)
+[采样器与复现步骤](../../../../evaluation/README.md) · [36 次回放明细](metrics.csv) · [审计程序](../../../../evaluation/rollout/dag_report.py)
 
 ## 九组配对结果
 
@@ -28,13 +30,13 @@
 
 每个场景各跑两对，A 表示 AgentENV，C 表示完整 IDAX。A 的客体内核为 6.1.175，OverlayBD 启用缓冲读写和 DAMON。C 采用 6.19.9-idax-asb-guest、原生基底、直接 I/O 和持久化刷新，关闭 DAMON。宿主内核为 6.19.9-idax-asb-host。每台 VM 配 2 vCPU，Xarray 2 GiB，HF 与 C4 各 8 GiB。同一任务的两端和不同策略都核对同源镜像、输入与资源配置。预制和检查镜像在计时前完成。运行期间每次只启用一个后端，保留宿主自然缓存。
 
-整组墙钟从图开始到最后回收，涵盖冷启动、工具、真实快照与恢复、终验、VM 和快照回收。模型请求在图上保留，每轮请求与实际注入的等待均为 0。每次快照成功后，对依赖它的下一阶段停留 100 ms，计入墙钟和内存积分。工具内的轮询和 sleep 计入工具时间。监控使用 light，标称采样间隔 100 ms。宿主峰值取实验 cgroup 的 memory.peak，内存积分用相邻 memory.current 采样值和单调时钟做梯形积分，包含归属该组的文件缓存。详见[宿主监控](../../evaluation/AgentSandboxBench/scripts/host_sandbox_monitor.py)。
+整组墙钟从图开始到最后回收，涵盖冷启动、工具、真实快照与恢复、终验、VM 和快照回收。模型请求在图上保留，每轮请求与实际注入的等待均为 0。每次快照成功后，对依赖它的下一阶段停留 100 ms，计入墙钟和内存积分。工具内的轮询和 sleep 计入工具时间。监控使用 light，标称采样间隔 100 ms。宿主峰值取实验 cgroup 的 memory.peak，内存积分用相邻 memory.current 采样值和单调时钟做梯形积分，包含归属该组的文件缓存。详见[宿主监控](../../../../evaluation/AgentSandboxBench/scripts/host_sandbox_monitor.py)。
 
 ### AgentENV 基线的边界
 
-18 次 A 回放的 72 条 VM 记录都指向 `build/upstream`。上游 AgentENV 提交为 `0d9027e3c4e3acb1539ff12601372b622512bf55`，配套 Firecracker 为 `1.15.1-patch-v1`。上游分支直接使用其发布的 6.1.175 内核，只有集成构建应用本项目的补丁。参见[来源锁](../../IDAX_sandbox/config/sources.lock.json)、[构建入口](../../IDAX_sandbox/scripts/build.sh)和[运行核验](../../evaluation/rollout/vm/evidence.py)。复查时 A 的内核文件与本地上游发布件的 SHA-256 相同，均为 `cd7c5a06a2026a2d8a0cddf60b41a5d76a6ac025e54439eb3ee5c9e57a60c67b`。历史回执的 `guest_kernel_sha256` 为空，该摘要来自事后校验。
+18 次 A 回放的 72 条 VM 记录都指向 `build/upstream`。上游 AgentENV 提交为 `0d9027e3c4e3acb1539ff12601372b622512bf55`，配套 Firecracker 为 `1.15.1-patch-v1`。上游分支直接使用其发布的 6.1.175 内核，只有集成构建应用本项目的补丁。参见[来源锁](../../../../IDAX_sandbox/config/sources.lock.json)、[构建入口](../../../../IDAX_sandbox/scripts/build.sh)和[运行核验](../../../../evaluation/rollout/vm/evidence.py)。复查时 A 的内核文件与本地上游发布件的 SHA-256 相同，均为 `cd7c5a06a2026a2d8a0cddf60b41a5d76a6ac025e54439eb3ee5c9e57a60c67b`。历史回执的 `guest_kernel_sha256` 为空，该摘要来自事后校验。
 
-36 次运行共用一台带 [IDAX KVM 补丁](../../idaxfs/linux/host-kvm/kvm-source-mapping.patch)的物理宿主。A 没有注册来源映射，公共缺页路径仍可能受影响。没有无补丁宿主的配对，影响方向和量级未知。为保证根 VM 冷启动，两端的[评测配置](../../IDAX_sandbox/scripts/configure.py)都关闭 VM 池、块设备池和启动预热等后台工作。A 保留上游的缓冲正文 I/O 和 DAMON，C 保留原生直接 I/O 和持久化刷新。A 的刷新持久性未单独验证。
+36 次运行共用一台带 [IDAX KVM 补丁](../../../../idaxfs/linux/host-kvm/kvm-source-mapping.patch)的物理宿主。A 没有注册来源映射，公共缺页路径仍可能受影响。没有无补丁宿主的配对，影响方向和量级未知。为保证根 VM 冷启动，两端的[评测配置](../../../../IDAX_sandbox/scripts/configure.py)都关闭 VM 池、块设备池和启动预热等后台工作。A 保留上游的缓冲正文 I/O 和 DAMON，C 保留原生直接 I/O 和持久化刷新。A 的刷新持久性未单独验证。
 
 正式矩阵使用相同的冻结事件、资源、分支依赖、工具超时与终验。GRPO 四个根同时到达，没有采样队列。BPO 等主干终验和回收后才恢复三路。TVCache 可提前看到整棵树，按实际分歧逐层恢复。两端均保留各自系统配置，差值反映整个系统，不能据此分别估计内核、I/O 或某个模块的收益。
 
@@ -171,7 +173,7 @@ BPO 切点固定在准备环境之后。与[原论文](https://arxiv.org/abs/260
 
 本机原始数据位于 `evaluation/.artifacts/`。采样保存在 `sampling/<任务 ID>/<冻结批次>/`，正式图在 `hist-1214b/oracle/<任务简称>/`，正式矩阵与汇总分别在 `hist-1214b/paired/<任务简称>-<策略>/matrix.json` 和 `hist-1214b/paired/summary.json`。批次后缀以采样表为准，输出目录名沿用最初的实验目录。`metrics.csv` 含每次运行的 ID 和事件 SHA-256，不包含对话、命令或凭据。
 
-从仓库根目录运行下列命令可复查本机原始矩阵并逐字节核对导出的 CSV。新环境从[镜像准备与采样](../../evaluation/README.md#一次实验怎么运行)开始，重新采样会生成不同轨迹。复用原冻结图无需访问号池。
+从仓库根目录运行下列命令可复查本机原始矩阵并逐字节核对导出的 CSV。新环境从[镜像准备与采样](../../../../evaluation/README.md#一次实验怎么运行)开始，重新采样会生成不同轨迹。复用原冻结图无需访问号池。
 
 ~~~bash
 run=evaluation/run.sh
@@ -179,7 +181,7 @@ export DAG_PROVIDER=epcc DAG_TARGET=evaluation/.artifacts/epcc/target.json DAG_R
 export DAG_ORACLE=evaluation/.artifacts/hist-1214b/oracle
 export DAG_OUT=evaluation/.artifacts/hist-1214b/paired
 "$run" report
-cmp "$DAG_OUT/metrics.csv" docs/evaluation/metrics.csv
+cmp "$DAG_OUT/metrics.csv" docs/evaluation/archive/2026-12-14/metrics.csv
 ~~~
 
 原测量使用旧构建清单，已保留其构建标识及全部回执。当前的 v2 清单按制品哈希重新生成构建 ID，预制镜像缓存也按新 ID 隔离。复查历史表只需要原始矩阵和冻结记录。重新测量前运行 `"$run" prepare` 和 `"$run" check`，结果单独保存，不能冒充原构建的即时参考复验。
@@ -241,3 +243,42 @@ Xarray  1–4 ┬─ 5–8  ┬─  9–21  r1
 在 v2 构建清单下重新准备并检查了 6 份镜像，然后通过 `evaluation/run.sh` 重放 `hf-hist-1214c-g1` 派生的 TVCache 图。顺序为 C → A，模型等待为零。IDAX 用时 30.16 秒，峰值 7.32 GiB。AgentENV 用时 22.36 秒，峰值 10.12 GiB。每个后端均执行 1 次冷启动、3 次快照、3 次恢复、34 次工具调用和 4 路终验。冻结事件核对、任务验收和资源回收均通过。
 
 本次单对检查缺少反向顺序的重复测量，耗时差大于上方正式矩阵。它用于验证迁移后的入口和制品，单独保存在 `evaluation/.artifacts/hist-1214b/post-migration-hf/`，不计入正式 CSV。迁移后使用原始 36 份回执重算的 CSV 与发布文件逐字节一致。
+
+#### HF TVCache 复测多出的 7.81 秒
+
+2026-12-15 对上述历史回执做了只读排查。正式两次 IDAX 为 22.195 s 和 22.494 s，迁移后单次为 30.157 s，比原均值慢 34.97%。**约三分之二的增量在根 VM 启动阶段，其中约 5 秒集中在 guest 初始化早期。另有两次 Python 工具执行合计多用 2.56 秒。** 现有证据无法把这次波动归因于目录迁移。
+
+三次均使用 `hf-hist-1214c-g1-oracle` 的同一份 149 事件图，工具反馈全部严格匹配，四路终验均通过。沿冻结图的 `after` 从最后一次释放倒推，每一步取结束最晚的前置事件，三条关键路径一致，均经过 r1 → r2 → r4。表内按原始纳秒计算，单位秒。另一路快照和与之重叠的工具不再累加。
+
+| 关键路径分项 | 正式第一次 | 正式第二次 | 迁移后单次 | 相对正式均值 |
+| --- | ---: | ---: | ---: | ---: |
+| e4 内的 `aenv start --cold` 请求 | 1.414 | 1.444 | 1.562 | +0.133 |
+| e4 其余准备，至 VM 可执行 | 1.313 | 1.366 | 6.463 | +5.124 |
+| r2 第 3 轮，Python 依赖及模型接口检查 e86 | 4.403 | 4.198 | 5.133 | +0.833 |
+| r2 第 5 轮，复制及检查权重 e94 | 1.044 | 1.269 | 1.382 | +0.225 |
+| r4 第 6 轮，离线加载模型及推理自检 e122 | 3.572 | 3.548 | 5.292 | +1.732 |
+| 两次快照及恢复 e17、e83、e96、e120，含停留 | 2.863 | 3.058 | 2.897 | −0.063 |
+| 其余工具、终验、回收及调度间隔 | 7.587 | 7.611 | 7.428 | −0.171 |
+| 整组 | 22.195 | 22.494 | 30.157 | +7.813 |
+
+**根 VM 等在哪里。** [创建流程](../../../../evaluation/AgentSandboxBench/scripts/evaluation_runtime.py)在启动请求返回后还需设置网络策略、执行 `uname`、建立目录、做[任务初始化](../../../../evaluation/workloads/tasks/hf-model-inference/manifest.json)、检查能力和准备持久 Shell。根 VM 的 Firecracker 日志里，正式第二次的 guest 内核栈深记录从 `uname` 到 `curl` 相隔 0.231 s，复测相隔 5.290 s。正式第一次缺少 `curl` 标记。两处只是进程时间标记，区间内还包含 `mkdir` 和首个初始化 Shell 的启动。此处 `curl --version` 只查本地版本，尚未执行 Python 检查。日志没有逐命令耗时，无法确认是哪次命令、控制请求或底层等待阻塞。
+
+复测开始后约 1.93–6.91 s，实验 cgroup 仅消耗 0.123 CPU 秒，主缺页计数从 449 变为 450。无 CPU 限流、换入换出或回收扫描记录。整组主缺页增加无法直接解释这段停顿，现有监控也无法排除单次长 I/O。
+
+**迁移前也有类似长尾。** 另查同日更早的 HF 诊断记录 `evaluation/.artifacts/systems-20261214/replay/hf-beam-sys01/matrix.json`。相同旧构建、HF 镜像和初始化命令下，原生基底合计驻留 9.82 MiB 时两台根 VM 分别用 2.57、2.78 s。下一次驻留升至 251.39 MiB，同组两台根 VM 却分别用 7.76、2.83 s，两个启动请求都在 1.50 s 内返回。该图只用于排查启动长尾，不参与正式对比。
+
+**镜像和工具阶段。** 正式与复测的宿主、有效配置、guest 版本和 OCI 来源一致。预制清单中 IDAX 的 12 项构建制品路径、设备号、inode、大小及修改时间一致，旧清单缺少完整逐项哈希。v2 变更构建标识后重新生成了原生基底，`base.data` 的 inode 从 47317159 变为 2637。核对两份文件，仅首尾标识区有差异，数据正文一致。此前 HF GRPO、BPO 和 TVCache 共用旧基底，复测直接使用新基底。两者进入测量时的自然宿主缓存差异很大。
+
+| 观测项 | 正式第一次 | 正式第二次 | 迁移后单次 |
+| --- | ---: | ---: | ---: |
+| 开始前 `base.data` 驻留 MiB | 271.19 | 271.48 | 5.82 |
+| 整组 cgroup 主缺页 | 21,495 | 22,308 | 47,965 |
+| 整组读请求 | 49,631 | 49,716 | 81,796 |
+| 整组读入 MiB | 2,109.13 | 2,152.96 | 2,448.19 |
+| 整组宿主 CPU 秒 | 58.59 | 58.66 | 58.35 |
+| e86 时间窗内 cgroup 主缺页增量 | 764 | 802 | 8,843 |
+| e122 时间窗内 cgroup 主缺页增量 | 12,054 | 11,620 | 29,778 |
+
+[Firecracker 对来源文件的映射](../../../../IDAX_sandbox/src/firecracker/idax.rs)使用只读 `MAP_PRIVATE` 和 `MADV_RANDOM`，块设备直接 I/O 仍可与来源文件的宿主缺页同时存在。相较之下，三次 AgentENV 运行前 OverlayBD 层均已全部驻留。新基底较冷是 IDAX 工具阶段变慢的有力线索。分项缺页取距事件起止最近的约 100 ms 采样点，包含并行分支。读请求只有整组数据，不能把每次缺页和耗时精确分配给某个工具或文件。
+
+**复查入口。** 从 `evaluation/.artifacts/hist-1214b/` 下的 `paired/hf-tvcache/` 取 `attempt-0001`、`attempt-0004`，从 `post-migration-hf/hf-tvcache/` 取 `attempt-0001`。对应运行 ID 前缀为 `d0ca0e39`、`645e8918`、`fe4f6d98`。对照 `matrix.json` 的 `events` 和 `lifecycle`、各次 `pre-run-backing-residency.json`、`monitor/host-timeseries.jsonl` 以及 `runtime` 下根 VM 的 `firecracker-stdout.log`。不剔除长尾，不改动正式 CSV。若再测，应保留运行前基底驻留量，分别记录 `uname`、`mkdir`、各项初始化命令和 Shell 就绪的宿主耗时，避免只凭整组数字判断性能回退。

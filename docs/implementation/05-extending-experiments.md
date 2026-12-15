@@ -8,7 +8,7 @@
 
 ### 四路 Agent Rollout
 
-先读[实验指南](../../evaluation/README.md)准备镜像。`DAG_PROVIDER=epcc evaluation/run.sh plan xarray grpo` 可在不调用模型的情况下核对配置。复用已有轨迹请按[冻结批次说明](../evaluation/RESULTS.md#复查和复现)设置路径，重放不需要模型凭据。旧的阶段优化脚本可按[改进记录](../../IDAX_sandbox/improvements/README.md)查询。
+先读[实验指南](../../evaluation/README.md)准备镜像。`DAG_PROVIDER=epcc evaluation/run.sh plan xarray grpo` 可在不调用模型的情况下核对配置。复用已有轨迹请按[冻结批次说明](../evaluation/results/FAIR-RESULTS.md#复查和复现)设置路径，重放不需要模型凭据。旧的阶段优化脚本可按[改进记录](../../IDAX_sandbox/improvements/README.md)查询。
 
 ### 1.1 复现 Firecracker 论文评估（E1–E4，40 组）
 确保已完成 [03. 构建指南](03-build-and-environment.md#31-首次全量构建与本地-registry--工作负载准备) 中的 `build.sh`、`prepare-registry.sh` 和 `paper_eval/prepare.py`：

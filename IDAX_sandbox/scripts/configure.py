@@ -33,8 +33,8 @@ def runtime_artifacts(backend, manifest_path):
 
 
 def render_config(backend: str, manifest_path: Path, output: Path, *,
-                  a_direct_io=False, a_damon=True, legacy_overlay=False) -> dict:
-    profile = get_profile(backend, a_direct_io=a_direct_io, a_damon=a_damon)
+                  a_direct_io=None, a_damon=True, legacy_overlay=False, fair=False, memory_mib=None) -> dict:
+    profile = get_profile(backend, a_direct_io=a_direct_io, a_damon=a_damon, fair=fair)
     manifest, paths = runtime_artifacts(backend, manifest_path)
     output = Path(output).absolute()
     root = Path(manifest_path).absolute().parent
@@ -42,7 +42,7 @@ def render_config(backend: str, manifest_path: Path, output: Path, *,
     fc = dict(binary_path=paths["firecracker"], socket_timeout_secs=15,
               boot_args=(boot + " " + profile["boot_args_append"]).strip())
     overlay = dict(runtime_upper_mode="hybridLogStructured", download_enable=False)
-    if backend == IDAX:
+    if profile["storage_mode"] == "idax":
         fc.update(storage_mode="overlaybd" if legacy_overlay else profile["storage_mode"])
         overlay.update(body_direct_io=profile["body_direct_io"])
     if fc.get("storage_mode") == "idax":
@@ -65,7 +65,18 @@ def render_config(backend: str, manifest_path: Path, output: Path, *,
                 image=dict(cache=dict(root_dir=str(output / "service/image-cache"),
                                       gc=dict(enabled=True, interval_secs=1800, min_age_secs=600))),
                 p2p=dict(enabled=False), observability=dict(enabled=False))
-    if backend == UPSTREAM and a_direct_io:
+    if fair:
+        from evaluation.rollout.vm.damon import configure_damon
+        upstream = profile['build_flavor'] == 'upstream'
+        configure_damon(config, memory_mib, upstream=upstream)
+        config['pool']['network'].update(enabled=False, startup_prewarm=False)
+        if upstream:
+            overlay.update(upper_direct_io=True)
+            config['memory_snapshot'].pop('compression_enabled')
+            config['image']['resolver'] = dict(publish_pulled_images=False)
+            config['snapshot'] = dict(repository_backend='posix_fs', p2p_enabled=False,
+                                      publish_compression=dict(enabled=False))
+    if profile['build_flavor'] == 'upstream' and profile['lower_direct_io']:
         from evaluation.rollout.vm.upstream_io import install_launcher
         output.mkdir(parents=True, exist_ok=True)
         install_launcher(config, output)

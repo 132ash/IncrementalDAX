@@ -1,6 +1,6 @@
 # 候选任务试跑记录
 
-> 这份调研记录反映选型时的任务范围。当前输入与验证器以[任务库](../../evaluation/workloads/README.md)为准。四路评测只覆盖 Xarray、HF 推理和 C4 重分片，见[实测结果](RESULTS.md)。
+> 这份调研记录反映选型时的任务范围。当前输入与验证器以[任务库](../../../../evaluation/workloads/README.md)为准。四路评测只覆盖 Xarray、HF 推理和 C4 重分片，见[实测结果](../../results/FAIR-RESULTS.md)。
 
 ## 1. 工作负载分类
 

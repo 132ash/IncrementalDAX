@@ -2,8 +2,24 @@
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{fs::{self, File, OpenOptions}, io, os::unix::fs::{MetadataExt, PermissionsExt}, path::Path};
+use std::time::Instant;
 
+fn evidence(source: &fs::Metadata, target: &fs::Metadata, bytes: u64) -> Result<Value> {
+    ensure!(source.len() == bytes && target.len() == bytes, "private upper short copy");
+    ensure!((source.dev(), source.ino()) != (target.dev(), target.ino()),
+            "private upper must have an independent inode");
+    Ok(json!({"bytes":bytes, "from":[source.dev(), source.ino()], "to":[target.dev(), target.ino()]}))
+}
+
+#[cfg(test)]
 pub(crate) fn copy_upper(upper: &Value, directory: &Path) -> Result<Value> {
+    Ok(copy_upper_measured(upper, directory)?.0)
+}
+
+/// Include both files, permission changes and durability barriers in the copy time.
+pub(crate) fn copy_upper_measured(upper: &Value, directory: &Path) -> Result<(Value, Value)> {
+    let started = Instant::now();
+    let mut stats = json!({});
     let mut result = upper.clone();
     for key in ["data", "index"] {
         let source = Path::new(upper[key].as_str().context("private upper path")?);
@@ -12,21 +28,23 @@ pub(crate) fn copy_upper(upper: &Value, directory: &Path) -> Result<Value> {
         ensure!(before.is_file(), "private upper must be regular");
         let target = directory.join(format!("private-upper.{key}"));
         let mut output = OpenOptions::new().write(true).create_new(true).open(&target)?;
-        io::copy(&mut input, &mut output)?;
+        let bytes = io::copy(&mut input, &mut output)?;
         output.set_permissions(fs::Permissions::from_mode(0o444))?;
         output.sync_all()?;
         let after = input.metadata()?;
         ensure!((before.len(), before.mtime(), before.mtime_nsec()) ==
                 (after.len(), after.mtime(), after.mtime_nsec()), "private upper changed while copying");
-        ensure!(before.ino() != output.metadata()?.ino() || before.dev() != output.metadata()?.dev(),
-                "private upper must have an independent inode");
+        stats[key] = evidence(&before, &output.metadata()?, bytes)?;
         result[key] = json!(target);
     }
     File::open(directory)?.sync_all()?;
-    Ok(result)
+    stats["elapsed_ns"] = json!(started.elapsed().as_nanos() as u64);
+    Ok((result, stats))
 }
 
-pub(crate) fn restore_upper(upper: &Value, native: &Path) -> Result<()> {
+pub(crate) fn restore_upper(upper: &Value, native: &Path) -> Result<Value> {
+    let started = Instant::now();
+    let mut stats = json!({});
     let native = fs::canonicalize(native)?;
     let path = native.join("image.json");
     let config: Value = serde_json::from_slice(&fs::read(&path)?)?;
@@ -34,11 +52,13 @@ pub(crate) fn restore_upper(upper: &Value, native: &Path) -> Result<()> {
         let source = Path::new(upper[key].as_str().context("saved private upper")?);
         let target = fs::canonicalize(config["upper"][key].as_str().context("fresh private upper")?)?;
         ensure!(target.parent() == Some(native.as_path()), "fresh upper outside native directory");
-        fs::copy(source, &target)?;
+        let bytes = fs::copy(source, &target)?;
         fs::set_permissions(&target, fs::Permissions::from_mode(0o644))?;
         File::open(&target)?.sync_all()?;
+        stats[key] = evidence(&source.metadata()?, &target.metadata()?, bytes)?;
     }
-    Ok(())
+    stats["elapsed_ns"] = json!(started.elapsed().as_nanos() as u64);
+    Ok(stats)
 }
 
 #[cfg(test)]

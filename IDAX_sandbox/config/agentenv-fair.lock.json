@@ -1,0 +1,35 @@
+{
+  "agentenv": {
+    "commit": "69097cfab4318594ef783d17b7b235553b149d20",
+    "url": "https://codeload.github.com/kvcache-ai/AgentENV/tar.gz/69097cfab4318594ef783d17b7b235553b149d20",
+    "file": "agentenv-69097cfa.tar.gz",
+    "sha256": "312b63a1a9a306ac393590892c3d8ae548a8c8d9e8f9b6fead6ca8f4a547594d",
+    "size": 2817931
+  },
+  "assets": {
+    "kernel": {
+      "version": "vmlinux-6.18",
+      "release": "6.18.0-agentenv-nestedvirt",
+      "file": "vmlinux-6.18-x86_64",
+      "url": "https://github.com/kvcache-ai/firecracker/releases/download/v1.15.1-patch-v2/vmlinux-6.18-x86_64",
+      "sha256": "59397f31cef27fba763b67d614ac9c555ea6ed5065f0fa1b175ad00a300e81a9",
+      "size": 29124352
+    },
+    "firecracker": {
+      "version": "1.15.1-patch-v3",
+      "file": "firecracker-1.15.1-patch-v3-x86_64.tgz",
+      "url": "https://github.com/kvcache-ai/firecracker/releases/download/v1.15.1-patch-v3/firecracker-1.15.1-patch-v3-x86_64.tgz",
+      "sha256": "13a0dc226b7ffe6b9789cc9cf29d3912c45d6953391adc187003192b38e4e186",
+      "size": 3528350
+    },
+    "tools": {
+      "version": "0.1.2",
+      "envd": "0.5.15",
+      "image": "ghcr.io/kvcache-ai/agentenv-tools@sha256:70334dcbf6cddb6f586cdb4a7bb2b67556466bfbb9672850794c913fd4cfcdec",
+      "file": "tools-0.1.2.tar.gz",
+      "size": 4923308,
+      "sha256": "cee477f2a5cc224195bb7e1ee8ff65b26393d808e386db5d62e0e58a1d5353ce",
+      "mount": "read-only ext4 from linux/amd64 OCI layer"
+    }
+  }
+}

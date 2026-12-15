@@ -1,14 +1,17 @@
 """Pair accepted repeats within their measurement scope. Missing evidence stays missing."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import re
 
-from .backends import A_DEFAULTS, GUEST_LIMITS, MAIN_BACKENDS
+from .backends import (A_DEFAULTS, DROP, GUEST_LIMITS, MAIN_BACKENDS, STATIC, VARIANTS,
+                       ablation_policy, get_profile)
 
 A, C = MAIN_BACKENDS
+ABLATION_PAIRS = {(A, C): "system", (A, DROP): "guest-drop", (STATIC, C): "incremental",
+                  (DROP, STATIC): "static-vs-drop"}
 MATCH = ("campaign_identity", "events_sha256", "source_split", "workload", "rollout", "resources", "think_time", "tool_check",
          "cold", "monitor_profile", "round", "verify", "cache_enabled", "cache_control_id", "memory_cap_gib",
-         "checkpoint_pause_ns", *A_DEFAULTS)
+         "checkpoint_pause_ns", *A_DEFAULTS, "fair", "batch", "scenario", "host_cache_policy")
 VERIFY_MATCH = tuple(k for k in MATCH if k != "verify") + (
     "campaign_id", "backend", "host_id", "config_id", "build_id", "build_flavor", "guest_kernel_release",
     "guest_kernel_sha256", "workloads", "storage", "memory_limits", "effective", "body_direct_io",
@@ -19,30 +22,52 @@ METRICS = ("elapsed_ns", "memory_peak_bytes", "memory_gib_seconds", "completed_r
            "start_request_ns", "start_ready_ns", "commit_ns", "executable_ready_ns", "verify_ns")
 
 
+def is_ablation(row):
+    return row.get("backend") in (DROP, STATIC) or any(
+        key in row for key in ("variant", "host_cache_policy", "guest_cache_policy", "batch"))
+
+
 def policy_error(row):
     """Validate the requested A settings against the observed backend, including standalone receipts."""
     effective = row.get("effective") or {}
     configured = any(k in row for k in A_DEFAULTS)
     if configured and any(type(row.get(k)) is not bool for k in A_DEFAULTS):
         return "missing or invalid A settings"
-    if row.get("backend") == A:
+    backend = row.get("backend")
+    fair = row.get("fair", False)
+    if is_ablation(row):
+        direct = fair or (backend == A and row.get("a_direct_io") is True)
+        if (backend not in VARIANTS.values() or not row.get("batch") or not row.get("scenario")
+                or any(row.get(k) != v for k, v in ablation_policy(backend, lower_direct=direct, fair=fair).items())
+                or row.get("a_damon") is not True or row.get("a_direct_io") is not direct):
+            return "missing or different ablation identity or cache policy"
+        if (row.get("pre_run_backing_resident_bytes") != 0 or not row.get("prepared_cache_key")
+                or row.get("require_prepared") is not True):
+            return "unconfirmed zero-residency preparation"
+        profile = get_profile(backend, a_direct_io=direct, fair=fair)
+        service_env = dict(profile["env"], IDAX_IMAGE_GC="on") if backend in (STATIC, C) else {}
+        server = row.get("evidence", {}).get("services", {}).get("server", {})
+        if (row.get("backend_profile") != profile or server.get("env") != service_env
+                or effective.get("ksm") is not False):
+            return "wrong ablation profile or observed service environment"
+    if backend in (A, DROP):
         if not configured:
             # Historical receipts predate both switches and per-layer readbacks.
             if "lower_direct_io" in effective or "upper_direct_io" in effective:
                 return "missing A settings"
             return None
-        if (row.get("body_direct_io") is not False
-                or ("body_direct_io" in effective and effective["body_direct_io"] is not False)
+        if (row.get("body_direct_io") is not fair
+                or ("body_direct_io" in effective and effective["body_direct_io"] is not fair)
                 or effective.get("lower_direct_io") is not row["a_direct_io"]
-                or effective.get("upper_direct_io") is not False
+                or effective.get("upper_direct_io") is not fair
                 or effective.get("damon") is not row["a_damon"]):
             return "A lower, upper or DAMON readback differs from the requested settings"
-    if row.get("backend") == C:
+    if backend in (C, STATIC):
         if (row.get("body_direct_io") is not True or row.get("durable_flush") is not True
                 or any(k in effective and effective[k] is not True
                        for k in ("lower_direct_io", "upper_direct_io", "body_direct_io", "durable_flush"))):
             return "C requires direct I/O and durable FLUSH"
-        if configured and (effective.get("damon") is not False or
+        if configured and (effective.get("damon") is not fair or
                            any(effective.get(key) is not True for key in ("lower_direct_io", "upper_direct_io"))):
             return "C lower, upper or DAMON readback differs from the integrated settings"
         guests = row.get("guest_capabilities", [])
@@ -147,7 +172,24 @@ def eligible(row, index=None):
 
 def mismatch(left, right, scope, index=None):
     missing = (None, "", "unknown", "unsupported")
-    if scope != "system" or (left.get("backend"), right.get("backend")) != MAIN_BACKENDS:
+    backends = left.get("backend"), right.get("backend")
+    strict = is_ablation(left) or is_ablation(right)
+    if strict:
+        if (not is_ablation(left) or not is_ablation(right) or backends not in ABLATION_PAIRS
+                or scope != ABLATION_PAIRS[backends] or any(left.get(k) != right.get(k) for k in MATCH)):
+            return "incompatible ablation comparison"
+        if (left.get("cold") is not False or left.get("cache_enabled") is not False
+                or left.get("source_split") != "live_llm" or left.get("verify") is not True
+                or left.get("monitor_profile") != "light" or left.get("think_time") != "zero"
+                or left.get("checkpoint_pause_ns") != 100_000_000 or left.get("expected_rollouts") != 4
+                or any(r.get("timing", {}).get("wait_actual_ns") != 0 for r in (left, right))):
+            return "inconsistent ablation measurement settings"
+        if scope in ("guest-drop", "incremental"):
+            if any(left.get(k) != right.get(k) for k in ("build_id", "guest_kernel_sha256", "guest_kernel_release")):
+                return "different builds for same-stack ablation"
+            if (left.get("prepared_cache_key") == right.get("prepared_cache_key")) != (scope == "guest-drop"):
+                return "unexpected prepared image reuse"
+    elif scope != "system" or backends != MAIN_BACKENDS:
         return "expected an A to C system comparison"
     if any(left.get(k) is not right.get(k) for k in A_DEFAULTS):
         return "different A settings"
@@ -188,7 +230,8 @@ def mismatch(left, right, scope, index=None):
             # Event IDs refer to the shared frozen trace. Independent branches
             # may finish in either order. Wall times must remain free to vary.
             return sorted((e.get("campaign_id", ""), e["event_id"], e["kind"], e.get("group_id"),
-                           e.get("branch_id"), e.get("turn_id"), e.get("requested_ns"), e.get("task_reward"))
+                           e.get("branch_id"), e.get("turn_id"), e.get("requested_ns"),
+                           None if strict else e.get("task_reward"))
                           for e in row["events"])
         if schedule(left) != schedule(right):
             return "different event, per-turn wait or verifier result"
@@ -225,31 +268,56 @@ def value(row, metric):
     return row.get(metric)
 
 
+def _comparisons(members, index, runs):
+    """A four-way block is usable only when all four settings passed the same round."""
+    if any(is_ablation(row) for rows in members.values() for row in rows):
+        if set(members) != set(VARIANTS.values()):
+            return
+        selected = {}
+        reason = None
+        for backend, rows in members.items():
+            # A failed attempt remains in the journal. Only its successful retry counts.
+            accepted = [r for r in rows if r.get("status") == "PASS"]
+            if len(accepted) != 1:
+                reason = "missing or duplicate ablation repeat"
+            selected[backend] = (accepted or rows)[-1]
+            if any(runs[row.get("run_id")] != 1 for row in rows):
+                reason = "missing or duplicate ablation run ID"
+        for (reference, target), scope in ABLATION_PAIRS.items():
+            reason = reason or mismatch(selected[reference], selected[target], scope, index)
+        for (reference, target), scope in ABLATION_PAIRS.items():
+            yield selected[reference], selected[target], scope, reason
+        return
+
+    if not members[A] or not members[C]:
+        return
+    for host in dict.fromkeys(r.get("host_id") for r in members[C]):
+        targets = [r for r in members[C] if r.get("host_id") == host]
+        refs = [r for r in members[A] if r.get("host_id") == host] or members[A]
+        chosen = [[r for r in rows if eligible(r, index)] or rows for rows in (refs, targets)]
+        left, right = [rows[-1] for rows in chosen]
+        reason = mismatch(left, right, "system", index)
+        if any(len(rows) > 1 for rows in chosen):
+            reason = "ambiguous duplicate repeat"
+        yield left, right, "system", reason
+
+
 def paired_rows(records, index=None):
+    records = list(records)
     if index is None:
         index = verification_index(records)
+    runs = Counter(r["run_id"] for r in records if r.get("run_id"))
     groups = defaultdict(lambda: defaultdict(list))
     for row in records:
-        if row.get("trace_version") != 2 or row.get("backend") not in MAIN_BACKENDS:
+        if row.get("trace_version") != 2 or row.get("backend") not in VARIANTS.values():
             continue
         key = json.dumps([row.get(k) for k in MATCH], sort_keys=True)
         groups[key][row["backend"]].append(row)
     pairs = []
     for members in groups.values():
-        if not members[A] or not members[C]:
-            continue
-        for host in dict.fromkeys(r.get("host_id") for r in members[C]):
-            targets = [r for r in members[C] if r.get("host_id") == host]
-            refs = [r for r in members[A] if r.get("host_id") == host]
-            if not refs:
-                refs = members[A]
-            # A retained failed attempt isn't another independent repeat.
-            chosen = [[r for r in rows if eligible(r, index)] or rows for rows in (refs, targets)]
-            left, right = [rows[-1] for rows in chosen]
-            reason = mismatch(left, right, "system", index)
-            if any(len(rows) > 1 for rows in chosen):
-                reason = "ambiguous duplicate repeat"
-            header = dict(scope="system", reference=A, target=C, reference_host=left.get("host_id"),
+        for left, right, scope, reason in _comparisons(members, index, runs):
+            header = dict(scope=scope, reference=left["backend"], target=right["backend"],
+                          reference_host=left.get("host_id"),
                           target_host=right.get("host_id"), reference_run=left.get("run_id"),
                           target_run=right.get("run_id"), reference_build=left.get("build_id"),
                           target_build=right.get("build_id"),

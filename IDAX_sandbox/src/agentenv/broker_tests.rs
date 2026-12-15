@@ -3,6 +3,38 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 
 #[test]
+fn base_only_dax_follows_inodes_through_hardlinks_and_recycled_slots() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let initial = dir.path().join("base");
+    let alias = dir.path().join("restored");
+    fs::write(&initial, b"base")?;
+    fs::hard_link(&initial, &alias)?;
+    let root = json!({"generation":0,"sources":[{"path":initial}]});
+    let scope = DaxScope::new(&root, None, false)?;
+    let saved = json!({"metrics":{"guest_root":{"generation":2,"incremental_dax":false,
+        "base_identity":scope.base}}});
+    let mut restored = json!({"generation":2,"sources":[{"path":alias},null]});
+    let child = DaxScope::new(&restored, Some(&saved), false)?;
+    let binding = |path: &Path| -> Result<_> {
+        let st = path.metadata()?;
+        Ok(json!({"device":st.dev(),"inode":st.ino()}))
+    };
+    assert_eq!(child.body_kind(&binding(&alias)?)?, 0);
+    assert!(DaxScope::new(&restored, Some(&saved), true).is_err());
+    let full = DaxScope::new(&root, None, true)?;
+    for name in ["incremental", "compacted"] {
+        let path = dir.path().join(name);
+        fs::write(&path, b"changed")?;
+        let b = binding(&path)?;
+        assert_eq!(child.body_kind(&b)?, 2);
+        assert_eq!(full.body_kind(&b)?, 0);
+        restored["sources"][0]["path"] = json!(path);
+        assert!(DaxScope::new(&restored, Some(&saved), false).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn cloned_bundles_keep_canonical_paths_and_source_inode_through_directory_aliases() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let alias = temp.path().join("alias");
@@ -222,6 +254,7 @@ fn broker(work: &Path, handle: Handle) -> Broker {
         tx: None,
         bindings: Vec::new(),
         binding_generations: BTreeMap::new(),
+        dax_scope: None,
         last_root: work.join("root.json"),
         saved: None,
         captured: None,
@@ -415,22 +448,23 @@ fn thaw_retries_only_status_after_transport_reset() -> Result<()> {
                 handshake(&mut stream)?;
                 assert_eq!(request(&stream)["op"], "status");
             }
-            reply(&mut stream, json!({"frozen":true}));
+            reply(&mut stream, json!({"frozen":true,"tx":"test-tx","root_generation":7,"valid":false}));
             let r = request(&stream);
             assert_eq!(r["op"], "restore-transaction");
             assert_eq!(r["root_generation"], 7);
             if failure == "restore-transaction" {
                 return Ok(());
             }
-            reply(&mut stream, json!({"validated":true}));
+            reply(&mut stream, json!({"ok":true,"frozen":true,"tx":"test-tx"}));
             assert_eq!(request(&stream)["op"], "thaw");
             if failure == "thaw" {
                 return Ok(());
             }
-            reply(&mut stream, json!({"frozen":false}));
+            reply(&mut stream, json!({"ok":true,"frozen":false}));
             Ok(())
         });
         let mut b = broker(dir.path(), runtime.handle().clone());
+        b.dax_scope = Some(DaxScope { base: (1, 2), incremental: false });
         b.tx = Some("test-tx".into());
         let result = b.dispatch(json!({"op":"thaw"}));
         assert_eq!(result.is_ok(), failure == "status");

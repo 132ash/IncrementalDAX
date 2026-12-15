@@ -22,7 +22,7 @@ import urllib.request
 import uuid
 
 from backend_profiles import get_profile, ksm_lease, legacy_profile, parameter_lease
-from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, UPSTREAM, a_options
+from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, UPSTREAM, ZERO_POLICY, a_options, ablation_policy
 from evaluation.rollout.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
                                        observe_service, observe_vm)
 from evaluation.rollout.vm.transport import offline
@@ -32,8 +32,9 @@ from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
 from kernel_capabilities import load_kernel_profile,verify_kernel_artifact,verify_census_helper
 from monitor_profiles import MonitorPolicy, collect_audit
 from rollout_engine import RolloutEngine
-from prepared_image_cache import (cache_key, image_reference, seal_cache, validate_cache, validate_payload,
+from prepared_image_cache import (cache_key, conversion_backend, image_reference, seal_cache, validate_cache, validate_payload,
                                   install_cache, backing_residency, validate_installed)
+from zero_residency import audit_zero_residency, check_zero_residency, image_manifest
 
 
 def write_json(path,value):
@@ -165,7 +166,8 @@ def service_config(target, profile, kernel, output):
     root=Path(target['idax_root']).resolve();output=Path(output).resolve()
     if target.get('manifest_path'):
         from IDAX_sandbox.scripts.configure import render_config
-        return render_config(profile['name'],Path(target['manifest_path']),output, **a_options(target))
+        return render_config(profile['name'],Path(target['manifest_path']),output, **a_options(target),
+                             fair=target.get('fair',False),memory_mib=target.get('memory_mib'))
     if profile['build_flavor']=='upstream':
         raise ValueError('upstream requires a verified build manifest')
     if target.get('service_template'):
@@ -367,7 +369,8 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
     """
     started=time.monotonic_ns();key,spec=cache_key(target,profile,kernel,workloads)
     root=Path(target.get('image_cache_root',IMAGE_CACHE)).resolve()
-    root=root/profile['name']
+    name=conversion_backend(profile)
+    root=root/name
     pointer=root/(key+'.json')
     required=target.get('require_prepared',False)
     reason='missing cache'
@@ -381,7 +384,7 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
         validate_cache(prepared['root'],prepared['files'])
         audits=prepared.get('flush_audits',[])
         # A reboot invalidates the queue evidence. Only preparation may refresh it.
-        reusable=not target.get('manifest_path') or profile['name']==UPSTREAM
+        reusable=not target.get('manifest_path') or name==UPSTREAM
         if not reusable:
             boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip()
             reusable=len(audits)==len(spec['images']) and all(
@@ -398,8 +401,10 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
                          f"Run python3 -m evaluation.rollout.prepare_images {tasks} with the same target")
     root.mkdir(parents=True,exist_ok=True)
     directory=root/(key[:16]+'-'+uuid.uuid4().hex[:12])
-    prep_profile=dict(profile,env=spec['conversion_env'])
-    session=ServiceSession(target,prep_profile,kernel,directory,purpose='prep')
+    prep_profile=dict(profile,name=name,env=spec['conversion_env'])
+    if target.get('fair'):
+        target = dict(target, memory_mib=workloads[0]['spec']['memory_mib'])
+    session=ServiceSession(dict(target,backend=name),prep_profile,kernel,directory,purpose='prep')
     backend=None;live=[];devices=set();failure=None;flush_audits=[]
     try:
         session.start();backend=CommandBackend(session,directory)
@@ -490,17 +495,31 @@ class CommandBackend(AgentEnvRuntime):
     @owned_operation
     async def create(self,workload):
         sid=await self.start(image_reference(self.session.target,workload),workload)
+        # start() just appended this record. Keep our own reference across the
+        # awaits below, as the other three cold roots may become ready first.
+        lifecycle=self.lifecycle[-1]
+        began=previous=time.monotonic_ns()
+        phases={}
+        def mark(name):
+            nonlocal previous
+            now=time.monotonic_ns()
+            phases[name]=now-previous
+            previous=now
         try:
             if self.shell:await owned_blocking(offline,self.session,sid)
+            mark('offline')
             kernel=(await self.command('exec',sid,'--','uname','-r'))['stdout'].strip()
             if not kernel.startswith(self.session.kernel['expected_release_prefix']):raise ValueError('guest kernel differs from profile')
             self.kernel_releases.add(kernel)
+            mark('uname')
             await self.command('exec',sid,'--','mkdir','-p','/opt/asb-input','/probe/input','/probe/work')
+            mark('mkdir')
             for upload in workload.get('uploads',[]):await self.command('upload',sid,upload['source'],upload['destination'])
             census=self.session.target.get('guest_census_helper')
             if census:
                 census=verify_census_helper(self.session.target,self.session.kernel)
                 await self.command('upload',sid,census,'/opt/asb-input/agent_cache.py')
+            mark('uploads')
             if workload.get('files'):
                 directory=self.output/('inputs-'+sid);directory.mkdir()
                 for name,content in workload['files'].items():
@@ -511,7 +530,10 @@ class CommandBackend(AgentEnvRuntime):
                     for path in sorted(directory.iterdir()):archive.add(path,arcname=path.name)
                 await self.command('upload',sid,bundle,'/opt/asb-input/replay.tar')
                 await self.command('exec',sid,'--','bash','-c','tar -C /probe/input -xf /opt/asb-input/replay.tar && rm /opt/asb-input/replay.tar')
-            for command in workload.get('bootstrap',[]):await self.command('exec',sid,'--','bash','-c',command)
+            mark('files')
+            for index,command in enumerate(workload.get('bootstrap',[]),1):
+                await self.command('exec',sid,'--','bash','-c',command)
+                mark(f'bootstrap_{index}')
             probe='''# ASB_CAPABILITIES
 import json
 from pathlib import Path
@@ -524,7 +546,14 @@ print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().
     kdamond_pid=int(worker.read_text()) if worker.is_file() else -1,
     has_asb_pagecache=Path('/proc/asb_pagecache').exists(),has_kcore=Path('/proc/kcore').exists())))
 ''' % {key: path for key, (path, _) in GUEST_LIMITS.items()}
-            capabilities=json.loads((await self.command('exec',sid,'--','python3','-c',probe))['stdout'])
+            if self.session.profile.get('fair'):
+                from evaluation.rollout.vm.damon import sample_guest
+                capabilities=await sample_guest(self,sid,workload['spec']['memory_mib'])
+                self.capabilities.append(capabilities)
+                if capabilities['guest_kernel_release']!=kernel:
+                    raise ValueError('guest kernel changed at capability probe')
+            else:
+                capabilities=json.loads((await self.command('exec',sid,'--','python3','-c',probe))['stdout'])
             if self.session.target.get('manifest_path') and self.session.profile['build_flavor']=='integrated':
                 for key, (_, expected) in GUEST_LIMITS.items():
                     if capabilities.get(key) != expected:
@@ -541,17 +570,26 @@ print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().
                 if result['exit_code'] or result['stdout'].split()!=expected:
                     raise ValueError('Guest lacks the requested short-read knob; apply patches/idax-short-read-max.patch and rebuild/attest the Guest kernel')
                 capabilities['short_read_max']=int(expected[1]);capabilities['short_read_enabled']=True
-            record=dict(sandbox_id=self.sandbox_ids[sid],guest_kernel_release=kernel,**capabilities)
+            record=capabilities
+            record.update(sandbox_id=self.sandbox_ids[sid],guest_kernel_release=kernel)
+            mark('capabilities')
             if self.shell:
                 await self.shell.start(self.command,sid,workload)
+            mark('shell')
             if not self.shell or self.monitor_profile not in ('off','light'):
                 await owned_blocking(self.guest_monitor.start,sid,sid,'ready')
+            mark('guest_monitor')
             if self.shell:
                 version=(await self.command('exec',sid,'--','/agentenv/envd','-version'))['stdout'].strip()
                 if version!=self.session.target['envd_version']:raise ValueError('unexpected guest envd version')
                 record['envd_version']=version
-            self.capabilities.append(record)
-            self.remember_devices(sid,cold=True);return sid
+            mark('envd')
+            if not self.session.profile.get('fair'):
+                self.capabilities.append(record)
+            self.remember_devices(sid,cold=True)
+            mark('devices')
+            lifecycle.update(start_prepare_ns=previous-began,start_phases_ns=phases)
+            return sid
         except BaseException:
             await self.delete(sid);raise
 
@@ -615,6 +653,18 @@ print(json.dumps(r))
         self.owned_diskseq.setdefault(device,set()).add(sequence)
         return sequence
 
+    def root_io(self, sid):
+        """Read the VM's root ublk counters, excluding its memory snapshot device."""
+        vm, = [r for r in self.vm_evidence if r['sandbox_id']==self.sandbox_ids[sid]]
+        device=vm['device']
+        seq=vm['diskseq']
+        if seq is None or ublk_diskseq(device)!=seq:
+            raise ValueError('root disk generation changed before I/O sample')
+        stats=(Path('/sys/block')/Path(device).name/'stat').read_text().split()
+        if ublk_diskseq(device)!=seq:
+            raise ValueError('root disk generation changed during I/O sample')
+        return dict(diskseq=seq,read_sectors=int(stats[2]),write_sectors=int(stats[6]))
+
     def remember_devices(self,sid,*,cold=False):
         for path in (() if self.shell else Path(self.session.config['home_path']).rglob('ublk.json')):
             value=json.loads(path.read_text())
@@ -631,7 +681,12 @@ print(json.dumps(r))
                     if response.status!=200:raise RuntimeError('Firecracker runtime readback failed')
                     config=json.loads(response.read(1024*1024))
                 finally:connection.close()
-                row=observe_vm(self.session,vm,config,self.session.executables,cold=cold)
+                row=observe_vm(self.session,vm,config,self.session.executables,cold=cold,sid=sid)
+                if self.ablation:
+                    machine=config['machine-config']
+                    row.update(sandbox_id=self.sandbox_ids[sid],cold=cold,
+                               vcpu=machine['vcpu_count'],memory_mib=machine['mem_size_mib'],
+                               boot_args=(config.get('boot-source') or {}).get('boot_args'))
                 row['diskseq']=self.remember_vm_device(row['device'])
                 self.vm_evidence.append(row)
                 return
@@ -785,13 +840,21 @@ def merge_monitor(result, measurements):
 
 
 async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engine_factory=None):
+    strict='host_cache_policy' in case
+    if strict:
+        if (case['host_cache_policy']!=ZERO_POLICY or engine_factory is None or
+                target.get('require_prepared') is not True or target.get('drop_host_caches',False) is not False or
+                any(case.get(k)!=v for k,v in ablation_policy(case['backend'],lower_direct=case.get('a_direct_io'),fair=target.get('fair',False)).items())):
+            raise ValueError('inconsistent zero-residency campaign settings')
     if engine_factory is None:
         profile=legacy_profile(case['backend'], case.get('ksm', target.get('ksm_policy','default')))
     else:
         options = a_options(target)
         if any(k in case and case[k] is not v for k, v in options.items()):
             raise ValueError('A settings differ from planned campaign')
-        profile=get_profile(case['backend'], **options)
+        profile=get_profile(case['backend'], fair=target.get('fair',False), **options)
+        if target.get('fair'):
+            target=dict(target,memory_mib=workload['spec']['memory_mib'])
     profile['env'].update(case.get('env',{}))
     if engine_factory is not None:
         validate_profile(profile, target)
@@ -826,11 +889,16 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             write_json(output/'host-settings-before.json',dict(ksm=saved_ksm))
             prepare=ensure_prepared_image_caches(target,profile,kernel,members,output)
             prepared=await within_disk_reserve(prepare,watched,'image preparation')
+            if strict and target.get('expected_prepared')!={k:prepared[k] for k in ('root','spec','files')}:
+                raise ValueError('prepared files changed since batch preflight')
             installed=install_cache(prepared,runtime)
             preparation=dict(image_prewarm_elapsed_ns=prepared['image_prewarm_elapsed_ns'],
                 image_cache_reused=prepared['reused'],prepared_cache_root=prepared['root'],
                 preparation_cgroup=prepared['preparation_cgroup'])
             installed['require_prepared']=target.get('require_prepared',False)
+            if strict:
+                installed.update(image_manifest(prepared,target))
+                preparation['prepared_cache_key']=installed['cache_key']
             write_json(output/'prepared-cache.json',dict(preparation,**installed))
             if target.get('drop_host_caches',True):
                 os.sync();Path('/proc/sys/vm/drop_caches').write_text('3\n')
@@ -846,15 +914,16 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     from host_density import MemoryCap
                     cap=MemoryCap(session.cgroup,memory_cap_gib,disable_swap=True);cap.__enter__()
                 backend=CommandBackend(session,output)
-                # Measure cold state before any rollout or probe scratch activity.
-                cold=backing_residency(installed)
-                preparation['pre_run_backing_resident_bytes']=cold['resident_bytes']
-                preparation['pre_run_backing_by_kind']=cold.get('by_kind')
-                write_json(output/'pre-run-backing-residency.json',cold)
+                if not strict:
+                    # Historical runs observed shared prepared files only.
+                    cold=backing_residency(installed)
+                    preparation['pre_run_backing_resident_bytes']=cold['resident_bytes']
+                    preparation['pre_run_backing_by_kind']=cold.get('by_kind')
+                    write_json(output/'pre-run-backing-residency.json',cold)
                 backend.monitor_profile=case.get('monitor_profile','calibrated')
                 if backend.monitor_profile not in ('off','light'):await backend.prepare_pfn_pool()
                 preparation['pfn_pool_prewarm_ns']=backend.pfn_pool_prewarm_ns
-                if backend.monitor_profile!='off':
+                if backend.monitor_profile!='off' and not strict:
                     monitor=CgroupMonitor(session.binding,output/'monitor',include_ksmd=profile['ksm'])
                 backend.host_monitor=monitor
                 policy=RuntimeMonitor(case.get('monitor_profile','calibrated'),backend)
@@ -873,6 +942,16 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     async def hold():
                         backend.convergence=await convergence_series(sample,seconds=plan['convergence_seconds'])
                     engine.before_cleanup=hold
+                if strict:
+                    # All service setup and image-reading checks must precede
+                    # this gate. Start the sampler only after eviction, so the
+                    # cost is excluded from both wall time and GiB seconds.
+                    phase='zero_residency'
+                    cold=check_zero_residency(installed,session,engine.run_id,output,write_json)
+                    preparation.update(pre_run_backing_resident_bytes=cold['resident_bytes'],
+                                       pre_run_backing_by_kind=cold['by_kind'])
+                    monitor=CgroupMonitor(session.binding,output/'monitor',include_ksmd=profile['ksm'])
+                    backend.host_monitor=monitor
                 rollout_started=True
                 phase='rollout'
                 operation=(backend.run_with_renewal(engine.run,workload,plan) if engine_factory is not None
@@ -890,6 +969,10 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     body_direct_io='unknown',durable_flush='unknown',monitor_profile=case.get('monitor_profile','calibrated'),
                     observations=backend.observations,guest_capabilities=backend.capabilities)
                 if engine_factory is not None:
+                    if strict:
+                        result['rollout_start_monotonic_ns']=engine.origin
+                        if engine.run_id!=result['run_id'] or engine.origin<cold['checked_ns']:
+                            raise ValueError('rollout differs from zero-residency receipt')
                     result.update(build_id=target['build_id'],build_flavor=target['build_flavor'],
                                   lifecycle=backend.lifecycle,runtime=str(runtime))
                     from evaluation.rollout.events import identity as config_identity
@@ -913,6 +996,14 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                                                 cli=backend.cli,cli_observed=backend.cli_observed,source='owned cgroup /proc, Firecracker API, guest'),
                                   config_id=case.get('config_id'),host_id=case.get('host_id'),
                                   run_config_id=config_identity([session.config,session.url]))
+                    if strict:
+                        if target.get('fair'):
+                            result['evidence']['service_policy'] = dict(
+                                overlaybd=session.config['ublk']['overlaybd'], p2p=session.config['p2p'],
+                                snapshot=session.config.get('snapshot'), memory_snapshot=session.config['memory_snapshot'],
+                                resolver=session.config['image'].get('resolver'))
+                        result['evidence'].update(pool=session.config['pool'],
+                                                  boot_args=session.config['firecracker']['boot_args'])
                 result['vmm_ksm_states']=backend.ksm_states
                 result['monitor_records']=policy.records
                 result['observer_elapsed_ns']=sum(r['observer_ns'] for r in policy.records)
@@ -946,6 +1037,16 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             except Exception as exc:result.update(status='FAIL',probe_cleanup_error=repr(exc))
         result.update(preparation)
         if engine_factory is not None:
+            if strict:
+                if target.get('fair'):
+                    result['fair']=True
+                result.update({k:case[k] for k in ('batch','scenario','variant','sequence',
+                              'guest_cache_policy','host_cache_policy')})
+                result.setdefault('run_id',getattr(engine,'run_id',None) or uuid.uuid4().hex)
+                if not rollout_started and not (output/'pre-run-backing-residency.json').exists():
+                    write_json(output/'pre-run-backing-residency.json',
+                               dict(status='FAIL',host_cache_policy=ZERO_POLICY,run_id=result['run_id'],
+                                    failure_phase=phase,error=result.get('error')))
             result['require_prepared']=target.get('require_prepared',False)
             result.update({k:case[k] for k in A_DEFAULTS if k in case})
             result.update(case_id=case.get('case_id'),backend=case['backend'],build_id=target['build_id'],runtime=str(runtime),

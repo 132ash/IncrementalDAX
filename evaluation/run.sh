@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 usage() {
+    echo "Usage: $0 ablation prepare|check|run|report [--batch NAME ...]" >&2
     echo "Usage: $0 prepare|check|report  or  $0 plan|sample|inspect|compile|replay xarray|hf|c4 grpo|bpo|tvcache" >&2
     exit 2
 }
@@ -22,6 +23,25 @@ target=${DAG_TARGET:-evaluation/.artifacts/$default_out/target.json}
 rounds=${DAG_ROUNDS:-2}
 python=(/usr/bin/python3 -B)
 as_root=(sudo -n "${python[@]}")
+if [[ $stage == ablation || ( $stage == report && -z ${DAG_OUT:-} && -z ${DAG_BATCH:-} ) ]]; then
+    if [[ $stage == ablation ]]; then
+        [[ $# -ge 2 ]] || usage
+        shift
+        stage=$1
+    fi
+    shift
+    target=${DAG_TARGET:-evaluation/.artifacts/systems-20261214/target.json}
+    case $stage in
+        prepare)
+            exec "${as_root[@]}" -m evaluation.rollout.prepare_images --ablation --target "$target" \
+                --task hf-model-inference --task reshard-c4-data --task pydata__xarray-6992 "$@" ;;
+        check|run)
+            exec "${as_root[@]}" -m evaluation.ablation.run "$stage" --target "$target" "$@" ;;
+        report)
+            exec "${as_root[@]}" -m evaluation.ablation.report "$@" ;;
+        *) usage ;;
+    esac
+fi
 if [[ $stage == prepare || $stage == check ]]; then
     [[ $# == 1 ]] || usage
     options=()

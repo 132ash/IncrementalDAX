@@ -1,10 +1,10 @@
 # AgentSandboxBench 下一步实验平台改进计划（Codex 执行规范）
 
-> 历史平台记录。当前入口见[三任务步骤](../../../README.md)，计时和对照条件以[本轮实测](../../../../docs/evaluation/RESULTS.md)为准。
+> 历史平台记录。当前入口见[三任务步骤](../../../README.md)，计时和对照条件以[本轮实测](../../../../docs/evaluation/results/FAIR-RESULTS.md)为准。
 
 > 2026-12-09：Step 0 精简及内核 A.4/A.5 已完成，M1–M6 软件实现与离线验收已交付。模块对应、测试、运行配置及尚需实机测量的边界见 [EVALUATION_PLATFORM_STATUS.md](EVALUATION_PLATFORM_STATUS.md)。原精简记录见 [CONSOLIDATION_STATUS.md](CONSOLIDATION_STATUS.md)，内核验收见 [KERNEL_BUILD_STATUS.md](KERNEL_BUILD_STATUS.md)。
 
-> **本文定位**：面向 **Codex** 编写的可直接分阶段执行的工程改进计划。目标是把 `evaluation/AgentSandboxBench` 升级为 **IncrementalDAX 论文 Evaluation 的统一实验编排、观测与分析平台**，无缝支持 [docs/evaluation/02-evaluation-guide.md](../../../../docs/evaluation/02-evaluation-guide.md) 中定义的 **6 类 Baseline（不含 DeltaBox）**、**8+3 跨领域真实 Workload** 与 **5 种真实 RL Rollout 模式**。
+> **本文定位**：面向 **Codex** 编写的可直接分阶段执行的工程改进计划。目标是把 `evaluation/AgentSandboxBench` 升级为 **IncrementalDAX 论文 Evaluation 的统一实验编排、观测与分析平台**，无缝支持 [docs/evaluation/archive/planning/evaluation-guide.md](../../../../docs/evaluation/archive/planning/evaluation-guide.md) 中定义的 **6 类 Baseline（不含 DeltaBox）**、**8+3 跨领域真实 Workload** 与 **5 种真实 RL Rollout 模式**。
 >
 > **内核更换已独立拆出**：宿主机（Host）与客户机（Guest `6.19.9`）的内核编译、安装与重启步骤全部独立在 [KERNEL_UPGRADE_RUNBOOK.md](./KERNEL_UPGRADE_RUNBOOK.md) 中。**Codex 在本计划中仅负责平台软件层改造、配置抽象、IDAX 适配与自动化测试，不执行宿主机内核安装、GRUB 修改或系统重启。**
 
@@ -134,7 +134,7 @@ flowchart LR
 ## Milestone 3（P0/P1）：统一 Workload 注册规范与接入增量王牌任务
 
 ### 目标
-统一管理 `AgentSandboxBench` 已有 5 个外部任务、`IDAX_sandbox` 已有 3 个 SWE 任务，以及 [docs/evaluation/workload.md](../../../../docs/evaluation/workload.md) 中精选的 3 个**运行期增量热集王牌任务**，形成标准化、离线确定、可跨 Baseline 公平对比的 **Tier-1 8 任务主库**。
+统一管理 `AgentSandboxBench` 已有 5 个外部任务、`IDAX_sandbox` 已有 3 个 SWE 任务，以及 [docs/evaluation/archive/planning/candidates.md](../../../../docs/evaluation/archive/planning/candidates.md) 中精选的 3 个**运行期增量热集王牌任务**，形成标准化、离线确定、可跨 Baseline 公平对比的 **Tier-1 8 任务主库**。
 
 ### 具体改造清单
 
@@ -166,7 +166,7 @@ flowchart LR
 ## Milestone 4（P1）：通用 DAG/Tree Rollout 引擎与确定性 Think-Time 注入器
 
 ### 目标
-用统一的 `scripts/rollout_engine.py` 替代分散的静态调度逻辑，完整、真实地支持 [docs/evaluation/02-evaluation-guide.md](../../../../docs/evaluation/02-evaluation-guide.md#4-完整且真实的-rollout-方式设计) 中的 **5 种 RL Rollout 模式** 与 **确定性 LLM Think-Time 注入**。
+用统一的 `scripts/rollout_engine.py` 替代分散的静态调度逻辑，完整、真实地支持 [docs/evaluation/archive/planning/evaluation-guide.md](../../../../docs/evaluation/archive/planning/evaluation-guide.md#4-完整且真实的-rollout-方式设计) 中的 **5 种 RL Rollout 模式** 与 **确定性 LLM Think-Time 注入**。
 
 ### 具体改造清单
 
@@ -235,7 +235,7 @@ flowchart LR
 ### 具体改造清单
 
 1. **新增 `scripts/export_paper_artifacts.py`**：
-   - 扫描指定结果根目录，生成对应 [docs/evaluation/02-evaluation-guide.md](../../../../docs/evaluation/02-evaluation-guide.md#6-论文图表规划总表一图一论点) 的全部数据表与图表（`fig1_macro_memory`、`fig2_macro_latency_cpu`、`fig3_rollout_modes`、`fig4_density_pareto`、`fig5_multigen_compaction`、`fig6_ablation`、`fig7_ksm_isolation`、`fig8_sensitivity`）；
+   - 扫描指定结果根目录，生成对应 [docs/evaluation/archive/planning/evaluation-guide.md](../../../../docs/evaluation/archive/planning/evaluation-guide.md#6-论文图表规划总表一图一论点) 的全部数据表与图表（`fig1_macro_memory`、`fig2_macro_latency_cpu`、`fig3_rollout_modes`、`fig4_density_pareto`、`fig5_multigen_compaction`、`fig6_ablation`、`fig7_ksm_isolation`、`fig8_sensitivity`）；
    - 保留完整原始数据在忽略目录中，导出用于归档的精简汇总 JSON/CSV（单文件严格 `< 1 MiB`）。
 
 2. **内置 6 项审稿公平性自动门禁（`--audit`）**：

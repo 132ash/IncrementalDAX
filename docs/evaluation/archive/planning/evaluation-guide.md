@@ -1,6 +1,8 @@
 # 早期论文评测方案（设计存档）
 
-本篇保留选型和实验设计讨论。原计划包含未实施的任务、基线及消融，编号、同栈要求和缓存操作只适用于当时的方案。当前按[统一步骤](../../evaluation/README.md)运行三个任务和三种策略，保留自然宿主缓存，使用两个系统各自的 guest 和 I/O 配置。实际测量和局限见[四路结果](RESULTS.md)。
+最新的[四组消融实验](../../../../evaluation/ablation/README.md)已于 2026-12-15 完成。每次四路回放前均验收宿主镜像驻留 0 B，见[72 次实测与局限](../../results/FAIR-RESULTS.md)。
+
+本篇保留选型和实验设计讨论。原计划包含未实施的任务、基线及消融，编号、同栈要求和缓存操作只适用于当时的方案。2026-12-14 按[统一步骤](../../../../evaluation/README.md)运行三个任务和三种策略，保留自然宿主缓存，使用两个系统各自的 guest 和 I/O 配置。该批测量和局限见[自然缓存历史报告](../2026-12-14/RESULTS.md)。
 
 ## 1. 对标顶会论文的实验组织借鉴
 
@@ -28,7 +30,7 @@
 | **B1** | **Vanilla Firecracker Snapshot**<br/>*(E2B-style 通用基线)* | 原生 Firecracker + `ext4` (`cp --reflink=auto`) + 原生文件快照/恢复（`MAP_PRIVATE`） | 工业界最普遍的商用微虚机 Agent 沙箱栈（如 E2B 模式） | **业界基础锚点**：展示通用微虚机在多代分叉、RAM/磁盘快照膨胀与文件缓存重复上的真实起点，避免审稿人低估问题规模。 | **主矩阵必测**（Exp-1a + 饱和密度） |
 | **B2** | **AgentENV (OverlayBD)**<br/>*(主同栈强基线 + 省内存变体)* | 拆为三个生产配置：<br/>• **B2a (`OBD-Preserve`)**：原版 AgentENV + OverlayBD (`O_DIRECT`, durable `FLUSH`)，保留页缓存；<br/>• **B2b (`OBD-Reclaim`)**：开启 `drop_caches` 或 AgentENV 原生 **DAMON + Balloon** 空闲页回收；<br/>• **B2c (`OBD+KSM`)**：宿主机开启 Linux **KSM**（默认 / 激进扫描 `pages_to_scan=2000, sleep_millisecs=10`）。 | 生产级块设备 CoW + 增量 RAM 快照，以及牺牲缓存（DAMON）或事后扫描（KSM）的省内存路线 | **同栈主对照与官方卖点直面**：<br/>• 对 B2a：证明块 CoW + RAM CoW 仍有 56%–73% 文件缓存冗余；<br/>• 对 B2b：量化 DAMON/清缓存引发的冷读延迟雪崩与主缺页暴涨；<br/>• 对 B2c：实测 KSM 收敛滞后与宿主机 `ksmd` CPU 税，凸显 IDAX 构造即共享优势。 | **全量必测**（所有 Macro / Rollout / Scaling） |
 | **B3** | **`VirtioFS-DAX + OverlayFS`**<br/>*(外部社区/Kata 标准路线)* | QEMU 8.2.2（复用 `idaxfs/` 平台）+ Rust `virtiofsd` + DAX 窗口 + 宿主机 `OverlayFS` / `reflink` 分层 | Linux 内核社区与 **Kata Containers** 跨 VM 共享宿主机页缓存的官方标准路线 | **直面存储/FS 审稿人必问**：“为什么不用标准 `virtiofs-dax` 配合宿主机 OverlayFS 分层？”——实测暴露 FUSE 万级小文件 RPC 风暴、OverlayFS 大文件整文件 copy-up、以及活 VM 快照/分叉连续性受限。 | **核心必测**（主矩阵 + 小文件/大文件微基准） |
-| **B4** | **`TrEnv-X`**<br/>*(历史动机实验，外部检出)* | [`TRENVX_ROOT`](../../moti/experiments/environment.md)（Cloud Hypervisor + `virtio-pmem` FS-DAX + `mm-template`） | SOSP '24 扩展版，学术界最具代表性的 MicroVM 静态 DAX 共享方案 | **外部 SOTA 横向对照**：在 Cold GRPO 上验证 IDAX 达到不输 TrEnv-X 的静态共享效率；在 Setup-Prefix / 增量任务上实测 TrEnv-X 运行期新写入不共享或离线 `tar+mkfs` 耗时 ~3 s 且丢失进程态的硬伤。 | **核心必测**（静态 vs 运行期增量对照专节） |
+| **B4** | **`TrEnv-X`**<br/>*(历史动机实验，外部检出)* | [`TRENVX_ROOT`](../../../../moti/experiments/environment.md)（Cloud Hypervisor + `virtio-pmem` FS-DAX + `mm-template`） | SOSP '24 扩展版，学术界最具代表性的 MicroVM 静态 DAX 共享方案 | **外部 SOTA 横向对照**：在 Cold GRPO 上验证 IDAX 达到不输 TrEnv-X 的静态共享效率；在 Setup-Prefix / 增量任务上实测 TrEnv-X 运行期新写入不共享或离线 `tar+mkfs` 耗时 ~3 s 且丢失进程态的硬伤。 | **核心必测**（静态 vs 运行期增量对照专节） |
 
 > **可选加分外部基线**：若工程人力充裕，可在静态/启动对比中增补 **`Nydus + EROFS (+ virtio-pmem)`** 作为云原生只读镜像层去重代表。
 
@@ -57,7 +59,7 @@
 
 ## 3. 更完善的 Workload 选型体系
 
-当前仅有的 3 个 SWE 代码修复任务（Xarray / Sphinx / Prettier）存在**生态单一**与**运行期增量写热集过小**两大短板。基于 [`docs/evaluation/workload.md`](./workload.md) 中已调研的 18 个真实 Agent 任务，我们按**四个正交维度**构建新的分层 Workload 体系：
+当前仅有的 3 个 SWE 代码修复任务（Xarray / Sphinx / Prettier）存在**生态单一**与**运行期增量写热集过小**两大短板。基于 [`docs/evaluation/archive/planning/candidates.md`](candidates.md) 中已调研的 18 个真实 Agent 任务，我们按**四个正交维度**构建新的分层 Workload 体系：
 
 1. **领域与语言生态多样性**：覆盖 Python（科学计算/ML/文本）、JS/TS（Node.js）、Java（JVM/Maven）、C/C++（CMake/Cython）、Vim/Shell；
 2. **静态基础热集 vs 运行期增量热集（核心选型轴！）**：
@@ -68,7 +70,7 @@
 
 ### 3.1 Tier 1：核心主矩阵真实任务（推荐 8 项，4 大类 × 2 代表）
 
-| 类别 | # | 任务 ID（对应 [`workload.md`](./workload.md)） | 来源 / 语言 | 工作负载核心画像 | 运行期增量共享特征 | 核心验证价值（精准打击哪个 Baseline） |
+| 类别 | # | 任务 ID（对应 [`workload.md`](candidates.md)） | 来源 / 语言 | 工作负载核心画像 | 运行期增量共享特征 | 核心验证价值（精准打击哪个 Baseline） |
 | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
 | **A. 软件工程代码修复**<br/>*(Read-Heavy Base + Mixed Edit)* | 1 | **`pydata__xarray-6992`** *(已集成)* | SWE-bench<br/>Python / pytest | 大型科学计算依赖树（NumPy/Pandas），最大基础文件缓存 | 低–中（补丁 + `__pycache__`） | 保留历史连续性；大 Python 工作集下的基础共享与多分支验证（打 **B1/B2/B3/B5**） |
 | | 2 | **`prettier__prettier-6604`** *(已集成)* | SWE-PolyBench<br/>JS / TS / Node | 海量 `node_modules` 散碎小文件 + 高 V8 匿名堆；分支共享 inspect 段 | 低–中（补丁 + Jest 缓存） | 检验密集小文件 + 高匿名堆占比下的稳健性与 TVCache 前缀复用（打 **B1/B3**） |
@@ -101,7 +103,7 @@
 
 ### 3.4 新 Workload 接入与预 Profiling 门禁（必须先过审再跑正式矩阵）
 
-每从 [`workload.md`](./workload.md) 接入一个新任务，必须先通过以下 5 步门禁检查：
+每从 [`workload.md`](candidates.md) 接入一个新任务，必须先通过以下 5 步门禁检查：
 1. **离线固化（Offline Pinning）**：所有运行期下载（HuggingFace 模型、Maven JAR、npm 包、C4/Yelp/OpenThoughts 数据集）必须镜像至本地内网服务/本地 HTTP/Registry 缓存并校验 SHA256，严禁实验阶段访问公网导致网络抖动或版本漂移；
 2. **单机预 Profiling（不可轻信 `Guest Cached`）**：先在单沙箱实测① 镜像体积、② 实际触碰的文件数与热工作集大小（Host PFN）、③ 运行期新写入且在后续步骤被重读的字节占比（增量共享潜力）、④ 匿名堆占比与后台守护进程；
 3. **确定性轨迹冻结与自然切点标定**：将成功/探索轨迹冻结为标准 `rollouts.json` + `segments/*/actions.tsv`，剔除硬编码 IP/PID 依赖；同时记录每步原始 LLM 推理间隔（用于 Think-Time 分布）；
@@ -200,7 +202,7 @@ flowchart TB
 - **硬件与平台建议（强烈建议升级）**：
   - **主实验尽量迁移至物理机（Bare-Metal Host，双路 Xeon + 256/512 GiB RAM，锁频 + 关 KSM 默认）或大容量专用宿主**，彻底消除当前 24 GiB L1 嵌套 KVM 导致的“无法做高并发饱和密度压测”与“嵌套 EPT 额外开销”两大质疑；
   - 若受权限限制仍使用 L1 KVM，至少为饱和密度实验分配独立大容量内存（如 64–128 GiB）或使用标准 cgroup v2 内存硬上限（`memory.max`）构造可控内存墙，并在文中诚实说明嵌套虚拟化环境及校准误差。
-- **对称公平性铁律**：继承 [同栈历史实验](../design/06-evaluation-methodology.md) 的全部门禁（同内核 `6.19.9`、同 `O_DIRECT` + `FLUSH`、轮前清宿主页缓存、严格反序交替执行、零残留核验）。
+- **对称公平性铁律**：继承 [同栈历史实验](../../../design/06-evaluation-methodology.md) 的全部门禁（同内核 `6.19.9`、同 `O_DIRECT` + `FLUSH`、轮前清宿主页缓存、严格反序交替执行、零残留核验）。
 - **统计严谨性升级**：
   - 所有主矩阵与扩展性实验由当前的 2 轮提升至 **至少 3–5 轮**；
   - 报告 **中位数（Median）+ 四分位距/全范围 `[min, max]`**；延迟类微基准与隔离实验额外报告 **$p_{50} / p_{95} / p_{99}$ 尾延迟**。
@@ -292,7 +294,7 @@ flowchart TB
 
 ## 7. 分阶段工程落地路线图
 
-为保证研发节奏可控、尽早产出关键数据，建议按以下四个阶段结合初版任务整合计划（Git `e3e75654`） 与现有 [`IDAX_sandbox/scripts/paper_eval/`](../../IDAX_sandbox/scripts/paper_eval/) 渐进实施：
+为保证研发节奏可控、尽早产出关键数据，建议按以下四个阶段结合初版任务整合计划（Git `e3e75654`） 与现有 [`IDAX_sandbox/scripts/paper_eval/`](../../../../IDAX_sandbox/scripts/paper_eval) 渐进实施：
 
 ### Phase 1（P0，最优先）：整合真实多轨迹 Workload 库与补齐外部强 Baseline
 1. **按初版任务整合计划整合全部 18 项任务至 `evaluation/workloads/`**（先保质完成 3 项已测任务迁移 + Tier 1 核心 6 项，全部从公开多轨迹库真实采样、严禁编造分支树）；

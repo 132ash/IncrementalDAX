@@ -95,7 +95,8 @@ def matrix_fingerprint(cases,context):
     return hashlib.sha256(json.dumps(dict(cases=cases,context=context),sort_keys=True).encode()).hexdigest()
 
 
-async def execute_matrix(cases,output,runner, *, context=None,resume=False,retry_failed=False):
+async def execute_matrix(cases,output,runner, *, context=None,resume=False,retry_failed=False,
+                         retry_reason=None,stop_on_failure=False):
     output=Path(output);output.mkdir(parents=True,exist_ok=True);state_path=output/'matrix.json'
     fingerprint=matrix_fingerprint(cases,context or {})
     state=dict(version=1,fingerprint=fingerprint,cases=cases,context=context or {},attempts=[],status='RUNNING')
@@ -128,6 +129,8 @@ async def execute_matrix(cases,output,runner, *, context=None,resume=False,retry
         if case['case_id'] in completed:continue
         if case['case_id'] in failed and not retry_failed:raise ValueError('failed attempt retained; --retry-failed is required to rerun')
         attempt=dict(case=case,status='RUNNING',attempt=len(state['attempts'])+1,started_ns=time.time_ns())
+        if case['case_id'] in failed and retry_reason:
+            attempt['retry_reason']=retry_reason
         state['attempts'].append(attempt);write_json(state_path,state)
         directory=output/('attempt-'+str(attempt['attempt']).zfill(4));directory.mkdir(exist_ok=False)
         try:
@@ -142,7 +145,7 @@ async def execute_matrix(cases,output,runner, *, context=None,resume=False,retry
         if attempt['status']!='PASS':
             # Keep the failed denominator. Only start another independent v2 case
             # when its predecessor has a verified cleanup receipt.
-            if not case.get('campaign_identity') or not attempt['result'].get('service_cleanup',{}).get('verified'):
+            if stop_on_failure or not case.get('campaign_identity') or not attempt['result'].get('service_cleanup',{}).get('verified'):
                 return state
     passed={a['case']['case_id'] for a in state['attempts'] if a['status']=='PASS'}
     state.update(status='PASS' if len(passed)==len(cases) else 'FAIL',summary=summarize_attempts(state['attempts']))

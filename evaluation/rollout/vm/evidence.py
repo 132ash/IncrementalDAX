@@ -28,8 +28,16 @@ def observe_service(session):
                 if flags != {k:v for k,v in session.env.items() if k.startswith('IDAX_')}:
                     raise ValueError('service environment mismatch')
             seen[name] = dict(executable=files[name], pid=int(pid), config=args[args.index('--config')+1])
+            if name == 'server':
+                seen[name]['env'] = flags
             if name == 'uvm-ublk-daemon' and session.profile['build_flavor'] == 'upstream':
                 seen[name]['root_io_engine'] = verify_daemon(args, session.output, session.profile['lower_direct_io'])
+                if session.profile.get('fair'):
+                    path = Path(args[args.index('--global-config')+1]).resolve(strict=True)
+                    value = json.loads(path.read_bytes())
+                    if value['upperDirectIo'] is not True:
+                        raise ValueError('root upper direct I/O disabled')
+                    seen[name].update(root_config=str(path), upper_direct_io=value['upperDirectIo'])
         except FileNotFoundError:
             continue
     if set(seen) != {'server', 'uvm-ublk-daemon'}:
@@ -95,7 +103,7 @@ def body_io(pid, work, layers=None, *, native=False):
 
 
 def checked_body_io(rows, profile):
-    """The stock daemon always buffers upper.data, even with ioEngine=2."""
+    """The upper and lower switches are independent."""
     evidence = {}
     for role in ('lower', 'upper'):
         key = role + '_direct_io'
@@ -131,7 +139,7 @@ def image_layers(session, work):
     return layers
 
 
-def observe_vm(session, vm, fc, services, *, cold):
+def observe_vm(session, vm, fc, services, *, cold, sid=None):
     """Bind an owned VMM to its active rootfs, independently of RAM snapshot storage."""
     target = session.target
     files = target['artifacts']
@@ -180,18 +188,21 @@ def observe_vm(session, vm, fc, services, *, cold):
         else:
             raise ValueError('IDAX runtime missing')
     else:
+        if profile.get('fair'):
+            work = session.output/'service/sandboxes'/sid
         if (work/'idax-config.json').exists() or not (work/'overlaybd').is_dir():
             raise ValueError('expected OverlayBD-backed user disk')
         storage_pid = services['uvm-ublk-daemon']['pid']
     # The preparation service still owns writable commits. After sealing,
     # distinguish actual root lowers from RAM snapshots in the same daemon.
-    if broker:
-        layers = native_layers(work)
+    if profile.get('fair'):
+        from .root_io import inspect_root
+        evidence = inspect_root(session, work, storage_pid, broker)
     else:
-        layers = image_layers(session, work) if session.purpose == 'eval' else None
-    rows = body_io(storage_pid, work, layers, native=broker)
-    evidence = checked_body_io(rows, profile)
-    return dict(pid=vm['pid'], storage_pid=storage_pid, device=str(device), backing=mode, broker=broker,
-                kernel=kernel or 'inherited', tools=str(tools), body_io_fds=rows,
+        layers = native_layers(work) if broker else (image_layers(session, work) if session.purpose == 'eval' else None)
+        rows = body_io(storage_pid, work, layers, native=broker)
+        evidence = dict(storage_pid=storage_pid, body_io_fds=rows, **checked_body_io(rows, profile))
+    return dict(pid=vm['pid'], device=str(device), backing=mode, broker=broker,
+                kernel=kernel or 'inherited', tools=str(tools),
                 vmm_direct=root.get('direct', 'unknown'), vmm_cache=root.get('cache_type','unknown'),
                 free_page_reporting=(fc.get('balloon') or {}).get('free_page_reporting','unknown'), **evidence)

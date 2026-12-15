@@ -1,10 +1,10 @@
 # IncrementalDAX 评估工作负载选型
 
-> 这份调研记录反映选型时的任务范围。当前输入与验证器以[任务库](../../evaluation/workloads/README.md)为准。四路评测只覆盖 Xarray、HF 推理和 C4 重分片，见[实测结果](RESULTS.md)。
+> 这份调研记录反映选型时的任务范围。当前输入与验证器以[任务库](../../evaluation/workloads/README.md)为准。四路评测只覆盖 Xarray、HF 推理和 C4 重分片，见[实测结果](results/FAIR-RESULTS.md)。
 
 **当时建议主实验选 8 项，其中 2 项专门检验 IDAX 的局限。** 用 Xarray 和 Prettier 测预装依赖，用 PDF.js、HF 推理和分词统计测运行期生成的文件，用 SQLite 测大文件局部更新。把 C4 重分片和百万行 CSV 编辑放进同一张主结果表，分别检验大量私有输出和整文件重写的代价。
 
-截至 2026-12-12，[初始调研](./workload.md)的 18 项中有 10 项进入[试跑记录](./new_workloads.md)，另增 SQLite 和 dbt 两项。合并去重后共 **20 项**。其中 **12 项**进入本轮筛选（3 项有历史实验，9 项有新试跑），另 8 项保留作专项候选。本文更新[评估指南](./02-evaluation-guide.md)中 §E.1 的任务建议。
+截至 2026-12-12，[初始调研](archive/planning/candidates.md)的 18 项中有 10 项进入[试跑记录](archive/planning/pilot.md)，另增 SQLite 和 dbt 两项。合并去重后共 **20 项**。其中 **12 项**进入本轮筛选（3 项有历史实验，9 项有新试跑），另 8 项保留作专项候选。本文更新[评估指南](archive/planning/evaluation-guide.md)中 §E.1 的任务建议。
 
 ## 1. 主实验怎么选
 
@@ -36,7 +36,7 @@
 
 ### 2.1 物理机 Firecracker 初筛，9 项
 
-数据来自[新试跑记录第 3 节](./new_workloads.md)。父 VM 执行前导步骤，派生 3 个子 VM，父子共 4 个 VM 并发完成后续步骤。原记录报告 9 项均通过 `O_DIRECT`、两侧结果等价及零残留检查。SQLite 取两轮交替均值，其余各一轮。结果只用于筛选，尚不足以判断小幅差异是否稳定。
+数据来自[新试跑记录第 3 节](archive/planning/pilot.md)。父 VM 执行前导步骤，派生 3 个子 VM，父子共 4 个 VM 并发完成后续步骤。原记录报告 9 项均通过 `O_DIRECT`、两侧结果等价及零残留检查。SQLite 取两轮交替均值，其余各一轮。结果只用于筛选，尚不足以判断小幅差异是否稳定。
 
 下表均按 **OverlayBD → IDAX** 排列。变化率为 `(IDAX / OverlayBD − 1) × 100%`，负值表示占用更低或耗时更短，沿用原始记录的舍入值。PFN 按宿主物理页帧号去重。文件缓存变化按时间点标明，避免将刚分叉的收益当作结束时的收益。
 

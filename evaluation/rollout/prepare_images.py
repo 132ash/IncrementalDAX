@@ -12,7 +12,7 @@ from pathlib import Path
 import signal
 
 from evaluation.workloads.contracts import load_tasks
-from .backends import MAIN_BACKENDS, a_options, add_a_arguments, backend_options, get_profile
+from .backends import MAIN_BACKENDS, VARIANTS, a_options, add_a_arguments, backend_options, get_profile
 from .runtime import load_asb_runtime, resolve_target
 
 
@@ -29,14 +29,17 @@ async def prepare(args):
     batches = [workloads] if args.combined else [[w] for w in workloads]
     runtime = load_asb_runtime()
     targets = []
-    for backend in MAIN_BACKENDS:
-        target = resolve_target(backend, backend_options(config, backend, args))
+    for backend in (VARIANTS.values() if getattr(args, 'ablation', False) else MAIN_BACKENDS):
+        options = backend_options(config, backend, args)
+        if getattr(args, 'ablation', False):
+            options.update(fair=True, a_direct_io=True, a_damon=True)
+        target = resolve_target(backend, options)
         # An explicit preparation may populate a strict target. A check never
         # starts a service, including on a cache miss or after a host reboot.
         target.update(persistent_shell=True, require_prepared=args.check)
         for workload in workloads:
             runtime.image_reference(target, workload)
-        targets.append((target, get_profile(backend, **a_options(target)),
+        targets.append((target, get_profile(backend, fair=target.get("fair", False), **a_options(target)),
                         runtime.load_kernel_profile(target["kernel_profile"])))
 
     rows = []
@@ -68,9 +71,12 @@ def main(argv=None):
     parser.add_argument("--target", type=Path, help="same target JSON as sampling and replay")
     parser.add_argument("--task", action="append", required=True, help="task ID, repeat for independent campaigns")
     parser.add_argument("--combined", action="store_true", help="prepare one cluster mix containing all listed tasks")
-    parser.add_argument("--check", action="store_true", help="check both caches without starting a service or VM")
+    parser.add_argument("--ablation", action="store_true", help="prepare A, A-drop (shared), S and C")
+    parser.add_argument("--check", action="store_true", help="check caches without starting a service or VM")
     add_a_arguments(parser)
     args = parser.parse_args(argv)
+    if args.ablation and (args.a_direct_io or args.a_damon or args.combined):
+        parser.error("the ablation requires separate task images and locked A settings")
     try:
         rows = asyncio.run(prepare(args))
     except (KeyError, OSError, RuntimeError, ValueError) as exc:

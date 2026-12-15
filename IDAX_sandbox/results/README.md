@@ -1,6 +1,6 @@
 # 历史 Firecracker 实验
 
-当前三任务的配对回放见[四路结果](../../docs/evaluation/RESULTS.md)。本目录保留早期嵌套环境的摘要、逐页证据和图表，原始运行目录已清理。JSON 和 CSV 中的 run 路径是当时的记录。
+当前三任务的配对回放见[四路结果](../../docs/evaluation/results/FAIR-RESULTS.md)。本目录保留早期嵌套环境的摘要、逐页证据和图表，原始运行目录已清理。JSON 和 CSV 中的 run 路径是当时的记录。
 
 - [E1–E4](paper-eval/README.md)包括[执行清单](paper-eval/experiment_checklist.csv)、[报告](paper-eval/paper_eval_report.md)和[轮次 CSV](paper-eval/paper_eval_summary.csv)。当时的 E3 只评估了镜像缓存 GC，后续原生来源回收和合并见[历史阶段结果](../../docs/design/07-evaluation-results.md)。
 - 本目录根部保存 [M1.5 对照](comparison.md)。[M1 报告](../docs/M1-report.md)说明如何查看更早的摘要。

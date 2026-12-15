@@ -1,6 +1,6 @@
 # 用同一份冻结轨迹比较 AgentENV 和 IDAX
 
-[三任务实验入口](../README.md)在 AgentENV 上采样，在 A 和 C 上分别执行同一份图。正式四路回放不注入模型等待。以下通用工具还可导入已有 Bash 轨迹，默认保留录制等待。回放无需模型密钥。
+[三任务实验入口](../README.md)使用 AgentENV 采样。[零驻留四组实验](../ablation/README.md)复用冻结图，在 A、A-drop、S 和 C 上分别执行。正式四路回放不注入模型等待。以下通用工具还可导入已有 Bash 轨迹，默认保留录制等待。回放无需模型密钥。
 
 ## 入口与目录
 
@@ -8,6 +8,7 @@
 
 | 用途 | 入口 |
 | --- | --- |
+| 四组实测和批量审计 | [运行步骤](../README.md#四组零驻留回放) · [执行器](../ablation/run.py) · [逐项审计](../ablation/audit.py) |
 | 按任务预建两端镜像 | `python3 -m evaluation.rollout.prepare_images --target TARGET --task TASK`，加 `--check` 只核对 |
 | 规划、参考复验、批量回放 | [run_evaluation_matrix.py](../AgentSandboxBench/scripts/run_evaluation_matrix.py) |
 | 对比采样和回放，定位首个偏离 | `python3 -m evaluation.rollout.capture_report` |
@@ -15,7 +16,7 @@
 | 测量持久 Bash、代理及观测开销 | `python3 -m evaluation.rollout.overhead` |
 | 审计回执、导出配对结果 | [export_paper_artifacts.py](../AgentSandboxBench/scripts/export_paper_artifacts.py) |
 
-- [backends.py](backends.py) 定义 A/B/C 和开关。[matrix.py](matrix.py) 构造运行计划，[comparison.py](comparison.py) 配对结果。
+- [backends.py](backends.py) 定义四组配置及历史后端 B。[matrix.py](matrix.py) 构造运行计划，[comparison.py](comparison.py) 配对结果。
 - [events.py](events.py) 读写并校验[冻结轨迹](trace.schema.json)。[feedback_policy.py](feedback_policy.py) 定义反馈比对规则。
 - [replay/](replay/) 负责[单组回放](replay/engine.py)、[混合组调度](replay/cluster.py)、[TVCache](replay/tvcache.py) 和[缓存对照](replay/cache_control.py)。
 - [runtime.py](runtime.py) 管理 VM 与快照句柄。[vm/](vm/) 包含运行配置、宿主通信、guest 控制器、I/O 核验与诊断参数。
@@ -39,9 +40,13 @@ python3 evaluation/workloads/tools/validate_workloads.py --strict --all
 
 ## 准备 VM 和构建
 
+[四组正式回放](../README.md#四组零驻留回放)使用独立的 `build/fair/` 构建、镜像与启动参数。下方手工构建和通用夹具命令用于采样及常规测试。
+
 | 后端 | 构建 | 用途 |
 | --- | --- | --- |
 | A · `agentenv-upstream` | `upstream` | 原版 AgentENV、OverlayBD 和配套内核、VMM、tools |
+| A-drop · `agentenv-drop` | `upstream` | 使用 A 的预制镜像，保存前在目标 guest 同步并回收干净文件页 |
+| S · `idax-static` | `integrated` | 公平消融与 C 共同封层，只有初始基底允许 DAX 映射，关闭主动交接 |
 | B · `idax-kernel` | `upstream` + C 的 guest 内核 | 保留上游服务、OverlayBD、VMM 和 tools。单独记录组合构建身份，暂缓测试 |
 | C · `idax-full` | `integrated` | 完整 IDAX 根盘和 Rust broker，要求宿主支持 KVM 来源映射 |
 
@@ -60,6 +65,8 @@ python3 IDAX_sandbox/scripts/configure.py --backend idax-full
 需要其他工作盘时，可在 target 中同时指定 `runtime_root` 和 `image_cache_root` 两个绝对路径。它们必须位于同一挂载点，供镜像缓存使用硬链接。服务进程会降低权限，父目录要允许项目所属组逐级穿过。可用该组所有、权限为 `0710` 的专用父目录。采样与参考复验使用同一份 target。输出可独立存放，输出盘与运行盘均检查余量。跨主机或跨设备的结果不参与配对。
 
 夹具需要含 Bash 和 Python 的固定 Xarray OCI 镜像，默认读取 `localhost:15000/idax/xarray-6992`。已有同一镜像的镜像站可在 target 的 `images.offline-smoke` 中指定 `source_digest` 和带 manifest digest 的 `reference`。镜像缺失时先准备对应的本地资产。运行期使用 AgentENV 的网络策略关闭任务对外访问。请勿将密钥放入 target。
+
+下例为双组自然缓存流程。四组实测通过 `host_cache_policy=zero-residency-v1` 单独标记，`cold=false` 只表示没有执行全机 drop。每次计时前逐文件检查，独立保存与运行 ID 绑定的 `pre-run-backing-residency.json`。
 
 下例假定已有本地镜像和 registry 配置。每个根 VM 都由 `start --cold` 创建，分支从真实快照恢复。保留宿主页缓存的自然状态，`drop_host_caches=false` 不保证镜像页已驻留。实机主测将 target 的 `require_prepared` 设为 true，在采样前独立准备两端镜像。下面的离线夹具允许按需准备。配置和输出目录必须在服务进程可遍历的路径中。
 
@@ -85,7 +92,7 @@ python3 evaluation/AgentSandboxBench/scripts/export_paper_artifacts.py \
 
 ## 调整 A 的读取与回收策略
 
-以下两项仅控制 A。可在采样、夹具录制和矩阵命令中指定。配置按命令行、target 的 `backends.agentenv-upstream`、target 顶层、默认值的顺序取值。JSON 必须使用布尔值。只运行 C 时请省略这两个命令行选项。
+四组消融锁定读写层直接 I/O 和 DAMON，拒绝额外覆盖。以下通用设置仅控制采样与普通矩阵中的 A。可在采样、夹具录制和矩阵命令中指定。配置按命令行、target 的 `backends.agentenv-upstream`、target 顶层、默认值的顺序取值。JSON 必须使用布尔值。只运行 C 时请省略这两个命令行选项。
 
 | 参数 | JSON 默认值 | 生效范围 |
 | --- | --- | --- |
@@ -101,7 +108,7 @@ sudo -n /usr/bin/python3 "$matrix" --campaign "$campaign" --target "$target" \
 
 A 的服务启动时会重建全局配置。[启动脚本](vm/upstream_io.py)在原版 ublk 守护进程加载之前切换根盘下层读模式，保留上游二进制。检查结果中的 `effective.lower_direct_io`、`effective.upper_direct_io` 和 `effective.damon`。A 即使开启下层直接读，`body_direct_io` 仍为 `false`。该开关也不改变 VMM 的缓存模式或持久化语义。
 
-C 使用正文直接 I/O 和 Writeback，核对持久 FLUSH，关闭 DAMON。集成 tools 对两个 virtio 盘设置 128 KiB 预读，并设置 `vm.percpu_pagelist_high_fraction=128`。实测值见 `guest_capabilities`。
+通用夹具的 C 使用正文直接 I/O 和 Writeback，核对持久 FLUSH，关闭 DAMON。集成 tools 对两个 virtio 盘设置 128 KiB 预读，并设置 `vm.percpu_pagelist_high_fraction=128`。实测值见 `guest_capabilities`。
 
 ## 从上游 VM 重新录制
 
@@ -153,7 +160,7 @@ sudo -n /usr/bin/python3 "$matrix" --campaign "$cold" --target "$target" \
 
 ## 四路离线前缀共享
 
-[统一命令](../run.sh)将[逐路采样](../workloads/tools/sampling.py)、[前缀选择](history.py)、[离线编译](offline_prefix.py)、[回放调度](replay/engine.py)和[配对审计](dag_report.py)串联起来。实测树与运行 ID 见[实验报告](../../docs/evaluation/RESULTS.md)。
+[统一命令](../run.sh)将[逐路采样](../workloads/tools/sampling.py)、[前缀选择](history.py)、[离线编译](offline_prefix.py)、[回放调度](replay/engine.py)和[配对审计](dag_report.py)串联起来。原始树见[采样记录](../../docs/evaluation/archive/2026-12-14/RESULTS.md#正式组的实际前缀)，运行 ID 见[逐次明细](../../docs/evaluation/results/fair-metrics.csv)。
 
 
 ### 逐条采样并构建前缀树

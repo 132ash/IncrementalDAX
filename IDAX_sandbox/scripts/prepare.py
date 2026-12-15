@@ -71,8 +71,8 @@ def validate_source(tree, spec, *, clean=False):
         raise ValueError(f"Unexpected edits in {tree}. Preserve the tree before rebuilding.")
 
 
-def prepare_source(name, target, storage_patch=False):
-    spec = dict(LOCK[name])
+def prepare_source(name, target, storage_patch=False, *, source=None):
+    spec = dict(source if source is not None else LOCK[name])
     if storage_patch:
         spec["patch"] = LOCK["storage_patch"]
     if target.exists():

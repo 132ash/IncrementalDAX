@@ -1,6 +1,6 @@
 # 第 7 章：实验结果与深入分析（Evaluation Results & Analysis）
 
-> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 早期阶段的脚本与图表可按[改进记录](../../IDAX_sandbox/improvements/README.md)查阅。
+> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/results/FAIR-RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 早期阶段的脚本与图表可按[改进记录](../../IDAX_sandbox/improvements/README.md)查阅。
 
 ---
 

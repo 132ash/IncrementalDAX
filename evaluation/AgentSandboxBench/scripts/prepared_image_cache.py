@@ -33,6 +33,13 @@ def image_reference(target,workload):
     return reference
 
 
+def conversion_backend(profile):
+    # A-drop changes only the guest checkpoint operation. The conversion,
+    # including the identity of the original upstream build, is identical.
+    from evaluation.rollout.backends import DROP, UPSTREAM
+    return UPSTREAM if profile['name']==DROP else profile['name']
+
+
 def cache_key(target,profile,kernel,workloads):
     root=Path(target['idax_root'])
     binaries=[Path(target.get('server',root/'build/cargo/release/server'))]
@@ -42,13 +49,18 @@ def cache_key(target,profile,kernel,workloads):
         binaries = [Path(p) for p in target['artifacts'].values()]
     elif profile['storage_mode']=='idax':
         binaries.append(root/'build/cargo/release/idax-native')
-    spec=dict(version=VERSION,backend=profile['name'],build_id=target.get('build_id'),
+    spec=dict(version=VERSION,backend=conversion_backend(profile),build_id=target.get('build_id'),
         storage_mode=profile['storage_mode'],guest_kernel_sha256=kernel.get('sha256'),
         lower_direct_io=profile.get('lower_direct_io'), damon=profile.get('damon'),
         tools_version=target.get('tools_version'), conversion_env={
             k:v for k,v in profile['env'].items() if k not in ('IDAX_FORK_TIMELINE','IDAX_NATIVE_GC_TRACE')},
         images=sorted({image_reference(target,w) for w in workloads}),
         binaries={str(p.resolve()):identity(p) for p in binaries})
+    if target.get('fair'):
+        from evaluation.rollout.vm.damon import boot_args
+        memory, = {w['spec']['memory_mib'] for w in workloads}
+        spec.update(fair=True, boot_args=boot_args(memory), upper_direct_io=profile['upper_direct_io'],
+                    body_direct_io=profile['body_direct_io'], runtime_upper_mode='hybridLogStructured')
     if target.get('service_template'):
         spec['service_template_sha256']=hashlib.sha256(Path(target['service_template']).read_bytes()).hexdigest()
     return hashlib.sha256(json.dumps(spec,sort_keys=True).encode()).hexdigest(),spec
@@ -56,7 +68,7 @@ def cache_key(target,profile,kernel,workloads):
 
 def cache_files(root):
     root=Path(root)
-    for name in ('commits','configs','index'):
+    for name in ('commits','configs','index','indexes'):
         directory=root/'service/image-cache'/name
         if directory.exists():
             for path in sorted(directory.rglob('*')):
