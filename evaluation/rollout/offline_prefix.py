@@ -66,19 +66,24 @@ def read_paths(events, key):
     return paths
 
 
-def verify_history(paths):
+def verify_history(paths, *, schedule=None):
     """Check what each model was shown independently of what it actually did."""
     matches = {}
     previous = None
+    check(schedule is None or (schedule == "first-then-three" and len(paths) == 4),
+          "invalid reference schedule")
+    first = next(iter(paths))
     for name, path in paths.items():
         arrival = path.arrival
         check(arrival["payload"]["arrival_ns"] == 0, "history capture delay in replay schedule")
         check(previous is None or previous.terminal[-1]["seq"] < arrival["seq"],
-              "history paths must be sampled one at a time")
-        previous = path
+              "history paths must be sampled one at a time or after a completed reference path")
+        if schedule is None or previous is None:
+            previous = path
         ref = arrival["payload"].get("reference")
         check(isinstance(ref, dict) and "source_branch_id" in ref, "missing history reference")
         source, count = ref["source_branch_id"], ref.get("turns")
+        check(schedule is None or source in (None, first), "sibling used another peer as a source")
         check(type(count) is int and count >= 0, "invalid reference length")
         matched = 0
         if source is None:
@@ -197,7 +202,7 @@ def compile_campaign(campaign, allowlist, output, *, campaign_id=None, from_guid
         selection = guide.get("selection", "subtrees-v1")
         check(selection in ("subtrees-v1", SELECTION), "unknown history selection")
         paths = read_paths(events, lambda turn: history_key(turn, selection))
-        matches = verify_history(paths)
+        matches = verify_history(paths, schedule=guide.get("schedule"))
         allowlist = dict(guide=guide, references={name: path.arrival["payload"]["reference"]
                                                  for name, path in paths.items()})
     else:

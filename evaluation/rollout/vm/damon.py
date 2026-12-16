@@ -43,7 +43,7 @@ def check_upstream(path):
 
 def boot_args(memory_mib):
     # Firecracker x86_64 leaves a 1 GiB MMIO hole above 3 GiB. Restrict to this plan.
-    check(memory_mib in (2048, 8192), 'unexpected fair guest RAM size')
+    check(memory_mib in (2048, 8192, 16384), 'unexpected fair guest RAM size')
     end = (memory_mib + (1024 if memory_mib > 3072 else 0)) << 20
     return (f'{BASE} {STATIC_ARGS} damon_reclaim.monitor_region_start=4096 '
             f'damon_reclaim.monitor_region_end={end}')
@@ -108,7 +108,7 @@ def _delta(first, last):
 
 
 async def sample_guest(backend, sid, memory_mib, root=None):
-    """Reuse the cold capability RPC. Repeat it once inside each VERIFY interval."""
+    """Check the guest at boot, after verification, or when retiring a search node."""
     expected = _params(boot_args(memory_mib))
     token = uuid.uuid4().hex
     original = root['isolation']['token'] if root else token
@@ -152,21 +152,35 @@ def _validate_guest(guest, vm, release, root=None):
 
 class GuestChecks:
     """Link cold receipts to snapshots by ID, even when a child saves again."""
-    def __init__(self, vms, capabilities, memory_mib, upstream):
+    def __init__(self, vms, capabilities, memory_mib, upstream, *, check_exits=False):
         self.vms, self.capabilities = vms, capabilities
         self.memory_mib, self.upstream = memory_mib, upstream
         self.release = UPSTREAM_KERNEL if upstream else '6.19.9-idax-asb-guest'
         self.branches, self.snapshots, self.verified = {}, {}, set()
         self.tokens = set()
+        self.check_exits = check_exits
+        self.checked = set()
 
     def root(self, row):
         return self.branches[(row['group_id'], row['branch_id'])][1]
 
+    def needs_exit_check(self, row):
+        return self.check_exits and row['sandbox_id'] not in self.checked
+
     def visit(self, row, *, record=False):
         kind = row['kind']
+        key = (row['group_id'], row['branch_id'])
+        if self.check_exits and (kind == 'RETIRE' or 'parent_retire' in row):
+            vm, root = self.branches[key]
+            check(vm['sandbox_id'] == row['sandbox_id'], 'retiring wrong guest')
+            if self.needs_exit_check(row):
+                sample = row.get('exit_guest_capabilities')
+                check(sample, 'missing guest probe at search node exit')
+                _validate_guest(sample, vm, self.release, root)
+                self._unique_token(sample)
+                self.checked.add(vm['sandbox_id'])
         if kind not in ('START', 'FORK', 'SNAPSHOT', 'VERIFY') or 'omitted' in row:
             return
-        key = (row['group_id'], row['branch_id'])
         if kind in ('START', 'FORK'):
             sid = row['sandbox_id']
             vm, = [v for v in self.vms if v['sandbox_id'] == sid]
@@ -180,10 +194,15 @@ class GuestChecks:
                 root, = [g for g in self.capabilities if g['sandbox_id'] == sid]
                 _validate_guest(root, vm, self.release)
                 self._unique_token(root)
+                self.checked.add(sid)
             else:
                 parent, root = self.snapshots[row['snapshot_id']]
                 check(vm['boot_args'] == parent['boot_args'], 'restore boot arguments differ from snapshot')
-            check(key not in self.branches, 'duplicate guest branch')
+            if kind == 'FORK' and row['parent_branch_id'] == row['branch_id']:
+                check(self.branches.get(key) == (parent, root) and key not in self.verified
+                      and sid != parent['sandbox_id'], 'wrong parent guest replacement')
+            else:
+                check(key not in self.branches, 'duplicate guest branch')
             self.branches[key] = vm, root
         vm, root = self.branches[key]
         if record:
@@ -198,6 +217,7 @@ class GuestChecks:
             _validate_guest(row['guest_capabilities'], vm, self.release, root)
             self._unique_token(row['guest_capabilities'])
             self.verified.add(key)
+            self.checked.add(vm['sandbox_id'])
 
     def _unique_token(self, sample):
         token = sample['isolation']['token']
@@ -207,15 +227,26 @@ class GuestChecks:
 
 def audit_damon(result):
     """Recheck the guest command line, sysfs and write receipts without a live service."""
+    from ..replay import physical_events
     evidence = result['evidence']
     checks = GuestChecks(evidence['vms'], result['guest_capabilities'], result['memory_mib'],
-                         result['build_flavor'] == 'upstream')
+                         result['build_flavor'] == 'upstream', check_exits=result.get('damon_exit_checks', False))
     check(evidence['boot_args'] == boot_args(result['memory_mib'])
           and result['guest_kernel_release'] == checks.release
           and result['effective']['free_page_reporting'] is True and result['effective']['damon'] is True,
           'wrong guest config, kernel, free page reporting or DAMON')
-    for row in result['events']:
+    physical = physical_events(result['events'])
+    for row in physical:
         checks.visit(row)
-    check(checks.verified == checks.branches.keys() and len(checks.verified) == len(evidence['vms']) == 4
+    launched = [row['sandbox_id'] for row in physical if row['kind'] in ('START', 'FORK')]
+    if result.get('mode') == 'beam-search':
+        terminals = {(r['group_id'], r['branch_id']) for r in physical if r['kind'] == 'TERMINAL'}
+        check(checks.check_exits and terminals and checks.verified == terminals,
+              'wrong beam guest verifications')
+    else:
+        check(checks.verified == checks.branches.keys() and len(checks.verified) == 4,
+              'missing or extra guest receipt')
+    check((not checks.check_exits or checks.checked == set(launched))
+          and len(launched) == len(set(launched)) == len(evidence['vms'])
           and len(result['guest_capabilities']) == sum(v['cold'] for v in evidence['vms']),
           'missing or extra guest receipt')

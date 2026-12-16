@@ -102,7 +102,9 @@ def after_seal(backend, sid):
     return inspect_root(session, work, pid, vm['broker'])
 
 
-def audit_root_io(result):
+def audit_root_io(result, *, require_ram=False):
+    from ..replay import physical_events
+    from .ram import audit_ram
     profile, evidence = result['backend_profile'], result['evidence']
     vms = {r['sandbox_id']: r for r in evidence['vms']}
     if profile['build_flavor'] == 'upstream':
@@ -113,7 +115,10 @@ def audit_root_io(result):
             raise ValueError('wrong root daemon config or PID')
     for vm in vms.values():
         check_root_io(vm, profile)
-    for event in result['events']:
+    events = physical_events(result['events'])
+    if require_ram or any('ram_backing' in e or 'ram_layers' in e for e in events):
+        audit_ram(events, vms, bpo=result.get('mode') == 'bpo')
+    for event in events:
         if event['kind'] == 'SNAPSHOT':
             seal = event['post_seal_io']
             if seal['storage_pid'] != vms[event['sandbox_id']]['storage_pid']:

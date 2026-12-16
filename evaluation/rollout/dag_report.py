@@ -12,7 +12,8 @@ from .capture_report import compare_event, concurrency, fields, key, report as c
 from .comparison import paired_rows
 from .events import check, identity, load_campaign
 from .matrix import validate_receipt
-from .replay import timing_plan
+from .replay import physical_events, timing_plan
+from .replay.parent import audit_replacements
 
 A, C = MAIN_BACKENDS
 TASKS = {"xarray": "pydata__xarray-6992", "hf": "hf-model-inference", "c4": "reshard-c4-data"}
@@ -54,10 +55,23 @@ def coverage(row, meta):
           and all(e["run_id"] == row["run_id"] for e in events), "missing or duplicate replay events")
     kinds = Counter(e["kind"] for e in events)
     ops = Counter(item["operation"] for item in row["lifecycle"])
-    starts, forks, checkpoints = (ops[k] for k in ("start", "fork", "snapshot"))
-    check((starts, forks, checkpoints) == (kinds["START"], kinds["FORK"], kinds["SNAPSHOT"])
-          and starts + forks == len(row["vm_lifetimes"]) == kinds["RETIRE"] == PATHS
+    audit_replacements(row, meta["strategy"])
+    starts, restores, checkpoints = (ops[k] for k in ("start", "fork", "snapshot"))
+    forks = kinds["FORK"]
+    replacements = checkpoints if row.get("parent_policy") == "restore" else 0
+    check((starts, restores, checkpoints) == (kinds["START"], forks + replacements, kinds["SNAPSHOT"])
+          and restores == row.get("physical_restores", restores)
+          and starts + restores == len(row["vm_lifetimes"])
+          and starts + forks == kinds["RETIRE"] == PATHS
           and checkpoints == len(row["snapshot_lifetimes"]) == kinds["RELEASE"], "incomplete VM lifecycle")
+    if "hf_input" in meta:
+        check(row["physical_restores"] == restores, "missing restore count")
+        launches = {e["sandbox_id"]: e for e in physical_events(events) if e["kind"] == "FORK"}
+        lifecycle = {op["sandbox_id"]: op for op in row["lifecycle"] if op["operation"] == "fork"}
+        check(launches.keys() == lifecycle.keys() and len(launches) == restores and all(
+            op["snapshot_id"] == launches[vm]["snapshot_id"] and
+            0 < op["executable_ready_ns"] <= launches[vm]["elapsed_ns"] - launches[vm]["vm_queue_ns"]
+            for vm, op in lifecycle.items()), "wrong restore lifecycle identity or timing")
     check(kinds["TOOL"] == row["planned_tools"] == row["returned_tools"] > 0
           and all(e.get("execution_match") is True for e in events if e["kind"] == "TOOL"),
           "incomplete tool execution")
@@ -106,7 +120,8 @@ def coverage(row, meta):
             audit_tree(prefix, events)
     cuts = sorted({e["turn_id"] for e in events if e["kind"] == "SNAPSHOT"})
     requested = row["timing"]["wait_requested_ns"] / 1e9
-    return dict(starts=starts, forks=forks, checkpoints=checkpoints, tools=kinds["TOOL"], shared_tools=shared,
+    return dict(starts=starts, forks=forks, physical_restores=restores, checkpoints=checkpoints,
+                tools=kinds["TOOL"], shared_tools=shared,
                 matched=len(verified), successful=row["successful_rollouts"], model_waits=len(waits),
                 requested_wait_sum_s=requested, recorded_wait_sum_s=requested if recorded else None,
                 recorded_wait_schedule_id=identity(waits) if recorded else None,
@@ -126,7 +141,8 @@ OPS = ("START", "SNAPSHOT", "FORK", "TOOL", "VERIFY", "RETIRE", "RELEASE")
 
 def operation_seconds(result, kind):
     return sum(e["end_ns"] - e["start_ns"] - e.get("checkpoint_pause_ns", 0)
-               for e in result["events"] if e["kind"] == kind) / 1e9
+               - e.get("parent_retire", {}).get("elapsed_ns", 0)
+               for e in physical_events(result["events"]) if e["kind"] == kind) / 1e9
 
 
 def summarize(state, task, strategy, wait="recorded"):

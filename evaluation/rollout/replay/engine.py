@@ -11,6 +11,7 @@ from ..vm.damon import GuestChecks, sample_guest
 from ..vm.dax_evidence import record_dax
 from .cache_control import controlled_schedule, decision_fields
 from .errors import Divergence
+from .parent import check_restore_graph, physical_events, restore_schedule
 from .tvcache import ToolCache
 
 
@@ -57,10 +58,19 @@ def tool_check(meta, cache=False):
     return "output" if cache or (meta["source"] == "fixture" and "input_trace_sha256" not in meta) else "execution"
 
 
+def check_replay_input(meta):
+    """Archived HF graphs may be audited but their injected commands must never run."""
+    check(meta.get("network") != "hf-mirror" and ("hf_input" not in meta or (
+        meta.get("network", "offline") == "offline"
+        and meta["hf_input"] == {"input": "image", "protocol": "frozen"}
+        and meta.get("events_sha256") and meta["events_sha256"] == meta.get("source_events_sha256"))),
+        "HF replay requires the frozen offline image trace")
+
+
 class Replay:
     def __init__(self, backend, campaign, *, wait="recorded", monitor=None, verify=True,
                  clock=None, cache=False, run_id=None, control=None, original_feedback=None,
-                 checkpoint_pause_ns=0, measure_rewards=False):
+                 checkpoint_pause_ns=0, measure_rewards=False, parent_policy="resume"):
         self.backend, self.monitor = backend, monitor
         self.ablation = getattr(backend, "ablation", False) is True
         self.guest_checks = None
@@ -68,13 +78,25 @@ class Replay:
         self.measure_rewards = measure_rewards
         self.awaiting_first_tool = set()
         self.meta, self.events = campaign
+        check_replay_input(self.meta)
+        check(not any("hf_action" in e["payload"] for e in self.events), "archived HF tool")
+        check(parent_policy in ("resume", "restore"), "invalid parent policy")
+        if parent_policy == "restore":
+            check(not cache, "parent restore requires an offline DAG")
+            check_restore_graph(self.meta, self.events)
+        self.parent_policy = parent_policy
+        self.replace_owner = parent_policy == "restore" and self.meta["strategy"] != "beam-search"
+        self.inspect_ram = parent_policy == "restore" or "hf_input" in self.meta
+        self.physical_restores = 0
+        self.vm_ids = {}
         self.clock, self.wait, self.verify = clock or Clock(), wait, verify
         self.run_id = run_id or uuid.uuid4().hex
         self.vms, self.snapshots, self.rows, self.failures = {}, {}, {}, {}
         self.permits = asyncio.Semaphore(self.meta["budgets"]["max_live_vms"])
         self.control = control
         self.control_id = identity(control) if control is not None else None
-        self.schedule = self.events
+        self.schedule = (list(restore_schedule(self.events, self.meta["strategy"]))
+                         if parent_policy == "restore" else self.events)
         if control is not None:
             check(cache, "frozen cache decisions require TVCache")
             self.schedule = controlled_schedule(self.events, control)
@@ -100,6 +122,9 @@ class Replay:
             self.vms[key] = (await self.backend.create(self.workload) if snapshot is None
                              else await self.backend.fork(snapshot))
             self.birth[key] = start
+            self.physical_restores += int(snapshot is not None)
+            self.vm_ids[key] = (self.backend.sandbox_ids[self.vms[key]] if self.ablation
+                                else "vm-%06d" % (len(self.life) + len(self.vms)))
         except BaseException:
             self.permits.release()
             raise
@@ -109,8 +134,8 @@ class Replay:
             await self.backend.delete(self.vms[key])
             del self.vms[key]
             self.permits.release()
-            self.life.append(dict(group_id=key[0], branch_id=key[1], start_ns=self.birth.pop(key),
-                                  end_ns=self.elapsed()))
+            self.life.append(dict(group_id=key[0], branch_id=key[1], sandbox_id=self.vm_ids.pop(key),
+                                  start_ns=self.birth.pop(key), end_ns=self.elapsed()))
 
     async def milestone(self, label, event):
         if self.monitor is not None:
@@ -123,6 +148,13 @@ class Replay:
             step["output_limit"] = self.meta["budgets"].get("max_tool_output_bytes", 4096)
         return await self.backend.exec(self.vms[key], step)
 
+    async def check_exit(self, key, row):
+        # Only a restored VM without a final verifier needs this probe.
+        # Its last tool and any snapshot have already finished.
+        if self.guest_checks and self.guest_checks.needs_exit_check(row):
+            row["exit_guest_capabilities"] = await sample_guest(
+                self.backend, self.vms[key], self.guest_checks.memory_mib, self.guest_checks.root(row))
+
     async def action(self, e, row, key):
         p, kind = e["payload"], e["kind"]
         checkpoint = (key[0], p.get("checkpoint_id"))
@@ -133,8 +165,7 @@ class Replay:
             if not self.cache:
                 await self.allocate(key)
                 row["vm_queue_ns"] = self.birth[key] - row["start_ns"]
-                if self.ablation:
-                    row["sandbox_id"] = self.backend.sandbox_ids[self.vms[key]]
+                row["sandbox_id"] = self.vm_ids[key]
         elif kind == "MODEL_WAIT":
             requested = wait_ns(p, self.wait)
             if not requested:
@@ -208,10 +239,16 @@ class Replay:
                     self.snapshots[checkpoint] = await self.backend.rollout_snapshot(self.vms[key], e, row)
                 else:
                     self.snapshots[checkpoint] = await self.backend.snapshot(self.vms[key])
+                    if self.parent_policy == "restore":
+                        row.update(sandbox_id=self.vm_ids[key], checkpoint_id=checkpoint[1],
+                                   snapshot_id=self.snapshots[checkpoint])
                 self.snapshot_birth[checkpoint] = self.elapsed()
                 if self.guest_checks:
                     from ..vm.root_io import after_seal
                     row["post_seal_io"] = after_seal(self.backend, self.vms[key])
+                    if self.inspect_ram:
+                        from ..vm.ram import committed_layers
+                        row["ram_layers"] = committed_layers(self.backend, self.vms[key], row["snapshot_id"])
                 if self.ablation:
                     record_dax(self.backend, self.vms[key], self.snapshots[checkpoint], row)
                 await self.milestone("after_setup_ckpt", e)
@@ -220,16 +257,36 @@ class Replay:
                     await self.clock.until(start + self.checkpoint_pause_ns)
                     row.update(checkpoint_pause_requested_ns=self.checkpoint_pause_ns,
                                checkpoint_pause_ns=self.clock.now() - start)
+                if self.replace_owner:
+                    await self.check_exit(key, row)
+                    start = self.elapsed()
+                    await self.retire(key)
+                    end = self.elapsed()
+                    row["parent_retire"] = dict(run_id=self.run_id, event_id=e["event_id"] + ":retire",
+                                                kind="RETIRE", group_id=key[0], branch_id=key[1],
+                                                turn_id=e["turn_id"], sandbox_id=row["sandbox_id"],
+                                                start_ns=start, end_ns=end, elapsed_ns=end-start, status="PASS")
         elif kind == "FORK":
             await self.allocate(key, self.snapshots[checkpoint])
             row["vm_queue_ns"] = self.birth[key] - row["start_ns"]
+            if self.ablation or self.parent_policy == "restore":
+                row.update(checkpoint_id=checkpoint[1], snapshot_id=self.snapshots[checkpoint],
+                           sandbox_id=self.vm_ids[key], parent_branch_id=p["parent_branch_id"],
+                           parent_turn_id=p["parent_turn_id"])
             if self.ablation:
                 if hasattr(self.backend, "root_io"):
                     self.awaiting_first_tool.add(key)
-                row.update(checkpoint_id=checkpoint[1], snapshot_id=self.snapshots[checkpoint],
-                           sandbox_id=self.backend.sandbox_ids[self.vms[key]],
-                           parent_branch_id=p["parent_branch_id"], parent_turn_id=p["parent_turn_id"])
                 record_dax(self.backend, self.vms[key], self.snapshots[checkpoint], row)
+                if self.guest_checks and self.inspect_ram:
+                    from ..vm.ram import committed_layers, ram_backing
+                    row["ram_backing"] = ram_backing(self.backend, self.vms[key])
+                    if self.meta["strategy"] == "bpo":
+                        # The trunk can be the last user of a RAM device. Its
+                        # successors must reopen the same immutable layer chain.
+                        owner, _ = self.guest_checks.snapshots[row["snapshot_id"]]
+                        sid, = [s for s, name in self.backend.sandbox_ids.items()
+                                if name == owner["sandbox_id"]]
+                        row["ram_layers"] = committed_layers(self.backend, sid, row["snapshot_id"])
             await self.milestone("after_fork_ready", e)
         elif kind == "TERMINAL":
             self.terminal[key] = dict(group_id=key[0], branch_id=key[1], end_ns=self.elapsed(),
@@ -269,14 +326,15 @@ class Replay:
                 raise Divergence(field + " differs")
         elif kind == "RETIRE":
             if key in self.vms:
-                if self.ablation:
-                    row["sandbox_id"] = self.backend.sandbox_ids[self.vms[key]]
+                row["sandbox_id"] = self.vm_ids[key]
                 await self.milestone("before_final_retire", e)
+                if key not in self.failures:
+                    await self.check_exit(key, row)
             await self.retire(key)
             if self.cache:
                 self.cache.retire(key)
         elif kind == "RELEASE" and checkpoint in self.snapshots:
-            if self.ablation:
+            if self.ablation or self.parent_policy == "restore":
                 row.update(checkpoint_id=checkpoint[1], snapshot_id=self.snapshots[checkpoint])
             await self.backend.delete_snapshot(self.snapshots[checkpoint])
             self.snapshot_life.append(dict(group_id=checkpoint[0], checkpoint_id=checkpoint[1],
@@ -293,6 +351,8 @@ class Replay:
         row = dict(run_id=self.run_id, event_id=eid, kind=e["kind"], group_id=key[0], branch_id=key[1],
                    turn_id=e["turn_id"], start_ns=self.elapsed(), status="PASS")
         self.rows[eid] = row
+        if "parent_cut" in e:
+            self.rows[e["parent_cut"]]["parent_restore"] = row
         # Failed branches still retire and release. A failed sibling need not poison its peers.
         blocked = next((dep for dep in e["after"] if self.rows[dep]["status"] != "PASS"), None)
         if blocked and e["kind"] not in ("RETIRE", "RELEASE"):
@@ -319,7 +379,7 @@ class Replay:
             if e["kind"] == "SNAPSHOT" and getattr(self.backend, "guest_drop", False) is True:
                 # A partially executed intervention cannot be retried or continued.
                 raise
-            if e["kind"] == "RETIRE" and key in self.vms:
+            if (e["kind"] == "RETIRE" or (e["kind"] == "SNAPSHOT" and self.parent_policy == "restore")) and key in self.vms:
                 # The VM still holds its permit. Stop queued allocations and let
                 # run() retry cleanup after the other tasks have drained.
                 raise
@@ -359,7 +419,8 @@ class Replay:
         if self.ablation and self.backend.session.profile.get("fair"):
             self.guest_checks = GuestChecks(self.backend.vm_evidence, self.backend.capabilities,
                                             workload["spec"]["memory_mib"],
-                                            self.backend.session.profile["build_flavor"] == "upstream")
+                                            self.backend.session.profile["build_flavor"] == "upstream",
+                                            check_exits=self.parent_policy == "restore" and "hf_input" not in self.meta)
         self.origin = self.clock.now()
         tasks = {}
         try:
@@ -377,14 +438,15 @@ class Replay:
             await self.cleanup()
         elapsed = self.elapsed()
         rows = [self.rows[e["event_id"]] for e in self.events]
+        physical = physical_events(rows)
         totals = defaultdict(int)
-        for row in rows:
-            totals[row["kind"]] += row["elapsed_ns"]
+        for row in physical:
+            totals[row["kind"]] += row["elapsed_ns"] - row.get("parent_retire", {}).get("elapsed_ns", 0)
             if row.get("execution_match") is False and row["status"] == "PASS":
                 row.update(status="DIVERGED", reason="tool exit differs")
-        first = min((r for r in rows if r["status"] in ("DIVERGED", "ERROR")),
+        first = min((r for r in physical if r["status"] in ("DIVERGED", "ERROR")),
                     key=lambda r: r["end_ns"], default=None)
-        errors = any(r["status"] == "ERROR" for r in rows) or self.cleanup_errors
+        errors = any(r["status"] == "ERROR" for r in physical) or self.cleanup_errors
         completed = [t for t in self.terminal.values() if t["sample"]]
         missing = [(t["group_id"], t["branch_id"]) for t in completed if self.verify and t["task_reward"] is None]
         equivalent = first is None and not self.failures and not self.cleanup_errors and not missing
@@ -411,6 +473,8 @@ class Replay:
                 logical[key]["end_ns"] = r["end_ns"]
         pause_ns = sum(r.get("checkpoint_pause_ns", 0) for r in rows)
         return dict(status="PASS" if equivalent else "FAIL", mode=self.meta["strategy"], trace_version=2,
+                    parent_policy=self.parent_policy, physical_restores=self.physical_restores,
+                    damon_exit_checks=bool(self.guest_checks and self.guest_checks.check_exits),
                     checkpoint_pause_ns=self.checkpoint_pause_ns,
                     run_id=self.run_id, events_sha256=self.meta["events_sha256"], elapsed_ns=elapsed,
                     infra_status="error" if errors else "ok", replay_equivalent=equivalent,
@@ -431,7 +495,7 @@ class Replay:
                     last_terminal_ns=max((r["end_ns"] for r in self.terminal.values()), default=None),
                     cleanup_errors=self.cleanup_errors, cache=self.cache.stats if self.cache else None,
                     timing=dict(tool_wall_ns=totals["TOOL"], by_kind_ns=dict(totals),
-                                vm_queue_ns=sum(r.get("vm_queue_ns", 0) for r in rows),
+                                vm_queue_ns=sum(r.get("vm_queue_ns", 0) for r in physical),
                                 checkpoint_pause_ns=pause_ns,
                                 lifecycle_ns=sum(totals[k] for k in ("START", "FORK", "SNAPSHOT", "RETIRE", "RELEASE")) - pause_ns,
                                 monitor_pause_ns=self.monitor.monitor_pause_ns if self.monitor else 0,

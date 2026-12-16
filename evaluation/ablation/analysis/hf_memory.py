@@ -1,7 +1,7 @@
-"""Offline HF evidence for fair-1215. Read retained RAM layers, never run guests.
+"""Offline HF evidence. Read retained RAM layers, never run guests.
 
-Print only identifiers, counts and sizes. This decoder is specific to the
-measured IDAX guest and its uncompressed 8 GiB RAM layers. See fork-behavior.md.
+Print only identifiers, counts and sizes. Guest inode decoding is specific to
+the measured 8 GiB HF guest. Raw RAM counts also support 16 GiB LSMT layers.
 """
 import csv
 from datetime import datetime
@@ -10,6 +10,7 @@ import json
 import mmap
 from pathlib import Path
 import re
+import stat
 from struct import unpack_from, pack
 import sys
 
@@ -40,13 +41,21 @@ def model():
 
 def memory_index(mem):
     """Map RAM page numbers to payload pages. Segment lengths use 512 B sectors."""
+    return _memory_layout(mem)[0]
+
+
+def _memory_layout(mem, *, memory_mib=8192):
+    """Keep sparse ZERO overrides separate from both inherited holes and stored zeros."""
     trailer = len(mem) - PAGE
     check(mem[:8] == mem[trailer:trailer+8] == b'LSMT\0\1\2\0', 'expected LSMT header/trailer')
     offset, count, size = unpack_from('<QQQ', mem, trailer + 32)
-    check(size == 8 << 30 and offset + 16*count == trailer and offset % PAGE == 0, 'wrong RAM layer')
+    check(memory_mib in (8192, 16384) and size == memory_mib << 20
+          and offset + 16*count == trailer and offset % PAGE == 0, 'wrong RAM layer')
     pages = {}
     previous_end = 0
     written = 0
+    zero_sectors = 0
+    zero_end = 0
     for pos in range(offset, trailer, 16):
         lo, hi = unpack_from('<QQ', mem, pos)
         start, length = lo & ((1 << 50) - 1), lo >> 50
@@ -56,6 +65,11 @@ def memory_index(mem):
         check(previous_end <= start < end <= size//512, 'invalid RAM segment')
         previous_end = end
         if hi & (1 << 55):  # Explicit ZERO record, no bytes stored.
+            # Adjacent extents may divide a page. Disjoint fragments in
+            # different pages must never add up to a reported ZERO page.
+            check(start == zero_end or (start % 8 == 0 and zero_end % 8 == 0), 'partial ZERO page')
+            zero_end = end
+            zero_sectors += length
             continue
         physical = hi & ((1 << 55) - 1)
         check(physical % 8 == start % 8 and 8 <= physical < physical + length <= offset//512,
@@ -67,10 +81,11 @@ def memory_index(mem):
             check(pages.setdefault(page, sector_page) == sector_page, 'split page not contiguous')
     check(written == offset - PAGE == len(pages)*PAGE and len(set(pages.values())) == len(pages),
           'RAM payload is not dense')
-    return pages
+    check(zero_end % 8 == 0 and zero_sectors % 8 == 0, 'partial ZERO page')
+    return pages, zero_sectors // 8
 
 
-def inodes(mem, pages, expected):
+def inodes(mem, pages, expected, *, modes=None):
     """Read the measured guest's ext4 inodes and embedded address_space counters."""
     inverse = {disk: ram for ram, disk in pages.items()}
     marker = pack('<Q', WEIGHT_SIZE)
@@ -88,7 +103,8 @@ def inodes(mem, pages, expected):
             return unpack_from('<' + fmt, mem, pages[page]*PAGE + within)[0]
 
         ino = field(64)
-        if ino not in expected or field(0, 'H') != 0o100444 or field(72, 'I') != 1:
+        if (ino not in expected or field(0, 'H') != (modes[ino] if modes else 0o100444)
+                or field(72, 'I') != 1):
             continue
         mapping, host = field(48), field(368)
         if not host or mapping != host + 368:  # i_mapping == &inode.i_data
@@ -101,26 +117,59 @@ def inodes(mem, pages, expected):
     return result
 
 
-def inspect_layer(path, weights, copied):
-    expected = list(FILES.values()) if copied else [FILES['source']]
+def recorded_layer(runtime, snapshot):
+    """AgentENV's POSIX catalog lists RAM layers bottom-up, independently of disk layers."""
+    item = snapshot['ram_layers'][-1]
+    digest = item['digest']
+    check(re.fullmatch(r'sha256:[a-f0-9]{64}', digest), 'invalid RAM layer digest')
+    path = (runtime / 'service/snapshot-store/repository/managed-layers'
+            / (digest.replace(':', '_') + '.overlaybd.commit'))
+    check(not path.is_symlink() and path.stat().st_size == item['size'], 'wrong RAM layer size')
+    return path
+
+
+def inspect_layer(path, weights, copied=False, *, identities=None, memory_mib=8192):
+    """Only the historical CLI supplies 'copied'. New receipts supply per-cut guest stat evidence.
+
+    With no guest layout (A), count stored pages and zero pages only. For S/C a
+    matching byte string alone is insufficient evidence of an active weight page.
+    """
+    legacy = identities is None
+    check(memory_mib == 8192 or (weights is None and identities == {}),
+          'guest inode layout requires the 8 GiB HF guest')
+    if legacy:
+        identities = {k: dict(inode=v, mode=0o100444) for k, v in FILES.items() if copied or k == 'source'}
+    expected = {record['inode']: record['mode'] for record in identities.values()}
+    check(len(expected) == len(identities) and all(
+        type(ino) is int and ino > 0 and stat.S_ISREG(mode) for ino, mode in expected.items()),
+        'invalid or aliased guest file identities')
     with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mem:
         digest = sha256(mem).hexdigest()
         check(path.name == f'sha256_{digest}.overlaybd.commit', 'changed RAM layer')
-        pages = memory_index(mem)
-        files = inodes(mem, pages, expected)
+        pages, explicit_zeros = _memory_layout(mem, memory_mib=memory_mib)
+        files = inodes(mem, pages, expected, modes=expected) if expected else {}
         live = {entry[0]: set() for entry in files.values()}
-        unused = zeros = 0
+        unused = zeros = unmatched = 0
         zero = bytes(PAGE)
         for ram, disk in pages.items():
             chunk = mem[disk*PAGE:(disk+1)*PAGE]
             if chunk == zero:
                 zeros += 1
                 continue
+            if weights is None:
+                continue
             index = weights.get(chunk)
             if index is None:
                 continue
+            if not legacy and METADATA_START + ram//64 not in pages:
+                unmatched += 1
+                continue
             meta = pages[METADATA_START + ram//64]*PAGE + (ram % 64)*64
             mapping, saved_index, _, refcount = unpack_from('<QQQ4xi', mem, meta + 24)
+            if not legacy and (saved_index != index or mapping not in live and (mapping or refcount)):
+                # External transfers can leave matching bytes in unrelated guest buffers.
+                unmatched += 1
+                continue
             check(saved_index == index, 'guest page metadata disagrees with file offset')
             if not mapping and not refcount:
                 unused += 1
@@ -129,13 +178,20 @@ def inspect_layer(path, weights, copied):
                   'unexpected guest file mapping')
             live[mapping].add(index)
         out = dict(layer_sha256=digest, payload_pages=len(pages), zero_payload_pages=zeros,
-                   weight_pages_released_with_content=unused)
-        for role, ino in FILES.items():
+                   weight_pages_released_with_content=unused if weights is not None else None)
+        if not legacy:
+            out['zero_record_pages'] = explicit_zeros
+            out['weight_pages_unattributed'] = unmatched if weights is not None else None
+        for role in FILES:
+            ino = identities.get(role, {}).get('inode')
             address, regular, shared = files.get(ino, (None, None, None))
             matches = len(live[address]) if address else None
-            if copied:
+            if legacy and copied:
                 check(regular == matches + 1 and matches + shared == len(weights),
                       'cache counters do not match full pages and the partial tail')
+            if not legacy and address:
+                check(matches <= regular and matches + shared <= len(weights)
+                      and regular + shared <= len(weights) + 1, 'inconsistent model cache counters')
             out.update({role+'_regular': regular, role+'_shared': shared, role+'_live_matches': matches})
         return out
 

@@ -1,7 +1,6 @@
     /// Export on the paused device-event-loop barrier only. Discard history is
-    /// a candidate set, never proof: dirty or resident/swapped candidates are
-    /// saved normally. An absent, unswapped PTE in the anonymous replacement
-    /// created by discard_range is the final zero state.
+    /// a candidate set. Never elide resident or swapped candidates, including
+    /// pages reused without a software dirty mark.
     pub(crate) fn append_dirty_ranges(
         &self,
         ranges: &mut Vec<DirtyMemoryRange>,
@@ -35,7 +34,14 @@
             let dirty = kvm_bitmap[page / 64] & (1 << (page % 64)) != 0
                 || self.slice.bitmap().dirty_at(offset);
             let pte = u64::from_ne_bytes(ptes[page * 8..page * 8 + 8].try_into().unwrap());
-            let zeroed = candidate && !dirty && have_ptes && pte & (3u64 << 62) == 0;
+            let absent = have_ptes && pte & (3u64 << 62) == 0;
+            // Dirty logs span the generation, including writes before discard.
+            // For a private file slot, discard_range can only set the candidate
+            // after MAP_FIXED replaced the file with fresh anonymous memory.
+            // An empty PTE there faults to zero, never to the parent. Allow
+            // only the VMA soft-dirty bit and leave both dirty logs intact.
+            let replaced_empty = self.private_file && pte & !(1u64 << 55) == 0;
+            let zeroed = candidate && absent && (!dirty || replaced_empty);
             if candidate && !zeroed { *skipped_zero_pages += 1; }
             if !candidate && !dirty { continue; } // HOLE: inherit the parent.
             let hva = base + offset as u64;

@@ -1,4 +1,5 @@
 """Build the shared S/C broker from a verified integrated installation, offline."""
+import argparse
 import json
 from hashlib import sha256
 import os
@@ -31,7 +32,9 @@ def source_digest():
     return digest.hexdigest()
 
 
-def build():
+def build(*, hf_next=False):
+    destination = ROOT / 'build/hf-next/integrated' if hf_next else FAIR
+    patch = Path(__file__).resolve().with_name('hf_handoff.patch')
     original = BASE / 'build-manifest.json'
     data = manifest.load_manifest(original, 'integrated', verify=True)
     validate_source(SERVER, dict(LOCK['agentenv'], patch=LOCK['storage_patch']))
@@ -39,14 +42,16 @@ def build():
         raise ValueError('integrated build inputs differ from the verified installation')
     if subprocess.check_output(['rustc', '-V'], text=True).strip() != data['rustc']:
         raise ValueError('source IDAX_sandbox/scripts/env.sh before building')
-    FAIR.parent.mkdir(parents=True, exist_ok=True)
+    destination.parent.mkdir(parents=True, exist_ok=True)
     modules = sorted(MODULES.glob('*.rs'))
     data['parent_build_id'] = data['build_id']
     data['integrated_workspace_sha256'] = source_digest()
     data['inputs'].update({str(p.relative_to(REPO)): file_sha256(p) for p in modules})
+    if hf_next:
+        data['inputs'][str(patch.relative_to(REPO))] = file_sha256(patch)
     data['build_command'] = ['cargo', 'build', '--release', '--locked', '--offline',
                              '-p', 'agentenv', '--bin', 'server']
-    existing = FAIR / 'build-manifest.json'
+    existing = destination / 'build-manifest.json'
     if existing.exists():
         previous = manifest.load_manifest(existing, 'integrated', verify=True)
         if any(data[k] != previous[k] for k in ('parent_build_id', 'inputs', 'build_command',
@@ -60,6 +65,11 @@ def build():
         shutil.copytree(SERVER, workspace, symlinks=True)
         for module in modules:
             shutil.copyfile(module, workspace / 'src/sandbox/firecracker' / module.name)
+        if hf_next:
+            subprocess.run(['patch', '--fuzz=0', '-p0', '-i', patch], check=True,
+                           cwd=workspace / 'src/sandbox/firecracker')
+            if file_sha256(patch) != data['inputs'][str(patch.relative_to(REPO))]:
+                raise ValueError('measurement patch changed during build')
         target = Path(temporary) / 'cargo'
         if (BASE / 'cargo/release/deps').exists():
             subprocess.run(['cp', '-a', BASE / 'cargo', target], check=True)
@@ -74,12 +84,12 @@ def build():
             if rel.parts[0] == 'assets':
                 continue
             origin = target / 'release/server' if key == 'server' else BASE / rel
-            (FAIR / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(origin, FAIR / rel)
+            (destination / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(origin, destination / rel)
         for name in ('overlaybd', 'regctl'):
-            shutil.copytree(BASE / 'assets' / name, FAIR / 'assets' / name, dirs_exist_ok=True)
-    data['artifacts'] = manifest.artifacts(FAIR, 'integrated')
-    data['elf_ids'] = manifest.elf_ids(FAIR, data['artifacts'])
+            shutil.copytree(BASE / 'assets' / name, destination / 'assets' / name, dirs_exist_ok=True)
+    data['artifacts'] = manifest.artifacts(destination, 'integrated')
+    data['elf_ids'] = manifest.elf_ids(destination, data['artifacts'])
     data['build_id'] = manifest.build_identity(data)
     manifest.load_manifest(original, 'integrated', verify=True)
     existing.write_text(json.dumps(data, indent=2) + '\n')
@@ -87,4 +97,6 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--hf-next', action='store_true', help='independent build with handoff counters by source')
+    build(hf_next=parser.parse_args().hf_next)

@@ -17,7 +17,7 @@ from group_resume import campaign_lock, publish_pause, read_pause
 from live_config import identifier
 from model_client import DEFAULT_PROFILE, PROVIDERS, Provider, completion_reservation, initial_messages, provider_config
 from sampling import DEFAULTS, Sampler, budgets
-from task_inputs import PUBLIC, admit, gaps
+from task_inputs import PUBLIC, admit, gaps, stage_checks
 from evaluation.rollout.backends import a_options, add_a_arguments, backend_options, UPSTREAM, require_upstream
 from evaluation.rollout.events import identity
 from evaluation.rollout.history import SELECTION
@@ -36,6 +36,10 @@ def resolve_plan(args, plan):
         args.task, args.strategy = case["task"], case["strategy"]
         overrides = plan["defaults"] | case["limits"] | overrides
     args.strategy = args.strategy or "cold-grpo"
+    if args.stage_guide:
+        if args.strategy != "beam-search":
+            raise ValueError("--stage-guide requires beam-search")
+        overrides = dict(width=1, fanout=4, depth=8) | overrides
     limits = budgets(args.strategy, overrides)
     if args.pilot and limits["groups"] != 1:
         raise ValueError("a pilot must contain exactly one group")
@@ -61,6 +65,8 @@ def metadata(campaign, strategy, limits, cfg, task, build_id, *, repo_guidance=F
         options["complete_leaves"] = complete_leaves
     if strategy == "beam-search":
         options["beam_schedule"] = "bounded-waves-v1"
+        if "stage_checks" in task:
+            options["stage_checks"] = task["stage_checks"]
     policy = [cfg, limits, strategy, system, BASH_TOOL]
     if options:
         policy.append(options)
@@ -89,17 +95,27 @@ async def collect(args, task, campaign, limits, cfg):
     if args.cache_policy:
         meta["cache_policy"] = args.cache_policy
     meta["sampling_config_id"] = target_identity(UPSTREAM, target, meta)
-    directory = REPO / "evaluation/.artifacts/sampling" / meta["task_id"] / campaign
+    directory = args.output_root.resolve() / meta["task_id"] / campaign
     meta.update(sampling_a_settings=a_options(target), sampling_cold=target["drop_host_caches"])
     case = dict(**a_options(target), backend=UPSTREAM, build_id=target["build_id"], workload=meta["task_id"],
                 config_id=meta["sampling_config_id"], host_id=meta["host_id"], monitor_profile="light")
     workload = dict(spec=dict(task_id=meta["task_id"], image=meta["image"], branch_type=meta["strategy"],
                               **meta["resources"]), uploads=task["uploads"], bootstrap=meta["bootstrap"],
                     cwd=meta["cwd"], env=meta["env"], input_digest=meta["task_version"])
+    coordinated = os.environ.pop("ASB_SAMPLING_LOCK_FD", None)
+    if coordinated is not None:
+        if args.resume:
+            raise ValueError("coordinated sampling only accepts fresh campaigns")
+        from evaluation.branching.sample_groups import isolate_service
+        http_pool = isolate_service(limits["max_inflight_requests"])
+        meta["sampling_network_namespace"] = "private"
     if not args.resume:
         if directory.exists():
             raise ValueError("existing campaign retained; only a confirmed pause supports --resume")
-        provider.enable_online()
+        if coordinated is None:
+            provider.enable_online()
+        else:
+            provider.enable_online(http_pool=http_pool)
     with campaign_lock(directory, args.resume):
         state = None
         measurement = directory / "measurement"
@@ -114,7 +130,9 @@ async def collect(args, task, campaign, limits, cfg):
         def make_engine(backend, policy):
             sampler.backend = backend
             return sampler
-        result = await run_case(case, workload, dict(mode="campaign"), target, measurement, engine_factory=make_engine)
+        kwargs = {} if coordinated is None else dict(sampling_lock_fd=int(coordinated))
+        result = await run_case(case, workload, dict(mode="campaign"), target, measurement,
+                                engine_factory=make_engine, **kwargs)
         if result["status"] == "PAUSED":
             publish_pause(sampler, result)
     summary = {key: result.get(key) for key in ("status", "campaign", "completed_groups", "samples",
@@ -135,6 +153,8 @@ def main(argv=None):
                         help="one small workload with a fixed rollout strategy and group size")
     parser.add_argument("--backend", default=UPSTREAM)
     parser.add_argument("--campaign-id", required=True)
+    parser.add_argument("--output-root", type=Path, default=REPO / "evaluation/.artifacts/sampling",
+                        help="store private journals and frozen captures under ROOT/TASK/CAMPAIGN")
     parser.add_argument("--resume", action="store_true", help="continue after a confirmed clean group boundary")
     parser.add_argument("--pause-after-groups", type=int, help="drain after this many cumulative groups")
     parser.add_argument("--provider-profile", type=Path, default=DEFAULT_PROFILE)
@@ -147,8 +167,14 @@ def main(argv=None):
     parser.add_argument("--strategy", choices=STRATEGIES, help="default: cold-grpo")
     guidance = parser.add_mutually_exclusive_group()
     guidance.add_argument("--dag-guide", action="store_true", help="use the fixed task-stage opening for BPO")
+    guidance.add_argument("--stage-guide", action="store_true",
+                          help="use open-ended public guidance and default to width 1, fanout 4, depth 8")
     guidance.add_argument("--history-guide", action="store_true",
                           help="sample cold paths sequentially with group-local, variable-length references")
+    parser.add_argument("--reproducible-setup", action="store_true",
+                        help="suggest quiet setup without temporary logs for history captures")
+    parser.add_argument("--history-siblings", action="store_true",
+                        help="after one free cold path, run three independent cold paths with references to it")
     parser.add_argument("--branch-turn", type=int, help="BPO decision boundary after this complete turn")
     parser.add_argument("--repo-guidance", action="store_true",
                         help="give regression tasks general checkout and testing guidance")
@@ -171,12 +197,25 @@ def main(argv=None):
             raise ValueError("--pause-after-groups must be positive and below --groups")
         task = args.task_dir or inside(ROOT / "tasks", identifier(args.task))
         args.guide = read_json(PILOT.with_name("dag4.json"))[task.name] if args.dag_guide else None
+        if args.stage_guide:
+            rules = read_json(PILOT.with_name("dag4.json"))[task.name]
+            args.guide = dict(mode="stage", guidance=rules["guidance"])
         if args.history_guide:
             if args.strategy != "cold-grpo" or args.cache_policy or limits["groups"] != 1:
                 raise ValueError("--history-guide requires one cold-grpo group and no online cache policy")
             rules = read_json(PILOT.with_name("dag4.json"))[task.name]
             args.guide = dict(mode="history", selection=SELECTION, guidance=rules["guidance"])
+            if args.history_siblings:
+                if limits["group_size"] != 4 or limits["max_live_vms"] < 3:
+                    raise ValueError("--history-siblings needs four cold paths and three live slots")
+                args.guide["schedule"] = "first-then-three"
+            if args.reproducible_setup:
+                args.guide["guidance"] += " " + read_json(PILOT.with_name("setup_history.json"))[task.name]
+        elif args.reproducible_setup or args.history_siblings:
+            raise ValueError("setup and sibling options require --history-guide")
         if args.strategy == "bpo":
+            if args.branch_turn is None and args.dag_guide:
+                args.branch_turn = len(args.guide["prefix"])
             if not args.branch_turn or args.branch_turn < 1 or limits["group_size"] < 2:
                 raise ValueError("bpo needs a positive --branch-turn and --group-size >= 2 including the trunk")
         elif args.branch_turn is not None:
@@ -211,6 +250,7 @@ def main(argv=None):
                                   require_prepared=options.get("require_prepared", True),
                                   repo_guidance=args.repo_guidance, complete_leaves=args.complete_leaves,
                                   guide=args.guide, branch_turn=args.branch_turn,
+                                  stage_checks=stage_checks(task.name) if args.strategy == "beam-search" else [],
                                   sampling_a_settings=a_options(options), budgets=limits,
                                   provider=config["provider"], model=config["model"],
                                   thinking=config.get("thinking"), reasoning_effort=config["reasoning_effort"],

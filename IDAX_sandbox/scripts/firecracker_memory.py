@@ -19,6 +19,7 @@ def install(edit, edits, root):
     discarded: Mutex<BitVec>,''')
     edit(name,"pub struct GuestMemorySlot<'a> {","""pub struct GuestMemorySlot<'a> {
     discarded: &'a Mutex<BitVec>,
+    private_file: bool,
     region_page_offset: usize,""")
     text=edits[name]
     begin=text.index('    /// Appends dirty ranges for this slot')
@@ -31,6 +32,7 @@ def install(edit, edits, root):
         edit(name,anchor,anchor.replace('            inner: region,','            discarded: Mutex::new(BitVec::repeat(false, region.len() as usize / 4096)),\n            inner: region,'))
     edit(name,'        GuestMemorySlot {\n            slot,','''        GuestMemorySlot {
             discarded: &self.discarded,
+            private_file: self.inner.file_offset().is_some() && self.inner.flags() & libc::MAP_PRIVATE != 0,
             region_page_offset: offset as usize / 4096,
             slot,''')
     edit(name,'        match (self.inner.file_offset(), self.inner.flags()) {','''        let anonymous = self.inner.file_offset().is_none() || self.inner.flags() & libc::MAP_PRIVATE != 0;
@@ -77,6 +79,63 @@ impl Deref for GuestRegionMmapExt''')
         assert_eq!(ranges.ranges[1].image_offset, page_size as u64);
         assert_eq!(ranges.ranges[1].length, (page_size * 2) as u64);
         assert_eq!(ranges.skipped_zero_pages, 2);
+    }
+
+    #[test]
+    fn test_discarded_stale_dirty_and_private_reuse() {
+        let size = get_page_size().unwrap();
+        let mut file = TempFile::new().unwrap().into_file();
+        let mut child = vec![0x55u8; 5 * size];
+        file.write_all(&child).unwrap();
+        let mem = into_region_ext(snapshot_file(
+            file, std::iter::once((GuestAddress(0), child.len())), true,
+        ).unwrap());
+        // A software mark and a KVM mark both predate the discard.
+        mem.write_slice(&[19], GuestAddress(0)).unwrap();
+        let dirty = HashMap::from([(0, vec![0b0010])]);
+        mem.discard_range(GuestAddress(0), size * 4).unwrap();
+        // Reuse two pages, one via untracked DMA to its last byte.
+        let tail = GuestAddress((3 * size - 1) as u64);
+        let ptr = mem.get_host_address(tail).unwrap();
+        // SAFETY: the address is inside the live mapping, with no concurrent accesses.
+        unsafe { std::ptr::write_volatile(ptr, 91); }
+        mem.write_slice(&[73], GuestAddress((3 * size) as u64)).unwrap();
+        let exported = mem.dirty_memory_ranges(&dirty, size).unwrap();
+        assert_eq!(exported.skipped_zero_pages, 2);
+        assert_eq!(exported.ranges.len(), 2);
+        assert!(exported.ranges[0].zeroed);
+        assert_eq!(exported.ranges[0].length, (2 * size) as u64);
+        assert!(!exported.ranges[1].zeroed);
+        assert_eq!(exported.ranges[1].length, (2 * size) as u64);
+        // Re-export without resuming. Verification must not fault the pages in.
+        assert_eq!(mem.dirty_memory_ranges(&dirty, size).unwrap().ranges, exported.ranges);
+        // Replay ZERO and DATA over the nonzero parent. Page five is a HOLE.
+        for r in exported.ranges {
+            let start = r.image_offset as usize;
+            let dst = &mut child[start..start + r.length as usize];
+            if r.zeroed {
+                dst.fill(0);
+            } else {
+                mem.read_slice(dst, GuestAddress(r.image_offset)).unwrap();
+            }
+        }
+        let mut expected = vec![0u8; 5 * size];
+        expected[3 * size - 1] = 91;
+        expected[3 * size] = 73;
+        expected[4 * size..].fill(0x55);
+        assert_eq!(child, expected);
+    }
+
+    #[test]
+    fn test_discarded_dirty_without_file_replacement() {
+        let size = get_page_size().unwrap();
+        let mem = into_region_ext(anonymous(
+            [(GuestAddress(0), size)].into_iter(), true, HugePageConfig::None,
+        ).unwrap());
+        mem.discard_range(GuestAddress(0), size).unwrap();
+        let exported = mem.dirty_memory_ranges(&HashMap::from([(0, vec![1])]), size).unwrap();
+        assert_eq!(exported.skipped_zero_pages, 1);
+        assert!(!exported.ranges[0].zeroed);
     }
 
     #[test]

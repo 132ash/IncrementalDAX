@@ -1,0 +1,1 @@
+{"status": "PASS", "interfaces": ["lo"], "private_network": true, "provider_host_network": true, "registry_status": 200, "host_port_blocked": true}

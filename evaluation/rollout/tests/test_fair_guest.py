@@ -127,6 +127,79 @@ def test_cold_and_inherited_guests(tmp_path, mode, monkeypatch):
         damon.audit_damon(result)
 
 
+def test_nested_parent_guests_share_one_ram_device_per_save(tmp_path, monkeypatch):
+    from evaluation.rollout.dag_report import coverage
+    from evaluation.rollout.replay import physical_events
+    from evaluation.rollout.tests.test_fair_storage_report import io_record
+    from evaluation.rollout.vm.root_io import audit_root_io
+
+    class Restores(FairRuntime):
+        def __init__(self):
+            super().__init__('tv')
+            self.gates = {}
+
+        async def create(self, workload):
+            sid = await super().create(workload)
+            n = len(self.vm_evidence)
+            self.vm_evidence[-1].update(pid=n, diskseq=n, device=f'/dev/ublkb{n}',
+                                        **io_record(10, [2, n], [[2, 101]]))
+            if workload:
+                self.lifecycle.append(dict(operation='start', sandbox_id=self.sandbox_ids[sid]))
+            return sid
+
+        async def fork(self, snapshot):
+            await self.gates.setdefault(snapshot, asyncio.Barrier(2)).wait()
+            sid = await super().fork(snapshot)
+            self.lifecycle.append(dict(operation='fork', sandbox_id=self.sandbox_ids[sid],
+                                       snapshot_id=snapshot, executable_ready_ns=1))
+            return sid
+
+        def root_io(self, sid):
+            return dict(diskseq=self.sandbox_ids[sid], read_sectors=1, write_sectors=2)
+
+    def mapping(backend, sid):
+        n = list(backend.gates).index(backend.live[sid]) + 20
+        return dict(path=f'/dev/ublkb{n}', device=1, inode=n, rdev=n, diskseq=n,
+                    mapped_bytes=8192 << 20, pid=len(backend.vm_evidence))
+
+    monkeypatch.setattr('evaluation.rollout.vm.ram.ram_backing', mapping)
+    monkeypatch.setattr('evaluation.rollout.vm.ram.committed_layers',
+                        lambda *_: [dict(digest='sha256:' + 'a'*64, size=8192)])
+    monkeypatch.setattr('evaluation.rollout.vm.root_io.after_seal', lambda *_: io_record(10, [2, 90], [[2, 101]]))
+    backend = Restores()
+    meta, events = load_campaign(oracle(tmp_path))
+    meta.update(hf_input=dict(input='image', protocol='frozen'), source_events_sha256=meta['events_sha256'])
+    engine = Replay(backend, (meta, events), wait='zero', measure_rewards=True, parent_policy='restore')
+    result = asyncio.run(engine.run(dict(spec=dict(memory_mib=8192))))
+    daemon = dict(pid=10, root_io_engine=2, upper_direct_io=True,
+                  root_config='/runtime/service/overlaybd/overlaybd-global.json')
+    result.update(evidence=dict(vms=backend.vm_evidence, boot_args=damon.boot_args(8192),
+                                services={'uvm-ublk-daemon': daemon}),
+                  guest_capabilities=backend.capabilities, memory_mib=8192, build_flavor='upstream',
+                  backend_profile=backend.session.profile, runtime='/runtime',
+                  guest_kernel_release=damon.UPSTREAM_KERNEL, lifecycle=backend.lifecycle, think_time='zero',
+                  effective=dict(free_page_reporting=True, damon=True))
+    assert result['status'] == 'PASS' and not backend.live and not backend.snapshots
+    assert len(backend.vm_evidence) == 7 and len(backend.capabilities) == 1
+    assert sum('root_io_before' in r and 'root_io_after' in r for r in result['events']) == 6
+    counts = coverage(result, meta)
+    assert counts['physical_restores'] == 6 and counts['forks'] == 3
+    damon.audit_damon(result)
+    audit_root_io(result, require_ram=True)
+    expanded = physical_events(result['events'])
+    save = next(e for e in expanded if e['kind'] == 'SNAPSHOT')
+    first, second = [e for e in expanded if e['kind'] == 'FORK' and e['snapshot_id'] == save['snapshot_id']]
+    first['ram_backing']['diskseq'] += 1
+    with pytest.raises(ValueError, match='different RAM backings'):
+        audit_root_io(result)
+    first['ram_backing']['diskseq'] -= 1
+    vms = {v['sandbox_id']: v for v in backend.vm_evidence}
+    first_ino = vms[first['sandbox_id']]['root_sources'][0]['inode']
+    vms[second['sandbox_id']].update(io_record(10, [2, first_ino], [[2, 101]]))
+    with pytest.raises(ValueError, match='shared writable root'):
+        audit_root_io(result)
+
+
 def test_fair_drop_rejects_previous_kernel():
     compile(guest_drop.FAIR_PROGRAM, '<guest>', 'exec')
     assert damon.UPSTREAM_KERNEL in guest_drop.FAIR_PROGRAM

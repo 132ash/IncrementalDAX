@@ -83,6 +83,9 @@ def _bundle(directory, fair=False):
                    handoff_ns=metrics['handoff_ns'], private_upper_flushed=sealed.get('private_upper_flushed', False),
                    block_index=sealed.get('block_index'), seal_ns=sealed.get('seal_ns'))
     upper = _upper(image['upper'], directory, False) if capture['private_upper'] else {}
+    if 'base_installed_pages' in metrics or 'incremental_installed_pages' in metrics:
+        capture.update(base_installed_pages=metrics['base_installed_pages'],
+                       incremental_installed_pages=metrics['incremental_installed_pages'])
     if fair:
         capture.update(guest_root=metrics['guest_root'], bindings=_root_bindings(root, metadata, directory),
                        previous_upper=metrics['previous_upper'], sealed_bytes=metrics['sealed_bytes'],
@@ -241,6 +244,9 @@ def _validate_event(row, backend, *, fair=False):
     meta, copies = data['capture'], data['copies']
     incremental = fair or backend == IDAX
     sources = meta['sources']
+    if 'base_installed_pages' in meta or 'incremental_installed_pages' in meta:
+        a, b = meta['base_installed_pages'], meta['incremental_installed_pages']
+        check(_count(a) and _count(b) and a + b == meta['installed_pages'], 'invalid handoff origin counts')
     check(meta['tx'] and _count(meta['generation']) and sources and sources[0]['slot'] == 0
           and _count(meta['installed_pages']) and _count(meta['native_checkpoint_ns'], 1)
           and _count(meta['handoff_ns']) and meta['incremental_seal'] is incremental

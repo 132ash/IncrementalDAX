@@ -99,6 +99,8 @@ def _write(task, e):
     if p['expected']['exit_code'] != 0:
         return None
     if task == 'hf':
+        if p.get('hf_action') == 'acquire':
+            return MARKER[task]
         if ('model.safetensors' in cmd and '/app/model_cache/sentiment_model' in cmd
                 and re.search(r'\bcp "?/opt/asb-input/', cmd)):
             return MARKER[task]

@@ -201,7 +201,8 @@ class AgentEnvRuntime:
                 except BaseException:
                     await self.retire(sid)
                     raise
-            self.lifecycle.append(dict(operation='fork', restore_request_ns=ready - start,
+            self.lifecycle.append(dict(operation='fork', sandbox_id=self.sandbox_ids[sid],
+                                       snapshot_id=snapshot, restore_request_ns=ready - start,
                                        reconnect_ns=time.monotonic_ns() - ready,
                                        executable_ready_ns=time.monotonic_ns() - start))
             return sid

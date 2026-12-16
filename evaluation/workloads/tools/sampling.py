@@ -407,15 +407,27 @@ class Group:
         self.s.mark("turn_committed", state, history_id=state.history, turn=state.turn)
 
     async def score(self, state, probe):
-        started = self.now()
-        command = "(\n" + self.e[probe] + "\n)"
-        result, _ = await self.execute(state, command, 60, purpose=probe)
-        if result.get("timed_out") or result["exit_code"] in (124, 126, 127):
-            raise RuntimeError("stage scorer unavailable")
-        score = int(result["exit_code"] == 0)
-        event = self.emit("SCORE", state, dict(command=command, timeout=60, score=score, source=probe),
-                          start_ns=started)
-        return score, event
+        # Keep one binary event per command. Replay checks *which* probes
+        # succeeded, even when different pass/fail patterns have the same sum.
+        checks = self.s.meta.get("stage_checks") if probe == "stage_probe" else None
+        if not checks:
+            checks = [dict(command="(\n" + self.e[probe] + "\n)")]
+        passed = 0
+        for index, check in enumerate(checks, 1):
+            started = self.now()
+            command = check["command"]
+            result, _ = await self.execute(state, command, 60, purpose=probe)
+            if result.get("timed_out") or result["exit_code"] in (124, 126, 127):
+                raise RuntimeError("stage scorer unavailable")
+            score = int(result["exit_code"] == 0)
+            passed += score
+            payload = dict(command=command, timeout=60, score=score, source=probe)
+            if "id" in check:
+                payload["check_id"] = check["id"]
+                if index == len(checks):
+                    payload.update(passed=passed, total=len(checks))
+            event = self.emit("SCORE", state, payload, start_ns=started)
+        return passed, event
 
     async def finish(self, state):
         reason = state.done
@@ -458,6 +470,12 @@ class Group:
     async def history_group(self):
         paths, previous = {}, []
         selection = self.s.meta["guide"]["selection"]
+        async def independent(ref, opening):
+            state = await self.begin(reference=ref, opening=opening)
+            while not state.done:
+                await self.turn(state)
+            await self.finish(state)
+
         for _ in range(self.limits["group_size"]):
             reference, opening = choose_reference(paths, previous, selection)
             state = await self.begin(reference=reference, opening=opening)
@@ -471,6 +489,15 @@ class Group:
                 break
             if state.done == "stop":
                 paths[state.name] = reusable_turns(self.s.trace.events[start:end], selection)
+            if self.s.meta["guide"].get("schedule") == "first-then-three":
+                # Compute all openings before any of these peers can make a tool call.
+                async with asyncio.TaskGroup() as group:
+                    for _ in range(3):
+                        ref, opening = choose_reference(paths, previous, selection)
+                        previous.append(ref)
+                        group.create_task(independent(ref, opening))
+                self.s.check_running()
+                return
 
     async def setup(self):
         state = await self.begin()
@@ -548,6 +575,7 @@ class Group:
         # group enough room to score another candidate without waiting on a peer.
         capacity = self.limits["max_live_vms"] // len(self.s.lanes)
         width = self.limits["width"]
+        numeric_ties = bool(self.s.meta.get("stage_checks"))
         if capacity <= width:
             raise ValueError("beam needs room for one more candidate per group")
         candidates = [None]
@@ -570,13 +598,18 @@ class Group:
                     after.append(self.s.trace.state.branches[self.group, state.name].last)
                     if score is not None:
                         ranking.append((-score, state.name, state))
-                ranking.sort()
+                # Branch IDs are deliberately unpadded. Numeric ties retain r9 before r10.
+                if numeric_ties:
+                    ranking.sort(key=lambda row: (row[0], int(row[1].rsplit("-r", 1)[1])))
+                else:
+                    ranking.sort()
                 while len(ranking) > width:
                     _, _, drop = ranking.pop()
                     self.emit("PRUNE", drop, dict(rule="top-b", depth=level + 1), after=after)
                     after = [await self.retire(drop)]
             if ranking:
-                after = [self.emit("SELECT", ranking[0][2], dict(rule="top-b", tie_break="branch_id",
+                tie_break = "branch_number" if numeric_ties else "branch_id"
+                after = [self.emit("SELECT", ranking[0][2], dict(rule="top-b", tie_break=tie_break,
                          selected=[n for _, n, _ in ranking]), after=after)]
             # Keep the same snapshot, retirement and release order on replay.
             kept = []

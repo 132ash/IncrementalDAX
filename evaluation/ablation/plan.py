@@ -25,10 +25,12 @@ def schedule(plan=PLAN):
     return rows
 
 
-def frozen(root=ARTIFACTS):
+def frozen(root=ARTIFACTS, *, only_hf=False):
     campaigns = {}
     for r in schedule():
         name = r['scenario']
+        if only_hf and name not in ('hf-grpo', 'hf-tvcache'):
+            continue
         task, strategy = name.split('-')
         task_id = TASKS[task]
         oracle = strategy == 'tvcache'

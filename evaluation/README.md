@@ -2,7 +2,7 @@
 
 [九组实测和逐次数据](../docs/evaluation/results/FAIR-RESULTS.md) · [如何采样](workloads/README.md#如何采样) · [分叉与回放](rollout/README.md#四路离线前缀共享) · [宿主监控](AgentSandboxBench/README.md)
 
-独立的 [Shale-Seal 对照](shale/README.md)在 `evaluation/shale/` 下管理实现、测试和结果。
+四路搜索已完成两批独立回放。见[主实验与瓶颈分析](branching/results/b16/README.md)、[Shale 原型对照](shale/results/s16/README.md)和[复现入口](branching/RUNBOOK.md)。下文保留此前批次的复现步骤。
 
 ## 四组零驻留回放
 

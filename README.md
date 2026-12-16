@@ -39,6 +39,8 @@ bash IDAX_sandbox/scripts/build.sh --flavor all
 
 ## Agent Rollout 评测
 
+2026-12-16 在 PDF.js 和 Cython 上完成四路搜索。见[六图结果与瓶颈分析](evaluation/branching/results/b16/README.md)、[同图 Shale 原型对照](evaluation/shale/results/s16/README.md)和[复现入口](evaluation/branching/RUNBOOK.md)。
+
 2026-12-15 在 `cpu-15` 上对 HF 推理、C4 重分片和 Xarray 各测四路 GRPO、单切点 BPO 和离线 TVCache。四组统一开启 DAMON、页报告和根盘正文 Direct I/O，每次四路回放前逐文件确认镜像驻留 0 B。72 次回放中，288 / 288 路通过终验。
 
 **九个场景中，完整 IDAX 相对锁定版 AgentENV 的宿主峰值内存、内存积分和墙钟节省率中位数分别为 30.5%、31.1% 和 15.4%，其中 9 个场景的平均墙钟缩短。在六个有快照的场景中，完整 IDAX 相对 Static-DAX 的三项节省率中位数分别为 +1.2%、-0.1%、-0.7%。** 负值表示开销增加。Static-DAX 与完整 IDAX 同样封层并共享只读来源，两组差值包含增量映射和主动交接的合计效果。每组两轮，结果仅作描述性比较。

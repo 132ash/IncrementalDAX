@@ -1,0 +1,4 @@
+{
+  "mozilla__pdf.js-20957": "For reproducible setup choose your own first command. Use npm's --silent flag without any log file or output redirection. In that first turn install and check the loaded gulp path and SHA-256. Avoid volatile diagnostics and keep all subsequent tool outputs short. Use grep instead of rg. Focus on the requested fix, and after checking the change finish promptly.",
+  "build-cython-ext": "Use a self-contained first setup invocation for the offline clone, dependencies, in-place build and extension path and hash checks. Avoid temporary files, edits, logs or diagnostic listings at setup. Use quiet options. Suppress compiler progress only by redirecting to /dev/null. Keep the initial example run separate. Use grep instead of rg. Focus on the requested changes and conclude promptly after verifying them."
+}

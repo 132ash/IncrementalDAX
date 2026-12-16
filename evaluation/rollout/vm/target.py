@@ -47,7 +47,14 @@ def resolve_target(backend, target):
     root = Path(target.get('idax_root', SANDBOX)).resolve(strict=True)
     base = root / 'build'
     if target.get('fair'):
-        base /= 'fair'
+        if target.get('branching_zero') and flavor == 'integrated':
+            if target.get('hf_counters') or target.get('hf_zero'):
+                raise ValueError('cannot combine branching and HF build selectors')
+            base /= 'hf-zero-pte'
+        elif target.get('hf_counters') and flavor == 'integrated':
+            base /= target['batch'] if target.get('hf_zero') else 'hf-next'
+        else:
+            base /= 'fair'
     path = base / flavor / 'build-manifest.json'
     manifest, paths = runtime_artifacts(backend, path)
     if target.get('backend', backend) != backend or target.get('build_id', manifest['build_id']) != manifest['build_id']:

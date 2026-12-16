@@ -1,0 +1,14 @@
+{
+  "mozilla__pdf.js-20957": {
+    "gulp": "cd /testbed && test -x node_modules/.bin/gulp && node -e 'require(\"gulp\")'",
+    "api-view-box": "cd /testbed && test -s build/lib-legacy/test/unit/api_spec.js && node --enable-source-maps node_modules/jasmine/bin/jasmine JASMINE_CONFIG_PATH=test/unit/clitests.json --random=false --filter=\"gets text content with a specific view box\"",
+    "same-font": "cd /testbed && test -s build/generic-legacy/build/pdf.mjs && node --input-type=module -e 'import {getDocument} from \"./build/generic-legacy/build/pdf.mjs\"; const task=getDocument(\"test/pdfs/issue14755.pdf\"); const doc=await task.promise; const {items}=await (await doc.getPage(1)).getTextContent(); await task.destroy(); if(items.length!==1 || items[0].str!==\"ABCDEFGHI\") process.exitCode=1;'"
+  },
+  "build-cython-ext": {
+    "chelpers": "cd /app/pyknotid && python3 -B -c 'from pyknotid.spacecurves import chelpers; assert chelpers.__file__.endswith(\".so\")'",
+    "ccomplexity": "cd /app/pyknotid && python3 -B -c 'from pyknotid.spacecurves import ccomplexity; assert ccomplexity.__file__.endswith(\".so\")'",
+    "cinvariants": "cd /app/pyknotid && python3 -B -c 'from pyknotid import cinvariants; assert cinvariants.__file__.endswith(\".so\")'",
+    "readme": "cd /app/pyknotid && python3 -B -c 'from pyknotid.spacecurves import chelpers, ccomplexity; from pyknotid import cinvariants; import numpy as np; assert np.__version__ == \"2.3.0\"; import pyknotid.make as mk, pyknotid.spacecurves as sp; k=sp.Knot(mk.three_twist(num_points=100)); k.alexander_polynomial(-1)'",
+    "global": "cd /app && python3 -I -B -c 'from pyknotid.spacecurves import chelpers, ccomplexity; from pyknotid import cinvariants; assert all(m.__file__.endswith(\".so\") for m in (chelpers,ccomplexity,cinvariants)); import numpy as np; assert np.__version__ == \"2.3.0\"; import pyknotid.make as mk, pyknotid.spacecurves as sp; k=sp.Knot(mk.three_twist(num_points=100)); k.alexander_polynomial(-1)'"
+  }
+}

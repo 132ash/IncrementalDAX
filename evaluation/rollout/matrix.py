@@ -12,7 +12,7 @@ from .comparison import is_ablation, policy_error
 from .diagnostics import captured_feedback
 from .events import check, identity, load_campaign
 from .replay import Replay, timing_plan, wait_ns
-from .replay.engine import tool_check
+from .replay.engine import check_replay_input, tool_check
 from .replay.cache_control import load_control
 from .replay.cluster import ClusterReplay, load_mix
 from .replay.tvcache import validate_cache_policy
@@ -40,6 +40,10 @@ def validate_receipt(case, result):
     for key in ("case_id", "backend", "build_id", "config_id", "host_id", "events_sha256"):
         check(result.get(key) and result[key] == case[key], "campaign receipt differs on " + key)
     if result.get("status") == "PASS":
+        if "hf_input" in case:
+            check(result.get("parent_policy") == case["parent_policy"] and
+                  result.get("physical_restores") == case["expected_restores"],
+                  "different HF parent policy or physical restore count")
         if "checkpoint_pause_ns" in case:
             check(result.get("checkpoint_pause_ns") == case["checkpoint_pause_ns"], "different checkpoint pause")
         if case.get("require_prepared"):
@@ -85,6 +89,8 @@ def target_identity(backend, target, meta):
     if is_ablation(target):
         effective.update({k: target[k] for k in ablation_policy(backend, fair=target.get("fair", False))})
         effective["require_prepared"] = target["require_prepared"]
+    if "hf_input" in meta:
+        effective.update(parent_policy=target["parent_policy"], hf_input=meta["hf_input"])
     # Preserve IDs for existing campaigns in the original directories. For
     # relocated measurements, bind the device and filesystem, not local paths.
     if not target.get("default_storage", True):
@@ -99,6 +105,7 @@ def target_identity(backend, target, meta):
 def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
                    targets=None, host=None, seed=0, cache=False, verify=False, memory_cap=None,
                    mix=None, expected_rollouts=None, control_id=None, checkpoint_pause_ns=0):
+    check_replay_input(meta)
     check(rounds > 0 and backends and len(set(backends)) == len(backends), "empty or duplicate matrix axis")
     wait_ns(dict(observed_wait_ns=0, attempts=[]), wait)
     check(checkpoint_pause_ns >= 0 and not (checkpoint_pause_ns and (mix or cache)),
@@ -108,7 +115,7 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
         validate_cache_policy(meta.get("cache_policy", {}), require_commands=meta["source"] == "live_llm")
         check(meta["strategy"] == "cold-grpo" and meta.get("cache_policy", {}).get("deterministic") is True,
               "TVCache needs a declared deterministic cold group")
-    settings = a_options((targets or {}).get(UPSTREAM, {}))
+    settings = a_options((targets or {}).get(backends[0] if "hf_input" in meta else UPSTREAM, {}))
     fair = (targets or {}).get(backends[0], {}).get("fair", False)
     profiles = {b: get_profile(b, fair=fair, **settings) for b in backends}
     strict = any(is_ablation(dict((targets or {}).get(b, {}), backend=b)) for b in backends)
@@ -120,7 +127,12 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
         first = targets[backends[0]]
         # The lower-direct sensitivity run has its own label and never enters the four-way plan.
         direct = settings["a_direct_io"]
-        if fair:
+        if fair and "hf_input" in meta:
+            check(direct and len(backends) == rounds == 1 and backends[0] in (VARIANTS["S"], VARIANTS["C"], UPSTREAM)
+                  and meta["strategy"] == "oracle-tvcache" and meta["task_id"] == "hf-model-inference"
+                  and first.get("parent_policy") in ("restore", "resume") and first.get("hf_counters") is True,
+                  "invalid controlled HF replay")
+        elif fair:
             check(direct and set(backends) == set(VARIANTS.values()) and rounds == 2,
                   "fair replay requires the two complete four-way rounds")
         else:
@@ -175,6 +187,9 @@ def campaign_cases(meta, backends, rounds, *, wait="recorded", monitor="light",
             if strict:
                 row.update(ablation_policy(name, lower_direct=direct, fair=fair), batch=target["batch"], scenario=target["scenario"],
                            sequence=len(cases) + 1)
+            if strict and "hf_input" in meta:
+                row.update(hf_input=meta["hf_input"]["input"], parent_policy=target["parent_policy"],
+                           expected_restores=target["expected_restores"], sequence=target["sequence"])
             row["case_id"] = identity(row)[:20]
             cases.append(row)
     return cases

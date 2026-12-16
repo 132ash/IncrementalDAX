@@ -103,6 +103,10 @@ def initial_messages(prompt, inputs=(), *, repo_guidance=False, guide=None, open
                        " decoding JSON escapes, then read your own results. If inappropriate or a step"
                        " fails, adapt immediately. After the last step solve and verify independently.\n"
                        + "\n".join(json.dumps(turn, ensure_ascii=False) for turn in opening))
+    elif guide and guide.get("mode") == "stage":
+        system += (" " + guide["guidance"] +
+                   " Choose your own commands. Work in short, distinct stages and inspect results between them."
+                   " Keep output reproducible and avoid reporting timings, progress bars and random paths.")
     elif guide:
         system += (" " + guide["guidance"] + "\nFor reproducible setup, begin with these exact bash commands,"
                    " one per turn in order. Copy each line verbatim with no other tool calls in its turn."
@@ -207,16 +211,20 @@ class Provider:
         self.indeterminate = False
         self.halted = False
 
-    def enable_online(self):
+    def enable_online(self, *, http_pool=None):
         key = os.environ.get(self.key_variable, "").strip()
         if not key or any(c.isspace() for c in key):
             raise ValueError("missing or invalid provider credential")
         self.key = key
 
         async def post(payload):
-            return await asyncio.to_thread(requests.post, self.endpoint, json=payload,
+            from functools import partial
+            send = partial(requests.post, self.endpoint, json=payload,
                 headers={"Authorization": "Bearer " + key}, timeout=self.cfg["api_timeout_sec"],
                 allow_redirects=False)
+            if http_pool is not None:
+                return await asyncio.get_running_loop().run_in_executor(http_pool, send)
+            return await asyncio.to_thread(send)
         self.transport = post
 
     def price(self, prompt, generated, hits=0):

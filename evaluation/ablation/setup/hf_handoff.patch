@@ -1,0 +1,82 @@
+--- broker_capture.rs
++++ broker_capture.rs
+@@ -34,6 +34,19 @@
+         batch: bool,
+     ) -> Result<u64> {
+-        self.device(json!({"op":"eager","enabled":false}), None)?;
++        // Count successful installs, not the length of submitted ranges.
++        // Only the measured build partitions mixed batches. The guest returns
++        // one aggregate count per RPC, so each batch must have one origin.
++        let scope = self.dax_scope.context("missing measurement scope")?;
++        let mut base = None;
++        for binding in &self.bindings {
++            if (number(binding, "device")?, number(binding, "inode")?) == scope.base {
++                base = Some((number(binding, "index")?, number(binding, "generation")?));
++            }
++        }
++        let base = base.context("missing base binding")?;
++        self.device(json!({"op":"eager","enabled":false}), None)?;
++        detail["base_installed_pages"] = json!(0);
++        detail["incremental_installed_pages"] = json!(0);
+         let mut pending = Preparation::default();
+         let result = (|| -> Result<u64> {
+             let (mut installed, mut ino, mut page) = (0, 0, 0);
+@@ -51,7 +64,7 @@
+                     "ranges_ioctl_ns",
+                     reply["ioctl_ns"].as_u64().unwrap_or(0),
+                 );
+-                let mut groups = Vec::<Value>::new();
++                let mut batches = [Vec::<Value>::new(), Vec::new()];
+                 let mut positions = BTreeMap::new();
+                 let mut hints = Vec::new();
+                 for row in rows(&reply, "rows")? {
+@@ -60,13 +73,16 @@
+                         number(row, "generation")?,
+                         number(row, "size")?,
+                     );
+-                    let pos = *positions.entry(key).or_insert_with(|| {
++                    let extent = &row["extent"];
++                    let binding = (number(extent, "binding")?, number(extent, "generation")?);
++                    let class = usize::from(binding != base);
++                    let groups = &mut batches[class];
++                    let pos = *positions.entry((class, key)).or_insert_with(|| {
+                         groups.push(
+                             json!({"ino":key.0,"generation":key.1,"size":key.2,"extents":[]}),
+                         );
+                         groups.len() - 1
+                     });
+-                    let extent = &row["extent"];
+                     groups[pos]["extents"]
+                         .as_array_mut()
+                         .unwrap()
+@@ -91,11 +107,17 @@
+                         accumulate(detail, prepare(device, hints, false)?)?;
+                     }
+                 }
+-                if !groups.is_empty() {
++                let counters = ["base_installed_pages", "incremental_installed_pages"];
++                for (groups, counter) in batches.into_iter().zip(counters) {
++                    if groups.is_empty() {
++                        continue;
++                    }
+                     let tick = Instant::now();
+                     let handed =
+                         self.guest("handoff", json!({"rows":groups,"epoch":reply["epoch"]}))?;
+-                    installed += number(&handed, "installed")?;
++                    let count = number(&handed, "installed")?;
++                    add(detail, counter, count);
++                    installed += count;
+                     add(detail, "handoff_calls", 1);
+                     add(detail, "guest_handoff_ns", ns(tick));
+                     add(
+--- broker_tests.rs
++++ broker_tests.rs
+@@ -403,6 +403,8 @@
+         Ok(())
+     });
+     let mut b = broker(dir.path(), runtime.handle().clone());
++    b.dax_scope = Some(DaxScope { base: (1, 2), incremental: true });
++    b.bindings.push(json!({"device":1,"inode":2,"index":0,"generation":1}));
+     b.guest = Some(GuestClient::connect(
+         &dir.path().join("idax.vsock"),
+         Duration::from_secs(1),

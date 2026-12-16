@@ -14,6 +14,8 @@ from evaluation.rollout.dag_report import CHECKPOINT_PAUSE_NS, OPS, PATHS, cover
 from evaluation.rollout.events import check, identity, number
 from evaluation.rollout.matrix import campaign_workload, validate_receipt
 from evaluation.rollout.runtime import load_asb_runtime
+from evaluation.rollout.replay import physical_events
+from .hf_cases import image_key
 from evaluation.rollout.vm.dax_evidence import validate_dax
 from evaluation.rollout.vm.evidence import checked_body_io
 from evaluation.rollout.vm.damon import STATIC_ARGS, audit_damon, boot_args
@@ -25,6 +27,29 @@ from .plan import ARTIFACTS, frozen, schedule
 START_PHASES = ('offline', 'uname', 'mkdir', 'uploads', 'files', 'capabilities', 'shell',
                 'guest_monitor', 'envd', 'devices')
 TOTALS = dict(verified=288, completed=288, starts=144, snapshots=96, forks=144, tools=3920, guest_drops=24)
+
+
+def validate_transfer(config, action, evidence):
+    """Validate receipts for the retired input experiment without loading guest tools."""
+    check(action in ("inspect", "config", "acquire"), "unknown archived HF action")
+    files = [f for f in config["files"] if action != "config" or f["destination"].endswith(".json")]
+    size = 0 if action == "inspect" else sum(item["bytes"] for item in files)
+    check(isinstance(evidence, dict) and evidence.keys() == {
+        "action", "input", "bytes", "elapsed_ns", "source", "copy"
+    } and evidence["action"] == action and evidence["input"] == config["input"]
+          and type(evidence["bytes"]) is int and evidence["bytes"] == size
+          and type(evidence["elapsed_ns"]) is int and evidence["elapsed_ns"] > 0,
+          "invalid HF transfer receipt")
+    for name, required in (("source", config["input"] == "image"), ("copy", action == "acquire")):
+        f = evidence[name]
+        if required:
+            check(isinstance(f, dict) and f.keys() == {"inode", "mode"}
+                  and type(f["inode"]) is int and 0 < f["inode"] < 2**64
+                  and type(f["mode"]) is int and f["mode"] == 0o100444, "invalid HF weight file identity")
+        else:
+            check(f is None, "unexpected HF weight file")
+    if evidence["source"] and evidence["copy"]:
+        check(evidence["source"] != evidence["copy"], "HF model reused its image source inode")
 
 
 def _read(path):
@@ -39,7 +64,7 @@ def _audit_image(directory, r, meta, manifest):
 
     profile = get_profile(r['backend'], a_direct_io=r['a_direct_io'], fair=r.get('fair', False))
     build = manifest['builds'][profile['build_flavor']]
-    prepared = manifest['prepared'][meta['task_id']][r['backend']]
+    prepared = manifest['prepared'][image_key(meta)][r['backend']]
     installed = _read(directory / 'prepared-cache.json')
     spec = prepared['spec']
     if manifest.get('fair'):
@@ -76,12 +101,12 @@ def _audit_image(directory, r, meta, manifest):
     if profile['storage_mode'] == 'idax':
         base, = [x for x in receipt['files'] if Path(x['path']).name == 'base.data']
         check(all(e['dax']['capture']['sources'][0]['identity'] == [base['device'], base['inode']]
-                  for e in r['events'] if e['kind'] in ('SNAPSHOT', 'FORK')),
+                  for e in physical_events(r['events']) if e['kind'] in ('SNAPSHOT', 'FORK')),
               'checkpoint base does not match the evicted image')
     return receipt, paths, build
 
 
-def _audit_machine(r, paths, build, resources):
+def _audit_machine(r, paths, build, resources, *, hf=None, expected_vms=None, require_ram=False):
     evidence = r['evidence']
     profile = r['backend_profile']
     native = profile['storage_mode'] == 'idax'
@@ -101,7 +126,7 @@ def _audit_machine(r, paths, build, resources):
                   and policy['snapshot'] == dict(repository_backend='posix_fs', p2p_enabled=False,
                                                   publish_compression=dict(enabled=False)))),
               'unexpected service storage or download settings')
-        audit_root_io(r)
+        audit_root_io(r, require_ram=require_ram or bool(hf))
         audit_damon(r)
         check(evidence['pool']['network'] == dict(enabled=False, maintenance_enabled=False, startup_prewarm=False),
               'network pool enabled')
@@ -121,13 +146,22 @@ def _audit_machine(r, paths, build, resources):
         check(services['uvm-ublk-daemon']['root_io_engine'] == (2 if profile['lower_direct_io'] else 0),
               'unexpected upstream I/O engine')
     roots = {e['sandbox_id'] for e in r['events'] if e['kind'] == 'START'}
-    sandboxes = roots | {e['sandbox_id'] for e in r['events'] if e['kind'] == 'FORK'}
+    sandboxes = roots | {e['sandbox_id'] for e in physical_events(r['events']) if e['kind'] == 'FORK'}
     ksm = r['vmm_ksm_states']
     vms = evidence['vms']
-    check({x['sandbox_id'] for x in ksm} == sandboxes and len(sandboxes) == len(ksm) == len(vms) == PATHS
+    if expected_vms is None:
+        expected_vms = PATHS + (3 if hf and r['parent_policy'] == 'restore' else 0)
+    check({x['sandbox_id'] for x in ksm} == sandboxes and len(sandboxes) == len(ksm) == len(vms) == expected_vms
           and {(x['sandbox_id'], x['pid']) for x in ksm} == {(x['sandbox_id'], x['pid']) for x in vms}
           and all(x['ksm_merge_any'] == x['ksm_mergeable'] == 'no' for x in ksm), 'wrong VMMs or KSM')
     for vm in vms:
+        if hf and hf['input'] == 'stream':
+            stream = vm['hf_stream']
+            check(stream['endpoint'] == hf['mirror'] == 'http://169.254.0.22:18080' and stream['closed'] is True
+                  and stream['netns'] > 0 and stream['source'] == 'locked-https',
+                  'missing private HF stream listener or cleanup')
+        else:
+            check('hf_stream' not in vm, 'unexpected HF stream access')
         io = checked_body_io(vm['body_io_fds'], profile)
         check(vm['cold'] is (vm['sandbox_id'] in roots)
               and fields(vm, 'vcpu memory_mib') == resources
@@ -191,6 +225,7 @@ def _audit_monitor(directory, r, checked_ns):
 def _audit_links(r, frozen_events):
     """Bind each fork, nested save, and release to its frozen parent and actual sandbox."""
     vms, snapshots, retired, released = {}, {}, {}, {}
+    births, exits = {}, {}
     pids = {v['sandbox_id']: v['pid'] for v in r['vmm_ksm_states']}
     origin = r['rollout_start_monotonic_ns']
     for event, row in zip(frozen_events, r['events'], strict=True):
@@ -198,10 +233,20 @@ def _audit_links(r, frozen_events):
         if kind in ('START', 'FORK'):
             check(branch not in vms and row['sandbox_id'] in pids, 'unexpected sandbox')
             vms[branch] = row
+            births[row['sandbox_id']] = row
         if kind in ('SNAPSHOT', 'RETIRE'):
             check(row['sandbox_id'] == vms[branch]['sandbox_id'], 'wrong checkpoint or retire owner')
         if kind == 'RETIRE':
             retired[branch] = row
+            exits[row['sandbox_id']] = row
+        if kind == 'SNAPSHOT' and 'parent_restore' in row:
+            enter, leave = row['parent_restore'], row['parent_retire']
+            check(enter['sandbox_id'] not in births and enter['sandbox_id'] in pids
+                  and leave['sandbox_id'] == row['sandbox_id']
+                  and origin + leave['start_ns'] >= row['create_start_ns'] + row['create_ns'] + row['checkpoint_pause_ns'],
+                  'parent replacement lost old VM or overlapped snapshot')
+            exits[leave['sandbox_id']] = leave
+            births[enter['sandbox_id']] = vms[branch] = enter
         if kind in ('SNAPSHOT', 'FORK', 'RELEASE'):
             cid = p['checkpoint_id']
             check(cid == row['checkpoint_id'] and row['snapshot_id'], 'wrong checkpoint ID')
@@ -231,9 +276,14 @@ def _audit_links(r, frozen_events):
             check('guest_drop' not in row, 'unexpected guest cleanup')
     check(len({x['snapshot_id'] for x in snapshots.values()}) == len(snapshots)
           and snapshots.keys() == released.keys() and vms.keys() == retired.keys(), 'unreleased VM or checkpoint')
+    check(births.keys() == exits.keys() == pids.keys(), 'missing VM lifetime')
+    if r.get('parent_policy') == 'restore':
+        check({life['sandbox_id'] for life in r['vm_lifetimes']} == pids.keys(), 'wrong replacement lifetime')
     for life in r['vm_lifetimes']:
         branch = key(life)
-        birth, end = vms[branch], retired[branch]
+        vm = life.get('sandbox_id', vms[branch]['sandbox_id'])
+        birth, end = births[vm], exits[vm]
+        check(branch == key(birth) == key(end), 'mismatched physical branch')
         check(life['start_ns'] == birth['start_ns'] + birth['vm_queue_ns']
               and end['start_ns'] <= life['end_ns'] <= end['end_ns'], 'wrong VM lifetime')
     for life in r['snapshot_lifetimes']:
@@ -272,7 +322,8 @@ def _audit_graph(r, events):
                   and row['task_reward'] == int(verifier['exit_code'] == 0) == terminals[key(e)]['task_reward'],
                   'missing or inconsistent verifier')
             continue
-        diff = compare_event(e, row, terminals[key(e)], 'zero', tool_check='execution')
+        # A pruned candidate or the saved winner of a search level has no verifier.
+        diff = compare_event(e, row, terminals.get(key(e), {}), 'zero', tool_check='execution')
         check(diff['status'] == 'PASS', 'different frozen result ' + eid)
         if kind == 'TOOL':
             t = tools[eid]
@@ -297,8 +348,11 @@ def _chain(r, events):
     This partitions the observed wall time. It does not predict the effect of
     accelerating one operation, which may move a concurrent path onto the chain.
     """
+    if r.get('parent_policy') == 'restore':
+        from evaluation.rollout.replay.parent import restore_schedule
+        events = list(restore_schedule(events, r.get('mode', 'oracle-tvcache')))
     after = {e['event_id']: e['after'] for e in events}
-    rows = {e['event_id']: e for e in r['events']}
+    rows = {e['event_id']: e for e in physical_events(r['events']) if e['event_id'] in after}
 
     def latest(ids):
         return max((rows[i] for i in ids), key=lambda e: e['end_ns'], default=None)
@@ -308,7 +362,11 @@ def _chain(r, events):
     while row is not None:
         if row['kind'] in OPS:
             pause = row.get('checkpoint_pause_ns', 0)
-            totals[row['kind']] += row['elapsed_ns'] - pause
+            # The old VM exits inside the logical save. Its replacement has
+            # its own dependency, while this exit has no standalone DAG node.
+            retirement = row.get('parent_retire', {}).get('elapsed_ns', 0)
+            totals[row['kind']] += row['elapsed_ns'] - pause - retirement
+            totals['RETIRE'] += retirement
             totals['pause'] += pause
         row = latest(after[row['event_id']])
     totals['other'] = r['elapsed_ns'] - sum(totals.values())
@@ -316,13 +374,15 @@ def _chain(r, events):
     return {'chain_' + k.lower() + '_s': totals[k] / 1e9 for k in (*OPS, 'pause', 'other')}
 
 
-def _first_fork_tools(events, vms, required):
+def _first_fork_tools(events, vms, required, *, allow_early_stop=False):
     """The root drive measures all VM activity over a tool window, excluding RAM devices."""
     disks = {vm['sandbox_id']: vm['diskseq'] for vm in vms}
     waiting, first = {}, []
     for e in events:
         if e['kind'] == 'FORK':
             waiting[key(e)] = disks[e['sandbox_id']]
+        elif allow_early_stop and e['kind'] == 'TERMINAL':
+            waiting.pop(key(e), None)
         if e['kind'] != 'TOOL' or key(e) not in waiting:
             check('root_io_before' not in e and 'root_io_after' not in e, 'unexpected root I/O readback')
             continue
@@ -345,7 +405,7 @@ def _first_fork_tools(events, vms, required):
     return result
 
 
-def _breakdown(r, meta, require_io):
+def _breakdown(r, meta, require_io, *, allow_early_stop=False):
     starts = [x for x in r['lifecycle'] if x['operation'] == 'start']
     forks = [x for x in r['lifecycle'] if x['operation'] == 'fork']
     phases = [x['start_phases_ns'] for x in starts]
@@ -371,21 +431,19 @@ def _breakdown(r, meta, require_io):
         start_request_sum_s=_seconds(starts, 'start_request_ns'),
         start_prepare_sum_s=_seconds(starts, 'start_prepare_ns'),
         **{k + '_sum_s': _seconds(forks, k + '_ns') for k in ('restore_request', 'reconnect', 'executable_ready')},
-        **_first_fork_tools(r['events'], r['evidence']['vms'], require_io),
+        **_first_fork_tools(physical_events(r['events']), r['evidence']['vms'], require_io,
+                            allow_early_stop=allow_early_stop),
         create_sum_s=_seconds(snapshots, 'create_ns'), checkpoint_pauses_s=_seconds(snapshots, 'checkpoint_pause_ns'),
         guest_drops=len(drops), drop_status='PASS' if drops else 'N/A',
         sharing_evidence='未验证' if drops else '不适用',
         **{k + '_sum_s': _seconds(drops, k + '_ns') for k in ('rpc', 'sync', 'drop', 'gap')},
         **{k: sum(d[k] for d in drops) if drops else None for k in ('cached_reduction_kib', 'cached_residual_kib')},
         handoff_sum_s=_seconds(native, 'handoff_ns'), native_checkpoint_sum_s=_seconds(native, 'native_checkpoint_ns'),
-        **validate_dax(r['events'], r['backend'], fair=r.get('fair', False)))
+        **validate_dax(physical_events(r['events']), r['backend'], fair=r.get('fair', False)))
 
 
-def audit_run(directory, case, result, campaign, manifest):
-    """Return one row only after checking the frozen graph, independent receipts and monitor series."""
-    directory = Path(directory)
-    meta, events = campaign
-    r = result
+def _audit_request(directory, case, r, meta, manifest, *, expected_rollouts=PATHS):
+    """Check the frozen request, actual workload and terminal receipts for one run."""
     validate_receipt(case, r)
     check(case.get('fair', False) is manifest.get('fair', False) is r.get('fair', False), 'mixed protocol')
     if manifest.get('fair'):
@@ -404,11 +462,37 @@ def audit_run(directory, case, result, campaign, manifest):
           and r['workloads'] == [dict(workload['spec'], input_digest=meta['events_sha256'], trace_normalization=None)]
           and r['image'] == meta['image'] and r['input_digest'] == meta['events_sha256'], 'wrong workload')
     joined = dict(case | r, source_split=case['source'], cache_enabled=case['cache'])
-    check(r['status'] == 'PASS' and r['rollout_started'] and r['expected_rollouts'] == PATHS
+    check(r['status'] == 'PASS' and r['rollout_started'] and r['expected_rollouts'] == expected_rollouts
           and live_receipt(joined), 'invalid terminal outcomes or cleanup')
+    return joined
+
+
+def audit_run(directory, case, result, campaign, manifest):
+    """Return one row only after checking the frozen graph, independent receipts and monitor series."""
+    directory = Path(directory)
+    meta, events = campaign
+    r = result
+    joined = _audit_request(directory, case, r, meta, manifest)
     counts = coverage(joined, meta)
     cold, paths, build = _audit_image(directory, r, meta, manifest)
-    _audit_machine(r, paths, build, meta['resources'])
+    hf = meta.get('hf_input')
+    _audit_machine(r, paths, build, meta['resources'], hf=hf)
+    extra = {}
+    if hf:
+        check(case['hf_input'] == hf['input'] and case['expected_restores'] == counts['physical_restores']
+              and (counts['starts'], counts['checkpoints'], counts['forks']) == (1, 3, 3),
+              'wrong HF replay counts or input')
+        for event, row in zip(events, r['events'], strict=True):
+            action = event['payload'].get('hf_action')
+            if action:
+                validate_transfer(hf, action, row['hf_input'])
+                check(row['hf_input']['elapsed_ns'] <= row['guest_ns'] and row['strict_match'],
+                      'different HF input feedback or duration')
+            else:
+                check('hf_input' not in row, 'unexpected HF input measurement')
+            if row['kind'] == 'SNAPSHOT' and 'dax' in row:
+                check('base_installed_pages' in row['dax']['capture'], 'missing handoff counters')
+        extra = dict(input=hf['input'], parent=r['parent_policy'], physical_restores=r['physical_restores'])
     peak_sample = _audit_monitor(directory, r, cold['checked_ns'])
     _audit_graph(r, events)
     elapsed = r['elapsed_ns'] / 1e9
@@ -417,7 +501,7 @@ def audit_run(directory, case, result, campaign, manifest):
         **fields(case, 'batch scenario variant sequence round backend build_id config_id '
                        'host_cache_policy guest_cache_policy'),
         pair=case['round'], attempt=int(directory.name.removeprefix('attempt-')), status=r['status'], failure_reason='',
-        receipt=f"{case['scenario']}/{directory.name}/result.json",
+        receipt=('runs/' if hf else '') + f"{case['scenario']}/{directory.name}/result.json", **extra,
         campaign=meta['campaign_id'], events_sha256=r['events_sha256'], run_id=r['run_id'],
         image_digest=meta['image']['digest'], guest_kernel_sha256=r['guest_kernel_sha256'],
         prepared_cache_key=cold['cache_key'], image_files=len(cold['files']),

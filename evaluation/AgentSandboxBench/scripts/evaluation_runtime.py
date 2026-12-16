@@ -839,8 +839,12 @@ def merge_monitor(result, measurements):
     result.update(measurements)
 
 
-async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engine_factory=None):
+async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engine_factory=None,
+                   sampling_lock_fd=None):
     strict='host_cache_policy' in case
+    if sampling_lock_fd is not None and (strict or 'events_sha256' in case or
+                                         case['backend'] != 'agentenv-upstream' or engine_factory is None):
+        raise ValueError('a coordinated writer lock is only for live upstream sampling')
     if strict:
         if (case['host_cache_policy']!=ZERO_POLICY or engine_factory is None or
                 target.get('require_prepared') is not True or target.get('drop_host_caches',False) is not False or
@@ -885,7 +889,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
     loop=asyncio.get_running_loop();previous_term=signal.getsignal(signal.SIGTERM)
     loop.add_signal_handler(signal.SIGTERM,asyncio.current_task().cancel)
     try:
-        with writer_lock(),ksm_lease(profile) as saved_ksm:
+        lock = writer_lock() if sampling_lock_fd is None else writer_lock(inherited_fd=sampling_lock_fd)
+        with lock,ksm_lease(profile) as saved_ksm:
             write_json(output/'host-settings-before.json',dict(ksm=saved_ksm))
             prepare=ensure_prepared_image_caches(target,profile,kernel,members,output)
             prepared=await within_disk_reserve(prepare,watched,'image preparation')

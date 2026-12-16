@@ -143,6 +143,13 @@ def capture_summary(meta, events, measurement):
     if "sampling_a_settings" in meta:
         check(all(measurement.get(k) is meta["sampling_a_settings"][k] for k in A_DEFAULTS),
               "different capture A settings")
+        # Live sampling has no ablation variant. The actual upstream profile
+        # records whether both Direct I/O switches were requested.
+        settings = measurement.get("backend_profile", {})
+        if settings.get("fair"):
+            check(all(settings.get(k) is True for k in ("upper_direct_io", "lower_direct_io", "damon")),
+                  "inconsistent upstream sampling profile")
+            measurement = dict(measurement, fair=True)
         error = policy_error(measurement)
         if error:
             raise ValueError(error)

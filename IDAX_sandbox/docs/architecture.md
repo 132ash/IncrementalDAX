@@ -38,7 +38,11 @@ helper 不依赖可写根上的程序/日志/状态。连接断开或超时使�
 
 ## 显式 RAM ZERO
 
-balloon 报告只建立“曾经丢弃”的候选位图，不直接成为零覆盖。暂停和设备屏障后同时核对 KVM dirty、VMM 软件 dirty 与 `/proc/self/pagemap` 的 present/swapped 位。只有仍为匿名丢弃映射、无后续写入且最终既不 present 也不 swapped 的候选页才生成 ZERO。无法证明的页按普通数据导出，记录 `skipped_zero_pages`。
+交接在 [handoff_run](../../idaxfs/linux/idax/native_cache.c) 中移除旧 folio 并释放引用。页框随后可以被重用。只有 balloon 报告触发了成功的、按 4 KiB 对齐的匿名页丢弃，VMM 才记录候选位。私有文件映射必须先用匿名映射替换相应区间，避免重新读到父层的旧字节。
+
+[导出器](../src/firecracker/dirty_ranges.inc)在暂停和设备屏障后同时核对 KVM dirty、VMM 软件 dirty 与 `/proc/self/pagemap`。present、swapped 或无法读取页表的候选页一律保存正文。对其余候选页，无脏位时仍可直接写 ZERO。
+
+脏位覆盖整个采集代次，可能早于丢弃。带脏位时只对私有文件恢复区增加一个判据。该区间的候选位证明 `discard_range` 已通过 `MAP_FIXED` 将原映射替换为新的匿名私有映射。若此时页表项为空（只允许 VMA 的 soft-dirty 第 55 位），首次缺页只会读到零，可写 ZERO。判定过程不触页，原脏位保留以便重试。冷启动匿名区的脏页、被重用的驻留页以及证据不足的候选页仍保存正文并累计到 `skipped_zero_pages`。
 
 使用现有 OverlayBD `SegmentMapping.zeroed`：ZERO 覆盖父层旧值，HOLE 继承父层。RAM image offset 是各 GuestMemory region 的累计长度，而不是裸 GPA；aperture 不参与累计。恢复仍使用合并后的 memory ublk 和原 File backend，没有另造 RAM 格式。
 

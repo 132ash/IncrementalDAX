@@ -31,6 +31,14 @@ if [[ $stage == ablation || ( $stage == report && -z ${DAG_OUT:-} && -z ${DAG_BA
     fi
     shift
     target=${DAG_TARGET:-evaluation/.artifacts/systems-20261214/target.json}
+    if [[ $stage == prepare ]]; then
+        for arg in "$@"; do
+            if [[ $arg == --cases || $arg == --cases=* ]]; then
+                exec "${as_root[@]}" \
+                    -m evaluation.ablation.run "$stage" --target "$target" "$@"
+            fi
+        done
+    fi
     case $stage in
         prepare)
             exec "${as_root[@]}" -m evaluation.rollout.prepare_images --ablation --target "$target" \

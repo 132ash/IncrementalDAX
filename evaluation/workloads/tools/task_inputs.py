@@ -13,6 +13,17 @@ else:
 from evaluation.workloads.contracts import PUBLIC, resolve_uploads
 
 
+def stage_checks(task_id):
+    """Ordered public probes. They affect search policy, never the task or terminal oracle."""
+    profile = ROOT.parent / "branching/profiles/stage_checks.json"
+    table = read_json(profile).get(task_id, {})
+    if not isinstance(table, dict) or any(
+            not re.fullmatch("[a-z0-9-]+", name) or not isinstance(command, str)
+            or not command.strip() or "\x00" in command for name, command in table.items()):
+        raise ValueError("invalid public stage checks")
+    return [dict(id=name, command="(\n" + command + "\n)") for name, command in table.items()]
+
+
 def isolate_checkout(cwd, base):
     """Only for a fresh guest. Images can contain the solution in remote refs or reflogs."""
     if cwd != "/testbed" or not isinstance(base, str) or not re.fullmatch("[0-9a-f]{40}", base):
@@ -87,7 +98,8 @@ def gaps(task, *, cache=PUBLIC, strategy="cold-grpo"):
         reasons.append("OCI manifest")
     if strategy == "setup-prefix" and not e.get("setup_probe"):
         reasons.append("setup probe")
-    if strategy in ("beam-search", "mcts") and not e.get("stage_probe"):
+    if strategy in ("beam-search", "mcts") and not e.get("stage_probe") and not (
+            strategy == "beam-search" and stage_checks(task.name)):
         reasons.append("stage scorer")
     reasons.extend(e["requires"])
     for key in [u["cache_key"] for u in e["uploads"]] + rule.get("test_files", []):
@@ -161,7 +173,10 @@ def admit(task, strategy, cache=PUBLIC):
     command = verifier(task, rule, assets, cache, base=m.get("base_commit"))
     if rule.get("install"):
         command = rule["install"] + " || exit 126\n" + command
-    return dict(prompt=prompt, manifest=m, verify=dict(command="(cd " + shlex.quote(e["cwd"]) +
+    policy = {}
+    if strategy == "beam-search" and (checks := stage_checks(task.name)):
+        policy["stage_checks"] = checks
+    return dict(prompt=prompt, manifest=m, **policy, verify=dict(command="(cd " + shlex.quote(e["cwd"]) +
                 " || exit 126\n" + command + "\n)", timeout=rule["timeout"], version=rule["version"],
                 scope=rule["scope"]), uploads=resolve_uploads(e["uploads"], cache))
 

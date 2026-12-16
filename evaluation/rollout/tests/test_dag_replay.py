@@ -1,10 +1,14 @@
 """Exercise replay concurrency and inheritance without a model or VM backend."""
 import asyncio
+from copy import deepcopy
 from pathlib import Path
+
+import pytest
 
 from evaluation.rollout.events import Recorder, feedback, identity, load_campaign, observation
 from evaluation.rollout.offline_prefix import compile_campaign
-from evaluation.rollout.replay import Replay, timing_plan
+from evaluation.rollout.replay import Replay, physical_events, timing_plan
+from evaluation.rollout.replay.parent import audit_replacements
 
 
 SMOKE = Path(__file__).resolve().parents[2] / "workloads/campaigns/offline-smoke/campaign.json"
@@ -147,6 +151,73 @@ def test_serial_arrivals_replay_concurrently_with_nested_state_and_individual_wa
         e["payload"]["checkpoint_id"] for e in load_campaign(derived)[1] if e["kind"] == "SNAPSHOT"}
     assert len(tv["snapshot_lifetimes"]) == 3
     assert (tv["successful_rollouts"], tv["verified_rollouts"]) == (3, 4)
+
+
+@pytest.mark.parametrize("policy,restores", [("resume", 3), ("restore", 6)])
+def test_parent_policy_preserves_nested_paths_and_parallel_restores(tmp_path, policy, restores):
+    class Concurrent(BranchBackend):
+        def __init__(self):
+            super().__init__()
+            self.owners, self.gates = {}, {}
+
+        async def snapshot(self, sid):
+            snap = await super().snapshot(sid)
+            self.owners[snap] = sid
+            self.gates[snap] = asyncio.Barrier(2)
+            return snap
+
+        async def fork(self, snapshot):
+            if policy == "restore":
+                assert self.owners[snapshot] not in self.live
+                # A serial owner-first implementation cannot pass this gate.
+                await self.gates[snapshot].wait()
+            return await super().fork(snapshot)
+
+    campaign = load_campaign(oracle(tmp_path))
+    frozen = deepcopy(campaign)
+    backend = Concurrent()
+    engine = Replay(backend, campaign, wait="zero", parent_policy=policy)
+
+    async def run():
+        return await asyncio.wait_for(engine.run({}), 2)
+
+    result = asyncio.run(run())
+    assert not backend.live and not backend.cuts
+    assert result["status"] == "PASS" and result["parent_policy"] == policy
+    assert campaign == frozen and len(result["events"]) == len(frozen[1])
+    assert result["physical_restores"] == restores
+    assert result["returned_tools"] == 11
+    assert result["completed_rollouts"] == result["verified_rollouts"] == len(result["logical_lifetimes"]) == 4
+    assert len(result["vm_lifetimes"]) == 1 + restores
+    audit_replacements(result, campaign[0]["strategy"])
+    expanded = physical_events(result["events"])
+    assert sum(e["kind"] == "START" for e in expanded) == 1
+    assert sum(e["kind"] == "SNAPSHOT" for e in expanded) == 3
+    assert sum(e["kind"] == "FORK" for e in expanded) == restores
+    assert sum(e["kind"] == "RETIRE" for e in expanded) == 1 + restores
+    assert len({e["sandbox_id"] for e in result["vm_lifetimes"]}) == 1 + restores
+    if policy == "restore":
+        cut = next(e for e in expanded if e["kind"] == "SNAPSHOT")
+        new = cut["parent_restore"]
+        new["sandbox_id"] = cut["sandbox_id"]
+        with pytest.raises(ValueError, match="wrong parent VM"):
+            audit_replacements(result, campaign[0]["strategy"])
+
+
+def test_parent_reconnect_failure_is_reported_and_cleaned_up(tmp_path):
+    class Broken(BranchBackend):
+        async def fork(self, snapshot):
+            if snapshot == "AB":
+                raise RuntimeError("lost saved shell")
+            return await super().fork(snapshot)
+
+    backend = Broken()
+    engine = Replay(backend, load_campaign(oracle(tmp_path)), wait="zero", parent_policy="restore")
+    row = asyncio.run(engine.run({}))
+    assert row["status"] == "FAIL" and row["infra_status"] == "error"
+    cut = next(e for e in row["events"] if e["kind"] == "SNAPSHOT")
+    assert cut["parent_restore"]["reason"] == "lost saved shell"
+    assert not backend.live and not backend.cuts
 
 
 def test_bpo_waits_for_trunk_and_restores_three_siblings_together(tmp_path):

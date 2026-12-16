@@ -167,3 +167,89 @@ def test_three_simultaneous_read_proxies_count_once_and_half_open_endpoints():
                _Window('b', 'v1', 'verify', 'e5', 9, 11)]
     assert _overlap(windows) == dict(hf_same_version_overlap_ns=9, hf_different_version_overlap_ns=0,
                                      hf_tool_overlap_ns=6, hf_verify_overlap_ns=2, hf_peak_proxy_branches=3)
+
+
+def test_hf_acquisitions_keep_two_versions_even_with_equal_guest_inode():
+    from evaluation.ablation.analysis.hf_next import _cut_inputs
+    from evaluation.ablation.analysis.fork_timing import _hf_access
+
+    def acquire(branch, number):
+        item = tool(branch, number, 2, 'python3 -I -')
+        item['payload']['hf_action'] = 'acquire'
+        return item
+
+    paths = {branch: [tool('a', 1, 1, 'ls'), acquire(branch, i)] for i, branch in enumerate('ab', 2)}
+    paths.update(c=paths['a'][:], d=paths['b'][:])
+    observed = {f'e{i}': dict(observed=dict(exit_code=0)) for i in (2, 3)}
+    receipt = dict(source=None, copy=dict(inode=2718, mode=0o100444), bytes=1000, elapsed_ns=2)
+    records = dict(e1=dict(source=None, copy=None), e2=receipt, e3=receipt)
+    before = dict(parent='a', cut_turn=1, children='b', before_task_write=True,
+                  task_write_marker='copy_weights', first_task_write_events='e2|e3')
+    assert _hf_access(before, paths, [], observed)['hf_version_groups'] == 'e2=a+c|e3=b+d'
+    assert _cut_inputs(before, records)[0] == {}
+    for owner, child, version in [('a', 'c', 'e2'), ('b', 'd', 'e3')]:
+        cut = dict(before, parent=owner, children=child, cut_turn=2, before_task_write=False,
+                   first_task_write_events=f'{version}|{version}')
+        assert _hf_access(cut, paths, [], observed)['hf_version_groups'] == f'{version}={owner}+{child}'
+        files, record = _cut_inputs(cut, records)
+        assert files == dict(copy=receipt['copy'])
+        assert record['weight_version'] == version and record['source_inode'] is None
+
+
+@pytest.mark.parametrize('policy', ['restore', 'resume'])
+def test_hf_timing_lists_only_restored_vms_and_charges_old_parent_exit(policy):
+    from evaluation.ablation.analysis.hf_next import _timing
+
+    cut = dict(parent='a', cut_turn=1, children='b', snapshot_event='save', fork_events='child')
+    paths = dict(a=[None, tool('a', 1, 2, 'ls')], b=[None, tool('b', 2, 2, 'ls')])
+    snapshot = dict(snapshot_id='snapshot', sandbox_id='old', start_ns=1, end_ns=100)
+    observed = dict(save=snapshot)
+    lifecycle = {}
+    for i, (owner, event_id) in enumerate([('a', 'parent'), ('b', 'child')], 1):
+        io = dict(diskseq=i, read_sectors=0, write_sectors=1)
+        observed[f'e{i}'] = dict(event_id=f'e{i}', branch_id=owner, kind='TOOL', start_ns=110+i, end_ns=120+i,
+                                 elapsed_ns=10, root_io_before=io, root_io_after=io)
+        if owner == 'a' and policy == 'resume':
+            continue
+        fork = dict(event_id=event_id, branch_id=owner, kind='FORK', snapshot_id='snapshot',
+                    parent_branch_id='a', parent_turn_id=1, vm_queue_ns=i, start_ns=100, end_ns=110,
+                    sandbox_id=f'vm{i}', ram_backing=dict(diskseq=8))
+        lifecycle[f'vm{i}'] = dict(snapshot_id='snapshot', restore_request_ns=4, reconnect_ns=i)
+        observed[event_id] = fork
+        if owner == 'a':
+            snapshot.update(parent_retire=dict(sandbox_id='old', elapsed_ns=7, end_ns=100), parent_restore=fork)
+    result = _timing(cut, paths, observed, lifecycle, policy)
+    assert result['physical_restores'] == (2 if policy == 'restore' else 1)
+    assert result['restore_to_first_tool_ns'] == ('21|22' if policy == 'restore' else '22')
+    assert result['reconnect_ns'] == ('1|2' if policy == 'restore' else '2')
+    assert result['parent_exit_ns'] == (7 if policy == 'restore' else None)
+    assert result['parent_vm'] == ('vm1' if policy == 'restore' else 'old')
+    assert result['save_to_all_first_tools_ns'] == 121
+    observed['child']['snapshot_id'] = 'different'
+    with pytest.raises(ValueError, match='checkpoint'):
+        _timing(cut, paths, observed, lifecycle, policy)
+
+
+def test_handoff_installs_count_new_capture_only_and_keep_missing_split_unknown():
+    from evaluation.ablation.analysis.hf_next import _handoff
+    from evaluation.ablation.analysis.fork_timing import _storage
+    from evaluation.rollout.replay import physical_events
+
+    base = dict(identity=[1, 10], live_bytes=500)
+    delta = dict(identity=[1, 11], live_bytes=300)
+    first = dict(installed_pages=20, base_installed_pages=8, incremental_installed_pages=12,
+                 handoff_ns=70, compaction=None, guest_root=dict(base_identity=base['identity']),
+                 sources=[base, delta])
+    parent = dict(event_id='restore', kind='FORK', sandbox_id='new', dax=dict(capture=first))
+    second = dict(first, installed_pages=0, base_installed_pages=0, incremental_installed_pages=0)
+    events = [dict(kind='SNAPSHOT', event_id='cut1', sandbox_id='old', parent_restore=parent,
+                   dax=dict(capture=first)),
+              dict(kind='SNAPSHOT', event_id='cut2', sandbox_id='new', dax=dict(capture=second))]
+    results = _storage(physical_events(events), True)
+    assert results['cut2']['new_sources'] == 0 and results['cut1']['new_source_live_bytes'] == 300
+    assert sum(_handoff(events[0]).values()) == 20
+    assert _handoff(dict(dax=dict(capture=dict(installed_pages=9)))) == {
+        'base_installed_pages': None, 'incremental_installed_pages': None}
+    first['installed_pages'] = 19
+    with pytest.raises(ValueError, match='totals'):
+        _handoff(events[0])
