@@ -1,6 +1,8 @@
 # 沙箱改进记录
 
-当前工作流见[准备与回放](../../evaluation/README.md)、[如何采样](../../evaluation/workloads/README.md#如何采样)和[实际结果](../../docs/evaluation/results/FAIR-RESULTS.md)。统一的 [run.sh](../../evaluation/run.sh) 调用任务库与回放模块。每个任务串行独立采 4 条 GRPO 轨迹，离线编译嵌套 TVCache，另采一组 BPO。回放并发由图决定。
+下一阶段见[长时间、多分支探索的文件共享与优化计划](performance/README.md)。从 [b16 六图回放](../../evaluation/branching/results/b16/README.md)出发，先拆分增量映射与主动交接，再扩展搜索规模。
+
+历史评测流程见[准备与回放](../../evaluation/README.md)、[如何采样](../../evaluation/workloads/README.md#如何采样)和[实际结果](../../docs/evaluation/results/FAIR-RESULTS.md)。统一的 [run.sh](../../evaluation/run.sh) 调用任务库与回放模块。每个任务串行独立采 4 条 GRPO 轨迹，离线编译嵌套 TVCache，另采一组 BPO。回放并发由图决定。
 
 ## 保留到主实现的改动
 
