@@ -13,19 +13,38 @@ from .run import BACKGROUND, CAPS, LABELS, PATHS, controls, fragment
 from evaluation.workloads.runner.events import canonical, check
 
 
-def lockfile(root, final):
-    build = manifest.load_manifest(BUILD / "integrated/build-manifest.json", "integrated", verify=True)
-    upstream = manifest.load_manifest(ROOT / "build/fair/upstream/build-manifest.json", "upstream", verify=True)
-    # The installed build was recorded before setup moved. Only these unchanged
-    # files may change location. Always require the digest in the manifest.
+# Only this measured install predates regeneration of the private-file exporter.
+# Pin the two exact original Git blobs, never substitute a newer build recipe.
+MEASURED_BUILD = "6be21be02761d51647922d98189edeb54bbcd128daf6fc9b3e8ff2c68e40951e"
+MEASURED_RECIPES = {
+    "next_build.py": "672d25c7c69e47b246f7fac02ea6110cd0c1422c",
+    "next_memory.patch": "8051dd1229b8d6f5111014af823bc398b39a0fbd",
+}
+
+
+def build_sources(build):
     sources = {}
     for name, digest in build["optimization_inputs"].items():
         path = Path(name)
-        if (path.parent == Path("evaluation/optimization/opt19/scripts") and
-                path.name in ("build.py", "next_build.py", "next_discard.rs", "next_memory.patch")):
-            path = Path("evaluation/setup") / path.name
+        if (build["build_id"] == MEASURED_BUILD and
+                path.parent == Path("evaluation/optimization/opt19/scripts")):
+            if path.name in MEASURED_RECIPES:
+                blob = MEASURED_RECIPES[path.name]
+                original = subprocess.check_output(["git", "cat-file", "blob", blob], cwd=ROOT.parent)
+                check(sha256(original).hexdigest() == digest, "invalid archived recipe " + name)
+                sources[f"git:{blob}:{name}"] = digest
+                continue
+            if path.name in ("build.py", "next_discard.rs"):
+                path = Path("evaluation/setup") / path.name
         check(sha256((ROOT.parent / path).read_bytes()).hexdigest() == digest, "stale build " + name)
         sources[str(path)] = digest
+    return sources
+
+
+def lockfile(root, final):
+    build = manifest.load_manifest(BUILD / "integrated/build-manifest.json", "integrated", verify=True)
+    upstream = manifest.load_manifest(ROOT / "build/fair/upstream/build-manifest.json", "upstream", verify=True)
+    sources = build_sources(build)
     evaluation = Path(__file__).resolve().parents[1]
     for relative in (
         "checkpoint/run.py", "checkpoint/suite.py", "checkpoint/io_probe.py",

@@ -67,8 +67,9 @@ def generate(work, env):
     subprocess.run([sys.executable, '-B', work / 'scripts/apply-firecracker.py'], cwd=work, env=env, check=True)
     changed = set(git(tree, 'diff', '--name-only', 'refs/idax/release', '--').splitlines())
     hooks = {str(p.relative_to(BASE / LAST)) for p in (BASE / LAST).rglob('*') if p.is_file()}
+    # A fresh integrated install can already have the current ZERO exporter.
     if (changed != hooks or git(tree, 'ls-files', '--others') != DEVICE
-            or {p for p in hooks | {DEVICE} if file_sha256(tree / p) != file_sha256(TREE / p)} != {MEMORY}):
+            or any(file_sha256(tree / p) != file_sha256(TREE / p) for p in (hooks | {DEVICE}) - {MEMORY})):
         raise ValueError('expected a change confined to the Firecracker RAM exporter')
     return tree, build / PATCH
 
@@ -79,9 +80,9 @@ def check_inputs(inputs):
             raise ValueError('changed build input ' + name)
 
 
-def check_artifacts(parent, records):
+def check_artifacts(parent, records, *, exporter_changed):
     changed = {key for key, old in parent['artifacts'].items() if old['sha256'] != records[key]['sha256']}
-    if changed != {'firecracker'}:
+    if changed - {'firecracker'} or (exporter_changed and not changed):
         raise ValueError(f'expected only the Firecracker binary to change, got {sorted(changed)}')
 
 
@@ -101,13 +102,14 @@ def build(output):
         cache = work / 'firecracker-target'
         env = environment(cache, parent)
         tree, patch = generate(work, env)
+        exporter_changed = file_sha256(tree / MEMORY) != file_sha256(TREE / MEMORY)
         data = dict(parent, parent_build_id=parent['build_id'], firecracker_release_tree=RELEASE_TREE,
                     build_command=BUILD, test_commands=TESTS,
                     inputs=inputs | {str((output / PATCH).relative_to(REPO)): file_sha256(patch)})
         if output.exists():
             previous = manifest.load_manifest(output / 'build-manifest.json', 'integrated', verify=True)
             check_inputs(previous['inputs'])
-            check_artifacts(parent, previous['artifacts'])
+            check_artifacts(parent, previous['artifacts'], exporter_changed=exporter_changed)
             if any(previous.get(k) != v for k, v in data.items() if k not in ('artifacts', 'elf_ids', 'build_id')):
                 raise ValueError('existing hf-zero build has different inputs')
             return previous['build_id']
@@ -130,7 +132,7 @@ def build(output):
         (stage / PATCH).parent.mkdir()
         shutil.copy2(patch, stage / PATCH)
         data['artifacts'] = manifest.artifacts(stage, 'integrated')
-        check_artifacts(parent, data['artifacts'])
+        check_artifacts(parent, data['artifacts'], exporter_changed=exporter_changed)
         data['elf_ids'] = manifest.elf_ids(stage, data['artifacts'])
         data['build_id'] = manifest.build_identity(data)
         (stage / 'build-manifest.json').write_text(json.dumps(data, indent=2) + '\n')

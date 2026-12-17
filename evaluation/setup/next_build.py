@@ -8,11 +8,10 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from . import build
+from . import build, build_hf_zero
 from .build import HERE, ROOT, manifest
 
 BUILD = ROOT / "build/opt19-next"
-VMM = BUILD / "vendor/firecracker"
 GUEST = BUILD / "kernel"
 BASE = ROOT / "build/opt19/integrated"
 TARGET = "x86_64-unknown-linux-musl"
@@ -37,36 +36,44 @@ def probes():
 
 
 def vmm_inputs():
-    files = [HERE / "next_discard.rs", HERE / "next_memory.patch",
+    files = [Path(__file__).resolve(), HERE / "next_discard.rs", HERE / "next_memory.patch",
+             HERE / "build_hf_zero.py", *(ROOT / name for name in build_hf_zero.FILES),
+             *(p for p in (ROOT / "src/firecracker").rglob("*") if p.is_file()),
+             build_hf_zero.BASE / build_hf_zero.PATCH,
              ROOT / "vendor/firecracker" / SECCOMP,
              *(ROOT / "vendor/firecracker/src/vmm/src" / p for p in RUST_FILES)]
     return {str(p.relative_to(ROOT.parent)): sha256(p.read_bytes()).hexdigest() for p in files}
 
 
+def prepare_vmm(work, env):
+    # The on-disk vendor tree can predate the private-file ZERO fix. Regenerate
+    # the integrated hooks first, without ever editing the installed baseline.
+    tree, _ = build_hf_zero.generate(work, env)
+    shutil.copy2(HERE / "next_discard.rs", tree / "src/vmm/src/devices")
+    subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", HERE / "next_memory.patch"],
+                   cwd=tree, check=True)
+    return tree
+
+
 def cargo(*args):
     env = dict(os.environ, CARGO_TARGET_DIR=str(BUILD / "firecracker-target"),
                CFLAGS_x86_64_unknown_linux_musl="-I" + str(ROOT / "build/integrated/musl-include"))
-    subprocess.run(["cargo", *args], cwd=VMM, env=env, check=True)
+    with TemporaryDirectory(dir=BUILD) as tmp:
+        tree = prepare_vmm(Path(tmp), env)
+        subprocess.run(["cargo", *args], cwd=tree, env=env, check=True)
 
 
 def firecracker():
-    original = ROOT / "vendor/firecracker"
-    if not VMM.exists():
-        shutil.copytree(original, VMM, symlinks=True, ignore=shutil.ignore_patterns(".git"))
-    shutil.copy2(original / SECCOMP, VMM / SECCOMP)
-    src = VMM / "src/vmm/src"
-    for name in RUST_FILES:
-        shutil.copy2(original / "src/vmm/src" / name, src / name)
-    shutil.copy2(HERE / "next_discard.rs", src / "devices")
-    subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", HERE / "next_memory.patch"],
-                   cwd=VMM, check=True)
+    inputs = vmm_inputs()
     cargo("build", "--offline", "--release", "--locked", "--target", TARGET, "-p", "firecracker")
-    (BUILD / "vmm-inputs.json").write_text(json.dumps(vmm_inputs(), sort_keys=True))
+    if inputs != vmm_inputs():
+        raise ValueError("VMM inputs changed during build")
+    (BUILD / "vmm-inputs.json").write_text(json.dumps(inputs, sort_keys=True))
 
 
 def check_vmm():
     cargo("test", "--offline", "--locked", "--target", TARGET, "-p", "vmm",
-          "--lib", "--", "held_", "test_discarded")
+          "--lib", "--", "held_", "test_discarded", "test_dirty_memory_ranges")
 
 
 def install():
@@ -83,8 +90,7 @@ def install():
         records = manifest.artifacts(stage, "integrated")
         info = dict(parent, parent_build_id=parent["build_id"], artifacts=records,
                     elf_ids=manifest.elf_ids(stage, records),
-                    optimization_inputs={**build.inputs(), **vmm_inputs(),
-                       str(Path(__file__).resolve().relative_to(ROOT.parent)): sha256(Path(__file__).read_bytes()).hexdigest()})
+                    optimization_inputs={**build.inputs(), **vmm_inputs()})
         info["build_id"] = manifest.build_identity(info)
         (stage / "build-manifest.json").write_text(json.dumps(info, indent=2) + "\n")
         stage.rename(BUILD / "integrated")

@@ -36,9 +36,9 @@
  pub struct GuestMemorySlot<'a> {
      discarded: &'a Mutex<BitVec>,
 +    held_discard: &'a Mutex<BitVec>,
+     private_file: bool,
      region_page_offset: usize,
      /// KVM memory slot number
-     pub(crate) slot: u32,
 @@ -191,6 +193,7 @@
          }
          let base = self.slice.ptr_guard().as_ptr() as u64;
@@ -47,23 +47,19 @@
          // Reading pagemap does not populate the PTE (unlike reading memory).
          // In particular, !mincore is insufficient: a swapped private page may
          // contain nonzero data. Any pagemap error disables the zero shortcut.
-@@ -203,7 +206,14 @@
-             let dirty = kvm_bitmap[page / 64] & (1 << (page % 64)) != 0
-                 || self.slice.bitmap().dirty_at(offset);
-             let pte = u64::from_ne_bytes(ptes[page * 8..page * 8 + 8].try_into().unwrap());
--            let zeroed = candidate && !dirty && have_ptes && pte & (3u64 << 62) == 0;
-+            // Dirty bits may predate a successful held-page discard.
-+            // Only a private anonymous slot (or a private file slot replaced
-+            // with fresh anonymous memory) can receive this marker. Require
-+            // a truly empty PTE after pause, allowing only VMA soft-dirty.
-+            // Reuse, swapping and pagemap failures keep the normal payload.
-+            let empty = candidate && held[self.region_page_offset + page]
-+                && pte & !(1u64 << 55) == 0;
-+            let zeroed = candidate && have_ptes && pte & (3u64 << 62) == 0 && (!dirty || empty);
+@@ -209,7 +212,10 @@
+             // after MAP_FIXED replaced the file with fresh anonymous memory.
+             // An empty PTE there faults to zero, never to the parent. Allow
+             // only the VMA soft-dirty bit and leave both dirty logs intact.
+-            let replaced_empty = self.private_file && pte & !(1u64 << 55) == 0;
++            // A completed held discard also proves replacement for private
++            // anonymous DRAM. An ordinary anonymous discard has no such proof.
++            let held_page = candidate && held[self.region_page_offset + page];
++            let replaced_empty = (self.private_file || held_page) && pte & !(1u64 << 55) == 0;
+             let zeroed = candidate && absent && (!dirty || replaced_empty);
              if candidate && !zeroed { *skipped_zero_pages += 1; }
              if !candidate && !dirty { continue; } // HOLE: inherit the parent.
-             let hva = base + offset as u64;
-@@ -324,11 +334,23 @@
+@@ -331,11 +337,23 @@
  }
  
  impl GuestRegionMmapExt {
@@ -87,7 +83,7 @@
              inner: region,
              region_type: GuestRegionType::Dram,
              slot_from: slot,
-@@ -347,6 +369,7 @@
+@@ -354,6 +372,7 @@
  
          GuestRegionMmapExt {
              discarded: Mutex::new(BitVec::repeat(false, region.len() as usize / 4096)),
@@ -95,7 +91,7 @@
              inner: region,
              region_type: GuestRegionType::Hotpluggable,
              slot_from,
-@@ -367,6 +390,7 @@
+@@ -374,6 +393,7 @@
  
          Ok(GuestRegionMmapExt {
              discarded: Mutex::new(BitVec::repeat(false, region.len() as usize / 4096)),
@@ -103,15 +99,15 @@
              inner: region,
              slot_size,
              region_type: state.region_type,
-@@ -386,6 +410,7 @@
+@@ -393,6 +413,7 @@
  
          GuestMemorySlot {
              discarded: &self.discarded,
 +            held_discard: &self.held_discard,
+             private_file: self.inner.file_offset().is_some() && self.inner.flags() & libc::MAP_PRIVATE != 0,
              region_page_offset: offset as usize / 4096,
              slot,
-             guest_addr: self.start_addr().unchecked_add(offset),
-@@ -1522,6 +1547,30 @@
+@@ -1587,6 +1608,30 @@
      }
  
      #[test]

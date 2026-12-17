@@ -36,6 +36,17 @@ source IDAX_sandbox/scripts/env.sh
 | 服务、工具盘、登记和映射复用 | `evaluation.setup.build_service`、`evaluation.setup.build kernel install` |
 | 定向回收实验内核、VMM、诊断探针和安装 | `evaluation.setup.next_build` |
 
-使用 `/usr/bin/python3 -Bu -m 模块名` 运行。已安装版本的四个旧构建路径只允许映射到同名且摘要完全一致的源文件，见[锁定逻辑](../checkpoint/suite.py)。整理后新批次的脚本摘要和路径会变化，禁止续写整理前的锁定批次。
+使用 `/usr/bin/python3 -Bu -m 模块名` 运行。构建和计量的输入发生变化时开新批次，禁止续写旧锁。
 
-**已知限制**见[验收记录](../../improvements/handoff/results/ACCEPTANCE.md)。在本机锁定的 Firecracker 源树上可以应用 [VMM 补丁](next_memory.patch)。重新生成 `memory.rs` 时存在 `private_file` 与定向丢弃补丁冲突。新环境要先核对兼容性和重测 ZERO 安全性。这里没有宣称已通过从空目录完整重建。
+## VMM 与历史构建
+
+[实验构建](next_build.py)在临时目录校验锁定的 Firecracker，重新生成集成钩子，再以 `--fuzz=0` 应用[定向丢弃补丁](next_memory.patch)。这样可以同时处理 private file 的匿名替换和 T 确认的旧页。单独检查可用以下命令。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -Bu -m evaluation.setup.next_build check_vmm
+~~~
+
+[构建锁](../checkpoint/suite.py)只对已验收的 `6be21be02761…` 接受历史路径。`build.py` 和 `next_discard.rs` 取当前同名文件，旧 `next_build.py`、`next_memory.patch` 按 Git 对象 ID 取提交 `4285065a` 中的精确原文。四份内容均须匹配安装清单的 SHA-256。校验这个历史版本需要包含原文件的 Git 历史。可用 `git show 4285065a:evaluation/setup/next_memory.patch` 查阅原补丁。新构建全部核对当前文件，另记录生成器、钩子和基础补丁的摘要。
+
+已在隔离副本验证补丁和定向单测。尚未从空目录重建完整安装，未用新 VMM 重测应用成本。现有[实测结果](../../improvements/handoff/results/ACCEPTANCE.md)仍对应旧安装。
