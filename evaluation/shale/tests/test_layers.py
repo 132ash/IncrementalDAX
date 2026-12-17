@@ -3,13 +3,9 @@ from pathlib import Path
 from struct import pack, pack_into
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
-from evaluation.rollout.backends import IDAX
 from evaluation.shale.src.image import mappings
 from evaluation.shale.src.index import PAGE, seal
-from evaluation.shale.tests.report import pairs, METRICS
-from evaluation.shale.tests.run import release_idax
 
 
 class Overlay(unittest.TestCase):
@@ -53,36 +49,3 @@ class Overlay(unittest.TestCase):
         for bad in (record * 2, pack('<QQ', 1 << 50, 8), pack('<QQ', 8 << 50, 8 | 1 << 55)):
             with self.assertRaises(ValueError):
                 list(mappings(header + bad, PAGE * 2, PAGE * 2))
-
-    def test_pair_requires_three_aligned_runs(self):
-        a = dict(scenario='pdf-bpo', events_sha256='ab', selection_sha256='cd', verified=4, tools=90,
-                 saves=1, restores=4, shared_feedback_sha256='ef', rewards='{}', verifiers='{}',
-                 **dict.fromkeys(METRICS, 5))
-        group = {'idax':dict(a, peak_gib=6), 'shale-seal':a}
-        self.assertEqual(list(pairs(group)), [])
-        group['shale-blk'] = dict(a)
-        self.assertEqual([r['peak_gib_saved'] for r in pairs(group)], [-1,-1])
-        group['shale-blk']['selection_sha256'] = 'ff'
-        with self.assertRaises(ValueError):
-            list(pairs(group))
-
-    def test_runtime_cleanup_requires_stopped_owned_path(self):
-        root = self.d / 'idax-shale-probe/runtime'
-        owned = root / IDAX / ('a' * 16)
-        owned.mkdir(parents=True)
-        target = dict(runtime_root=str(root))
-        result = dict(status='PASS', runtime=str(owned), run_id='test', service_cleanup=dict(verified=False))
-        with self.assertRaises(ValueError):
-            release_idax(result, target, self.d)
-        result['service_cleanup']['verified'] = True
-        with self.assertRaises(ValueError):
-            release_idax(dict(result, runtime=str(self.d)), target, self.d)
-        self.assertTrue(owned.exists())
-        with patch('evaluation.shale.tests.run.idax_cuts', return_value=[]):
-            release_idax(result, target, self.d)
-        self.assertFalse(owned.exists())
-        self.assertTrue((self.d / 'idax-cuts.json').is_file())
-
-
-if __name__ == '__main__':
-    unittest.main()

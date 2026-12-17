@@ -1,0 +1,135 @@
+diff --git a/fs/ext4/page-io.c b/fs/ext4/page-io.c
+--- a/fs/ext4/page-io.c
++++ b/fs/ext4/page-io.c
+@@ -20,6 +20,7 @@
+ #include <linux/namei.h>
+ #include <linux/uio.h>
+ #include <linux/bio.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/workqueue.h>
+ #include <linux/kernel.h>
+ #include <linux/slab.h>
+@@ -141,6 +142,8 @@
+ 		spin_unlock_irqrestore(&head->b_uptodate_lock, flags);
+ 		if (!under_io) {
+ 			fscrypt_free_bounce_page(&io_folio->page);
++			if (!fi.offset && fi.length == PAGE_SIZE && !folio_order(folio))
++				idax_handoff_complete(folio, !bio->bi_status);
+ 			folio_end_writeback(folio);
+ 		}
+ 	}
+@@ -450,6 +453,12 @@
+ 	}
+ 	if (!bio_add_folio(io->io_bio, io_folio, bh->b_size, bh_offset(bh)))
+ 		goto submit_and_retry;
++	/* The complete page has joined the final bio, still under the
++	 * folio lock. No later write can be attributed to this submit. */
++	if (!folio_order(folio) && bh->b_size == PAGE_SIZE &&
++	    io_folio == folio && !IS_ENCRYPTED(inode) &&
++	    !(io->io_end->flag & EXT4_IO_END_UNWRITTEN))
++		idax_handoff_submit(folio, bh->b_blocknr);
+ 	wbc_account_cgroup_owner(io->io_wbc, folio, bh->b_size);
+ 	io->io_next_block++;
+ }
+diff --git a/fs/ext4/inode.c b/fs/ext4/inode.c
+--- a/fs/ext4/inode.c
++++ b/fs/ext4/inode.c
+@@ -1239,6 +1239,7 @@
+ 		if (!buffer_uptodate(bh) && !buffer_delay(bh) &&
+ 		    !buffer_unwritten(bh) &&
+ 		    (block_start < from || block_end > to)) {
++			idax_handoff_old_read(folio, blocksize);
+ 			ext4_read_bh_lock(bh, 0, false);
+ 			wait[nr_wait++] = bh;
+ 		}
+@@ -6730,6 +6731,7 @@
+ 	err = idax_catalog_dirty(inode, (loff_t)vmf->pgoff << PAGE_SHIFT,
+ 		((loff_t)vmf->pgoff + 1) << PAGE_SHIFT);
+ 	if (err) goto out_ret;
++	idax_handoff_mkwrite(inode, vmf->pgoff);
+ 	err = ext4_convert_inline_data(inode);
+ 	if (err)
+ 		goto out_ret;
+diff --git a/fs/ext4/move_extent.c b/fs/ext4/move_extent.c
+--- a/fs/ext4/move_extent.c
++++ b/fs/ext4/move_extent.c
+@@ -11,6 +11,7 @@
+ #include <linux/sched/mm.h>
+ #include "ext4_jbd2.h"
+ #include "ext4.h"
++#include <linux/idax_native_cache.h>
+ #include "ext4_extents.h"
+ 
+ #include <trace/events/ext4.h>
+@@ -594,6 +595,12 @@
+ 	inode_dio_wait(orig_inode);
+ 	inode_dio_wait(donor_inode);
+ 
++	ret = idax_handoff_layout(orig_inode);
++	if (!ret)
++		ret = idax_handoff_layout(donor_inode);
++	if (ret)
++		goto out;
++
+ 	/* Check and adjust the specified move_extent range. */
+ 	ret = mext_check_adjust_range(orig_inode, donor_inode, orig_blk,
+ 				      donor_blk, &len);
+diff --git a/fs/ext4/ioctl.c b/fs/ext4/ioctl.c
+--- a/fs/ext4/ioctl.c
++++ b/fs/ext4/ioctl.c
+@@ -23,6 +23,7 @@
+ #include <linux/uuid.h>
+ #include "ext4_jbd2.h"
+ #include "ext4.h"
++#include <linux/idax_native_cache.h>
+ #include <linux/fsmap.h>
+ #include "fsmap.h"
+ #include <trace/events/ext4.h>
+@@ -408,6 +409,9 @@
+ 		goto journal_err_out;
+ 	}
+ 
++	err = idax_handoff_layout(inode);
++	if (err)
++		goto journal_err_out;
+ 	filemap_invalidate_lock(inode->i_mapping);
+ 	err = filemap_write_and_wait(inode->i_mapping);
+ 	if (err)
+diff --git a/fs/ext4/super.c b/fs/ext4/super.c
+--- a/fs/ext4/super.c
++++ b/fs/ext4/super.c
+@@ -6494,6 +6494,7 @@
+  */
+ static int ext4_unfreeze(struct super_block *sb)
+ {
++	idax_handoff_thaw(sb);
+ 	if (ext4_emergency_state(sb))
+ 		return 0;
+ 
+@@ -7533,6 +7534,7 @@
+ 	if (err)
+ 		goto out;
+ 
++	idax_handoff_register();
+ 	return 0;
+ out:
+ 	unregister_as_ext2();
+diff --git a/fs/super.c b/fs/super.c
+--- a/fs/super.c
++++ b/fs/super.c
+@@ -25,6 +25,7 @@
+ #include <linux/export.h>
+ #include <linux/slab.h>
+ #include <linux/blkdev.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/mount.h>
+ #include <linux/security.h>
+ #include <linux/writeback.h>		/* for the emergency remount stuff */
+@@ -2116,6 +2117,7 @@
+ 	sb->s_writers.frozen = SB_FREEZE_PAGEFAULT;
+ 	sb_wait_write(sb, SB_FREEZE_PAGEFAULT);
+ 
++	idax_handoff_presync(sb);
+ 	/* All writers are done so after syncing there won't be dirty data */
+ 	ret = 0;
+ 	if (memory) {

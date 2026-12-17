@@ -70,7 +70,7 @@ exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
     package=ROOT/'build/lab-package'
     (package/'lib').mkdir(parents=True,exist_ok=True)
     (package/'bin').mkdir(exist_ok=True)
-    shutil.copy2(REPO/'evaluation/rollout/backends.py', package/'backends.py')
+    shutil.copy2(REPO/'evaluation/workloads/runner/backends.py', package/'backends.py')
     binaries=[ROOT/'build/integrated/cargo/release'/name for name in ('server','aenv','uvm-ublk-daemon','idax-native')]
     binaries.append(Path('/usr/sbin/xtables-legacy-multi'))
     for name in ('curl','jq','sudo','umoci','zstd'):

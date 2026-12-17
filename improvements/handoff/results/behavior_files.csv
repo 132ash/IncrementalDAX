@@ -1,0 +1,13 @@
+graph,branch,origin,freed,live_pages,merged_full,single_full,tail_pages,d_upper_pages,live_bytes,files,writes,bytes,runs
+django-patr,g0r2,new,False,1541,1208,1208,333,0,5553073,334,341,5553073,334
+django-patr,g0r2,new,True,0,0,0,0,0,0,2,2,8,0
+django-patr,g1r2,new,False,27,25,25,2,0,105658,2,2,105658,2
+django-patr,g1r2,new,True,0,0,0,0,0,0,2,2,8,0
+django-patr,g1r2,truncated,False,20,18,18,2,0,81323,2,2,81323,2
+django-patr,g2r0,new,True,0,0,0,0,0,0,2,2,8,0
+django-patr,g2r1,new,True,0,0,0,0,0,0,2,2,8,0
+ruff-bpo,trunk1,new,False,431985,425071,323145,5268,0,1755258146,5276,782364,1755263066,5276
+ruff-bpo,trunk1,new,True,0,0,0,0,0,0,1740,31861,427209944,0
+ruff-bpo,trunk2,new,False,234047,232589,139965,1393,0,955372850,1398,581976,955373614,1398
+ruff-bpo,trunk2,new,True,0,0,0,0,0,0,157,1338,95756966,0
+ruff-bpo,trunk2,truncated,False,120,68,56,52,0,319541,52,80,342253,52

@@ -1,6 +1,6 @@
 # P4 测量口径
 
-本文件描述 M1/M1.5 的历史 Xarray P4。新增三仓库及 E2–E4 的口径、轮次和复现入口见 [paper-eval](../results/paper-eval/README.md)；原始数据与结论不跨实验混合。
+本文件记录历史 Xarray P4 的口径。早期 E1–E4 仅保留[同栈汇总](../results/paper-eval/paper_eval_summary.csv)。当前 Django 和 Ruff 的口径见[应用评测](../../evaluation/README.md)。
 
 任务是仓库已有 Xarray #6992 的冻结 DeepSeek 工具轨迹，基线提交为 `45c0a114e2b7b27b83c9618bc05b36afac82183c`。主干先完成两段只读调查，再 fork 三条 early 分支；主干完成修复和验证后创建 repository snapshot，再 fork 三条 late 分支。共七条分支路径、最多四个沙箱并发，每组执行 104 条冻结命令。没有调用在线模型、额外安装软件包或扫描工作负载文件来制造缓存共享。
 
@@ -38,4 +38,4 @@ Rust `clock_gettime(CLOCK_MONOTONIC)` 与 Python `time.monotonic_ns()` 使用同
 
 阶段合计使用最后就绪子分支的区间，三子并发耗时不相加；内部子区间不重复计入。为了对应计划六阶段，表中将 VMM launch 与 FD 登记相加，将 load_snapshot 与 restore-ready 相加；真实执行次序是 launch → load → FD → restore-ready → resume/thaw → envd，时间线图保留该次序。API/调度间隙单列余量。计时 JSONL 写入 L1 专用实验盘，实验结束后才复制到外部目录。
 
-观测版、重连 A/B、预填预算 A/B 均使用完整同一轨迹；正式结果仍取两轮交替四组。旧 M1 缺少细分区间，不能将新的阶段数字反填成旧样本的精确分解。M1 原摘要可按[M1 报告](M1-report.md)中的 Git 版本查询。四路实测的当前指标见[测量范围](../../docs/evaluation/results/FAIR-RESULTS.md#测量范围)。
+观测版、重连 A/B、预填预算 A/B 均使用完整同一轨迹；正式结果仍取两轮交替四组。旧 M1 缺少细分区间，不能将新的阶段数字反填成旧样本的精确分解。M1 原摘要可按[M1 报告](M1-report.md)中的 Git 版本查询。四路实测的当前指标见[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)。

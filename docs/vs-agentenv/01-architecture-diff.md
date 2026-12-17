@@ -13,7 +13,7 @@
 **原版 AgentENV 架构的两条正交管线及其结构性局限**：
 1. **块设备管线（磁盘层共享，内存层不共享）**：
    - `OverlayBD` 把镜像组织成多层不可变 LSMT 只读层 + 1 个可写 `upper`，经 `uvm-ublk-daemon` 暴露为 `/dev/ublkbN`，再以 `virtio-blk` 挂载给 Firecracker，Guest 在上面跑标准 `ext4`。
-   - 原版 AgentENV 默认以缓冲方式打开 OverlayBD 正文文件。启用[下层直接读](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)后，根盘只读下层使用 `O_DIRECT`，可写层仍走缓冲。两种配置下，多个 VM 独立读取相同的块都可能分别填充各自的 guest 文件页缓存。
+   - 原版 AgentENV 默认以缓冲方式打开 OverlayBD 正文文件。启用[下层直接读](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)后，根盘只读下层使用 `O_DIRECT`，可写层仍走缓冲。两种配置下，多个 VM 独立读取相同的块都可能分别填充各自的 guest 文件页缓存。
 2. **内存快照管线（只能按父 VM 历史 GPA 碰运气 CoW，且会被文件缓存撑爆）**：
    - 暂停/分叉时，原版先暂停 vCPU，用 `process_vm_readv` 导出脏页写进新的 OverlayBD memory LSMT 层；子 VM 恢复时把叠加后的 memory LSMT 挂成只读 `memory ublk`，让 Firecracker `mmap(MAP_PRIVATE)` 按需 CoW。
    - 局限在于：① **分叉后各子 VM 新读的文件**落在各自不同的 GPA，父 RAM 快照对它们零共享；② 父 VM 此前缓存的文件页被原封不动写进 RAM 快照文件，既在磁盘上存双份，又让增量 RAM 快照膨胀 **3.5×**、保存慢 **3.2×**。

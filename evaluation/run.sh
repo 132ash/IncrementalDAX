@@ -1,123 +1,101 @@
 #!/usr/bin/env bash
-# Run one stage at a time. Only "sample" contacts the model.
+# Run from any working directory. Only sampling receives a provider credential.
 set -euo pipefail
-cd "$(dirname "$0")/.."
 usage() {
-    echo "Usage: $0 ablation prepare|check|run|report [--batch NAME ...]" >&2
-    echo "Usage: $0 prepare|check|report  or  $0 plan|sample|inspect|compile|replay xarray|hf|c4 grpo|bpo|tvcache" >&2
-    exit 2
+    cat <<'USAGE'
+evaluation/run.sh check
+evaluation/run.sh test
+evaluation/run.sh init BATCH
+evaluation/run.sh inputs BATCH
+evaluation/run.sh prepare BATCH [ARMS [TASK ...]]
+evaluation/run.sh validate BATCH
+evaluation/run.sh sample BATCH TASK STRATEGY SIZE
+evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
+evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--reclaim]
+evaluation/run.sh diagnose BATCH TASK ARM
+evaluation/run.sh suite BATCH
+evaluation/run.sh report BATCH OUTPUT_DIR [--partial] [--preserve-mounts]
+evaluation/run.sh behavior PRIVATE_ARCHIVE OUTPUT_DIR
+BATCH, SAMPLE_GRAPH and OUTPUT_DIR are absolute paths.
+TASK: django | ruff. GRAPH: django-patr | django-tvcache | ruff-bpo | absolute .json file.
+Full replay: A S M C. Diagnostics: django W/T/fault, ruff W/B/TB.
+USAGE
 }
-stage=${1:-}
-short=${2:-}
-strategy=${3:-}
-provider=${DAG_PROVIDER:-epcc}
-case $provider in
-    deepseek) key_name=DEEPSEEK_API_KEY; default_out=dag4 ;;
-    epcc) key_name=EPCC_API_KEY; default_out=epcc ;;
-    *) echo "DAG_PROVIDER must be deepseek or epcc" >&2; exit 2 ;;
+invalid() { usage >&2; exit 2; }
+cd "$(dirname "$0")/.."
+py=(/usr/bin/python3 -B -u)
+as_root=(sudo -n "${py[@]}" -m)
+stage=${1:-help}
+shift || :
+case "$stage" in
+    help|-h|--help) usage; exit 0 ;;
+    test) [[ $# == 0 ]] || invalid
+        exec "${py[@]}" -m pytest -q -p no:cacheprovider \
+            evaluation/workloads/tests/test_entrypoint.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
+    check) [[ $# == 0 ]] || invalid
+        exec "${py[@]}" - <<'PY'
+from evaluation.workloads.runner.run import check_inputs
+from evaluation.checkpoint.run import check_fragments
+
+check_inputs()
+check_fragments()
+PY
+        ;;
 esac
-batch=${DAG_BATCH:-$default_out}
-out=${DAG_OUT:-evaluation/.artifacts/$batch}
-oracle=${DAG_ORACLE:-$out/oracle}
-target=${DAG_TARGET:-evaluation/.artifacts/$default_out/target.json}
-rounds=${DAG_ROUNDS:-2}
-python=(/usr/bin/python3 -B)
-as_root=(sudo -n "${python[@]}")
-if [[ $stage == ablation || ( $stage == report && -z ${DAG_OUT:-} && -z ${DAG_BATCH:-} ) ]]; then
-    if [[ $stage == ablation ]]; then
-        [[ $# -ge 2 ]] || usage
-        shift
-        stage=$1
-    fi
-    shift
-    target=${DAG_TARGET:-evaluation/.artifacts/systems-20261214/target.json}
-    if [[ $stage == prepare ]]; then
-        for arg in "$@"; do
-            if [[ $arg == --cases || $arg == --cases=* ]]; then
-                exec "${as_root[@]}" \
-                    -m evaluation.ablation.run "$stage" --target "$target" "$@"
-            fi
-        done
-    fi
-    case $stage in
-        prepare)
-            exec "${as_root[@]}" -m evaluation.rollout.prepare_images --ablation --target "$target" \
-                --task hf-model-inference --task reshard-c4-data --task pydata__xarray-6992 "$@" ;;
-        check|run)
-            exec "${as_root[@]}" -m evaluation.ablation.run "$stage" --target "$target" "$@" ;;
-        report)
-            exec "${as_root[@]}" -m evaluation.ablation.report "$@" ;;
-        *) usage ;;
-    esac
-fi
-if [[ $stage == prepare || $stage == check ]]; then
-    [[ $# == 1 ]] || usage
-    options=()
-    if [[ $stage == check ]]; then options+=(--check); fi
-    exec "${as_root[@]}" -m evaluation.rollout.prepare_images --target "$target" \
-        --task pydata__xarray-6992 --task hf-model-inference --task reshard-c4-data "${options[@]}"
-fi
-if [[ $stage == report ]]; then
-    [[ $# == 1 ]] || usage
-    exec "${as_root[@]}" -m evaluation.rollout.dag_report "$out" --sampling-root evaluation/.artifacts/sampling \
-        --oracle-root "$oracle" --wait zero --csv "$out/metrics.csv"
-fi
-[[ $# == 3 ]] || usage
-extra=()
-case $short in
-    xarray) task=pydata__xarray-6992
-        extra=(--repo-guidance --reasoning-effort high) ;;
-    hf) task=hf-model-inference ;;
-    c4) task=reshard-c4-data ;;
-    *) usage ;;
-esac
-base=evaluation/.artifacts/sampling/$task
-cold=$short-$batch-g1
-branch=$short-$batch-b1
-case $strategy in
-    grpo) id=$cold; shape=(--strategy cold-grpo --history-guide --max-snapshots 0) ;;
-    bpo) id=$branch; shape=(--strategy bpo --dag-guide --branch-turn 2 --max-snapshots 1) ;;
-    tvcache) id=$cold-oracle ;;
-    *) usage ;;
-esac
-campaign=$base/$id/frozen/campaign.json
-if [[ $strategy == tvcache ]]; then
-    campaign=$oracle/$short/campaign.json
-fi
-case $stage in
-    sample|plan)
-        [[ $strategy != tvcache ]] || usage
-        collect=(evaluation/workloads/tools/live_sample_rollouts.py --task "$task" --campaign-id "$id"
-                 --provider-profile "evaluation/workloads/profiles/v2/$provider.json"
-                 --group-size 4 "${shape[@]}" "${extra[@]}")
-        # A fresh checkout can inspect defaults before configuring its first host.
-        # Always validate an explicit target, including on the planning path.
-        if [[ $stage == sample || -n ${DAG_TARGET:-} || -e $target ]]; then
-            collect+=(--target "$target")
-        fi
-        if [[ $stage == plan ]]; then
-            exec "${python[@]}" "${collect[@]}" --dry-run
-        fi
-        if [[ -z ${!key_name:-} ]]; then
-            echo "Export $key_name in the current shell before sampling." >&2
-            exit 2
-        fi
-        exec sudo -n --preserve-env="$key_name" "${python[@]}" "${collect[@]}" --online ;;
-    inspect)
-        [[ $strategy != tvcache ]] || usage
-        exec "${as_root[@]}" -m evaluation.rollout.capture_report --capture "$base/$id" --summary ;;
-    compile)
-        [[ $strategy == tvcache ]] || usage
-        exec "${as_root[@]}" -m evaluation.rollout.offline_prefix --campaign "$base/$cold/frozen/campaign.json" \
-            --from-guide --output "$oracle/$short" ;;
-    replay)
-        [[ $rounds == 1 || $rounds == 2 ]] || usage
-        order=agentenv-upstream,idax-full
-        case $short-$strategy in
-            xarray-bpo|hf-grpo|hf-tvcache|c4-bpo) order=idax-full,agentenv-upstream ;;
+[[ ${1:-} = /* ]] || invalid
+root=$1
+target="$root/target.json"
+shift
+case "$stage" in
+    init) [[ $# == 0 ]] || invalid
+        exec "${py[@]}" - "$root" <<'PY'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1]).resolve()
+root.mkdir(mode=0o750, parents=True, exist_ok=False)
+with (root / "target.json").open("x") as f:
+    json.dump(dict(regctl_config=str(Path("IDAX_sandbox/runtime/regctl.json").resolve()),
+                   runtime_root=str(root / "runtime"), image_cache_root=str(root / "prepared-caches"),
+                   drop_host_caches=False, require_prepared=True, images={}, fair=True,
+                   branching_zero=True, optimization_build="opt19-next"), f, indent=2)
+PY
+        ;;
+    inputs) [[ $# == 0 && -f $target ]] || invalid
+        exec bash evaluation/workloads/prepare_inputs.sh "$root/input" ;;
+    prepare)
+        arms=${1:-ACM}
+        shift || :
+        [[ $arms =~ ^[ASMC]+$ ]] || invalid
+        if [[ $# == 0 ]]; then set -- django ruff; fi
+        for task in "$@"; do [[ $task == django || $task == ruff ]] || invalid; done
+        exec "${as_root[@]}" evaluation.workloads.runner.host "$target" "$arms" "$@" ;;
+    validate) [[ $# == 0 ]] || invalid
+        exec "${as_root[@]}" evaluation.workloads.validate "$target" "$root/validation" django ruff ;;
+    sample) [[ $# == 3 && -n ${EPCC_API_KEY:-} ]] || invalid
+        exec sudo -n --preserve-env=EPCC_API_KEY "${py[@]}" -m evaluation.workloads.runner.run \
+            "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A ;;
+    freeze) [[ $# == 1 && $1 = /* ]] || invalid
+        exec "${as_root[@]}" evaluation.workloads.portable "$root" "$1" ;;
+    replay) [[ $# -ge 2 ]] || invalid
+        graph=$1
+        arm=$2
+        shift 2
+        case "$graph" in
+            django-patr|django-tvcache|ruff-bpo) graph="$PWD/evaluation/workloads/graphs/$graph.json" ;;
+            /*.json) ;;
+            *) invalid ;;
         esac
-        exec "${as_root[@]}" evaluation/AgentSandboxBench/scripts/run_evaluation_matrix.py \
-            --campaign "$campaign" --target "$target" --backends "$order" --rounds "$rounds" \
-            --wait zero --checkpoint-pause-ms 100 --monitor-profile light --execute --output "$out/$short-$strategy" ;;
-    *) usage ;;
+        task=$("${py[@]}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["task"])' "$graph")
+        exec "${as_root[@]}" evaluation.workloads.runner.run "$target" "$task" \
+            "$root/replay/$(basename "$graph" .json)/$arm" --replay "$graph" --arm "$arm" "$@" ;;
+    diagnose) [[ $# == 2 ]] || invalid
+        case "$1/$2" in django/W|django/T|django/fault|ruff/W|ruff/B|ruff/TB) ;; *) invalid ;; esac
+        exec "${as_root[@]}" evaluation.checkpoint.run "$root" diagnostic "$1" "$2" ;;
+    suite) [[ $# == 0 ]] || invalid
+        exec "${as_root[@]}" evaluation.checkpoint.suite "$root" ;;
+    report) [[ $# -ge 1 && $1 = /* ]] || invalid
+        exec "${as_root[@]}" evaluation.checkpoint.report "$root" --dest "$@" ;;
+    behavior) [[ $# == 1 && $1 = /* ]] || invalid
+        exec "${as_root[@]}" improvements.handoff.scripts.behavior "$root" "$1" ;;
+    *) invalid ;;
 esac

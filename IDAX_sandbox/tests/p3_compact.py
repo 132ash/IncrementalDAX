@@ -7,11 +7,74 @@ from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, '/mnt/IDAX_sandbox/scripts/paper_eval')
-from common import ROOT, p4, save, select_task
-from mechanisms import Session
-from lifecycle import complete_chain, probe
+# Custom lab scripts run from /host. Import the copied, writable lab tree
+# so credentials, binaries and runtime paths all belong to this nested host.
+sys.path.insert(0, '/mnt/IDAX_sandbox/tests')
+import p4
+from lifecycle import ROOT, complete_chain, probe, processes, cleanup_wait, native_server_fds
 from control import command
+
+
+def save(path, value):
+    path.write_text(json.dumps(value, indent=2) + '\n')
+
+
+class Session:
+    """Own the compact test's service and account for every restored child."""
+
+    def __init__(self, output):
+        self.output = output
+        self.cgroup = Path('/sys/fs/cgroup/idax-compact')
+        self.cgroup.mkdir()
+        os.environ.update(IDAX_IMAGE_GC='off', IDAX_RAM_ZEROED='on', IDAX_CAPTURE_HANDOFF='on',
+                          IDAX_VSOCK_RECONNECT='fast', IDAX_RESTORE_PREFAULT_BYTES='131072',
+                          IDAX_FORK_TIMELINE=str(output / 'fork-timeline.jsonl'))
+        self.server, self.log = p4.start_service('idax', output, self.cgroup)
+        self.before = processes()
+        self.devices = set(Path('/dev').glob('ublkb*'))
+        self.fds = native_server_fds()
+        self.owned = []
+        self.record = dict(capture_timings=[], passed=False)
+
+    def start(self):
+        parent = p4.start()
+        self.owned.append(parent)
+        p4.install_trace(parent)
+        state = command(parent['work'] / 'idax.sock', {'op': 'query'})
+        self.base_inodes = {(b['device'], b['inode']) for b in state['state']['bindings'] if b}
+        return parent
+
+    def delete(self, instance):
+        p4.cli('delete', instance['sid'])
+        self.owned.remove(instance)
+
+    def fork(self, parent, count, label):
+        before = {r['path'] for r in p4.capture_timings()}
+        response = p4.http('/sandboxes/' + parent['sid'] + '/fork', {'count': count})
+        children = [p4.locate(r['sandbox']['sandboxID']) for r in response if r.get('sandbox')]
+        self.owned.extend(children)
+        assert len(children) == count, response
+        capture, = [r for r in p4.capture_timings() if r['path'] not in before]
+        capture['operation'] = label
+        self.record['capture_timings'].append(capture)
+        return children, capture
+
+    def close(self):
+        try:
+            for instance in self.owned[:]:
+                try:
+                    self.delete(instance)
+                except Exception as error:
+                    self.record.setdefault('cleanup_errors', []).append(str(error))
+            cleanup = cleanup_wait(self.before, self.devices)
+            cleanup['new_native_server_fds'] = [r for r in native_server_fds() if r not in self.fds]
+            self.record['cleanup'] = cleanup
+            if any(cleanup.values()) or self.record.get('cleanup_errors'):
+                self.record['passed'] = False
+        finally:
+            p4.stop_service(self.server, self.log, self.cgroup)
+            self.cgroup.rmdir()
+            save(self.output / 'result.json', self.record)
 
 
 MIB=1<<20
@@ -190,7 +253,7 @@ def private_command(instance,operation):
 
 def residual_case(output,old_sibling):
     configure(output)
-    session=Session(output,1)
+    session=Session(output)
     record=session.record
     record.update(case='P3-C2' if old_sibling else 'P3-C1')
     try:
@@ -262,7 +325,7 @@ def residual_case(output,old_sibling):
 
 def pinned_case(output):
     configure(output)
-    session=Session(output,1);record=session.record;record['case']='P3-C3-GUP'
+    session=Session(output);record=session.record;record['case']='P3-C3-GUP'
     try:
         parent=session.start();big='/testbed/idax-big.bin';small='/testbed/idax-small.bin'
         write_files(parent,[(big,32*MIB,71),(small,16<<10,89)])
@@ -302,7 +365,6 @@ def pinned_case(output):
 
 
 def correctness():
-    select_task('xarray-6992')
     Path('/sys/fs/cgroup/cgroup.subtree_control').write_text('+memory +cpu +pids')
     root=ROOT/'results/runs'/('p3-compact-'+time.strftime('%Y%m%d-%H%M%S',time.gmtime()));root.mkdir(parents=True)
     report=dict(phase='P3-Compact',passed=False,run=str(root.relative_to(ROOT)),runs=[])

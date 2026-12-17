@@ -403,18 +403,110 @@ fn handoff_worker_failure_joins_before_enabling_eager() -> Result<()> {
         Ok(())
     });
     let mut b = broker(dir.path(), runtime.handle().clone());
+    b.dax_scope = Some(DaxScope { base: (1, 2), incremental: true });
+    b.bindings.push(json!({"device":1,"inode":2,"index":0,"generation":1}));
     b.guest = Some(GuestClient::connect(
         &dir.path().join("idax.vsock"),
         Duration::from_secs(1),
     )?);
     assert!(b
-        .handoff(&mut json!({}), true, true)
+        .handoff(&mut json!({}), true, capture::Handoff { batch: true, ..Default::default() })
         .unwrap_err()
         .to_string()
         .contains("injected source failure"));
     assert!(prepared.load(Ordering::Acquire));
     guest.join().unwrap()?;
     device.join().unwrap()?;
+    Ok(())
+}
+
+#[test]
+fn compact_handoff_budgets_only_between_batches_and_rejects_stale_replies() -> Result<()> {
+    let runtime = tokio::runtime::Runtime::new()?;
+    for (budget_us, stale) in [(0, false), (1, false), (0, true)] {
+        let dir = tempfile::tempdir()?;
+        let listener = UnixListener::bind(dir.path().join("idax.sock"))?;
+        let device = std::thread::spawn(move || -> Result<()> {
+            let (mut stream, _) = listener.accept()?;
+            assert_eq!(request(&stream), json!({"op":"eager","enabled":false}));
+            reply(&mut stream, json!({}));
+            if !stale {
+                let (mut stream, _) = listener.accept()?;
+                assert_eq!(request(&stream), json!({"op":"prepare-source-batch","hints":[
+                    {"index":0,"generation":1,"offset":0,"length":4096},
+                    {"index":7,"generation":9,"offset":4096,"length":16<<20},
+                    {"index":7,"generation":9,"offset":4096+(16<<20),"length":4<<20}
+                ]}));
+                reply(&mut stream, json!({"ioctl_count":3}));
+            }
+            let (mut stream, _) = listener.accept()?;
+            assert_eq!(request(&stream), json!({"op":"eager","enabled":true}));
+            reply(&mut stream, json!({}));
+            Ok(())
+        });
+        let listener = UnixListener::bind(dir.path().join("idax.vsock"))?;
+        let guest = std::thread::spawn(move || -> Result<()> {
+            let (mut stream, _) = listener.accept()?;
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line)?;
+            stream.write_all(b"OK 1\n")?;
+            let query = request(&stream);
+            assert_eq!(query["op"], "ranges-compact");
+            assert_eq!(query["root_generation"], 5);
+            assert_eq!(query["tx"], "test-tx");
+            reply(&mut stream, json!({"ino":2,"page":3,"epoch":4,"root_generation":5,
+                "start_ino":0,"start_page":u64::from(stale),"hints":[[0,1,0,4096],[7,9,4096,20<<20]]}));
+            if !stale {
+                let commit = request(&stream);
+                assert_eq!(commit["op"], "handoff-compact");
+                assert!(commit.get("rows").is_none());
+                for key in ["tx", "root_generation", "ino", "page"] {
+                    assert_eq!(commit[key], query[key]);
+                }
+                assert_eq!(commit["epoch"], 4);
+                reply(&mut stream, json!({"installed":7,"by_origin":[1,6]}));
+                if budget_us == 0 {
+                    let next = request(&stream);
+                    assert_eq!(next["ino"], 2);
+                    assert_eq!(next["page"], 3);
+                    reply(&mut stream, json!({"ino":u64::MAX,"page":0,"epoch":4,
+                        "root_generation":5,"start_ino":2,"start_page":3,"hints":[]}));
+                }
+            }
+            Ok(())
+        });
+        let mut b = broker(dir.path(), runtime.handle().clone());
+        b.dax_scope = Some(DaxScope { base: (1, 2), incremental: true });
+        b.bindings.push(json!({"device":1,"inode":2,"index":0,"generation":1}));
+        b.tx = Some("test-tx".into());
+        b.guest = Some(GuestClient::connect(
+            &dir.path().join("idax.vsock"),
+            Duration::from_secs(1),
+        )?);
+        let mut detail = json!({});
+        let outcome = b.handoff(&mut detail, true, capture::Handoff {
+            batch: true, compact: true, budget_us, root_generation: 5,
+        });
+        if stale {
+            assert!(outcome.unwrap_err().to_string().contains("unexpected compact range batch"));
+        } else {
+            assert_eq!(outcome?, 7);
+            assert_eq!(detail["candidate_pages"], 5121);
+            assert_eq!(detail["range_rows"], 2);
+            assert_eq!(detail["handoff_calls"], 1);
+            assert_eq!(detail["handoff_budget_exhausted"], budget_us != 0);
+            assert_eq!(detail["ranges_calls"], if budget_us == 0 { 2 } else { 1 });
+            for key in ["ranges_tx_bytes", "ranges_rx_bytes", "handoff_tx_bytes", "handoff_rx_bytes"] {
+                assert!(number(&detail, key)? > 0);
+            }
+            if detail.get("base_installed_pages").is_some() {
+                assert_eq!(detail["base_installed_pages"], 1);
+                assert_eq!(detail["incremental_installed_pages"], 6);
+            }
+        }
+        guest.join().unwrap()?;
+        device.join().unwrap()?;
+    }
     Ok(())
 }
 

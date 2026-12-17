@@ -1,6 +1,6 @@
 # IncrementalDAX：从问题洞察、核心机制到权衡与实测
 
-> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/results/FAIR-RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
+> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
 
 > 本文参考 FAST 论文 *"Range as a Key" is the Key! (RASK)* 的行文结构，严格区分**问题洞察**、**核心机制设计**与**性能权衡及工程优化**：
 > 1. 先讲清实证观察，并正面回答一个关键疑问——**“为什么不能直接把文件缓存放进内存快照，让多个子沙箱靠 CoW 共享？”**；
@@ -19,7 +19,7 @@
 
 ### 观察一：块级 CoW 无法消除跨 VM 的文件缓存重复
 
-AgentENV 的 OverlayBD 在磁盘层使用写时复制（CoW）。各 VM 仍分别维护 guest 文件页缓存。[原版 AgentENV](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)默认使用缓冲读，即使为根盘只读下层启用 `O_DIRECT`，各 VM 的文件页也不会因此合并。
+AgentENV 的 OverlayBD 在磁盘层使用写时复制（CoW）。各 VM 仍分别维护 guest 文件页缓存。[原版 AgentENV](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)默认使用缓冲读，即使为根盘只读下层启用 `O_DIRECT`，各 VM 的文件页也不会因此合并。
 
 每个 VM 都有独立的 Guest 内核和页缓存。当 7 个并发分支运行同一代码库和测试依赖时，7 个 Guest 内核各自从块设备把相同文件读进自己的页缓存，在宿主机物理内存中制造出 $N$ 份一模一样的副本：
 - **并行分叉（7 路 GRPO）**：文件缓存重复占比高达 **56%–73%**（以 Xarray 为例，7 路分支文件缓存共 2.58 GiB，其中 **1.84 GiB** 是纯重复）；

@@ -1,0 +1,4 @@
+arm,pages,writes,saved_old,installed,reused,no_writeback,original_transfer,both,ram_copies,shared,unknown,dirty,freeze_bytes,ram_target_bytes
+C,41,104,41,41,0,0,0,0,42,41,0,41,167936,167936
+R,41,104,41,41,0,0,0,0,41,41,0,41,167936,167936
+W,41,104,41,41,41,0,0,0,42,41,0,41,167936,167936

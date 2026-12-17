@@ -16,6 +16,14 @@ int idax_catalog_activate(struct address_space *, pgoff_t, pgoff_t);
 ssize_t idax_catalog_read(struct kiocb *, struct iov_iter *);
 int idax_catalog_fault(struct address_space *, pgoff_t, pgoff_t);
 int idax_catalog_dirty(struct inode *, loff_t, loff_t);
+void idax_handoff_register(void);
+int idax_handoff_layout(struct inode *);
+void idax_handoff_presync(struct super_block *);
+void idax_handoff_submit(struct folio *, u64);
+void idax_handoff_complete(struct folio *, bool);
+void idax_handoff_thaw(struct super_block *);
+void idax_handoff_mkwrite(struct inode *, pgoff_t);
+void idax_handoff_old_read(struct folio *, unsigned int);
 void idax_catalog_residency(struct address_space *);
 void idax_catalog_destroy(struct super_block *);
 void idax_catalog_forget(struct inode *);
@@ -42,6 +50,14 @@ static inline int idax_catalog_activate(struct address_space *m, pgoff_t first, 
 static inline ssize_t idax_catalog_read(struct kiocb *iocb, struct iov_iter *to) { return -EOPNOTSUPP; }
 static inline int idax_catalog_fault(struct address_space *m, pgoff_t first, pgoff_t last) { return 0; }
 static inline int idax_catalog_dirty(struct inode *i, loff_t s, loff_t e) { return 0; }
+static inline void idax_handoff_register(void) {}
+static inline int idax_handoff_layout(struct inode *i) { return 0; }
+static inline void idax_handoff_presync(struct super_block *sb) {}
+static inline void idax_handoff_submit(struct folio *f, u64 b) {}
+static inline void idax_handoff_complete(struct folio *f, bool ok) {}
+static inline void idax_handoff_thaw(struct super_block *sb) {}
+static inline void idax_handoff_mkwrite(struct inode *i, pgoff_t p) {}
+static inline void idax_handoff_old_read(struct folio *f, unsigned int size) {}
 static inline void idax_catalog_residency(struct address_space *m) {}
 static inline void idax_catalog_destroy(struct super_block *s) {}
 static inline void idax_catalog_forget(struct inode *i) {}

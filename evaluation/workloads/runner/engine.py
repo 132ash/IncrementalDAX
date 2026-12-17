@@ -1,0 +1,460 @@
+"""Capture bounded, barrier-separated waves and replay physical operations verbatim."""
+
+import asyncio
+import json
+import re
+import time
+import uuid
+from pathlib import Path
+
+from evaluation.workloads.runner.events import canonical, check, identity
+from evaluation.workloads.runner.vm.damon import GuestChecks, sample_guest
+from evaluation.workloads.runner.vm.dax_evidence import record_dax, validate_dax
+from evaluation.workloads.runner.vm.ram import audit_ram, committed_layers, ram_backing
+from evaluation.workloads.runner.vm.root_io import after_seal
+
+from .residency import ram_state, sealed
+
+LIMIT = 24576
+# Restrict substitutions to complete runner summary lines. A clock-like value
+# in an assertion, a test count or a compiler diagnostic remains significant.
+DURATION = re.compile(
+    r"(?m)^((?:Ran [0-9]+ tests? in |test result: (?:ok|FAILED)\..*; finished in |"
+    r"(?:=+ )?[0-9]+ (?:passed|failed|skipped|errors?|xfailed|xpassed|deselected|warnings?)"
+    r"(?:, [0-9]+ (?:passed|failed|skipped|errors?|xfailed|xpassed|deselected|warnings?))* in |"
+    r"\s*Finished .*target\(s\) in ))[0-9]+\.[0-9]+s( =+)?$"
+)
+
+
+def observable(result):
+    """Normalize test-runner durations only. Keep failures and all other feedback."""
+    view = {
+        k: result.get(k)
+        for k in (
+            "exit_code",
+            "signal",
+            "timed_out",
+            "shell_state_id",
+            "stdout_truncated",
+            "stderr_truncated",
+            "stdout",
+            "stderr",
+        )
+    }
+    for stream in ("stdout", "stderr"):
+        view[stream] = DURATION.sub(r"\1<duration>\2", view[stream])
+        # pytest includes the ASLR address of NumPy's comparison closure.
+        view[stream] = re.sub(
+            r"(?m)^(args = \(<function assert_allclose\.<locals>\.compare at )"
+            r"0x[0-9a-f]+(>, array\()",
+            r"\1<address>\2",
+            view[stream],
+        )
+        if result.get(stream + "_truncated"):
+            view[stream + "_bytes"] = result[stream + "_bytes"]
+    return view
+
+
+def graph_id(graph):
+    return identity({k: v for k, v in graph.items() if k != "digest"})
+
+
+def validate(graph):
+    check(graph["schema"] == 1 and graph["digest"] == graph_id(graph), "changed graph")
+    cuts, names, depth = {}, set(), 0
+    for wave in graph["waves"]:
+        check(0 < len(wave["paths"]) <= graph["capacity"], "bad wave")
+        fresh = {}
+        for path in wave["paths"]:
+            parent = path["parent"]
+            check(
+                path["id"] not in names and (parent is None or parent in cuts), "unknown or live parent"
+            )
+            names.add(path["id"])
+            for op in path["ops"]:
+                check(op["kind"] in ("TOOL", "SCORE", "WAIT", "VERIFY", "ARTIFACT"), "bad action")
+                if op["kind"] != "WAIT":
+                    if graph.get("digests_only"):
+                        check(
+                            re.fullmatch("[a-f0-9]{64}", op["expected"])
+                            and type(op["status"]) is int
+                            and "feedback" not in op,
+                            "missing feedback digest",
+                        )
+                    else:
+                        check(op["expected"] == identity(op["feedback"]), "changed feedback")
+                else:
+                    check(op["ns"] >= 0, "negative wait")
+            if path["save"]:
+                check(path["save"] == path["id"], "reused cut")
+                fresh[path["save"]] = cuts.get(parent, 0) + 1
+                depth = max(depth, fresh[path["save"]])
+            check(
+                not path["save"] or not any(o["kind"] == "VERIFY" for o in path["ops"]),
+                "verifier in prefix",
+            )
+        cuts.update(fresh)
+        for label in wave["release"]:
+            check(label in cuts, "double release")
+            del cuts[label]
+    check(names and not cuts, "missing paths or leaked snapshots")
+    from .decisions import audit_policy
+
+    audit_policy(graph)
+    return depth
+
+
+class PathRun:
+    def __init__(self, engine, path):
+        self.e, self.path, self.b = engine, path, engine.backend
+        self.name, self.parent = path["id"], path["parent"]
+        self.first = self.parent is not None
+
+    def event(self, kind, **values):
+        row = dict(
+            kind=kind,
+            group_id="opt",
+            branch_id=self.name,
+            start_ns=self.e.now(),
+            event_id=f"e{len(self.e.rows)}",
+            **values,
+        )
+        self.e.rows.append(row)
+        return row
+
+    def end(self, row):
+        row["end_ns"] = self.e.now()
+        row["elapsed_ns"] = row["end_ns"] - row["start_ns"]
+        row["sandbox_id"] = self.vm
+        self.e.checks.visit(row, record=True)
+
+    async def start(self):
+        row = self.event("FORK" if self.parent else "START")
+        if self.parent:
+            snap = self.e.handles[self.parent]
+            self.sid = await self.b.fork(snap)
+        else:
+            work = self.e.work
+            if hasattr(self.e.probe, "prepare"):
+                work = self.e.probe.prepare(work)
+            self.sid = await self.b.create(work)
+            for key, value in self.e.switches.items():
+                check(
+                    (
+                    key in ("count_writes", "full_overwrite", "handoff_changed_only", "dirty_gaps", "demand_batch")
+                        and value in ("Y", "N")
+                    )
+                    or (key == "handoff_min_pages" and value in ("0", "16")),
+                    "invalid experimental switch",
+                )
+                file = "/sys/module/native_cache/parameters/" + key
+                reply = await self.b.command(
+                    "exec", self.sid, "--", "sh", "-c", f"echo {value} > {file} && cat {file}"
+                )
+                check(reply["stdout"].strip() == value, "knob readback failed")
+        self.vm = self.b.sandbox_ids[self.sid]
+        if self.parent:
+            row.update(
+                snapshot_id=snap,
+                parent_branch_id=self.parent,
+                ram_backing=ram_backing(self.b, self.sid),
+                checkpoint_id=self.parent,
+                ram_layers=self.e.saves[self.parent]["ram_layers"],
+            )
+            record_dax(self.b, self.sid, snap, row)
+            row["residency"] = self.e.residency(self.parent)
+        self.end(row)
+        self.start_ns = row["start_ns"]
+        if self.e.probe:
+            await self.e.probe.start(self)
+
+    async def operation(self, op):
+        kind = op["kind"]
+        row = self.event(kind, index=len(self.path["ops"]))
+        if kind == "WAIT":
+            if self.e.replay and self.e.wait == "recorded":
+                await asyncio.sleep(op["ns"] / 1e9)
+            result = None
+        else:
+            if self.e.probe:
+                await self.e.probe.before(self, op, row)
+            row["before"] = self.b.root_io(self.sid)
+            result = await self.b.exec(
+                self.sid,
+                dict(command=op["command"], timeout=op["timeout"], persistent=True, output_limit=LIMIT),
+            )
+            row["after"] = self.b.root_io(self.sid)
+            raw = dict(result)
+            row["exit_code"] = result["exit_code"]
+            row["guest_cpu_s"] = result.get("guest_tool_cpu_s")
+            check(not result.get("timed_out"), "tool timed out")
+            if self.first and kind == "TOOL":
+                row["restore_to_first_ns"] = self.e.now() - self.start_ns
+                self.first = False
+            if self.e.probe:
+                await self.e.probe.after(self, op, row, result)
+            observed = observable(result)
+            row["feedback_id"] = identity(observed)
+            with (self.e.out / "feedback.jsonl").open("ab") as f:
+                f.write(
+                    canonical(
+                        dict(
+                            branch=self.name,
+                            event=row["event_id"],
+                            command=op["command"],
+                            expected=op.get("feedback"),
+                            actual=raw,
+                        )
+                    )
+                    + b"\n"
+                )
+            if self.e.replay:
+                check(
+                    op["expected"] == row["feedback_id"]
+                    and op.get("status", result["exit_code"]) == result["exit_code"],
+                    f"first divergence at {self.name} {row['event_id']} {op['command'][:120]}",
+                )
+            else:
+                op.update(expected=row["feedback_id"], feedback=observed)
+            if kind in ("SCORE", "VERIFY"):
+                check(result["exit_code"] not in (124, 126, 127), "missing test dependency")
+                row["passed"] = int(result["exit_code"] == 0)
+            if kind == "VERIFY":
+                row["guest_capabilities"] = await sample_guest(
+                    self.b, self.sid, 8192, self.e.checks.root(row)
+                )
+            if kind == "ARTIFACT":
+                check(
+                    not result["exit_code"] and not result["stdout_truncated"],
+                    "incomplete solution digest",
+                )
+        self.path["ops"].append(op)
+        self.end(row)
+        return result
+
+    async def exec(self, command, kind="TOOL"):
+        return await self.operation(dict(kind=kind, command=command, timeout=900, stdin=""))
+
+    async def save(self):
+        row = self.event("SNAPSHOT", checkpoint_id=self.name)
+        self.path["save"] = self.name
+        if hasattr(self.e.probe, "before_save"):
+            self.e.probe.before_save(self)
+        row["create_start_ns"] = time.monotonic_ns()
+        snap = await self.b.snapshot(self.sid)
+        row.update(snapshot_id=snap, create_ns=time.monotonic_ns() - row["create_start_ns"])
+        self.e.handles[self.name] = snap
+        self.e.saves[self.name] = row
+        self.e.peak = max(self.e.peak, len(self.e.handles))
+        row["post_seal_io"] = after_seal(self.b, self.sid)
+        row["ram_layers"] = committed_layers(self.b, self.sid, snap)
+        record_dax(self.b, self.sid, snap, row)
+        timing = self.e.bundle(self.name).parent / "capture-timing.json"
+        if timing.exists():
+            data = json.loads(timing.read_bytes())
+            row["timing"] = {k: v for k, v in data.items() if k.endswith(("_ns", "_bytes"))}
+        self.end(row)
+
+    async def retire(self):
+        if self.e.probe:
+            await self.e.probe.retire(self)
+        row = self.event("RETIRE", sandbox_id=self.vm)
+        if self.e.checks.needs_exit_check(row):
+            row["exit_guest_capabilities"] = await sample_guest(
+                self.b, self.sid, 8192, self.e.checks.root(row)
+            )
+        tick = self.e.now()
+        await self.b.delete(self.sid)
+        row["exit_ns"] = self.e.now() - tick
+        self.end(row)
+
+
+class Engine:
+    terminal_branch = None
+
+    def __init__(
+        self, backend, out, graph, *, run=None, wait="zero", reclaim=False, probe=None, switches=None
+    ):
+        self.backend, self.out, self.graph = backend, Path(out), graph
+        self.collect, self.wait, self.replay = run, wait, run is None
+        self.reclaim, self.probe = reclaim, probe
+        self.switches = switches or {}
+        self.run_id = uuid.uuid4().hex
+        self.handles, self.saves, self.rows = {}, {}, []
+        self.peak = 0
+        self.checks = GuestChecks(
+            backend.vm_evidence,
+            backend.capabilities,
+            8192,
+            backend.session.profile["build_flavor"] == "upstream",
+            check_exits=True,
+        )
+
+    def bundle(self, label):
+        return (
+            self.backend.session.output
+            / "service/snapshot-store/repository/snapshots"
+            / self.handles[label]
+            / "idax"
+        )
+
+    def residency(self, label, enable=False):
+        if "dax" in self.saves[label]:
+            return sealed(self.bundle(label), self.saves[label]["dax"]["capture"], enable)
+
+    def now(self):
+        return time.monotonic_ns() - self.origin
+
+    async def wave(self, jobs):
+        """A barrier encloses all launches, foreground operations, saves and owner exits."""
+        wave = dict(paths=[], release=[])
+        self.current = wave
+        check(0 < len(jobs) <= self.graph["capacity"], "capacity")
+        paths = []
+        for name, parent, _ in jobs:
+            path = dict(id=name, parent=parent, ops=[], save=None)
+            wave["paths"].append(path)
+            paths.append(PathRun(self, path))
+
+        async def one(p, job):
+            await p.start()
+            await job(p)
+
+        async with asyncio.TaskGroup() as group:
+            for p, (_, _, job) in zip(paths, jobs):
+                group.create_task(one(p, job))
+        return paths
+
+    async def close_wave(self, paths, saves=(), release=()):
+        # An issued save can rotate its upper after a pruned sibling exits.
+        # Keep all owners until the new upper identities have been verified.
+        async with asyncio.TaskGroup() as group:
+            for p in paths:
+                if p.name in saves:
+                    group.create_task(p.save())
+        async with asyncio.TaskGroup() as group:
+            for p in paths:
+                group.create_task(p.retire())
+        # No live VM can be using any of these sources across the wave barrier.
+        check(not self.backend.live, "live reader at reclamation barrier")
+        for label in saves:
+            row = self.saves[label]
+            row["post_exit_at_ns"] = self.now()
+            row["ram_residency"] = ram_state(self.bundle(label).parents[2], row["ram_layers"])
+            row["post_exit"] = self.residency(label, self.reclaim)
+        # TVCache and earlier BPO cuts can outlive a wave with no new save.
+        for label in self.handles:
+            if label not in saves and label not in release:
+                self.rows.append(
+                    dict(
+                        kind="RETAIN",
+                        branch_id=label,
+                        start_ns=self.now(),
+                        post_exit=self.residency(label, self.reclaim),
+                        end_ns=self.now(),
+                    )
+                )
+        if hasattr(self.probe, "after_exit"):
+            self.probe.after_exit([p.name for p in paths])
+        for label in release:
+            start = self.now()
+            snapshot = self.handles[label]
+            await self.backend.delete_snapshot(snapshot)
+            del self.handles[label]
+            self.rows.append(
+                dict(
+                    kind="RELEASE",
+                    branch_id=label,
+                    snapshot_id=snapshot,
+                    start_ns=start,
+                    end_ns=self.now(),
+                )
+            )
+            self.current["release"].append(label)
+        if not self.replay:
+            self.graph["waves"].append(self.current)
+
+    async def playback(self):
+        validate(self.graph)
+
+        def stream(ops):
+            async def play(path):
+                for op in ops:
+                    await path.operation(op)
+
+            return play
+
+        for wave in self.graph["waves"]:
+            if self.wait == "recorded":
+                await asyncio.gather(
+                    *(
+                        asyncio.sleep(sum(t["ns"] for t in p.get("cached_turns", ())) / 1e9)
+                        for p in wave["paths"]
+                    )
+                )
+            jobs = []
+            for p in wave["paths"]:
+                ops = p["ops"]
+                if p.get("decision") == "prune":
+                    check(
+                        [o["kind"] for o in ops[-2:]] == ["ARTIFACT", "VERIFY"], "missing prune verdict"
+                    )
+                    ops = ops[:-2]
+                jobs.append((p["id"], p["parent"], stream(ops)))
+            paths = await self.wave(jobs)
+            # Pruning is decided only once the whole frontier has been scored.
+            for path, p in zip(paths, wave["paths"]):
+                if p.get("decision") == "prune":
+                    await stream(p["ops"][-2:])(path)
+            await self.close_wave(paths, [p["id"] for p in wave["paths"] if p["save"]], wave["release"])
+
+    async def run(self, work, plan):
+        from host_density import MemoryCap
+
+        # Read counters without entering a cap lease. The runtime owns the limit.
+        counters = MemoryCap(self.backend.session.cgroup, 1)
+        counters.initial, counters.before = counters.counters(), counters.events()
+        self.origin = time.monotonic_ns()
+        self.work = work
+        try:
+            check(self.graph["input"] == work, "different environment")
+            if self.replay:
+                await self.playback()
+            else:
+                await self.collect(self)
+                self.graph["digest"] = graph_id(self.graph)
+            depth = validate(self.graph)
+            check(not self.handles and not self.backend.live, "unreleased resources")
+            elapsed = self.now()
+            if self.replay:
+                audit_ram(self.rows, {v["sandbox_id"]: v for v in self.backend.vm_evidence}, waves=True,
+                          terminal_branch=self.terminal_branch)
+                validate_dax(self.rows, self.backend.session.profile["name"], fair=True)
+            if not self.replay:
+                (self.out / "graph.json").write_bytes(canonical(self.graph) + b"\n")
+            return dict(
+                status="PASS",
+                run_id=self.run_id,
+                elapsed_ns=elapsed,
+                events=self.rows,
+                graph_id=self.graph["digest"],
+                depth=depth,
+                peak_snapshots=self.peak,
+                wait=self.wait,
+                reclaim=self.reclaim,
+                switches=self.switches,
+                pressure=counters.counter_deltas(),
+                cg_events=counters.events_delta(),
+            )
+        finally:
+            try:
+                if hasattr(self.probe, "close"):
+                    await self.probe.close()
+            finally:
+                for sid in list(self.backend.live):
+                    await self.backend.delete(sid)
+                for snap in list(self.backend.snapshots):
+                    await self.backend.delete_snapshot(snap)
+
+    def failure_diagnostics(self):
+        return self.rows[-3:]

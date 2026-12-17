@@ -1,0 +1,82 @@
+{
+  "historical_commit": "9ff7608a5715aea969d7fcfe4907246facaca554",
+  "plans": {
+    "improvements/page-cache-ownership/README.md": {
+      "sha256": "514c40020db23c759e52ef8a9481f3988ab289c421a877dc7920d04fc43711f4",
+      "original_parent": "IDAX_sandbox/improvements/page-cache-ownership"
+    },
+    "improvements/performance/README.md": {
+      "sha256": "2a7d9e23f17f7fbf34237c72b56af24f32eccdecaf2ac3a1df72183c8c7bdc74",
+      "original_parent": "IDAX_sandbox/improvements/performance"
+    },
+    "evaluation/optimization/opt19/NEXT_PLAN.md": {
+      "sha256": "48f3dfa19a48b4dc3738a0e32f81ffcd97682d723b2f3f1849593ab10a5388b2"
+    },
+    "evaluation/optimization/README.md": {
+      "sha256": "e64b92451e448b9bcb1187b9ad1ba1c418eab348a8323f840861c98f4b626b1c"
+    },
+    "docs/direction/next_step.md": {
+      "sha256": "69b9ab8f3b4d97d4ea17cd6c25880adb679f27474fc4d38e2935d15df860e043"
+    },
+    "docs/sandbox/idax_firecracker_agentenv_m1_plan.md": {
+      "sha256": "f2658cb21dcd5e8a32630c6af78977ceab72e053ec67bfedffbb4e6140fd93cb"
+    },
+    "IDAX_sandbox/results/docs/idax_firecracker_paper_eval_plan.md": {
+      "sha256": "397059fa316fec4182d9f1d7ce510dd4ec060ba1e92df2e960098eb6c70257c3"
+    },
+    "docs/evaluation/archive/planning/candidates.md": {
+      "sha256": "5c349e4e78034be7758c15bf882fc4c137826ced79bdbe9ba275817d451103a3"
+    },
+    "docs/evaluation/archive/planning/evaluation-guide.md": {
+      "sha256": "93386cc9cffc1338df34e3570591bc5e08042f46b77ec4112f2974f9d0f56ee6"
+    },
+    "docs/evaluation/archive/planning/pilot.md": {
+      "sha256": "39e0610f8c2542c6226bca4386af8c0f28b8dc61faa800a7020fdf4f34943b57"
+    },
+    "evaluation/AgentSandboxBench/docs/adapt/NEXT_EVALUATION_PLATFORM_PLAN.md": {
+      "sha256": "df8c4757228934e9163cee95cf9627b532217d2587abc9584c1bb062f9620aa8"
+    },
+    "evaluation/AgentSandboxBench/docs/adapt/REPO_CONSOLIDATION_AND_PRUNING_PLAN.md": {
+      "sha256": "74581c716bec49e2f674db7e38326ca0ca5e8a7fd5635dd0fd5d0f32fd879683"
+    },
+    "idaxfs/improvement/IDAX-next/idax_root_cause_and_optimization_plan.md": {
+      "sha256": "568afeebf5c3aa2a5eec8f631849f7a169481b5bb113ac48e6046f74b692bd8b"
+    },
+    "idaxfs/improvement/round3/idax_round3_window_and_pf_plan.md": {
+      "sha256": "612d35cad6eb4e80aa0c1f7e2d4b2d65cde46ce10b263f7cad57302ada12c2c3"
+    }
+  },
+  "replacements": {
+    "evaluation/branching/page_probe/README.md": "evaluation/checkpoint/probes/README.md",
+    "evaluation/branching/page_probe/probe.c": "evaluation/checkpoint/probes/probe.c",
+    "evaluation/branching/page_probe/state.py": "evaluation/checkpoint/probes/state.py",
+    "evaluation/branching/profiles/scale_v2.json": "evaluation/workloads/README.md",
+    "evaluation/branching/profiles/stage_checks_v2.json": "evaluation/workloads/README.md",
+    "evaluation/branching/results/p16/README.md": "improvements/evidence/README.md",
+    "evaluation/branching/results/p16/cuts.csv": "improvements/evidence/README.md",
+    "evaluation/branching/results/p16/fork-coverage.csv": "improvements/evidence/README.md",
+    "evaluation/branching/results/p16/metrics.csv": "improvements/evidence/README.md",
+    "evaluation/optimization/OPTIMIZATION_STATUS.md": "improvements/STATUS.md",
+    "evaluation/optimization/opt17/results/MEASUREMENTS.md": "evaluation/workloads/README.md",
+    "evaluation/optimization/opt17/results/graphs/django-patr.json": "evaluation/workloads/graphs/django-patr.json",
+    "evaluation/optimization/opt17/results/graphs/ruff-bpo.json": "evaluation/workloads/graphs/ruff-bpo.json",
+    "evaluation/optimization/opt17/results/pages.csv": "improvements/evidence/page_totals.csv",
+    "evaluation/optimization/opt18/results/MEASUREMENTS.md": "improvements/STATUS.md",
+    "evaluation/optimization/opt18/results/RESULTS.md": "improvements/evidence/README.md",
+    "evaluation/optimization/opt18/results/cuts.csv": "improvements/evidence/handoff.csv",
+    "evaluation/optimization/opt19/AGENTS.md": "AGENTS.md",
+    "evaluation/optimization/opt19/README.md": "improvements/handoff/README.md",
+    "evaluation/optimization/opt19/results/ANALYSIS.md": "improvements/handoff/README.md",
+    "evaluation/optimization/opt19/results/MEASUREMENTS.md": "improvements/evidence/README.md",
+    "evaluation/optimization/opt19/results/RESULTS.md": "improvements/evidence/README.md",
+    "evaluation/optimization/opt19/results/next/ACCEPTANCE.md": "improvements/handoff/results/ACCEPTANCE.md",
+    "evaluation/optimization/opt19/results/next/MEASUREMENTS.md": "improvements/handoff/results/MEASUREMENTS.md",
+    "evaluation/optimization/opt19/results/next/behavior_branches.csv": "improvements/handoff/results/behavior_branches.csv",
+    "evaluation/optimization/opt19/results/next/behavior_rereads.csv": "improvements/handoff/results/behavior_rereads.csv",
+    "evaluation/optimization/opt19/scripts/next_run.py": "evaluation/checkpoint/run.py",
+    "evaluation/optimization/opt19/scripts/sectors.c": "evaluation/setup/sectors.c",
+    "evaluation/rollout/backends.py": "evaluation/workloads/runner/backends.py",
+    "evaluation/rollout/runtime.py": "evaluation/workloads/runner/runtime.py",
+    "evaluation/rollout/README.md": "evaluation/workloads/runner/README.md"
+  }
+}

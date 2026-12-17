@@ -55,88 +55,17 @@ cargo test --features ublk --bin idax-overlaybd
 
 ---
 
-## 2. AgentENV / Firecracker 移植版 `IDAX_sandbox/` 测试矩阵
+## 2. AgentENV 与 Firecracker
 
-统一评测先按[构建指南](03-build-and-environment.md)校验两套构建清单，再运行[离线测试与 A/C 固定夹具](../../evaluation/rollout/README.md)。下列 M1 里程碑使用独立的历史实验编号和输入。
+应用评测先用 `evaluation/run.sh test`。当前的[回放与切点验证](../../evaluation/README.md)使用同一执行器。修改底层模块时按问题选择下表中的检查。[嵌套宿主手册](../../IDAX_sandbox/docs/runbook.md)给出运行命令、镜像要求和资源规模。
 
-### 2.1 M1 的 P0–P4 验收测试（从仓库根目录执行）
-`IDAX_sandbox/scripts/lab.py` 会自动创建隔离的嵌套 L1 宿主机（P0–P3 用 `8 GiB / 8 vCPU`，P4 用 `24 GiB / 16 vCPU` + `64 GiB` scratch），运行对应测试套件，结束后自动销毁外层 VM 与临时盘，并将结果与摘要保存至 `results/p*-lab.json`：
-
-```bash
-# P0：Linux 6.19.9 在 Firecracker 启动 + tools/pivot_root + OverlayBD 闭环（pool/DAMON=off）
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p0
-
-# P1：双 Firecracker VM 非零 1 MiB (256 页) mmap 完整链路共享 + 写隔离（单 memslot，source-hints=true）
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p1
-
-# P2：标准 aenv CLI (start/exec/upload/download/delete) + 基础库 libcrypto.so.3 (1218 页) 共享 + 零残留
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p2
-
-# P3：完整正确性铁证集合（四路直接 fork 32 MiB 8192 页共享 / snapshot→删父→独立恢复 /
-#     pause→stop→build_from_paused_state / 报告后 32 MiB 匿名页复用竞态 / seal·root·ram 三故障边界）
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p3
-
-# 同盘 hardlink 保持 inode、删父可读、跨盘 EXDEV 严格失败零复制验证
-python3 IDAX_sandbox/tests/source_identity.py
-
-# P3 扩展（fork_compact C1/C2/C3）：Compaction 后跨子共享与 COW 隔离、
-# 节点压缩正文零复制，以及 vmsplice 真实 GUP pin 保守保留与释放后回收验证
-sudo -n python3 IDAX_sandbox/scripts/benchmark.py \
-  --output-dir IDAX_sandbox/.artifacts/compact-new-run \
-  --test-script tests/p3_compact.py
-
-# P4：受控 Xarray #6992 两轮交替真实对照（锁定 2 GHz / KSM=off / 自动恢复宿主配置）
-sudo -n python3 IDAX_sandbox/scripts/benchmark.py
-```
-
-### 2.2 定向单元测试（RAM-ZERO 导出与 VSOCK 重连）
-修改 Firecracker 内存导出或 broker 重连逻辑后，必须运行以下轻量定向测试：
-
-```bash
-# 1. Firecracker 显式 ZERO 与非连续 GPA→image_offset 定向单测
-source IDAX_sandbox/scripts/env.sh
-export CARGO_TARGET_DIR="$IDAX_SANDBOX_ROOT/build/integrated/firecracker-target"
-export CFLAGS_x86_64_unknown_linux_musl="-I$IDAX_SANDBOX_ROOT/build/integrated/musl-include"
-
-# 验证：报告丢弃后未经软件 dirty 标记的真实写入绝不会被误导为 ZERO
-cargo test --release --locked --target x86_64-unknown-linux-musl \
-  --manifest-path IDAX_sandbox/vendor/firecracker/Cargo.toml -p vmm \
-  vstate::memory::tests::test_discarded_zero_and_untracked_reuse -- --exact
-
-# 验证：非连续 GPA 区域到连续 RAM image_offset 的精确映射（排除 aperture）
-cargo test --release --locked --target x86_64-unknown-linux-musl \
-  --manifest-path IDAX_sandbox/vendor/firecracker/Cargo.toml -p vmm \
-  vstate::memory::tests::test_dirty_memory_ranges -- --exact
-
-# 2. M1.5 VSOCK 快速重连与事务校验单元测试（真实 Unix socket 模拟失效 status/超时/FD 释放）
-python3 IDAX_sandbox/tests/test_reconnect.py
-
-# 3. 论文评估回放器 SIGPIPE 排空单元测试
-python3 IDAX_sandbox/scripts/paper_eval/test_replay.py
-
-# 4. 存储/Compaction/GC/Rust Broker 单元测试（37 项，含 300 代链、SCM_RIGHTS 零泄漏与 VSOCK 共享截止时间测试）
-source IDAX_sandbox/scripts/env.sh
-cargo test --release --locked --offline --manifest-path IDAX_sandbox/Cargo.toml
-cargo test --release --locked --offline --manifest-path IDAX_sandbox/Cargo.toml compact_native_300_generations_and_bounded_gc
-
-# 5. fork_compact 协议批写与批量交接重叠单元测试（6 项）
-python3 IDAX_sandbox/tests/fork_compact.py
-
-# 6. 冻结事件、分叉、镜像和审计。任务库测试需要 workloads/requirements.txt 中的依赖。
-/usr/bin/python3 -B -m pytest -q IDAX_sandbox/tests/test_build_flavors.py
-/usr/bin/python3 -B -m pytest -q evaluation/rollout/tests evaluation/AgentSandboxBench/tests
-python3 -B -m pytest -q evaluation/workloads/tools/tests
-python3 -B evaluation/workloads/tools/validate_workloads.py --strict --all
-python3 -B evaluation/workloads/tools/export_compat.py --check
-```
-
-### 2.3 故障注入与页复用竞态探针机制
-`IDAX_sandbox` 内置了两类无侵入测试钩子（均由 `tests/p3.py` 自动驱动，也可在新测试中直接复用）：
-1. **三边界故障注入**：向沙箱工作目录写入 `work/idax-fault` 文件，内容为 `seal`（封层前失败）、`root`（切根后失败）或 `ram`（设备/KVM 状态保存后 RAM 导出失败）。触发后必须验证：broker 进入 `terminal=true`、helper 不自动解冻、AgentENV 返回 `SandboxCaptureError::terminal` 并停止 VM、半成品快照目录被彻底清理。
-2. **报告后页复用探针**：向 `work/idax-capture-probe` 写入 `{"bytes": 33554432}`。broker 会在 `report-free` 前预分配 `64 MiB`、释放后报告，在 `report-free` 与 `vCPU pause` 之间立刻重新分配并写入 `32 MiB` 确定性字节，恢复后经 `verify-reuse` 逐字节核验零丢失。
-3. **退役绑定真实 GUP Pin 探针（C3）**：由于 Linux `6.19.9` 上 `mlock()` 对 `VM_MIXEDMAP` 区间不会设置 `VM_LOCKED` 标志，`tests/p3_compact.py` 通过 `guest-helper` 创建未读的 `vmsplice` pipe 对目标共享页施加真实 GUP 引用，验证 `native_drain.inc` 先保守保留该退役绑定、释放 pin 后再安全回收。
-
----
+| 修改范围 | 对应验证 |
+| --- | --- |
+| 宿主来源映射、只读分享与写隔离 | [P1](../../IDAX_sandbox/tests/p1.py) 比较两个 VM 的非零 mmap 页及宿主 PFN。D 另须证明与写入原页身份相同、旧 GPA 不能改动新来源、父退出后仍可读 |
+| 命令行和资源释放 | [P0](../../IDAX_sandbox/tests/p0.py) 运行同栈 OverlayBD，[P2](../../IDAX_sandbox/tests/p2.py) 运行集成版并核对库文件共享 |
+| 捕获、解冻和恢复 | [P3](../../IDAX_sandbox/tests/p3.py) 覆盖删父恢复、页复用和 seal、root、RAM 三处故障。离线重连检查见 [test_reconnect](../../IDAX_sandbox/tests/test_reconnect.py) |
+| 压实与固定页 | [压实检查](../../IDAX_sandbox/tests/p3_compact.py) 借用 P4 的 Xarray 镜像，核对旧兄弟可读、写隔离和 `vmsplice` 固定页保护。Python broker 的独立检查见 [fork_compact](../../IDAX_sandbox/tests/fork_compact.py) |
+| RAM 导出 | [常规构建](../../IDAX_sandbox/docs/runbook.md)检查 ZERO 与非连续 GPA。[实验构建](../../evaluation/setup/README.md)额外检查定向丢弃、旧脏位和无软件标记的重用 |
 
 ## 3. 通用验收红线清单
 

@@ -20,6 +20,8 @@ static struct inode *catalog_live_inode(struct native_catalog *c,
     }
 }
 
+#include "native_candidates.inc"
+
 long idax_native_catalog_ranges_ioctl(struct idax_device *d, void __user *arg)
 {
     struct idax_catalog_ranges a;
@@ -45,6 +47,10 @@ long idax_native_catalog_ranges_ioctl(struct idax_device *d, void __user *arg)
     rows = kvmalloc_array(capacity, sizeof(*rows), GFP_KERNEL);
     if (!rows) { ret = -ENOMEM; goto put; }
     a.visited = 0;
+    if (a.mode == 1 && c->block && READ_ONCE(handoff_mode)) {
+        ret = handoff_ranges(c, &a, rows, &count, capacity);
+        goto collected;
+    }
     while (count < capacity && a.ino != U64_MAX && a.visited < 1024) {
         unsigned long ino = a.ino;
         struct inode *inode = catalog_live_inode(c, &ino,
@@ -57,6 +63,7 @@ long idax_native_catalog_ranges_ioctl(struct idax_device *d, void __user *arg)
         if (ino != a.ino) a.page = 0;
         a.ino = ino;
         a.visited++;
+        if (a.mode == 1 && c->block) handoff_visit(ino);
         size = i_size_read(inode);
         next = a.page;
         requested = min_t(unsigned int, ARRAY_SIZE(scratch), capacity - count);
@@ -66,6 +73,7 @@ long idax_native_catalog_ranges_ioctl(struct idax_device *d, void __user *arg)
         for (n = 0; n < found && count < capacity; n++) {
                 struct idax_extent *e = &scratch[n];
                 if (a.mode == 1 && c->block) {
+                    handoff_candidates(ino, e->length >> PAGE_SHIFT);
                     ret = block_resolve(inode->i_mapping, e->logical >> PAGE_SHIFT,
                         (e->logical + e->length) >> PAGE_SHIFT);
                     if (ret) break;
@@ -102,6 +110,7 @@ long idax_native_catalog_ranges_ioctl(struct idax_device *d, void __user *arg)
             a.page = 0;
         } else a.page = next;
     }
+collected:
     a.count = count;
     xa_lock_irq(&c->inodes);
     c->range_batches++;
@@ -117,6 +126,7 @@ put:
 long idax_native_catalog_handoff_ioctl(struct idax_device *d, void __user *arg)
 {
     struct idax_catalog_request a;
+    struct discard_batch storage, *batch;
     struct native_catalog *c;
     struct file *file;
     unsigned int n, extents_total = 0;
@@ -133,6 +143,7 @@ long idax_native_catalog_handoff_ioctl(struct idax_device *d, void __user *arg)
     }
     if (a.flags != READ_ONCE(c->epoch)) { ret = -ESTALE; goto out; }
     a.cursor = 0;
+    batch = discard_begin(&storage, c, a.flags);
     for (n = 0; n < a.count; n++) {
         struct idax_catalog_record row;
         struct idax_native_install install = {.reserved = IDAX_NATIVE_HANDOFF};
@@ -146,7 +157,8 @@ long idax_native_catalog_handoff_ioctl(struct idax_device *d, void __user *arg)
         if (!row.count || row.count > 4096 - extents_total) { ret = -EINVAL; break; }
         extents_total += row.count;
         ino = row.ino;
-        inode = catalog_live_inode(c, &ino, CATALOG_RESIDENT);
+        inode = READ_ONCE(handoff_mode) && c->block ? handoff_inode(c, ino) :
+            catalog_live_inode(c, &ino, CATALOG_RESIDENT);
         if (!inode) continue;
         if (ino != row.ino || inode->i_generation != row.generation || i_size_read(inode) != row.size) {
             iput(inode); continue;
@@ -155,13 +167,17 @@ long idax_native_catalog_handoff_ioctl(struct idax_device *d, void __user *arg)
         if (IS_ERR(extents)) ret = PTR_ERR(extents);
         else {
             install.count = row.count;
-            ret = native_install_mapping(d, inode, &install, extents);
+            if (READ_ONCE(handoff_mode) && c->block &&
+                !handoff_validate(c, inode, a.flags, extents, row.count))
+                ret = -ESTALE;
+            else ret = native_install_mapping(d, inode, &install, extents, batch);
             a.cursor += install.installed;
             kvfree(extents);
         }
         iput(inode);
         if (ret) break;
     }
+    discard_end(batch);
     if (!ret && copy_to_user(arg, &a, sizeof(a))) ret = -EFAULT;
 out:
     fput(file);

@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from evaluation_runtime import write_json
-from evaluation.rollout.backends import DROP, IDAX, STATIC, UPSTREAM, ZERO_POLICY, get_profile
-from prepared_image_cache import cache_key, identity
+from evaluation.workloads.runner.backends import ZERO_POLICY
+from prepared_image_cache import identity
 from zero_residency import PAGE, audit_zero_residency, cache_digest, check_zero_residency
 
 
@@ -119,10 +119,3 @@ class ZeroResidency(unittest.TestCase):
         with patch('zero_residency.mincore_permission', side_effect=PermissionError), self.assertRaises(PermissionError):
             self.measure()
         self.assertEqual(json.loads(self.receipt.read_text())['status'], 'FAIL')
-
-    def test_drop_reuses_upstream_but_static_distinct(self):
-        def key(backend):
-            target = dict(backend=backend, idax_root=self.root, artifacts=dict(kernel=self.kernel))
-            return cache_key(target, get_profile(backend), {}, [])
-        self.assertEqual(key(UPSTREAM), key(DROP))
-        self.assertNotEqual(key(IDAX)[0], key(STATIC)[0])

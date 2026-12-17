@@ -205,7 +205,7 @@ collected:
     if (ci) {
         c->bytes -= catalog_inode_bytes(ci);
         /* The dirty allocation moved to fresh. */
-        if (fresh->state.changes) c->bytes -= sizeof(*fresh->state.changes);
+        c->bytes -= catalog_change_bytes(fresh->state.changes);
         catalog_inode_free(ci);
     }
     c->bytes += catalog_inode_bytes(fresh);
@@ -312,10 +312,11 @@ long idax_native_block_ioctl(struct idax_device *d, void __user *arg)
         if (root->mask_used != root->mask_count || a.count != root->resources) { ret = -EINVAL; goto out; }
         c->block = root; c->pending_block = NULL;
         WRITE_ONCE(c->epoch, c->epoch + 1);
+        if (READ_ONCE(handoff_mode)) handoff_rotate(c);
         xa_for_each_marked(&c->inodes, ino, ci, CATALOG_DIRTY) {
             struct catalog_inode *fresh = kzalloc(sizeof(*fresh), GFP_NOFS);
-            catalog_dirty_mark(c, ino, false);
             if (fresh) {
+                catalog_dirty_mark(c, ino, false);
                 fresh->generation = ci->generation;
                 xa_lock_irq(&c->inodes);
                 fresh->mapping = ci->mapping; fresh->accessed = ci->accessed;
@@ -326,10 +327,14 @@ long idax_native_block_ioctl(struct idax_device *d, void __user *arg)
                 catalog_inode_free(ci);
                 continue;
             }
-            ci->dirty = false;
+            /* Allocation failed after switching roots. A clean record can
+             * reuse its old resolved extents across epochs. Force resolution
+             * against this root and keep the full dirty mark until a later
+             * successful rotation. No old range is safe to activate here. */
+            ci->resolved_epoch = 0;
             if (ci->state.changes) {
-                c->bytes -= sizeof(*ci->state.changes);
-                kfree(ci->state.changes); ci->state.changes = NULL;
+                c->bytes -= catalog_change_bytes(ci->state.changes);
+                catalog_change_free(ci->state.changes); ci->state.changes = NULL;
             }
         }
         /* Bound cold lookup-cache retirement independently of access history.

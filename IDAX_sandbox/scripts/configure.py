@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Generate an AgentENV configuration for one backend and one runtime."""
 import argparse
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -10,25 +9,16 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
-from evaluation.rollout.backends import (IDAX, KERNEL_BASELINE, PROFILES, UPSTREAM,
+from evaluation.workloads.runner.backends import (IDAX, PROFILES, UPSTREAM,
                                          a_options, add_a_arguments, get_profile)
 from IDAX_sandbox.scripts.build_manifest import load_manifest
 
 
 def runtime_artifacts(backend, manifest_path):
-    """B replaces only the guest kernel. Its combined identity cannot alias A or C."""
+    """Resolve all artifacts from the same verified build."""
     path = Path(manifest_path).absolute()
     manifest = load_manifest(path, get_profile(backend)['build_flavor'])
     paths = {key: str(path.parent / value['path']) for key, value in manifest['artifacts'].items()}
-    if backend == KERNEL_BASELINE:
-        other = path.parent.parent / 'integrated/build-manifest.json'
-        integrated = load_manifest(other, 'integrated')
-        kernel = integrated['artifacts']['kernel']
-        paths['kernel'] = str(other.parent / kernel['path'])
-        identity = [backend, manifest['build_id'], kernel['sha256']]
-        manifest = dict(manifest, artifacts=dict(manifest['artifacts'], kernel=kernel),
-                        expected_release_prefix=integrated['expected_release_prefix'],
-                        build_id=sha256(json.dumps(identity).encode()).hexdigest())
     return manifest, paths
 
 
@@ -66,7 +56,7 @@ def render_config(backend: str, manifest_path: Path, output: Path, *,
                                       gc=dict(enabled=True, interval_secs=1800, min_age_secs=600))),
                 p2p=dict(enabled=False), observability=dict(enabled=False))
     if fair:
-        from evaluation.rollout.vm.damon import configure_damon
+        from evaluation.workloads.runner.vm.damon import configure_damon
         upstream = profile['build_flavor'] == 'upstream'
         configure_damon(config, memory_mib, upstream=upstream)
         config['pool']['network'].update(enabled=False, startup_prewarm=False)
@@ -77,7 +67,7 @@ def render_config(backend: str, manifest_path: Path, output: Path, *,
             config['snapshot'] = dict(repository_backend='posix_fs', p2p_enabled=False,
                                       publish_compression=dict(enabled=False))
     if profile['build_flavor'] == 'upstream' and profile['lower_direct_io']:
-        from evaluation.rollout.vm.upstream_io import install_launcher
+        from evaluation.workloads.runner.vm.upstream_io import install_launcher
         output.mkdir(parents=True, exist_ok=True)
         install_launcher(config, output)
     return config

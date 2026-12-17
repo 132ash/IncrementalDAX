@@ -218,3 +218,18 @@ class PreparationFailureTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "cleanup incomplete"):
             await self.prepare()
         self.assertFalse((self.cache / "test/key.json").exists())
+
+    async def test_separate_runtime_disk_guard_joins_cancelled_operation(self):
+        stopped = asyncio.Event()
+
+        async def work():
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        high, low = (SimpleNamespace(free=runtime.RESERVE_BYTES + n) for n in (1, 0))
+        with patch.object(runtime.shutil, "disk_usage", side_effect=[high, high, high, low]):
+            with self.assertRaisesRegex(RuntimeError, "reserve reached during rollout on runtime"):
+                await runtime.within_disk_reserve(work(), ("output", "runtime"), "rollout")
+        self.assertTrue(stopped.is_set())

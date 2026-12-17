@@ -1,6 +1,6 @@
 # 第 6 章：实验设计（Evaluation Methodology）
 
-> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/results/FAIR-RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 下文的主要内存指标是 PFN 并集，四路测量采用 cgroup 峰值和积分。
+> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 下文的主要内存指标是 PFN 并集，四路测量采用 cgroup 峰值和积分。
 
 ---
 

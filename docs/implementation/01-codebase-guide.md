@@ -70,7 +70,7 @@ IncrementalDAX/
 
 ## 3. AgentENV / Firecracker 移植版 `IDAX_sandbox/` 源码地图
 
-`IDAX_sandbox/src/` 存放集成代码，`scripts/` 负责准备源码、构建、配置和历史实验。[统一评测](../../evaluation/rollout/README.md)在原版 AgentENV（A）上采样，默认在 A 和完整 IDAX（C）上回放。下表路径相对于 `IDAX_sandbox/`。
+`IDAX_sandbox/src/` 存放集成代码，`scripts/` 负责准备源码、构建、配置和历史实验。[统一评测](../../evaluation/workloads/runner/README.md)在原版 AgentENV（A）上采样，默认在 A 和完整 IDAX（C）上回放。下表路径相对于 `IDAX_sandbox/`。
 
 ### 3.1 核心新增模块（`IDAX_sandbox/src/`）
 
@@ -86,22 +86,16 @@ IncrementalDAX/
 
 ### 3.2 构建输入与集成脚本
 - [prepare.py](../../IDAX_sandbox/scripts/prepare.py) 按[来源锁](../../IDAX_sandbox/config/sources.lock.json)校验归档。A 使用 `vendor/agentenv-upstream/`。C 在独立的 `vendor/agentenv/` 中先应用一次 [AgentENV 存储补丁](../../idaxfs/dependencies/agentenv.patch)，再由 `scripts/apply-*.py` 集成驱动、服务与 VMM 改动。
-- 脚本自动导出 `IDAX_sandbox/build/integrated/patches/` 供检查。无需手动应用生成的差异。暂缓测试的 `idax-kernel`（B）使用上游构建和 C 的 guest 内核，不引入集成存储。
+- 脚本自动导出 `IDAX_sandbox/build/integrated/patches/` 供检查。无需手动应用生成的差异。当前实验安装见[评测构建](../../evaluation/setup/README.md)。
 - [build_manifest.py](../../IDAX_sandbox/scripts/build_manifest.py) 分别生成 `build/upstream/build-manifest.json` 和 `build/integrated/build-manifest.json`。[configure.py](../../IDAX_sandbox/scripts/configure.py) 的 `--backend` 选项按清单生成独立的 `service.toml` 和环境文件。历史 `--mode` 入口保留 `overlaybd.toml` 和 `idax.toml`。
 - [broker.py](../../IDAX_sandbox/scripts/broker.py) 保留 Python 版捕获事务控制器，[control.py](../../IDAX_sandbox/scripts/control.py) 提供 Unix `SCM_RIGHTS` 和 VSOCK 持久连接。
-- **实验与观测**：`scripts/lab.py`（启动嵌套 L1 KVM 宿主机执行 `p0`–`p4`）、`scripts/benchmark.py`（锁定 2 GHz / 关 KSM / 调度 `lab.py` / 恢复宿主配置）、`scripts/observe.py`（暂停采样宿主 PFN 并集、`cgroup`、guest 文件缓存与 `O_DIRECT` 核验）；
-- **论文评估与闭环优化套件**：
-  - `scripts/paper_eval/`：`prepare.py`、`run.py`、`common.py`、`mechanisms.py`、`e1_{xarray,sphinx,prettier}.py`、`e2_{n1,n4,n7}.py`、`e3.py`、`e4.py`、`report.py`、`validate.py`；
+- [嵌套宿主](../../IDAX_sandbox/scripts/lab.py)运行 P0–P4 集成检查。[操作手册](../../IDAX_sandbox/docs/runbook.md)说明选择方法。论文矩阵只保留历史结果。
   - `tests/fork_compact.py` / `tests/p3_compact.py`：VSOCK 回复批写、批量准备重叠与 C1–C3（Compaction + `vmsplice` GUP pin 保守保留）正确性测试；
   - [重连与解冻测试](../../IDAX_sandbox/tests/test_reconnect.py)使用 Unix socket 检查重试、重验证顺序和描述符释放。
 
-### 3.3 四路采样与回放
+### 3.3 应用采样与回放
 
-- [统一入口](../../evaluation/run.sh)管理镜像检查、采样、前缀编译、回放和汇总。
-- [在线采样器](../../evaluation/workloads/tools/live_sample_rollouts.py)使用[历史前缀](../../evaluation/rollout/history.py)引导独立会话。[离线编译器](../../evaluation/rollout/offline_prefix.py)以实际观测验证共享范围。
-- [执行引擎](../../evaluation/rollout/replay/engine.py)按图调度 VM。[审计器](../../evaluation/rollout/dag_report.py)复核原始回执并导出逐次 CSV。
-
----
+[workloads](../../evaluation/workloads/README.md) 统一任务、采样和冻结。[runner](../../evaluation/workloads/runner/README.md) 执行整图，[checkpoint](../../evaluation/checkpoint/README.md) 用同一个执行器测量保存和恢复片段。阶段计划、测试和验收见 [improvements](../../improvements/README.md)。
 
 ## 4. 核心数据结构速查
 

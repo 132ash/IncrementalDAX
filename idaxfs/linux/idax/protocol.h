@@ -17,6 +17,9 @@
 #define IDAX_REG_PREPARE 48
 #define IDAX_REG_COMPLETE 56 /* completion slot mask; write-one-to-clear IRQ */
 #define IDAX_REG_WINDOW 64 /* synchronous DMA: op, binding, generation, source, length, alias, token, errno */
+/* Synchronous DMA: count, errno, acknowledged pages, host ns, four
+ * bitmap words, then at most 252 pairs (guest physical address, length). */
+#define IDAX_REG_DISCARD 72
 #define IDAX_WINDOW_BYTES (1ULL << 30)
 #define IDAX_WINDOW_MAP 1
 #define IDAX_WINDOW_UNMAP 2

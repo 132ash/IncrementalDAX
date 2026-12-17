@@ -97,6 +97,63 @@ fn extent_json(e: Extent) -> Value {
     json!({"logical":e.logical,"offset":e.offset,"length":e.length,"binding":e.binding,"generation":e.generation})
 }
 
+// At most one ioctl response (1024 entries) can be outstanding. It is
+// consumed before the install ioctl and never survives a failed transaction.
+struct PendingRanges {
+    tx: String,
+    root_generation: u64,
+    ino: u64,
+    page: u64,
+    epoch: u64,
+    rows: Vec<Range>,
+}
+
+struct Group {
+    ino: u64,
+    generation: u64,
+    size: u64,
+    extents: Vec<Extent>,
+}
+
+impl PendingRanges {
+    fn confirm(&self, r: &Value, generation: Option<u64>) -> Result<()> {
+        ensure!(
+            string(r, "tx")? == self.tx
+                && Some(self.root_generation) == generation
+                && self.root_generation == number(r, "root_generation")?
+                && self.epoch == number(r, "epoch")?
+                && self.ino == number(r, "ino")?
+                && self.page == number(r, "page")?,
+            "compact handoff transaction, root, epoch or cursor mismatch"
+        );
+        Ok(())
+    }
+
+    fn groups(self, base: Option<(u64, u64)>) -> [Vec<Group>; 2] {
+        // Match the original broker's grouping and insertion order. A measured
+        // build counts installs separately for base and incremental bindings.
+        let mut batches = [Vec::<Group>::new(), Vec::new()];
+        let mut positions = HashMap::new();
+        for row in self.rows {
+            let e = row.extent;
+            let class = usize::from(base.is_some_and(|b| b != (e.binding, e.generation)));
+            let groups = &mut batches[class];
+            let key = (class, row.ino, row.generation, row.size);
+            let pos = *positions.entry(key).or_insert_with(|| {
+                groups.push(Group {
+                    ino: row.ino,
+                    generation: row.generation,
+                    size: row.size,
+                    extents: Vec::new(),
+                });
+                groups.len() - 1
+            });
+            groups[pos].extents.push(e);
+        }
+        batches
+    }
+}
+
 struct Mapping {
     address: usize,
     length: usize,
@@ -182,6 +239,7 @@ struct Helper {
     root_generation: Option<u64>,
     maps: HashMap<String, Mapping>,
     anonymous: Option<Anonymous>,
+    pending: Option<PendingRanges>,
 }
 impl Helper {
     fn new() -> Result<Self> {
@@ -198,6 +256,7 @@ impl Helper {
             root_generation: None,
             maps: HashMap::new(),
             anonymous: None,
+            pending: None,
         })
     }
     fn check(&self, r: &Value) -> Result<()> {
@@ -207,8 +266,35 @@ impl Helper {
         );
         Ok(())
     }
+    fn install_records(&self, data: &[Record], epoch: u64) -> Result<(u64, u64)> {
+        let started = Instant::now();
+        let mut installed = 0u64;
+        for chunk in data.chunks(256) {
+            let mut req = Request {
+                fd: self.root.as_raw_fd(),
+                count: chunk.len() as u32,
+                rows: chunk.as_ptr() as u64,
+                cursor: 0,
+                flags: epoch,
+            };
+            ioctl(self.control.as_raw_fd(), 0xc0204936, &mut req)?;
+            installed += req.cursor;
+        }
+        Ok((installed, started.elapsed().as_nanos() as u64))
+    }
+
+    fn invalidate(&mut self) {
+        self.pending = None;
+        self.valid = false;
+    }
+
     fn command(&mut self, r: Value) -> Result<Value> {
-        match string(&r, "op")? {
+        let op = string(&r, "op")?;
+        ensure!(
+            self.pending.is_none() || op == "handoff-compact",
+            "unconsumed handoff batch"
+        );
+        match op {
             "status" => {
                 return Ok(
                     json!({"frozen":self.frozen,"valid":self.valid,"tx":self.transaction,"root_generation":self.root_generation}),
@@ -258,7 +344,7 @@ impl Helper {
                     self.transaction.as_deref() == Some(string(&r, "tx")?),
                     "transaction mismatch"
                 );
-                self.valid = false;
+                self.invalidate();
             }
             "restore-transaction" => {
                 ensure!(
@@ -420,8 +506,15 @@ impl Helper {
                 ioctl(self.control.as_raw_fd(), 0xc0204929, &mut req)?;
                 return Ok(json!({"installed":req.cursor}));
             }
-            "ranges" => {
+            "ranges" | "ranges-compact" => {
                 self.check(&r)?;
+                let compact = op == "ranges-compact";
+                if compact {
+                    ensure!(
+                        self.root_generation == Some(number(&r, "root_generation")?),
+                        "compact ranges require the committed root"
+                    );
+                }
                 let limit = r["limit"].as_u64().unwrap_or(256);
                 ensure!((1..=1024).contains(&limit), "ranges batch bound");
                 let mut rows = vec![Range::default(); limit as usize];
@@ -434,14 +527,70 @@ impl Helper {
                     mode: 1,
                     ..Default::default()
                 };
+                let (ino, page) = (req.ino, req.page);
                 let started = Instant::now();
                 ioctl(self.control.as_raw_fd(), 0xc0384935, &mut req)?;
                 let ioctl_ns = started.elapsed().as_nanos() as u64;
                 ensure!(req.count as usize <= rows.len(), "ranges response bound");
+                if compact {
+                    rows.truncate(req.count as usize);
+                    let hints: Vec<_> = rows
+                        .iter()
+                        .map(|row| {
+                            let e = row.extent;
+                            [e.binding, e.generation, e.offset, e.length]
+                        })
+                        .collect();
+                    if !rows.is_empty() {
+                        self.pending = Some(PendingRanges {
+                            tx: string(&r, "tx")?.to_owned(),
+                            root_generation: number(&r, "root_generation")?,
+                            ino,
+                            page,
+                            epoch: req.epoch,
+                            rows,
+                        });
+                    }
+                    return Ok(json!({"hints":hints, "start_ino":ino, "start_page":page,
+                        "root_generation":self.root_generation, "ino":req.ino,"page":req.page,
+                        "epoch":req.epoch,"visited":req.visited,"ioctl_ns":ioctl_ns}));
+                }
                 let data:Vec<_>=rows[..req.count as usize].iter().map(|row|json!({"ino":row.ino,"generation":row.generation,"size":row.size,"extent":extent_json(row.extent)})).collect();
                 return Ok(
                     json!({"rows":data,"ino":req.ino,"page":req.page,"epoch":req.epoch,"visited":req.visited,"ioctl_ns":ioctl_ns}),
                 );
+            }
+            "handoff-compact" => {
+                self.check(&r)?;
+                let pending = self
+                    .pending
+                    .take()
+                    .context("missing compact handoff batch")?;
+                pending.confirm(&r, self.root_generation)?;
+                let epoch = pending.epoch;
+                let base = serde_json::from_value(r["base"].clone())?;
+                let mut by_origin = [0u64; 2];
+                let mut ioctl_ns = 0;
+                for (class, groups) in pending.groups(base).into_iter().enumerate() {
+                    if groups.is_empty() {
+                        continue;
+                    }
+                    let data: Vec<_> = groups
+                        .iter()
+                        .map(|group| Record {
+                            ino: group.ino,
+                            generation: group.generation,
+                            size: group.size,
+                            extents: group.extents.as_ptr() as u64,
+                            count: group.extents.len() as u64,
+                        })
+                        .collect();
+                    let (installed, elapsed) = self.install_records(&data, epoch)?;
+                    by_origin[class] = installed;
+                    ioctl_ns += elapsed;
+                }
+                return Ok(json!({"installed":by_origin[0]+by_origin[1],
+                                 "by_origin":by_origin,"ioctl_ns":ioctl_ns}));
             }
             "handoff" => {
                 self.check(&r)?;
@@ -475,22 +624,8 @@ impl Helper {
                         })
                     })
                     .collect::<Result<_>>()?;
-                let started = Instant::now();
-                let mut installed = 0u64;
-                for chunk in data.chunks(256) {
-                    let mut req = Request {
-                        fd: self.root.as_raw_fd(),
-                        count: chunk.len() as u32,
-                        rows: chunk.as_ptr() as u64,
-                        cursor: 0,
-                        flags: number(&r, "epoch")?,
-                    };
-                    ioctl(self.control.as_raw_fd(), 0xc0204936, &mut req)?;
-                    installed += req.cursor;
-                }
-                return Ok(
-                    json!({"installed":installed,"ioctl_ns":started.elapsed().as_nanos() as u64}),
-                );
+                let (installed, ioctl_ns) = self.install_records(&data, number(&r, "epoch")?)?;
+                return Ok(json!({"installed":installed,"ioctl_ns":ioctl_ns}));
             }
             "mmap" => {
                 ensure!(!self.frozen, "probe requires a running filesystem");
@@ -579,6 +714,106 @@ fn write_reply(writer: &mut impl Write, reply: &Value, batch: bool) -> Result<()
 #[cfg(test)]
 mod reply_tests {
     use super::*;
+
+    fn pending(rows: Vec<Range>) -> PendingRanges {
+        PendingRanges {
+            tx: "tx1".into(),
+            root_generation: 4,
+            epoch: 5,
+            ino: 7,
+            page: 11,
+            rows,
+        }
+    }
+
+    #[test]
+    fn compact_confirmation_binds_transaction_root_epoch_and_start_cursor() -> Result<()> {
+        let p = pending(Vec::new());
+        let ack = json!({"tx":"tx1", "root_generation":4, "epoch":5, "ino":7, "page":11});
+        p.confirm(&ack, Some(4))?;
+        for key in ["tx", "root_generation", "epoch", "ino", "page"] {
+            let mut changed = ack.clone();
+            changed[key] = if key == "tx" {
+                json!("tx2")
+            } else {
+                json!(999)
+            };
+            assert!(p.confirm(&changed, Some(4)).is_err());
+        }
+        assert!(p.confirm(&ack, None).is_err());
+        assert!(p.confirm(&ack, Some(6)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn compact_failure_discards_candidates_before_any_reconnect() -> Result<()> {
+        let mut helper = Helper {
+            root: File::open("/")?,
+            control: File::open("/dev/null")?,
+            reporting: None,
+            frozen: true,
+            valid: true,
+            transaction: Some("tx1".into()),
+            root_generation: Some(4),
+            maps: HashMap::new(),
+            anonymous: None,
+            pending: Some(pending(vec![Range::default()])),
+        };
+        let mut cmd = json!({"op":"handoff-compact","tx":"tx1","root_generation":4,
+                             "epoch":5,"ino":7,"page":12});
+        assert!(helper
+            .command(json!({"op":"report-free","tx":"tx1"}))
+            .is_err());
+        assert!(helper.command(cmd.clone()).is_err());
+        cmd["page"] = json!(11);
+        assert!(helper
+            .command(cmd.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("missing compact"));
+        helper.pending = Some(pending(vec![Range::default()]));
+        helper.invalidate();
+        assert!(helper.pending.is_none());
+        assert!(helper.command(cmd).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn compact_preserves_file_versions_binding_generations_and_extent_order() {
+        let row = |ino, generation, size, logical, binding, revision| Range {
+            ino,
+            generation,
+            size,
+            extent: Extent {
+                logical,
+                offset: logical + 4096,
+                length: 4096,
+                binding,
+                generation: revision,
+            },
+        };
+        let rows = vec![
+            row(2, 1, 16384, 0, 0, 1),
+            row(2, 1, 16384, 4096, 0, 2),
+            row(2, 1, 16384, 8192, 0, 1),
+            row(2, 1, 16384, 12288, 1, 1),
+            row(2, 2, 16384, 0, 0, 1),
+            row(2, 1, 8192, 0, 0, 1),
+            row(3, 1, 16384, 0, 0, 1),
+        ];
+        let [all, none] = pending(rows.clone()).groups(None);
+        assert!(none.is_empty());
+        assert_eq!(all.len(), 4);
+        assert_eq!(all[0].extents.len(), 4);
+        let [base, delta] = pending(rows).groups(Some((0, 1)));
+        assert_eq!(base.len(), 4);
+        assert_eq!(base[0].extents.len(), 2);
+        assert_eq!(base[0].extents[1].logical, 8192);
+        assert_eq!(delta.len(), 1);
+        assert_eq!(delta[0].extents.len(), 2);
+        assert_eq!(delta[0].extents[0].generation, 2);
+        assert_eq!(delta[0].extents[1].binding, 1);
+    }
 
     #[test]
     fn serialization_preserves_wire_bytes_and_handles_short_writes() {
@@ -688,7 +923,7 @@ fn main() -> Result<()> {
                 Ok(v) => v,
                 Err(e) => {
                     if helper.frozen {
-                        helper.valid = false;
+                        helper.invalidate();
                     }
                     json!({"error":format!("{e:#}"),"invalidated":helper.frozen})
                 }
@@ -698,7 +933,7 @@ fn main() -> Result<()> {
             }
         }
         if helper.frozen {
-            helper.valid = false;
+            helper.invalidate();
         }
     }
 }

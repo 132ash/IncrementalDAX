@@ -1,0 +1,5 @@
+--- broker_capture.rs
++++ broker_capture.rs
+@@ -6 +6 @@
+-const COUNT_ORIGINS: bool = false;
++const COUNT_ORIGINS: bool = true;

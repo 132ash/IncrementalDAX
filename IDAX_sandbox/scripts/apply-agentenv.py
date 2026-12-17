@@ -172,6 +172,8 @@ def main():
 
         debug!("sandbox restored from snapshot config");''')
     install_p3(edit, edits)
+    from ram_pack import server
+    server(edit)
     install_timing(edit)
     edit(base+'sandbox.rs','        snapshot.managed_snapshot_root = Some(snapshot_root);','''        snapshot.native_bundle = super::native_gc::BundleGuard::new(snapshot.common.idax_metadata.as_deref());
         snapshot.managed_snapshot_root = Some(snapshot_root);''')

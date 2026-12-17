@@ -7,10 +7,10 @@ from itertools import product
 from unittest.mock import Mock, patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from backend_profiles import get_profile, ksm_lease, legacy_profile, write_parameter
-from evaluation.rollout.backends import IDAX, MAIN_BACKENDS, UPSTREAM, a_options, require_upstream
-from evaluation.rollout.runtime import service_environment, validate_profile
-from evaluation.rollout.vm.evidence import body_io, checked_body_io, image_layers, native_layers
+from backend_profiles import get_profile, write_parameter
+from evaluation.workloads.runner.backends import IDAX, MAIN_BACKENDS, UPSTREAM, a_options, require_upstream
+from evaluation.workloads.runner.runtime import service_environment, validate_profile
+from evaluation.workloads.runner.vm.evidence import body_io, checked_body_io, image_layers, native_layers
 from prepared_image_cache import cache_key
 
 
@@ -168,14 +168,3 @@ class ProfileTests(unittest.TestCase):
         path=Mock();path.read_text.return_value='old'
         with patch('backend_profiles.time.monotonic',side_effect=[0,2]):
             with self.assertRaisesRegex(RuntimeError,'readback differs'):write_parameter(path,'new')
-
-    def test_legacy_ksm_exception_restore(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            old = dict(run='0', pages_to_scan='87', sleep_millisecs='31')
-            for key, value in old.items():(root/key).write_text(value)
-            with self.assertRaisesRegex(RuntimeError, 'injected'):
-                with ksm_lease(legacy_profile('overlaybd-ksm', 'aggressive'), root):
-                    self.assertEqual((root/'run').read_text().strip(), '1')
-                    raise RuntimeError('injected')
-            self.assertEqual({k:(root/k).read_text() for k in old}, old)

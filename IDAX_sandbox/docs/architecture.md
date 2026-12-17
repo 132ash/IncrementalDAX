@@ -1,5 +1,7 @@
 # M1 架构与代码落点
 
+这里描述嵌套宿主上的同栈移植。当前应用对照的 A 使用上游构建，C 使用集成构建，配置差异见[评测手册](../../evaluation/workloads/runner/README.md)。
+
 外部 `SandboxBackend` 方法、`aenv` 命令和 HTTP 请求/响应保持原样。配置中的 `firecracker.storage_mode` 选择 OverlayBD 或 IDAX，guest kernel、tools、Firecracker 和普通 RAM 快照链路由两侧共用。
 
 ```mermaid
@@ -36,7 +38,7 @@ VMM 只预留一个连续只读 HVA 区域、使用一个固定只读 KVM memslo
 
 helper 不依赖可写根上的程序/日志/状态。连接断开或超时使冻结事务失效，不能继续发布产物；没有“超时自动解冻”。不能证明可恢复的失败返回 Terminal，停止 VM，删除未完成快照目录。三个故障测试分别覆盖封层前、切根后和设备/KVM 状态保存后的 RAM 导出失败。
 
-## 显式 RAM ZERO
+## 常规集成的显式 RAM ZERO
 
 交接在 [handoff_run](../../idaxfs/linux/idax/native_cache.c) 中移除旧 folio 并释放引用。页框随后可以被重用。只有 balloon 报告触发了成功的、按 4 KiB 对齐的匿名页丢弃，VMM 才记录候选位。私有文件映射必须先用匿名映射替换相应区间，避免重新读到父层的旧字节。
 
@@ -45,6 +47,8 @@ helper 不依赖可写根上的程序/日志/状态。连接断开或超时使�
 脏位覆盖整个采集代次，可能早于丢弃。带脏位时只对私有文件恢复区增加一个判据。该区间的候选位证明 `discard_range` 已通过 `MAP_FIXED` 将原映射替换为新的匿名私有映射。若此时页表项为空（只允许 VMA 的 soft-dirty 第 55 位），首次缺页只会读到零，可写 ZERO。判定过程不触页，原脏位保留以便重试。冷启动匿名区的脏页、被重用的驻留页以及证据不足的候选页仍保存正文并累计到 `skipped_zero_pages`。
 
 使用现有 OverlayBD `SegmentMapping.zeroed`：ZERO 覆盖父层旧值，HOLE 继承父层。RAM image offset 是各 GuestMemory region 的累计长度，而不是裸 GPA；aperture 不参与累计。恢复仍使用合并后的 memory ublk 和原 File backend，没有另造 RAM 格式。
+
+[实验 T](../../improvements/STATUS.md)还接受同步确认的旧页丢弃，仍需在暂停后核对页表。该路径要求已经写回并成功安装 DAX。原位接管 D 尚未实现。
 
 ## 来源寿命与本机 repository
 

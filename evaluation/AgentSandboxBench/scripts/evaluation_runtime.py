@@ -16,23 +16,22 @@ import stat
 import subprocess
 import tarfile
 import time
-import tomllib
 import traceback
 import urllib.request
 import uuid
 
-from backend_profiles import get_profile, ksm_lease, legacy_profile, parameter_lease
-from evaluation.rollout.backends import A_DEFAULTS, GUEST_LIMITS, UPSTREAM, ZERO_POLICY, a_options, ablation_policy
-from evaluation.rollout.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
+from backend_profiles import get_profile, ksm_lease, parameter_lease
+from IDAX_sandbox.scripts.configure import toml_text
+from evaluation.workloads.runner.backends import A_DEFAULTS, GUEST_LIMITS, UPSTREAM, ZERO_POLICY, a_options, ablation_policy
+from evaluation.workloads.runner.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
                                        observe_service, observe_vm)
-from evaluation.rollout.vm.transport import offline
-from evaluation.rollout.vm.flush_audit import audit as audit_flush, confirmed as confirmed_flush, observed as observed_flush
+from evaluation.workloads.runner.vm.transport import offline
+from evaluation.workloads.runner.vm.flush_audit import audit as audit_flush, confirmed as confirmed_flush, observed as observed_flush
 from experiment_disk_guard import RESERVE_BYTES, writer_lock
 from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
 from kernel_capabilities import load_kernel_profile,verify_kernel_artifact,verify_census_helper
 from monitor_profiles import MonitorPolicy, collect_audit
-from rollout_engine import RolloutEngine
-from prepared_image_cache import (cache_key, conversion_backend, image_reference, seal_cache, validate_cache, validate_payload,
+from prepared_image_cache import (cache_key, image_reference, seal_cache, validate_cache, validate_payload,
                                   install_cache, backing_residency, validate_installed)
 from zero_residency import audit_zero_residency, check_zero_residency, image_manifest
 
@@ -118,16 +117,6 @@ async def within_disk_reserve(operation, paths, phase):
         await asyncio.gather(task,return_exceptions=True)
 
 
-def toml_text(value, prefix=''):
-    lines=[]
-    if prefix:lines.append('['+prefix+']')
-    for key,item in value.items():
-        if not isinstance(item,dict):lines.append(key+' = '+json.dumps(item))
-    for key,item in value.items():
-        if isinstance(item,dict):lines.append(toml_text(item,prefix+'.'+key if prefix else key))
-    return '\n'.join(lines)+'\n'
-
-
 def registry_environment(target):
     """Explicit registry transport settings also survive sudo's clean environment."""
     path=target.get('regctl_config')
@@ -162,41 +151,13 @@ def ksm_process_state(pid,enabled,proc_root=Path('/proc')):
     return fields
 
 
-def service_config(target, profile, kernel, output):
-    root=Path(target['idax_root']).resolve();output=Path(output).resolve()
-    if target.get('manifest_path'):
-        from IDAX_sandbox.scripts.configure import render_config
-        return render_config(profile['name'],Path(target['manifest_path']),output, **a_options(target),
-                             fair=target.get('fair',False),memory_mib=target.get('memory_mib'))
-    if profile['build_flavor']=='upstream':
-        raise ValueError('upstream requires a verified build manifest')
-    if target.get('service_template'):
-        value=tomllib.loads(Path(target['service_template']).read_text())
-    else:
-        value=dict(virtualization_mode='kvm',deps_path=str(root/'build/assets'),
-            tools=dict(version=(root/'config/tools-version').read_text().strip(),drive_path=str(root/'build/tools.ext4')),
-            firecracker=dict(binary_path=str(root/'build/firecracker-target/x86_64-unknown-linux-musl/release/firecracker'),socket_timeout_secs=15),
-            ublk=dict(daemon_binary_path=str(root/'build/cargo/release/uvm-ublk-daemon'),daemon_metrics_listen_addr='',
-                      overlaybd=dict(runtime_upper_mode='hybridLogStructured',download_enable=False)),
-            memory_snapshot=dict(track_dirty_pages=True,compression_enabled=False,background_download=dict(enable=False)))
-    value.update(home_path=str(output/'service'),runtime_path=str(output/'sockets'))
-    fc=value.setdefault('firecracker',{})
-    args=re.sub(r'\s*damon_reclaim.enabled=\S+','',fc.get('boot_args','console=ttyS0 reboot=k panic=1 pci=off mitigations=off init=/init'))
-    fc.update(storage_mode=profile['storage_mode'],idax_broker=str(root/'scripts/broker.py'),
-              idax_native=str(root/'build/cargo/release/idax-native'),idax_cache=str(output/'native-cache'),
-              idax_require_kvm_source=True,free_page_reporting=True,
-              boot_args=args+' '+profile['boot_args_append'])
-    if 'IDAX_SHORT_READ_MAX' in profile['env']:
-        maximum=int(profile['env']['IDAX_SHORT_READ_MAX'])
-        if not 4096<=maximum<=64*2**20:raise ValueError('short-read sensitivity bound must be 4 KiB..64 MiB')
-        fc['boot_args']+=' native_cache.short_read=1 native_cache.short_read_max='+str(maximum)
-    value['kernel']=dict(image_path=kernel['guest_kernel_path'])
-    value.setdefault('ublk',{}).setdefault('overlaybd',{})['body_direct_io']=profile['body_direct_io']
-    value['pool']=dict(firecracker=dict(enabled=False,startup_prewarm=False),block=dict(enabled=False,startup_prewarm=False),network=dict(maintenance_enabled=False))
-    value['p2p']=dict(enabled=False);value['observability']=dict(enabled=False)
-    value.setdefault('image',{}).setdefault('cache',{}).update(
-        root_dir=str(output/'service/image-cache'),gc=dict(enabled=True,interval_secs=1,min_age_secs=0))
-    return value
+def service_config(target, profile, output):
+    from IDAX_sandbox.scripts.configure import render_config
+
+    if not target.get('manifest_path') or target.get('service_template'):
+        raise ValueError('service requires a verified build manifest')
+    return render_config(profile['name'], Path(target['manifest_path']), Path(output).resolve(),
+                         **a_options(target), fair=target.get('fair', False), memory_mib=target.get('memory_mib'))
 
 
 class ServiceSession:
@@ -219,19 +180,18 @@ class ServiceSession:
         self.created_cgroup=(self.cgroup.stat().st_dev,self.cgroup.stat().st_ino)
         for name in ('cpu.stat','memory.current','memory.max','memory.peak'):
             if not (self.cgroup/name).exists():raise RuntimeError('delegate CPU/memory cgroup controllers before running')
-        self.config=service_config(self.target,self.profile,self.kernel,self.output)
-        if self.target.get('manifest_path'):
-            # Point AgentENV's private dependency namespace at the exact files
-            # in this build. A copied versioned tools drive can conflict with a
-            # later rebuild and triggers a whole-image comparison on each start.
-            assets=Path(self.config['deps_path'])
-            deps=self.output/'deps'
-            tools=deps/'tools'/self.config['tools']['version']/'tools.ext4'
-            tools.parent.mkdir(parents=True)
-            tools.symlink_to(self.config['tools'].pop('drive_path'))
-            for name in ('regctl','overlaybd'):
-                (deps/name).symlink_to(assets/name,target_is_directory=True)
-            self.config['deps_path']=str(deps)
+        self.config=service_config(self.target,self.profile,self.output)
+        # Point AgentENV's private dependency namespace at the exact files
+        # in this build. A copied versioned tools drive can conflict with a
+        # later rebuild and triggers a whole-image comparison on each start.
+        assets=Path(self.config['deps_path'])
+        deps=self.output/'deps'
+        tools=deps/'tools'/self.config['tools']['version']/'tools.ext4'
+        tools.parent.mkdir(parents=True)
+        tools.symlink_to(self.config['tools'].pop('drive_path'))
+        for name in ('regctl','overlaybd'):
+            (deps/name).symlink_to(assets/name,target_is_directory=True)
+        self.config['deps_path']=str(deps)
         if self.profile['ksm']:
             self.config['firecracker']['binary_path']=ksm_launcher(self.config['firecracker']['binary_path'],self.output)
         self.short_path=Path('/tmp')/('asb-'+uuid.uuid4().hex[:12])
@@ -369,7 +329,7 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
     """
     started=time.monotonic_ns();key,spec=cache_key(target,profile,kernel,workloads)
     root=Path(target.get('image_cache_root',IMAGE_CACHE)).resolve()
-    name=conversion_backend(profile)
+    name=profile['name']
     root=root/name
     pointer=root/(key+'.json')
     required=target.get('require_prepared',False)
@@ -395,10 +355,8 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
             return dict(prepared,reused=True,image_prewarm_elapsed_ns=time.monotonic_ns()-started)
         reason='missing or outdated FLUSH evidence'
     if required:
-        tasks=' '.join('--task '+w['spec']['task_id'] for w in workloads)
-        if len(workloads)>1:tasks+=' --combined'
         raise ValueError(f"require_prepared: {reason} for {profile['name']}. "
-                         f"Run python3 -m evaluation.rollout.prepare_images {tasks} with the same target")
+                         "Run evaluation/run.sh prepare for this batch, backend and task.")
     root.mkdir(parents=True,exist_ok=True)
     directory=root/(key[:16]+'-'+uuid.uuid4().hex[:12])
     prep_profile=dict(profile,name=name,env=spec['conversion_env'])
@@ -547,7 +505,7 @@ print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().
     has_asb_pagecache=Path('/proc/asb_pagecache').exists(),has_kcore=Path('/proc/kcore').exists())))
 ''' % {key: path for key, (path, _) in GUEST_LIMITS.items()}
             if self.session.profile.get('fair'):
-                from evaluation.rollout.vm.damon import sample_guest
+                from evaluation.workloads.runner.vm.damon import sample_guest
                 capabilities=await sample_guest(self,sid,workload['spec']['memory_mib'])
                 self.capabilities.append(capabilities)
                 if capabilities['guest_kernel_release']!=kernel:
@@ -563,13 +521,6 @@ print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().
             enabled=capabilities['damon_enabled']
             if enabled!=('Y' if self.session.profile['damon'] else 'N'):raise ValueError('guest DAMON state mismatch')
             if (capabilities['kdamond_pid']>0)!=(enabled=='Y'):raise ValueError('guest DAMON worker state mismatch')
-            if 'IDAX_SHORT_READ_MAX' in self.session.profile['env']:
-                result=await self.command('exec',sid,'--','sh','-c',
-                    'cat /sys/module/native_cache/parameters/short_read /sys/module/native_cache/parameters/short_read_max',check=False)
-                expected=['Y',str(int(self.session.profile['env']['IDAX_SHORT_READ_MAX']))]
-                if result['exit_code'] or result['stdout'].split()!=expected:
-                    raise ValueError('Guest lacks the requested short-read knob; apply patches/idax-short-read-max.patch and rebuild/attest the Guest kernel')
-                capabilities['short_read_max']=int(expected[1]);capabilities['short_read_enabled']=True
             record=capabilities
             record.update(sandbox_id=self.sandbox_ids[sid],guest_kernel_release=kernel)
             mark('capabilities')
@@ -850,23 +801,21 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                 target.get('require_prepared') is not True or target.get('drop_host_caches',False) is not False or
                 any(case.get(k)!=v for k,v in ablation_policy(case['backend'],lower_direct=case.get('a_direct_io'),fair=target.get('fair',False)).items())):
             raise ValueError('inconsistent zero-residency campaign settings')
-    if engine_factory is None:
-        profile=legacy_profile(case['backend'], case.get('ksm', target.get('ksm_policy','default')))
-    else:
-        options = a_options(target)
-        if any(k in case and case[k] is not v for k, v in options.items()):
-            raise ValueError('A settings differ from planned campaign')
-        profile=get_profile(case['backend'], fair=target.get('fair',False), **options)
-        if target.get('fair'):
-            target=dict(target,memory_mib=workload['spec']['memory_mib'])
+    if engine_factory is None or plan.get('convergence_seconds') is not None:
+        raise ValueError('expected a workload engine without a legacy convergence schedule')
+    options = a_options(target)
+    if any(k in case and case[k] is not v for k, v in options.items()):
+        raise ValueError('A settings differ from planned campaign')
+    profile=get_profile(case['backend'], fair=target.get('fair',False), **options)
+    if target.get('fair'):
+        target=dict(target,memory_mib=workload['spec']['memory_mib'])
     profile['env'].update(case.get('env',{}))
-    if engine_factory is not None:
-        validate_profile(profile, target)
-        target=resolve_target(case['backend'],target)
-        target['persistent_shell']=True
-        if case.get('build_id',target['build_id'])!=target['build_id']:
-            raise ValueError('case build changed')
-        case=dict(case,monitor_profile=case.get('monitor_profile','light'), **options)
+    validate_profile(profile, target)
+    target=resolve_target(case['backend'],target)
+    target['persistent_shell']=True
+    if case.get('build_id',target['build_id'])!=target['build_id']:
+        raise ValueError('case build changed')
+    case=dict(case,monitor_profile=case.get('monitor_profile','light'), **options)
     kernel=load_kernel_profile(target['kernel_profile']);output=Path(output);output.mkdir(parents=True,exist_ok=True)
     if (case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax') or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
         profile['env']['IDAX_FORK_TIMELINE']=str(output.resolve()/'fork-timeline.jsonl')
@@ -877,10 +826,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
     identities=[dict(w['spec'],input_digest=w.get('input_digest'),trace_normalization=w.get('trace_normalization')) for w in members]
     memory_tiers={w['memory_mib'] for w in identities};branch_types={w.get('branch_type','campaign') for w in identities}
     if not target.get('manifest_path'):verify_kernel_artifact(kernel)
-    runtime=output
-    if engine_factory is not None:
-        runtime=Path(target['runtime_root'])/case['backend']/uuid.uuid4().hex[:16]
-        runtime.mkdir(parents=True,mode=0o750)
+    runtime=Path(target['runtime_root'])/case['backend']/uuid.uuid4().hex[:16]
+    runtime.mkdir(parents=True,mode=0o750)
     watched=(output,) if runtime.stat().st_dev==output.stat().st_dev else (output,runtime)
     session=ServiceSession(target,profile,kernel,runtime);monitor=None;backend=None
     result=dict(status='FAIL');cap=None;preparation={};installed=None;rollout_started=False
@@ -932,21 +879,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     monitor=CgroupMonitor(session.binding,output/'monitor',include_ksmd=profile['ksm'])
                 backend.host_monitor=monitor
                 policy=RuntimeMonitor(case.get('monitor_profile','calibrated'),backend)
-                if engine_factory is not None:
-                    engine=engine_factory(backend,policy)
-                else:engine=RolloutEngine(backend,think_time=case.get('think_time','none'),monitor=policy,
-                                     retire_on_finish=plan.get('retire_on_finish',True))
-                if plan.get('convergence_seconds') is not None:
-                    from run_sensitivity_and_isolation import convergence_series
-                    from host_sandbox_monitor import cpu_snapshot
-                    def sample():
-                        cpu=cpu_snapshot(session.cgroup,include_ksmd=True)
-                        ticks=sum(p['ticks'] for p in cpu['processes'].values() if p['category']=='ksmd')
-                        return dict(memory_current=int((session.cgroup/'memory.current').read_text()),
-                                    ksmd_cpu_usec=ticks*1e6/cpu['clock_ticks'],pages_sharing=int(Path('/sys/kernel/mm/ksm/pages_sharing').read_text()))
-                    async def hold():
-                        backend.convergence=await convergence_series(sample,seconds=plan['convergence_seconds'])
-                    engine.before_cleanup=hold
+                engine=engine_factory(backend,policy)
                 if strict:
                     # All service setup and image-reading checks must precede
                     # this gate. Start the sampler only after eviction, so the
@@ -959,8 +892,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     backend.host_monitor=monitor
                 rollout_started=True
                 phase='rollout'
-                operation=(backend.run_with_renewal(engine.run,workload,plan) if engine_factory is not None
-                           else engine.run(workload,plan))
+                operation=backend.run_with_renewal(engine.run,workload,plan)
                 result=await within_disk_reserve(operation,watched,'rollout')
                 phase='validation'
                 if monitor:
@@ -973,42 +905,41 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     guest_kernel_sha256=kernel['sha256'],
                     body_direct_io='unknown',durable_flush='unknown',monitor_profile=case.get('monitor_profile','calibrated'),
                     observations=backend.observations,guest_capabilities=backend.capabilities)
-                if engine_factory is not None:
-                    if strict:
-                        result['rollout_start_monotonic_ns']=engine.origin
-                        if engine.run_id!=result['run_id'] or engine.origin<cold['checked_ns']:
-                            raise ValueError('rollout differs from zero-residency receipt')
-                    result.update(build_id=target['build_id'],build_flavor=target['build_flavor'],
-                                  lifecycle=backend.lifecycle,runtime=str(runtime))
-                    from evaluation.rollout.events import identity as config_identity
-                    effective=dict(storage_mode=profile['storage_mode'] if backend.vm_evidence else 'unknown',
-                                   guest_kernel=result['guest_kernel_release'] or 'unknown',
-                                   envd=target['envd_version'] if backend.vm_evidence else 'unknown',
-                                   durable_flush='unknown')
-                    for name in ('body_direct_io','lower_direct_io','upper_direct_io','free_page_reporting','vmm_cache','vmm_direct','broker'):
-                        values={row[name] for row in backend.vm_evidence}
-                        effective[name]=next(iter(values)) if len(values)==1 else 'unknown'
-                    audits=prepared.get('flush_audits',[])
-                    if confirmed_flush(prepared,session,effective['vmm_cache']):
-                        effective['durable_flush']=True
-                    if backend.vm_evidence:
-                        effective['allow_internet_access']=False
-                        effective['ksm']=any(row['ksm_merge_any']=='yes' for row in backend.ksm_states)
-                        effective['damon']=any(row['damon_enabled']=='Y' for row in backend.capabilities)
-                    result.update(body_direct_io=effective['body_direct_io'],durable_flush=effective['durable_flush'],
-                                  requested=dict(profile,allow_internet_access=False),effective=effective,
-                                  evidence=dict(services=session.executables,vms=backend.vm_evidence,flush_audits=audits,
-                                                cli=backend.cli,cli_observed=backend.cli_observed,source='owned cgroup /proc, Firecracker API, guest'),
-                                  config_id=case.get('config_id'),host_id=case.get('host_id'),
-                                  run_config_id=config_identity([session.config,session.url]))
-                    if strict:
-                        if target.get('fair'):
-                            result['evidence']['service_policy'] = dict(
-                                overlaybd=session.config['ublk']['overlaybd'], p2p=session.config['p2p'],
-                                snapshot=session.config.get('snapshot'), memory_snapshot=session.config['memory_snapshot'],
-                                resolver=session.config['image'].get('resolver'))
-                        result['evidence'].update(pool=session.config['pool'],
-                                                  boot_args=session.config['firecracker']['boot_args'])
+                if strict:
+                    result['rollout_start_monotonic_ns']=engine.origin
+                    if engine.run_id!=result['run_id'] or engine.origin<cold['checked_ns']:
+                        raise ValueError('rollout differs from zero-residency receipt')
+                result.update(build_id=target['build_id'],build_flavor=target['build_flavor'],
+                              lifecycle=backend.lifecycle,runtime=str(runtime))
+                from evaluation.workloads.runner.events import identity as config_identity
+                effective=dict(storage_mode=profile['storage_mode'] if backend.vm_evidence else 'unknown',
+                               guest_kernel=result['guest_kernel_release'] or 'unknown',
+                               envd=target['envd_version'] if backend.vm_evidence else 'unknown',
+                               durable_flush='unknown')
+                for name in ('body_direct_io','lower_direct_io','upper_direct_io','free_page_reporting','vmm_cache','vmm_direct','broker'):
+                    values={row[name] for row in backend.vm_evidence}
+                    effective[name]=next(iter(values)) if len(values)==1 else 'unknown'
+                audits=prepared.get('flush_audits',[])
+                if confirmed_flush(prepared,session,effective['vmm_cache']):
+                    effective['durable_flush']=True
+                if backend.vm_evidence:
+                    effective['allow_internet_access']=False
+                    effective['ksm']=any(row['ksm_merge_any']=='yes' for row in backend.ksm_states)
+                    effective['damon']=any(row['damon_enabled']=='Y' for row in backend.capabilities)
+                result.update(body_direct_io=effective['body_direct_io'],durable_flush=effective['durable_flush'],
+                              requested=dict(profile,allow_internet_access=False),effective=effective,
+                              evidence=dict(services=session.executables,vms=backend.vm_evidence,flush_audits=audits,
+                                            cli=backend.cli,cli_observed=backend.cli_observed,source='owned cgroup /proc, Firecracker API, guest'),
+                              config_id=case.get('config_id'),host_id=case.get('host_id'),
+                              run_config_id=config_identity([session.config,session.url]))
+                if strict:
+                    if target.get('fair'):
+                        result['evidence']['service_policy'] = dict(
+                            overlaybd=session.config['ublk']['overlaybd'], p2p=session.config['p2p'],
+                            snapshot=session.config.get('snapshot'), memory_snapshot=session.config['memory_snapshot'],
+                            resolver=session.config['image'].get('resolver'))
+                    result['evidence'].update(pool=session.config['pool'],
+                                              boot_args=session.config['firecracker']['boot_args'])
                 result['vmm_ksm_states']=backend.ksm_states
                 result['monitor_records']=policy.records
                 result['observer_elapsed_ns']=sum(r['observer_ns'] for r in policy.records)
@@ -1032,6 +963,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
         if cap:
             try:
                 result['memory_events']=cap.events_delta()
+                result['memory_pressure']=cap.counter_deltas()
                 result['memory_limits']={name:(cap.group/name).read_text().strip() for name in ('memory.max','memory.swap.max')}
             except Exception as exc:result.update(status='FAIL',memory_events_error=repr(exc))
             finally:
@@ -1041,26 +973,25 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             try:await backend.close()
             except Exception as exc:result.update(status='FAIL',probe_cleanup_error=repr(exc))
         result.update(preparation)
-        if engine_factory is not None:
-            if strict:
-                if target.get('fair'):
-                    result['fair']=True
-                result.update({k:case[k] for k in ('batch','scenario','variant','sequence',
-                              'guest_cache_policy','host_cache_policy')})
-                result.setdefault('run_id',getattr(engine,'run_id',None) or uuid.uuid4().hex)
-                if not rollout_started and not (output/'pre-run-backing-residency.json').exists():
-                    write_json(output/'pre-run-backing-residency.json',
-                               dict(status='FAIL',host_cache_policy=ZERO_POLICY,run_id=result['run_id'],
-                                    failure_phase=phase,error=result.get('error')))
-            result['require_prepared']=target.get('require_prepared',False)
-            result.update({k:case[k] for k in A_DEFAULTS if k in case})
-            result.update(case_id=case.get('case_id'),backend=case['backend'],build_id=target['build_id'],runtime=str(runtime),
-                          storage=target['storage'],
-                          host_id=case.get('host_id'),config_id=case.get('config_id'))
-            if 'events_sha256' in case:
-                if result.get('status')!='PASS':result.setdefault('events_sha256',case['events_sha256'])
-                if result.get('events_sha256')!=case['events_sha256']:
-                    result.update(status='FAIL',receipt_error='replayed events differ from the planned campaign')
+        if strict:
+            if target.get('fair'):
+                result['fair']=True
+            result.update({k:case[k] for k in ('batch','scenario','variant','sequence',
+                          'guest_cache_policy','host_cache_policy')})
+            result.setdefault('run_id',getattr(engine,'run_id',None) or uuid.uuid4().hex)
+            if not rollout_started and not (output/'pre-run-backing-residency.json').exists():
+                write_json(output/'pre-run-backing-residency.json',
+                           dict(status='FAIL',host_cache_policy=ZERO_POLICY,run_id=result['run_id'],
+                                failure_phase=phase,error=result.get('error')))
+        result['require_prepared']=target.get('require_prepared',False)
+        result.update({k:case[k] for k in A_DEFAULTS if k in case})
+        result.update(case_id=case.get('case_id'),backend=case['backend'],build_id=target['build_id'],runtime=str(runtime),
+                      storage=target['storage'],
+                      host_id=case.get('host_id'),config_id=case.get('config_id'))
+        if 'events_sha256' in case:
+            if result.get('status')!='PASS':result.setdefault('events_sha256',case['events_sha256'])
+            if result.get('events_sha256')!=case['events_sha256']:
+                result.update(status='FAIL',receipt_error='replayed events differ from the planned campaign')
         result['rollout_started']=rollout_started
         result['service_cleanup']=session.close()
         result['service_cleanup'].update(ublk_cleanup(backend))

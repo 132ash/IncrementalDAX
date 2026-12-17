@@ -5,9 +5,31 @@ struct catalog_extent {
     struct native_binding *binding;
     u64 logical, offset, length;
 };
+/* Optional refinement of the conservative byte envelope. Allocate a map
+ * only for a disjoint write in one aligned 16 MiB region (4 KiB pages).
+ * A set bit forbids using the old page, including for a partial write. */
+#define CATALOG_MAP_PAGES 4096UL
+struct catalog_page_map {
+    u64 version;
+    DECLARE_BITMAP(bits, CATALOG_MAP_PAGES);
+};
 struct catalog_dirty_range {
     u64 first, last;
+    struct catalog_page_map *map;
 };
+static bool dirty_gaps;
+module_param(dirty_gaps, bool, 0644);
+static atomic64_t gap_maps, gap_fallbacks, gap_activations, gap_pages;
+
+static int gap_counts_get(char *buf, const struct kernel_param *kp)
+{
+    return sysfs_emit(buf, "%lld %lld %lld %lld\n", atomic64_read(&gap_maps),
+                      atomic64_read(&gap_fallbacks), atomic64_read(&gap_activations),
+                      atomic64_read(&gap_pages));
+}
+
+static const struct kernel_param_ops gap_counts_ops = { .get = gap_counts_get };
+module_param_cb(gap_counts, &gap_counts_ops, NULL, 0444);
 struct catalog_inode {
     u64 generation;
     u64 resolved_epoch, resolved_first, resolved_last;
@@ -20,7 +42,15 @@ struct catalog_inode {
     bool dirty, accessed, seeded;
     struct catalog_extent extents[];
 };
+struct handoff_batch {
+    struct rb_root files;
+    u64 epoch, bytes, completed, before_freeze;
+};
 struct native_catalog {
+    spinlock_t journal_lock;
+    struct handoff_batch journal, sealed;
+    struct page *discard_guard;
+    unsigned int discard_guard_index;
     struct mutex lock;
     struct xarray inodes, bindings;
     struct idax_device *dev;
@@ -30,6 +60,8 @@ struct native_catalog {
     u64 block_lookups, block_nodes, block_resolves, block_switches, block_pruned;
     unsigned long block_prune_cursor;
 };
+#include "native_handoff.inc"
+
 static void block_root_free(struct native_block_root *);
 static int block_resolve(struct address_space *, pgoff_t, pgoff_t);
 
@@ -115,11 +147,72 @@ static void catalog_accessed(struct native_catalog *c, struct catalog_inode *ci,
     xa_unlock_irq(&mapping->i_pages);
 }
 
+static u64 catalog_change_bytes(struct catalog_dirty_range *range)
+{
+    return range ? sizeof(*range) + (range->map ? sizeof(*range->map) : 0) : 0;
+}
+
+static void catalog_change_free(struct catalog_dirty_range *range)
+{
+    if (range) kfree(range->map);
+    kfree(range);
+}
+
 static u64 catalog_inode_bytes(struct catalog_inode *ci)
 {
     return struct_size(ci, extents, ci->count) +
         (ci->seeded ? ci->count * sizeof(*ci->state.seeds) :
-         ci->state.changes ? sizeof(*ci->state.changes) : 0);
+         catalog_change_bytes(ci->state.changes));
+}
+
+static void catalog_drop_map(struct native_catalog *c, struct catalog_dirty_range *r)
+{
+    if (!r->map) return;
+    kfree(r->map);
+    r->map = NULL;
+    c->bytes -= sizeof(*r->map);
+    atomic64_inc(&gap_fallbacks);
+}
+
+static void catalog_extend_dirty(struct native_catalog *c, struct catalog_dirty_range *r,
+                                 u64 start, u64 end)
+{
+    u64 lo = min(r->first, start), hi = max(r->last, end);
+    pgoff_t base = round_down(lo >> PAGE_SHIFT, CATALOG_MAP_PAGES);
+    pgoff_t first = start >> PAGE_SHIFT, last = (end - 1) >> PAGE_SHIFT;
+    pgoff_t old_first = r->first >> PAGE_SHIFT, old_last = (r->last - 1) >> PAGE_SHIFT;
+
+    if (!READ_ONCE(dirty_gaps) || !c->block ||
+        ((hi - 1) >> PAGE_SHIFT) - base >= CATALOG_MAP_PAGES) {
+        /* The complete envelope is always authoritative on fallback. */
+        catalog_drop_map(c, r);
+    } else if (!r->map && (old_last + 1 < first || last + 1 < old_first)) {
+        r->map = kzalloc(sizeof(*r->map), GFP_NOFS);
+        if (r->map) {
+            /* A previous allocation could have failed. Never infer clean
+             * pages inside any earlier untracked envelope. */
+            bitmap_set(r->map->bits, old_first - base, old_last - old_first + 1);
+            c->bytes += sizeof(*r->map);
+            atomic64_inc(&gap_maps);
+        } else atomic64_inc(&gap_fallbacks);
+    }
+    if (r->map) {
+        bitmap_set(r->map->bits, first - base, last - first + 1);
+        r->map->version = c->dirty_events + 1;
+    }
+    r->first = lo;
+    r->last = hi;
+}
+
+static struct catalog_page_map *catalog_map(struct catalog_inode *ci)
+{
+    return ci->dirty && ci->state.changes ? ci->state.changes->map : NULL;
+}
+
+static u64 catalog_map_version(struct catalog_inode *ci)
+{
+    struct catalog_page_map *map = catalog_map(ci);
+    return map && READ_ONCE(dirty_gaps) ? map->version : 0;
 }
 
 static u64 catalog_dirty_first(struct catalog_inode *ci)
@@ -145,7 +238,7 @@ static void catalog_inode_free(struct catalog_inode *ci)
             binding_density_update(e->binding, e->offset, e->length, -1);
             native_binding_put_catalog(e->binding);
         }
-        kfree(ci->state.changes);
+        catalog_change_free(ci->state.changes);
     }
     kvfree(ci);
 }
@@ -157,6 +250,9 @@ void idax_catalog_destroy(struct super_block *sb)
     unsigned long ino;
     if (!c) return;
     sb->s_idax_catalog = NULL;
+    discard_guard_release(c);
+    handoff_retire(&c->journal);
+    handoff_retire(&c->sealed);
     xa_for_each(&c->inodes, ino, ci) catalog_inode_free(ci);
     xa_destroy(&c->inodes);
     mutex_lock(&c->dev->lock);
@@ -176,6 +272,7 @@ void idax_catalog_forget(struct inode *inode)
     struct native_catalog *c = inode->i_sb->s_idax_catalog;
     struct catalog_inode *ci;
     if (!c) return;
+    handoff_invalidate(inode);
     mutex_lock(&c->lock);
     ci = xa_load(&c->inodes, inode->i_ino);
     if (ci && ci->generation == inode->i_generation) {
@@ -188,6 +285,7 @@ void idax_catalog_forget(struct inode *inode)
         if (!ci->dirty) catalog_dirty_mark(c, inode->i_ino, true);
         ci->dirty = true;
         if (ci->state.changes) {
+            catalog_drop_map(c, ci->state.changes);
             ci->state.changes->first = 0;
             ci->state.changes->last = LLONG_MAX;
         }
@@ -204,6 +302,7 @@ int idax_catalog_dirty(struct inode *inode, loff_t start, loff_t end)
     u64 cached, epoch, prefix;
     int ret = 0;
     if (!c || !S_ISREG(inode->i_mode) || end <= start) return 0;
+    if (!start && end == LLONG_MAX) handoff_invalidate(inode);
     cached = READ_ONCE(mapping->idax_catalog_epoch);
     epoch = READ_ONCE(c->epoch);
     if ((cached & CATALOG_DIRTY_PREFIX) &&
@@ -235,8 +334,7 @@ int idax_catalog_dirty(struct inode *inode, loff_t start, loff_t end)
         catalog_dirty_mark(c, inode->i_ino, true);
     }
     else if (ci->state.changes) {
-        ci->state.changes->first = min_t(u64, ci->state.changes->first, start);
-        ci->state.changes->last = max_t(u64, ci->state.changes->last, end);
+        catalog_extend_dirty(c, ci->state.changes, start, end);
     }
     ci->dirty = true;
     catalog_accessed(c, ci, inode->i_mapping);
@@ -245,6 +343,8 @@ int idax_catalog_dirty(struct inode *inode, loff_t start, loff_t end)
      * A new root or a page removal invalidates it. Hits need no catalog lock
      * and cannot extend the authoritative dirty interval. */
     prefix = catalog_dirty_last(ci) >> PAGE_SHIFT;
+    if (catalog_map(ci))
+        prefix = min_t(u64, prefix, find_first_zero_bit(catalog_map(ci)->bits, CATALOG_MAP_PAGES));
     cached = !catalog_dirty_first(ci) && prefix && c->epoch < (1ULL << 30) ?
         CATALOG_DIRTY_PREFIX | c->epoch << 32 | min_t(u64, prefix, U32_MAX) : 0;
     WRITE_ONCE(mapping->idax_catalog_epoch, cached);
@@ -319,7 +419,7 @@ static int catalog_activate_range(struct address_space *mapping, pgoff_t first,
     struct native_catalog *c = inode->i_sb->s_idax_catalog;
     struct catalog_inode *ci;
     struct native_source **plans = NULL;
-    u64 epoch, sequence, dirty_first = 0, dirty_last = 0, installed = 0;
+    u64 epoch, sequence, dirty_first = 0, dirty_last = 0, installed = 0, map_version;
     unsigned int n, count = 0, nofs, retries = 0;
     bool dirty = false;
     int ret = 0;
@@ -345,6 +445,7 @@ retry:
     catalog_accessed(c, ci, mapping);
     epoch = c->epoch;
     dirty = ci->dirty; dirty_first = catalog_dirty_first(ci); dirty_last = catalog_dirty_last(ci);
+    map_version = catalog_map_version(ci);
     xa_lock_irq(&mapping->i_pages);
     sequence = mapping->idax_catalog_seq;
     xa_unlock_irq(&mapping->i_pages);
@@ -355,7 +456,13 @@ retry:
         struct native_source *p;
         u64 begin = max_t(u64, (u64)first << PAGE_SHIFT, s->logical);
         u64 end = min_t(u64, (u64)last << PAGE_SHIFT, s->logical + s->length);
-        if (begin >= end || (dirty && begin >= dirty_first && end <= dirty_last)) continue;
+        if (begin >= end) continue;
+        if (dirty && begin >= dirty_first && end <= dirty_last) {
+            pgoff_t base = round_down(dirty_first >> PAGE_SHIFT, CATALOG_MAP_PAGES);
+            pgoff_t limit = (end >> PAGE_SHIFT) - base;
+            if (!map_version || find_next_zero_bit(catalog_map(ci)->bits, limit,
+                    (begin >> PAGE_SHIFT) - base) == limit) continue;
+        }
         if (catalog_range_present(mapping, begin >> PAGE_SHIFT, end >> PAGE_SHIFT)) continue;
         p = kzalloc(sizeof(*p), GFP_NOFS);
         if (!p) { ret = -ENOMEM; break; }
@@ -392,6 +499,7 @@ retry:
     xa_lock_irq(&mapping->i_pages);
     if (c->epoch != epoch || sequence != mapping->idax_catalog_seq || !ci ||
         ci->generation != inode->i_generation || ci->dirty != dirty ||
+        catalog_map_version(ci) != map_version ||
         catalog_dirty_first(ci) != dirty_first || catalog_dirty_last(ci) != dirty_last) ret = -EAGAIN;
     xa_unlock_irq(&mapping->i_pages);
     if (ret) goto unlock;
@@ -403,8 +511,18 @@ retry:
         while (pos < limit) {
             unsigned long next = pos;
             pgoff_t stop = limit;
+            u64 prior = installed;
             void *value;
-            if (ci->dirty) {
+            if (map_version) {
+                unsigned long *bits = catalog_map(ci)->bits;
+                pgoff_t base = round_down(dirty_first >> PAGE_SHIFT, CATALOG_MAP_PAGES);
+                if (pos < base) stop = min(stop, base);
+                else if (pos - base < CATALOG_MAP_PAGES) {
+                    pgoff_t clean = base + find_next_zero_bit(bits, CATALOG_MAP_PAGES, pos - base);
+                    if (pos < clean) { pos = min(limit, clean); continue; }
+                    stop = min(stop, base + find_next_bit(bits, CATALOG_MAP_PAGES, pos - base));
+                }
+            } else if (ci->dirty) {
                 pgoff_t begin = catalog_dirty_first(ci) >> PAGE_SHIFT;
                 u64 last_dirty = catalog_dirty_last(ci);
                 pgoff_t end = last_dirty == LLONG_MAX ? ULONG_MAX : DIV_ROUND_UP(last_dirty, PAGE_SIZE);
@@ -422,6 +540,13 @@ retry:
             xa_unlock_irq(&mapping->i_pages);
             if (value) stop = next;
             ret = entry_install_run(mapping, s, pos, stop - pos, &installed);
+            /* The first and last touched pages are set bits. A run
+             * starting inside the envelope cannot extend past its end. */
+            if (map_version && installed > prior &&
+                pos >= (dirty_first >> PAGE_SHIFT) && pos < (dirty_last >> PAGE_SHIFT)) {
+                atomic64_inc(&gap_activations);
+                atomic64_add(installed - prior, &gap_pages);
+            }
             if (ret) goto unlock;
             pos = stop;
         }
@@ -580,6 +705,7 @@ long idax_native_catalog_ioctl(struct idax_device *d, unsigned int cmd, void __u
             c = kzalloc(sizeof(*c), GFP_KERNEL);
             if (!c) { ret = -ENOMEM; goto put; }
             mutex_init(&c->lock);
+            spin_lock_init(&c->journal_lock);
             xa_init_flags(&c->inodes, XA_FLAGS_LOCK_IRQ);
             lockdep_set_class(&c->inodes.xa_lock, &catalog_inodes_key);
             xa_init(&c->bindings); c->dev = d; c->epoch = 1;

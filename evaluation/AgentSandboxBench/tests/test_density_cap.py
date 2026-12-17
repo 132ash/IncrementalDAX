@@ -1,12 +1,13 @@
 from pathlib import Path
+import os
 import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from host_density import MemoryCap,parse_counts,saturation
+from host_density import MemoryCap
 
 
-class DensityTests(unittest.IsolatedAsyncioTestCase):
+class DensityTests(unittest.TestCase):
     def test_owned_cap_restores_after_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);group=root/'owned';group.mkdir()
@@ -17,19 +18,14 @@ class DensityTests(unittest.IsolatedAsyncioTestCase):
                     (group/'memory.events').write_text('oom_kill 1\noom 1\n');self.assertEqual(cap.events_delta()['oom_kill'],1)
                     raise RuntimeError('injected')
             self.assertEqual((group/'memory.max').read_text(),'max');self.assertEqual((group/'memory.swap.max').read_text(),'1024')
+            page=os.sysconf('SC_PAGE_SIZE')
+            (group/'memory.pressure').write_text('some avg10=0.01 total=1200\nfull avg10=0.00 total=100\n')
+            (group/'memory.stat').write_text('anon 888\npgscan 200\n')
+            with MemoryCap(group,3.2,cgroup_root=root) as cap:
+                (group/'memory.pressure').write_text('some avg10=0.01 total=1400\nfull avg10=0.00 total=110\n')
+                (group/'memory.stat').write_text('anon 999\npgscan 303\n')
+                self.assertEqual(cap.counter_deltas(),dict(some_us=200,full_us=10,pgscan=103))
+                self.assertEqual(cap.bytes,int(3.2*2**30)//page*page)
+                self.assertEqual((group/'memory.max').read_text().strip(),str(cap.bytes))
+            with self.assertRaises(ValueError):MemoryCap(group,1/2**30,cgroup_root=root)
             with self.assertRaises(ValueError):MemoryCap(root,1,cgroup_root=root)
-        with self.assertRaises(ValueError):parse_counts('1,8,4')
-
-    async def test_oom_sla_and_lower_bounds_are_observed(self):
-        seen=[]
-        async def runner(count):
-            seen.append(count)
-            return dict(status='PASS',memory_events={'oom_kill':int(count==8)},elapsed_ns=10**9,completed_rollouts=count,
-                        tools=[dict(result={'tool_wall_ns':count*10**8})],observations=[{'total_host_pfn_bytes':count*2**20}])
-        result=await saturation('1,4,8,16',runner,memory_cap_gib=2)
-        self.assertEqual(seen,[1,4,8]);self.assertEqual(result['max_oom_free_concurrency'],4)
-        self.assertTrue(result['saturation_observed']);self.assertEqual(result['rows'][1]['marginal_pfn_mib_per_vm'],1)
-        result=await saturation([1,4],runner,memory_cap_gib=2,sla_seconds=.2)
-        self.assertEqual(result['stop_reason'],'p99_sla');self.assertEqual(result['max_sla_concurrency'],1)
-        result=await saturation([1,4],runner,memory_cap_gib=2)
-        self.assertTrue(result['density_is_lower_bound'])

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Immutable XArray entries; all writable pages belong to the inode page cache. */
-#include <linux/idax_native_cache.h>
+#include "native_cache.h"
 #include <linux/file.h>
 #include <linux/fs/super.h>
 #include <linux/highmem.h>
@@ -15,6 +15,12 @@
 #include <linux/genalloc.h>
 #include <linux/io.h>
 #include <linux/sizes.h>
+#include <linux/rbtree.h>
+#include <linux/buffer_head.h>
+#include <linux/proc_fs.h>
+#include <linux/sort.h>
+#include <crypto/sha2.h>
+#include <asm/tlbflush.h>
 #include "view.h"
 #include "protocol.h"
 #include "page_map.h"
@@ -31,6 +37,22 @@ static bool exec_bounded_hints;
 module_param(exec_bounded_hints, bool, 0444);
 static bool profile;
 module_param(profile, bool, 0644);
+/* Disable only the detached full-page write path. The ordinary ext4
+ * FGP_CREAT path materializes an existing shared entry via idax_cache_cow. */
+static bool full_overwrite = true;
+module_param(full_overwrite, bool, 0644);
+static bool count_writes;
+module_param(count_writes, bool, 0644);
+static atomic64_t detached_pages, copied_pages;
+
+static int write_counts_get(char *buffer, const struct kernel_param *kp)
+{
+    return sysfs_emit(buffer, "%lld %lld\n", atomic64_read(&detached_pages),
+                      atomic64_read(&copied_pages));
+}
+
+static const struct kernel_param_ops write_counts_ops = { .get = write_counts_get };
+module_param_cb(write_counts, &write_counts_ops, NULL, 0444);
 static bool compact_windows;
 module_param(compact_windows, bool, 0444);
 static bool cache_source_policy = true;
@@ -888,6 +910,12 @@ static void unmap_write_run(struct address_space *mapping, pgoff_t index)
     if (count >= 16) unmap_mapping_pages(mapping, index, count, false);
 }
 
+static bool handoff_traced(struct inode *);
+static void handoff_prepare(struct inode *, pgoff_t, bool);
+static void handoff_written(struct inode *, loff_t, int, bool);
+static void handoff_copied(struct inode *, pgoff_t);
+static void handoff_installed(struct inode *, struct native_source *, pgoff_t, unsigned int);
+
 int idax_cache_write_begin(const struct kiocb *iocb, struct address_space *mapping,
     loff_t pos, unsigned len, struct folio **foliop, void **fsdata,
     int (*begin)(const struct kiocb *, struct address_space *, loff_t, unsigned, struct folio **, void **))
@@ -900,10 +928,19 @@ int idax_cache_write_begin(const struct kiocb *iocb, struct address_space *mappi
      * ext4's non-delalloc begin does not reset that value. */
     /* ext4's write iterator records the checked request before this loop. */
     *fsdata = NULL;
-    if (!READ_ONCE(mapping->nr_shared) || len != PAGE_SIZE ||
-        offset_in_page(pos) || !(e = entry_take(mapping, index)))
-        return begin(iocb, mapping, pos, len, foliop, fsdata);
+    if (!READ_ONCE(mapping->nr_shared) || !READ_ONCE(full_overwrite) || len != PAGE_SIZE ||
+        offset_in_page(pos) || !(e = entry_take(mapping, index))) {
+        ret = begin(iocb, mapping, pos, len, foliop, fsdata);
+        if (!ret) {
+            pgoff_t last = min_t(pgoff_t, folio_next_index(*foliop),
+                DIV_ROUND_UP_ULL(pos + len, PAGE_SIZE));
+            for (; index < last; index++)
+                handoff_prepare(mapping->host, index, false);
+        }
+        return ret;
+    }
     if (IS_ERR(e)) return PTR_ERR(e);
+    if (READ_ONCE(count_writes)) atomic64_inc(&detached_pages);
     mutex_lock(&e->lock);
     unmap_write_run(mapping, index);
     elapsed(PREPARE_NS, start);
@@ -914,11 +951,12 @@ int idax_cache_write_begin(const struct kiocb *iocb, struct address_space *mappi
      * lock. Short copies use ext4's normal non-uptodate retry/error handling. */
     ret = begin(iocb, mapping, pos, len, foliop, fsdata);
     elapsed(BEGIN_NS, work);
+    if (!ret) handoff_prepare(mapping->host, index, false);
     if (ret) {
         if (mapping_mapped(mapping)) unmap_mapping_pages(mapping, index, 1, false);
         mutex_unlock(&e->lock);
         entry_put(e);
-    } else if (!profile && (!mapping_mapped(mapping) ||
+    } else if (!profile && !handoff_traced(mapping->host) && (!mapping_mapped(mapping) ||
                !folio_mapped(page_folio(pfn_to_page(e->pfn))))) {
         /* The slot is gone and faults which already got e must recheck it
          * under e->lock. With no old PTE left, write_end needs only ext4's
@@ -943,13 +981,18 @@ int idax_cache_write_end(const struct kiocb *iocb, struct address_space *mapping
     struct native_entry *e;
     int ret;
     u64 work;
-    if (!mapping_idax_native(mapping) || (unsigned long)fsdata < PAGE_SIZE || !xa_is_value(fsdata))
-        return end(iocb, mapping, pos, len, copied, folio, fsdata);
+    if (!mapping_idax_native(mapping) || (unsigned long)fsdata < PAGE_SIZE || !xa_is_value(fsdata)) {
+        ret = end(iocb, mapping, pos, len, copied, folio, fsdata);
+        handoff_written(mapping->host, pos, ret, false);
+        return ret;
+    }
     e = value_entry(fsdata);
     elapsed(COPY_NS, e->copy_started);
     folio_get(folio);
     work = stamp();
     ret = end(iocb, mapping, pos, len, copied, folio, e->write_data);
+    handoff_written(mapping->host, pos, ret,
+        copied == PAGE_SIZE && len == PAGE_SIZE && !offset_in_page(pos) && !folio_order(folio));
     elapsed(END_NS, work);
     work = stamp();
     if (mapping_mapped(mapping) && folio_mapped(page_folio(pfn_to_page(e->pfn)))) {
@@ -989,6 +1032,8 @@ int idax_cache_cow(struct address_space *mapping, pgoff_t index, gfp_t gfp)
         goto unlock;
     work = stamp();
     memcpy(folio_address(folio), page_address(pfn_to_page(e->pfn)), PAGE_SIZE);
+    if (READ_ONCE(count_writes)) atomic64_inc(&copied_pages);
+    handoff_copied(mapping->host, index);
     elapsed(COPY_NS, work);
     folio_mark_uptodate(folio);
     xa_lock_irq(&mapping->i_pages);
@@ -1409,13 +1454,23 @@ static int entry_install_run(struct address_space *mapping, struct native_source
     return 0;
 }
 
+struct discard_batch;
+struct native_catalog;
+static void discard_reset(void);
+static void discard_guard_release(struct native_catalog *);
+static void discard_reserve(struct discard_batch *, unsigned int);
+static void discard_removed(struct discard_batch *, struct inode *,
+        struct native_source *, struct page *, pgoff_t, unsigned int);
+static void discard_finish(struct discard_batch *, struct page **, unsigned int, u64);
+
 static int handoff_run(struct address_space *mapping, struct native_source *source,
-        pgoff_t index, unsigned int count, u64 *installed)
+        pgoff_t index, unsigned int count, u64 *installed, struct discard_batch *batch)
 {
     struct page *old[64] = {}, *pages[64] = {};
     unsigned int n, first;
     int ret = 0;
-    u64 work = stamp();
+    u64 before = *installed, work = stamp();
+    if (batch) discard_reserve(batch, count);
     if (mapping_mapped(mapping)) {
         ret = mapping_native_writeprotect(mapping, index, count);
         if (ret) return ret;
@@ -1456,7 +1511,8 @@ static int handoff_run(struct address_space *mapping, struct native_source *sour
         if (!old[n]) continue;
         filemap_remove_folio(page_folio(old[n]));
         folio_unlock(page_folio(old[n]));
-        put_page(old[n]);
+        if (batch) discard_removed(batch, mapping->host, source, old[n], index + n, n);
+        else put_page(old[n]);
     }
     handoff_elapsed(H_INVALIDATE_NS, work);
     work = stamp();
@@ -1465,11 +1521,13 @@ static int handoff_run(struct address_space *mapping, struct native_source *sour
         first = n;
         while (n < count && pages[n]) n++;
         ret = entry_install_run(mapping, source, index + first, n - first, installed);
+        if (!ret) handoff_installed(mapping->host, source, index + first, n - first);
         if (ret) {
             unmap_mapping_pages(mapping, index, count, false);
             break;
         }
     }
+    if (batch) discard_finish(batch, old, count, *installed - before);
     handoff_elapsed(H_INSERT_NS, work);
     return ret;
 }
@@ -1481,7 +1539,8 @@ static struct native_source *catalog_handoff_source(struct idax_device *d,
  * quiescent. The descriptor and binding own immutable bytes; writes never
  * consult this control representation again after replacing an entry. */
 static int native_install_mapping(struct idax_device *d, struct inode *inode,
-        struct idax_native_install *request, struct idax_extent *extents)
+        struct idax_native_install *request, struct idax_extent *extents,
+        struct discard_batch *batch)
 {
     struct idax_native_install a = *request;
     struct native_source **sources = NULL;
@@ -1586,7 +1645,7 @@ static int native_install_mapping(struct idax_device *d, struct inode *inode,
         if (a.reserved & IDAX_NATIVE_HANDOFF) {
             for (pos = 0; pos < extent->length; pos += 64 * PAGE_SIZE) {
                 ret = handoff_run(mapping, source, (extent->logical + pos) >> PAGE_SHIFT,
-                    min_t(u64, 64, (extent->length - pos) >> PAGE_SHIFT), &a.installed);
+                    min_t(u64, 64, (extent->length - pos) >> PAGE_SHIFT), &a.installed, batch);
                 if (ret) break;
             }
             if (!ret) ret = entry_compact(mapping, source);
@@ -1630,7 +1689,7 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
     extents = vmemdup_array_user(u64_to_user_ptr(a.extents), a.count, sizeof(*extents));
     if (IS_ERR(extents)) ret = PTR_ERR(extents);
     else {
-        ret = native_install_mapping(d, file_inode(file), &a, extents);
+        ret = native_install_mapping(d, file_inode(file), &a, extents, NULL);
         if (!ret && copy_to_user(arg, &a, sizeof(a))) ret = -EFAULT;
         kvfree(extents);
     }
@@ -1639,6 +1698,7 @@ long idax_native_ioctl(struct idax_device *d, void __user *arg)
 }
 
 #include "native_catalog.inc"
+#include "native_discard.inc"
 #include "native_block.inc"
 
 #include "native_ranges.inc"

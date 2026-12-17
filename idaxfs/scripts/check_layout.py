@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Validate published paths, local documentation links and experiment routing."""
+"""Validate published paths, immutable plans, documentation and experiment routing."""
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -35,8 +36,27 @@ def main():
     present = set(files)
     errors = []
     counts = {"files": len(files), "markdown_links": 0, "python": 0, "shell": 0, "routes": 0}
+    config = json.loads((ROOT / "improvements/plan_paths.json").read_text())
+    plans = config["plans"]
+    for name, entry in plans.items():
+        if name not in present or sha256((ROOT / name).read_bytes()).hexdigest() != entry["sha256"]:
+            errors.append(f"missing or changed execution plan: {name}")
+    counts.update(locked_plans=len(plans), migrated_links=0, historical_links=0)
+    historical = set()
+    revision = config["historical_commit"]
+    # Read the tree once. Only an exact, checksum-locked plan can refer to
+    # documents from that revision. Current guides always require live targets.
+    if re.fullmatch("[0-9a-f]{40}", revision):
+        tree = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-rtz", "--name-only", revision],
+                              capture_output=True)
+        if tree.returncode == 0:
+            historical.update(tree.stdout.decode().split("\0"))
+        else:
+            errors.append(f"missing historical tree {revision} for plan references")
+    else:
+        errors.append("invalid historical commit in plan_paths.json")
     for required in ("README.md", "idaxfs/README.md", "moti/README.md", "IDAX_sandbox/config/sources.lock.json",
-                     "docs/README.md", "docs/design/README.md", "docs/implementation/README.md", "evaluation/rollout/events.py"):
+                     "docs/README.md", "docs/design/README.md", "docs/implementation/README.md", "evaluation/workloads/runner/events.py"):
         if required not in present:
             errors.append(f"missing published file: {required}")
     for name in files:
@@ -55,19 +75,27 @@ def main():
         if path.suffix != ".md":
             continue
         # Inline links in prose; code examples can contain literal Markdown syntax.
-        content = re.sub(r"^```.*?^```[^\n]*", "", path.read_text(), flags=re.M | re.S)
+        content = re.sub(r"^(```|~~~).*?^\1[^\n]*", "", path.read_text(), flags=re.M | re.S)
+        parent = ROOT / plans.get(name, {}).get("original_parent", path.parent)
         for raw in re.findall(r"\[[^\]\n]*\]\(([^)\n]+)\)", content):
             target = raw.strip().split(' "', 1)[0].strip("<>")
             parsed = urlsplit(target)
             if parsed.scheme or parsed.netloc or not parsed.path:
                 continue
             counts["markdown_links"] += 1
-            resolved = (path.parent / unquote(parsed.path)).resolve()
+            resolved = (parent / unquote(parsed.path)).resolve()
             try:
                 relative = resolved.relative_to(ROOT).as_posix()
             except ValueError:
                 errors.append(f"{name}: link outside repository: {target}")
                 continue
+            if name in plans and relative not in present:
+                if relative in config["replacements"]:
+                    relative = config["replacements"][relative]
+                    counts["migrated_links"] += 1
+                elif relative in historical:
+                    counts["historical_links"] += 1
+                    continue
             if relative not in present and not any(p.startswith(relative + "/") for p in present):
                 errors.append(f"{name}: unpublished or missing link: {target}")
     for path in sorted((ROOT / "idaxfs/performance/fixtures/rl-rollout").glob("*.json")):

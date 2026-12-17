@@ -1,6 +1,6 @@
 # IDAX 移植到 AgentENV / Firecracker：Milestone 1 反馈报告
 
-这是早期 M1 嵌套宿主验收记录。文内所列文件名对应 Git `e3e75654` 下的 `m1-baseline` 目录，查阅方式见[改进记录](../improvements/README.md)。大体积运行日志已清理。[M1.5 汇总](../results/comparison.md)与[当前四路评测](../../docs/evaluation/results/FAIR-RESULTS.md)分别采用各自的基线。
+这是早期 M1 嵌套宿主验收记录。文内所列文件名对应 Git `e3e75654` 下的 `m1-baseline` 目录，查阅方式见[改进记录](../../improvements/README.md)。大体积运行日志已清理。[M1.5 汇总](../results/comparison.md)与[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)分别采用各自的基线。
 
 实验日期：2026-12-06，北京时间。P0–P4 已通过，新增源码、集成补丁、脚本、文档和实验结果均在 `IDAX_sandbox/`；原 `idaxfs/`、`baselines/AgentENV/` 工作树未被本次移植覆盖。
 
@@ -42,9 +42,9 @@
 
 | 验收项 | 结果与证据 |
 | --- | --- |
-| P0：6.19.9、tools/init/pivot_root、OverlayBD start/exec/snapshot/fork/stop | PASS；O_DIRECT 配置下也已回归，[P0](../results/p0-lab.json) |
-| P1：双 VM 非零 mmap 完整链路与写隔离 | PASS；256 页/1 MiB，source-hints=true、单 memslot，[P1](../results/p1-lab.json) |
-| P2：标准 CLI、基础页共享、upload/download 与清理 | PASS；两个沙箱共享 `/usr/lib/libcrypto.so.3` 的 1218 个完整页，1 MiB 传输直接字节相等，[P2](../results/p2-lab.json) |
+| P0：6.19.9、tools/init/pivot_root、OverlayBD start/exec/snapshot/fork/stop | PASS；O_DIRECT 配置下也已回归，P0 归档 |
+| P1：双 VM 非零 mmap 完整链路与写隔离 | PASS；256 页/1 MiB，source-hints=true、单 memslot，P1 归档 |
+| P2：标准 CLI、基础页共享、upload/download 与清理 | PASS；两个沙箱共享 `/usr/lib/libcrypto.so.3` 的 1218 个完整页，1 MiB 传输直接字节相等，P2 归档 |
 | P3-1：直接 fork 四子、32 MiB 新增文件 | PASS；全部 8192 页来自本次新封层并共享同一 host PFN，各自写入互不污染 |
 | P3-2：snapshot → 删父 → start snapshot | PASS；独立父实例生成文件并发布，删除父后独立恢复、写入、再次 snapshot |
 | P3-3：pause → stop → build_from_paused_state | PASS；旧 FC PID 消失，恢复后可继续 exec |

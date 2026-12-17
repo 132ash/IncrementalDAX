@@ -8,7 +8,7 @@ import socket
 import subprocess
 import time
 
-from evaluation.rollout.vm.damon import boot_args, _params
+from evaluation.workloads.runner.vm.damon import boot_args, _params
 from evaluation.shale.src import vm
 from evaluation.shale.src.build import HERE, KERNEL
 from evaluation.shale.src.index import seal
@@ -73,7 +73,7 @@ def config(directory, base, task, dax):
     (root / 'init').write_text(INIT.replace('IMAGE_PATH', base['path']))
     (root / 'init').chmod(0o755)
     shutil.copy2(HERE / 'guest_rpc.py', root / 'payload')
-    shutil.copy2(HERE.parents[1] / 'rollout/vm/guest_shell.py', root / 'payload')
+    shutil.copy2(HERE.parents[1] / 'workloads/runner/vm/guest_shell.py', root / 'payload')
     options = dict(path=base['path'], cwd=task['cwd'], env=task['env'], bootstrap=task['bootstrap'],
                    params=[*_params(args), 'damon_reclaim.kdamond_pid'])
     (root / 'payload/launch.json').write_text(json.dumps(options))

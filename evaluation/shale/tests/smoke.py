@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import time
 
-from evaluation.rollout.vm.damon import STATIC_ARGS
+from evaluation.workloads.runner.vm.damon import STATIC_ARGS
 from evaluation.shale.src.build import BUILD, HERE, KERNEL, digest
 from evaluation.shale.src.index import seal
 from evaluation.shale.src.vm import FIRECRACKER, evidence, snapshot, start, wait_for

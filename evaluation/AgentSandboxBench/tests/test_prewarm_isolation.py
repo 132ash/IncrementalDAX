@@ -1,16 +1,12 @@
-from contextlib import nullcontext
 import json
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from prepared_image_cache import (identity,seal_cache,install_cache,validate_cache,
                                   validate_installed,backing_residency,IDENTITY)
-from evaluation_runtime import run_case
 
 
 class CacheTests(unittest.TestCase):
@@ -69,58 +65,3 @@ class CacheTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'identity changed'):validate_cache(root,rows)
             commit.unlink();commit.symlink_to('/etc/hosts')
             with self.assertRaisesRegex(ValueError,'symlinks'):seal_cache(root,'overlaybd')
-
-
-class IsolationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_prep_and_eviction_precede_measured_cgroup_and_clock(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root=Path(temp);events=[]
-            class Session:
-                def __init__(self,*_):self.cgroup=root/'group';self.binding=None;self.config={}
-                def start(self):events.append('measured_cgroup_and_service')
-                def close(self):return dict(processes=[],errors=[])
-            class Backend:
-                def __init__(self,*_):
-                    self.kernel_releases=set();self.observations=[];self.capabilities=[];self.ksm_states=[]
-                    self.max_live=0;self.owned_devices=set();self.live={};self.pfn_pool_prewarm_ns=0
-                async def prepare_pfn_pool(self):events.append('probe_ready')
-                async def close(self):events.append('probe_close')
-            class Monitor:
-                def __init__(self,*_,**__):events.append('monitor')
-                def stop(self):return dict(memory_peak_bytes=1234)
-            class Engine:
-                def __init__(self,*_,**__):pass
-                async def run(self,*_):
-                    events.append('rollout_clock');return dict(status='PASS',elapsed_ns=123)
-            async def prepare(*_):
-                events.extend(['prep_cgroup','conversion','prep_close'])
-                return dict(root=temp,files=[],image_prewarm_elapsed_ns=999,reused=False,preparation_cgroup='prep-only')
-            def residency(*_,evict=False):
-                events.append('fadvise_and_cold_check' if evict else 'pre_rollout_residency')
-                return dict(resident_bytes=0,files=[])
-            original=Path.write_text
-            def write(path,text,*args,**kwargs):
-                if str(path)=='/proc/sys/vm/drop_caches':events.append('drop_caches');return len(text)
-                return original(path,text,*args,**kwargs)
-            workload=dict(spec=dict(task_id='fixture',memory_mib=2048,branch_type='cold',image={}))
-            from contextlib import ExitStack
-            with ExitStack() as stack:
-                replacements=dict(ServiceSession=Session,CommandBackend=Backend,CgroupMonitor=Monitor,RolloutEngine=Engine,
-                    ensure_prepared_image_caches=prepare,load_kernel_profile=lambda _:dict(sha256='kernel'),
-                    verify_kernel_artifact=lambda _:None,writer_lock=lambda:nullcontext(),
-                    ksm_lease=lambda _:nullcontext({}),parameter_lease=lambda _:nullcontext({}),
-                    install_cache=lambda *_:dict(root=temp,files=[],native_bases=[]),
-                    backing_residency=residency,validate_installed=lambda *_:None,validate_cache=lambda *_:None)
-                for name,value in replacements.items():stack.enter_context(patch('evaluation_runtime.'+name,value))
-                stack.enter_context(patch('evaluation_runtime.os.sync',lambda:events.append('sync')))
-                stack.enter_context(patch.object(Path,'write_text',write))
-                result=await run_case(dict(backend='idax-full'),workload,dict(mode='cold-grpo'),
-                    dict(kernel_profile='profile'),root/'output')
-            self.assertEqual(result['status'],'PASS',result)
-            self.assertEqual(events[:10],['prep_cgroup','conversion','prep_close','sync','drop_caches',
-                'fadvise_and_cold_check','measured_cgroup_and_service','pre_rollout_residency','probe_ready','monitor'])
-            self.assertLess(events.index('monitor'),events.index('rollout_clock'))
-            self.assertEqual(result['elapsed_ns'],123)
-            self.assertEqual(result['image_prewarm_elapsed_ns'],999)
-            self.assertEqual(result['memory_peak_bytes'],1234)
-            self.assertEqual(result['pre_run_backing_resident_bytes'],0)

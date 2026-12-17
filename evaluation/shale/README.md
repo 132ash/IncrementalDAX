@@ -1,29 +1,5 @@
-# IDAX 与 Shale-Seal、Shale-blk 独立对照
+# 稀疏文件封存对照原型
 
-**本目录保留 PDF.js 和 Cython 的机制对照。** Shale 对照的唯一正式批次为 [s16](results/s16/README.md)。两条本地原型用于分析机制差异，性能数字只描述本地实现。s16 沿用[主实验 b16 的 6 张冻结图](../branching/results/b16/graphs.csv)，三套系统各自重新回放，得到 18 次有效回放，另保留一次失败记录。
+本地研究实现用于检查 pmem 映射、稀疏层索引、写隔离与封存语义。它不能代表原论文实现的绝对性能。当前 Django / Ruff 的成本组未使用它。旧 PDF.js / Cython 六图的上游计时口径与当前实验不同，已撤下对应驱动和明细。
 
-**Shale-Seal 已经能让后继直接共享运行期生成的文件。** 因此，能否在维持跨代共享的同时，降低写入、保存和恢复的总成本，是 IDAX 在这组实验中最值得验证的差异。
-
-论文中的两个名称描述不同维度。[表 1](https://arxiv.org/pdf/2612.20824#page=9)用 **blk** 标识块设备路径，[§5.5](https://arxiv.org/pdf/2612.20824#page=11)用 **Seal** 标识本地原位封层方式。本实验分别接入论文中的两组配置，记录各自的存储和保存方式。
-
-| 对照 | 与 IDAX 的共同点 | 在四路搜索中要判断的差异 |
-| --- | --- | --- |
-| Shale-blk | 复用分层存储的索引，分支有私有写层，可从快照继承状态 | 后继加载依赖或导入扩展时，块设备读取进入 guest 缓存。比较 IDAX 直接映射已封存文件后，峰值和内存积分能否进一步下降 |
-| Shale-Seal | RAM CoW、原位封层、后继直接映射已封存文件 | Shale 通过可写 DAX 隔离写入，IDAX 通过 guest 缓冲写与保存时交接实现共享。比较写入时间、保存停顿和整图墙钟 |
-
-**最有区分度的是反复修改已有文件、随后还要分叉读取的搜索。** IDAX 对齐整页覆盖时有机会省去旧页读取，随后仍可共享封存结果。以新建文件为主时，Shale 对逻辑零区也能直接写入。PDF.js 安装依赖很适合验证跨代读取，能否展示写入差异则要看后续补丁和构建行为。详见[机制差异与验证边界](src/README.md#哪些差异值得验证)和[测试判据](tests/README.md)。
-
-## 独立目录
-
-目前两条路径均有可构建的 **本地研究原型**。它们使用同一份锁定的 Firecracker，分别运行 virtio-blk 和 virtio-pmem。两者均通过 KVM 多代恢复测试，并在 PDF.js、Cython 上核对了封层文件的完整内容。见[正确性数据](results/probes-1216/README.md)、[复现命令](tests/README.md)和[与论文实现的差异](src/README.md)。
-
-IDAX 的内存积分合计比本地 Seal 低 22.42%，比本地 blk 高 3.89%。产物命令和保存耗时按事件去重后，IDAX 在两张多轮图上低于 Seal，在有共同产物的三张其他图上较高。逐图结果见[数据表](results/s16/details/README.md)。
-
-| 位置 | 用途 |
-| --- | --- |
-| [src/](src/README.md) | Shale 接入、专用补丁、构建脚本和三方适配代码 |
-| [tests/](tests/README.md) | 独立运行入口、用例、配置、校验和指标提取 |
-| `.artifacts/<批次>/` | 本地构建、镜像、快照、日志和原始回执，按系统分目录 |
-| `results/<批次>/` | 该批次的配置摘要、对照表与结论 |
-
-只读复用[四路搜索计划](../branching/README.md)冻结的任务、图和 IDAX 构建。独立入口重新运行 C，使用主实验以外的批次和运行目录。脚本从三方原始回执生成报告。现有数据只能用于本地原型，不能据此推断论文系统的性能。
+保留 [VMM 构建](src/build.py)、[分层设备](src/layers.rs)、[封存索引](src/index.py)、[VM 适配](src/backend.py)、[存储单测](tests/test_layers.py)和[离线烟测](tests/smoke.py)。离线单测使用 `/usr/bin/python3 -B -m pytest -q -p no:cacheprovider evaluation/shale/tests`。后续原位接管的判定条件见[计划](../../improvements/page-cache-ownership/README.md)。

@@ -1,6 +1,6 @@
 # 历史动机实验环境
 
-[实验索引](README.md)列出了三组历史回归。新测量走 [AgentSandboxBench 的冻结事件入口](../../evaluation/rollout/README.md)。以下依赖仅用于历史实验。
+[实验索引](README.md)列出了三组历史回归。新测量走 [应用采样与回放入口](../../evaluation/README.md)。以下依赖仅用于历史实验。
 
 ## TrEnv-X
 

@@ -17,13 +17,13 @@
 bash IDAX_sandbox/scripts/build.sh --flavor all
 python3 IDAX_sandbox/scripts/build_manifest.py --flavor upstream --verify
 python3 IDAX_sandbox/scripts/build_manifest.py --flavor integrated --verify
-# 当前三任务评测需要本地 registry
+# 当前真实应用评测需要本地 registry
 bash IDAX_sandbox/scripts/prepare-registry.sh
 # 仅在准备历史工作负载时运行
 bash IDAX_sandbox/scripts/prepare-workload.sh
 ```
 
-A 使用 `build/upstream` 中未修改的上游服务、内核、VMM 和 tools。C 使用 `build/integrated` 中的完整 IDAX 构建。暂缓测试的 B 采用上游构建，仅将 guest 内核换成 C 的内核。修改集成 helper 时同步递增 `config/tools-version`。
+A 使用 `build/upstream` 中未修改的上游服务、内核、VMM 和 tools。C 使用 `build/integrated` 中的完整 IDAX 构建。当前应用评测中的 B 只设置 guest 后台写回水位，见[开关清单](../../improvements/STATUS.md)。修改集成 helper 时同步递增 `config/tools-version`。
 
 源码解压至 `IDAX_sandbox/vendor/`。集成构建先应用 [AgentENV 存储补丁](../../idaxfs/dependencies/agentenv.patch)，再由 `scripts/apply-*.py` 注入模块。构建自动导出 `IDAX_sandbox/build/integrated/patches/` 供审查，无需再次应用。
 
@@ -31,13 +31,13 @@ A 使用 `build/upstream` 中未修改的上游服务、内核、VMM 和 tools�
 
 C 的 `idax-guest` 位于只读 tools 盘顶层，只有 `/agentenv` 子目录绑定进用户根盘。`init` 在卸载旧根之前打开 helper，`pivot-init` 在 `/run` 就绪且存在 `/dev/idax-control` 时经该描述符启动常驻进程，随后关闭父进程的描述符。原生快照恢复沿用常驻进程并重新连接 VSOCK。
 
-集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 和 guest 的 `vm.percpu_pagelist_high_fraction` 都设为 128。启动脚本写入并回读，矩阵在 VM 内核验，连续性用例检查孙分支。这些设置仅用于 C。两套后端的实测参数见[回放说明](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)。
+集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 和 guest 的 `vm.percpu_pagelist_high_fraction` 都设为 128。启动脚本写入并回读，矩阵在 VM 内核验，连续性用例检查孙分支。这些设置仅用于 C。两套后端的实测参数见[回放说明](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)。
 
-[回放矩阵](../../evaluation/rollout/README.md)默认运行 A/C。A 的根盘下层直接读默认关闭，DAMON 默认开启。可用 `--a-direct-io on`、`--a-damon off` 分别调整，具体范围和配置字段见[参数说明](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)。
+[统一评测](../../evaluation/README.md)在 `replay` 时明确指定后端。常规 A 的根盘下层直接读默认关闭，DAMON 默认开启。当前公平批次对所有组启用正文直接 I/O 和 DAMON，见[参数说明](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)。
 
-## 历史 M1 嵌套宿主验收
+## 按需使用嵌套宿主
 
-M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主 A/C 矩阵](../../evaluation/rollout/README.md)。
+M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。[原页交接计划](../../improvements/page-cache-ownership/README.md)也先使用这种隔离环境。以下各项按需单选，P1 可检查已有只读文件来源的 PFN 共享，尚不能证明普通 RAM 页的所有权已转移。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主应用对照](../../evaluation/README.md)。
 
 ```bash
 sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p0
@@ -45,17 +45,15 @@ sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p1
 sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p2
 sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p3
 python3 IDAX_sandbox/tests/source_identity.py
-sudo -n python3 IDAX_sandbox/scripts/benchmark.py
-python3 idaxfs/scripts/check_git_contents.py --all-history
+# 仅复查旧 Xarray 集成回归时需要 P4 夹具
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p4 --test-script tests/p3_compact.py
 ```
 
 提交前可运行 `python3 idaxfs/scripts/check_git_contents.py --index` 检查暂存内容。该检查与 `.gitignore` 同时排除 sandbox 的 build/vendor/runtime/target、原始 runs、磁盘、归档和日志。每个 Git blob 必须小于 1 MiB。只发布精简汇总与可复现代码。
 
 P0–P3 每次建立独立的 8 GiB/8 vCPU 宿主机。P4 使用 24 GiB/16 vCPU、64 GiB scratch，沙箱各为 2 vCPU/2 GiB。每个实验结束自动关闭外层 VM 并删除其临时磁盘，结果复制到 `results/runs/lab-*/`，摘要在 `results/p*-lab.json`。
 
-`benchmark.py` 当前按本机拓扑选择 socket 0 上的 16 个物理核，设置这些核心及其 SMT sibling 的 cpufreq min=max=2 GHz，关闭 KSM，固定外层 VM 的 CPU affinity，最后恢复原设置。换机器时先调整该脚本的 CPU 列表和可用频率。不要同时运行多个 benchmark 实例。每轮先完成两种镜像格式的一次性转换，再按 OverlayBD→IDAX、IDAX→OverlayBD 的顺序各测一次；每次开始前仅清空专用嵌套宿主机页缓存。
-
-原始结果包含逐页映射、串口/server 日志、每条工具调用的 stdout/stderr、最终补丁和阶段内存采样。它们体积较大，保留在本地但不进入 Git；`results/evidence/` 保存可审查的逐页 CSV，`results/` 保存摘要。时间戳目录使用 UTC，报告使用北京时间。
+`lab.py --phase p4` 可单独检查旧 Xarray 工作负载。压实回归复用该镜像，验证分支隔离、固定页保护和回收。旧论文矩阵、全机调频与汇总脚本已移出工作树。运行结果、逐页地址和原始日志留在本机，用后按[清理规则](../../AGENTS.md)处理。
 
 ## 在已有带补丁宿主机运行服务
 
@@ -76,7 +74,7 @@ AgentENV 会缩减子进程 capabilities，服务所属组须能穿过构建目�
 
 ## M1.5 恢复路径开关与独立实验
 
-历史实验见 [M1.5 对照表](../results/comparison.md)和[测量口径](measurement.md)。`lab.py` / `benchmark.py` 的 `--output-dir` 可以把摘要和原始 runs 放入指定的 sandbox 子目录；`--test-script` 选择 sandbox 树内的实验脚本。`summarize.py --results-dir` 汇总该目录，不覆盖 M1 基线。
+历史实验见 [M1.5 对照表](../results/comparison.md)和[测量口径](measurement.md)。`lab.py` 的 `--output-dir` 指向 sandbox 下的独立输出目录，`--test-script` 选择 sandbox 内的实验脚本。
 
 - `IDAX_VSOCK_RECONNECT=fast`（默认）：捕获后重连采用短初始尝试预算与退避；`legacy` 恢复 M1 的 1 秒 status timeout 和 50 ms 固定重试。两者都必须完成事务/root generation 校验后才能解冻。
 - `IDAX_RESTORE_PREFAULT_BYTES=131072`（默认）：每 VM 恢复时最多同步预填 128 KiB，全部来源、窗口 VMA、hint 元数据仍恢复，剩余页按需加载。`16777216` 恢复原 16 MiB 上限，0 禁止同步预填；必须页对齐且不超过 16 MiB。

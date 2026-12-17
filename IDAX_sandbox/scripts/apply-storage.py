@@ -93,6 +93,9 @@ edit('image/native_snapshot.rs','''            block_index,
             compaction,
         };''')
 
+from ram_pack import storage
+storage(edit)
+
 patches=[]
 for name,changed in edits.items():
     if (TREE/name).read_text() != changed:
@@ -104,3 +107,4 @@ patches.append(install_native_runtime(ROOT))
 (ROOT/'build/integrated/patches/storage.patch').write_text(''.join(patches))
 shutil.copy2(ROOT/'src/storage/materialize.rs',TREE/'image/materialize.rs')
 shutil.copy2(ROOT/'src/storage/shared_compact.rs',TREE/'lsmt/shared_compact.rs')
+shutil.copy2(ROOT/'src/storage/ram_pack.rs',TREE/'lsmt/file/ram_pack.rs')

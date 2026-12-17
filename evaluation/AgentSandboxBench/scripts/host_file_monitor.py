@@ -26,19 +26,6 @@ def count_resident(vector):
     return bytes(vector).translate(_MINCORE_BITS).count(b'\x01')
 
 
-def measurement_group():
-    """Require the fresh systemd slice created by run-host-file-monitor.sh."""
-    unit = os.environ.get('ASB_HOST_FILE_SLICE', '')
-    if not re.fullmatch(r'asbhost-[a-z0-9]+\.slice', unit):
-        raise ValueError('host file monitoring requires scripts/run-host-file-monitor.sh')
-    value = next(line[3:] for line in Path('/proc/self/cgroup').read_text().splitlines() if line.startswith('0::'))
-    parts = Path(value).parts
-    if unit not in parts:
-        raise ValueError('controller was not born inside the measurement slice')
-    index = parts.index(unit)
-    return CGROOT.joinpath(*parts[1:index+1]), unit
-
-
 def counters(group, *, extra_keys=(), read_timings=None):
     def read(path):
         if read_timings is None:return path.read_text()

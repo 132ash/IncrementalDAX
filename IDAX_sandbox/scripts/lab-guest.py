@@ -58,9 +58,9 @@ def setup_service(mode='idax',launch=True):
         run('cp', '-r', '--sparse=always', source / 'assets' / name, build / 'assets')
     # The host already verified the source build. Copying into the lab changes
     # local filesystem identities, while the portable build ID stays unchanged.
-    rollout = ROOT.parent / 'evaluation/rollout'
-    rollout.mkdir(parents=True)
-    shutil.copy2(package / 'backends.py', rollout / 'backends.py')
+    runner = ROOT.parent / 'evaluation/workloads/runner'
+    runner.mkdir(parents=True)
+    shutil.copy2(package / 'backends.py', runner / 'backends.py')
     sys.path.insert(0, str(ROOT.parent))
     from IDAX_sandbox.scripts.build_manifest import artifacts, build_identity
     manifest = json.loads((source / 'build-manifest.json').read_text())

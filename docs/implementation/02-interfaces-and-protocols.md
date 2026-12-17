@@ -137,7 +137,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 
 ### 6.1 AgentENV 外部与内部接口
 - **外部接口零变更**：标准 `aenv start` / `aenv exec` / `aenv upload` / `aenv download` / `aenv delete` / `aenv snapshot create` 及 `POST /sandboxes/<id>/fork` 保持完全原样。
-- **内部节点配置**由 [configure.py](../../IDAX_sandbox/scripts/configure.py) 根据构建清单生成。以下片段来自 `--backend idax-full`（C）。`agentenv-upstream`（A）沿用上游协议，不写 `storage_mode`、`idax_*` 或 `body_direct_io`。`idax-kernel`（B）只替换上游构建的 guest 内核，暂缓测试。
+- **内部节点配置**由 [configure.py](../../IDAX_sandbox/scripts/configure.py) 根据构建清单生成。以下片段来自 `--backend idax-full`（C）。`agentenv-upstream`（A）沿用上游协议，不写 `storage_mode`、`idax_*` 或 `body_direct_io`。当前实验 B 对应 guest 后台写回水位，见[实验开关](../../improvements/STATUS.md)。
   ```toml
   [firecracker]
   storage_mode = "idax"
@@ -149,7 +149,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
   [ublk.overlaybd]
   body_direct_io = true              # C 的正文文件使用 O_DIRECT
   ```
-  A 可通过 `--a-direct-io on` 将根盘只读下层切换至 `ioEngine=2`，可写上层仍走缓冲 I/O。A 默认启用 DAMON，可用 `--a-damon off` 关闭。详见[回放参数](../../evaluation/rollout/README.md#调整-a-的读取与回收策略)。
+  A 的常规配置默认启用 DAMON。公平对照批次锁定正文直接 I/O 与 DAMON，具体见[运行配置](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)。
 
   空闲页报告状态从运行中的 VMM 核对，配置中不注入 `free_page_reporting`。C 会拒绝 `pool.firecracker.enabled`、`pool.block.enabled` 或 `damon_reclaim.enabled=Y`。只有历史调试入口 `--mode idax` 接受 `--allow-unpatched-host`。
 

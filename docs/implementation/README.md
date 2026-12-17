@@ -1,6 +1,6 @@
 # 第二部分：代码实现、接口手册与实验开发指南（Implementation Guide）
 
-> 当前四路实验见[任务采样与回放](../../evaluation/README.md)和[九组实测](../evaluation/results/FAIR-RESULTS.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
+> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
 
 本部分面向**需要阅读源码、二次开发、编译部署、运行回归测试以及接入新实验**的开发者与研究者。与第一部分（[系统设计](../design/README.md)）的论文式视角互补，这里直接给出精确的文件路径、数据结构、协议定义、构建命令与新实验接入模板。
 
@@ -14,7 +14,7 @@
 | 查阅 ioctl 编号、MMIO 寄存器、QMP / Unix Socket / VSOCK 协议或所有消融环境变量 | [02. 核心接口与协议手册](02-interfaces-and-protocols.md) |
 | 从零搭建环境、编译 `idaxfs` 或 `IDAX_sandbox`（含增量重编与 Git 1 MiB 规范） | [03. 环境准备与完整构建指南](03-build-and-environment.md) |
 | 运行单元测试、KASAN/KCSAN、P0–P4 铁证测试或注入故障边界 | [04. 测试与验证体系](04-testing-and-verification.md) |
-| 复现论文实验（E1–E4 / Round 3）或**编写并接入一个新的实验脚本 / 新工作负载 / 新消融开关** | [05. 实验复现与新实验接入指南](05-extending-experiments.md) |
+| 接入新的实验、工作负载或消融开关 | [05. 实验复现与新实验接入指南](05-extending-experiments.md) |
 
 ---
 
@@ -31,9 +31,9 @@
 | **Round 2 & Round 3 优化** | `dea72df4` → `9f242d4c` | `handoff_source_only`、`handoff_lazy_windows`、`x-idax-window-policy`、`cpu_profile.py`、`window_profile.py` |
 | **Firecracker / AgentENV M1 移植** | `9f242d4c` | `IDAX_sandbox/` 完整建立：Platform-MMIO、`src/firecracker/idax.rs`、显式 `zeroed` RAM、`guest-helper`、`broker.py`、`P0–P4` |
 | **M1.5 Fork 时延优化** | `dd92ea92` | `IDAX_VSOCK_RECONNECT=fast`、`IDAX_RESTORE_PREFAULT_BYTES=131072`、跨进程 `fork_timing` 时间线 |
-| **Paper Evaluation（E1–E4）** | `bb6ce1e5` | `IDAX_sandbox/scripts/paper_eval/`、`IDAX_RAM_ZEROED`/`IDAX_CAPTURE_HANDOFF`/`IDAX_IMAGE_GC` 开关与 40 组评估结果 |
+| **Paper Evaluation（E1–E4）** | `bb6ce1e5` | 历史同栈实验，保留[汇总数据](../../IDAX_sandbox/results/paper-eval/paper_eval_summary.csv) |
 | **`fork_compact` 闭环优化（F1–F4）** | `b1fe442d` | `guest-helper` VSOCK 回复缓冲与 `prepare-source-batch` 重叠、`src/agentenv/native_gc.rs`、`src/guest/native_drain.inc`、`src/storage/shared_compact.rs`、`tests/{fork_compact,p3_compact}.py` 与 F1–F4 评估 |
-| **`rust_broker` 进程内控制器与 VSOCK 共享预算（B1–B3）** | 当前分支最新提交 | `src/agentenv/{broker,broker_io,broker_capture,broker_tests}.rs`、`src/storage/{combined,native_combined_tests}.rs`、`scripts/native_runtime.py`、`IDAX_BROKER_IMPL`/`IDAX_NATIVE_COMBINED_START`、VSOCK 共享截止时间重连与 B1–B3 / B1-vsock 评估 |
+| **`rust_broker` 进程内控制器与 VSOCK 共享预算（B1–B3）** | 历史移植阶段 | `src/agentenv/{broker,broker_io,broker_capture,broker_tests}.rs`、`src/storage/{combined,native_combined_tests}.rs`、`scripts/native_runtime.py`、`IDAX_BROKER_IMPL`/`IDAX_NATIVE_COMBINED_START`、VSOCK 共享截止时间重连与 B1–B3 / B1-vsock 评估 |
 
 ---
 

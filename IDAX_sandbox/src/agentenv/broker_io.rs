@@ -487,11 +487,37 @@ impl GuestClient {
         self.reader.get_ref().set_write_timeout(Some(timeout))?;
         Ok(())
     }
-    pub(super) fn call(&mut self, op: &str, mut args: Value) -> Result<Value> {
+    pub(super) fn call(&mut self, op: &str, args: Value) -> Result<Value> {
+        self.call_measured(op, args, None)
+    }
+    pub(super) fn call_measured(
+        &mut self,
+        op: &str,
+        mut args: Value,
+        metrics: Option<(&mut Value, &str)>,
+    ) -> Result<Value> {
         args["op"] = json!(op);
         args["reply_batch"] = json!(enabled("IDAX_GUEST_REPLY_BATCH", true)?);
-        self.reader.get_mut().write_all(&wire(&args)?)?;
-        checked_json(&read_line(&mut self.reader, RESPONSE_LIMIT)?)
-            .with_context(|| format!("guest {op}"))
+        let start = Instant::now();
+        let request = wire(&args)?;
+        let encoded = Instant::now();
+        self.reader.get_mut().write_all(&request)?;
+        let response = read_line(&mut self.reader, RESPONSE_LIMIT)?;
+        let received = Instant::now();
+        let reply = checked_json(&response).with_context(|| format!("guest {op}"))?;
+        if let Some((detail, prefix)) = metrics {
+            let decode = super::ns(received);
+            for (name, value) in [
+                ("tx_bytes", request.len() as u64),
+                ("rx_bytes", response.len() as u64),
+                ("encode_ns", encoded.duration_since(start).as_nanos() as u64),
+                ("decode_ns", decode),
+                // Includes guest processing, VSOCK transport and scheduling.
+                ("exchange_ns", received.duration_since(encoded).as_nanos() as u64),
+            ] {
+                super::add(detail, &format!("{prefix}_{name}"), value);
+            }
+        }
+        Ok(reply)
     }
 }
