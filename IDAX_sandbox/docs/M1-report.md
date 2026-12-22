@@ -1,6 +1,6 @@
 # IDAX 移植到 AgentENV / Firecracker：Milestone 1 反馈报告
 
-这是早期 M1 嵌套宿主验收记录。文内所列文件名对应 Git `e3e75654` 下的 `m1-baseline` 目录，查阅方式见[改进记录](../../improvements/README.md)。大体积运行日志已清理。[M1.5 汇总](../results/comparison.md)与[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)分别采用各自的基线。
+这是早期 M1 嵌套宿主验收记录。文内所列文件名对应 Git `e3e75654` 下的 `m1-baseline` 目录，查阅方式见[改进记录](../../improvements/README.md)。大体积运行日志已清理。[M1.5 汇总](../results/comparison.md)与[当前应用片段验收](../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)分别采用各自的基线。
 
 实验日期：2026-12-06，北京时间。P0–P4 已通过，新增源码、集成补丁、脚本、文档和实验结果均在 `IDAX_sandbox/`；原 `idaxfs/`、`baselines/AgentENV/` 工作树未被本次移植覆盖。
 

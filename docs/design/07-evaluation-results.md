@@ -1,6 +1,6 @@
 # 第 7 章：实验结果与深入分析（Evaluation Results & Analysis）
 
-> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 早期阶段的脚本与图表可按[改进记录](../../improvements/README.md)查阅。
+> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 早期阶段的脚本与图表可按[改进记录](../../improvements/README.md)查阅。
 
 ---
 

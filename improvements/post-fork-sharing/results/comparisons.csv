@@ -1,6 +1,0 @@
-graph_name,wave,kind,branches,paths,saved,nonzero,local,old,earlier_only,novel,whole,partial,different_lba,cross,keep
-ruff-patr-long,1,siblings,g1r0 g1r1,4,2,463395,3039,79615,0,380741,49592,100503,67162,150095,230646
-ruff-patr-long,2,siblings,g2r0 g2r1,4,2,366374,5120,150625,26,210629,2736,11787,8487,14523,196106
-ruff-patr-long,3,siblings,g3r0 g3r1,4,2,375087,5413,121916,57,247758,2913,23160,12258,26073,221685
-django-patr,0,initial,g0r0 g0r1 g0r2 g0r3,4,4,4860,0,96,0,4764,3561,0,,3561,1203
-django-patr,1,different,g1r2 g1r3,4,2,88,0,48,0,40,2,5,5,7,33

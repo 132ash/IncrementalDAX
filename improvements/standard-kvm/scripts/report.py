@@ -95,6 +95,30 @@ def advice_stats(row, pp):
                     "ioctls","dedup_B","predicted_B","done_B","repeat_pages")})
 
 
+def file_window(row, pages, mode):
+    """Measure overlap with the actual full scan. Do not infer completion of file advice."""
+    observed, total, calls, elapsed = set(), 0, 0, 0
+    for event in row["advice_trace"]["events"]:
+        length = event.get("file_bytes", 0)
+        if not length:
+            continue
+        check(mode in ("file", "near") and event["op"] == 6 and not event["skip"]
+              and length == event["length"] and 8192 <= length <= 512*4096
+              and length % 4096 == 0 and not event["failed"]
+              and event["submitted"] == (min(65536, length) if mode == "near" else 0),
+              "unexpected file advice")
+        window = {(event["index"], event["generation"], event["offset"] + i)
+                  for i in range(0, length, 4096)}
+        if window & pages:
+            observed.update(window)
+            calls += 1
+            total += length
+            elapsed += event["file_ns"]
+    return dict(file_calls=calls, file_requested_B=total, file_ns=elapsed,
+                scan_pages=len(observed & pages), outside_scan=len(observed - pages),
+                repeat_pages=total//4096-len(observed))
+
+
 def diagnostic_cell(cell, mode, lock, tables, *, gate=True, held=True, ept="ept1"):
     io_diag(tables, cell, cell, "prepare", mode, lock, "prepare", 1)
     if gate:

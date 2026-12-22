@@ -1,6 +1,6 @@
 # IDAX 与 AgentENV 的 Firecracker 实现
 
-[构建和宿主配置](docs/runbook.md) · [真实应用评测](../evaluation/README.md) · [当前应用片段验收](../improvements/handoff/results/ACCEPTANCE.md) · [架构说明](docs/architecture.md)
+[构建和宿主配置](docs/runbook.md) · [真实应用评测](../evaluation/README.md) · [当前应用片段验收](../improvements/standard-kvm/results/EVIDENCE.md#保存与交接) · [架构说明](docs/architecture.md)
 
 从仓库根目录运行 `bash IDAX_sandbox/scripts/build.sh --flavor all`。按同一份[来源锁](config/sources.lock.json)分别准备上游和集成构建。两套构建各有源码校验、制品哈希和运行配置。评测前核验清单，镜像准备与正式回放分开运行。
 

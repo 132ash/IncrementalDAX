@@ -12,14 +12,14 @@
 
 在同一台物理机的仓库根执行，使用 root 持有的 0700 目录。批次为 `/data/idax-standard-kvm-IHCqR5Uo`。定位时用 `lock-zero.json` 的 SHA-256 `7615eb474903dc07884159c82c7b11b8a151a58a35a3c0b675beec6a77a9f761` 交叉核实。原宿主启动标识含换行的 SHA-256 为 `3cd95c15c3724480b21734ea8b276335ab9ed698c22eb7de1ae6ae7f6c6df245`。
 
-- `meta/before.txt`、`tree.before`、`diff.before`、`plans.sha256` 和 `initial.log` 记录工作树与初始校验。`host.json` 仅为独立空 VM 探测，私有调用与执行器分开。拓扑、调频、KSM、THP、内存压力、卷与负载另见 `meta/host.log`。
+- `meta/before.txt`、`tree.before`、`diff.before`、`plans.sha256` 和 `initial.log` 记录工作树与初始校验。`host.json` 仅为[独立空 VM 探测](../scripts/capabilities.py)，私有调用与执行器分开。拓扑、调频、KSM、THP、内存压力、卷与负载另见 `meta/host.log`。
 - `lock/` 保存 A、C 和专用 VMM 的实际安装制品、原清单、file_rq.ko 与 fixture。复制会改变 inode 和设备记录。副本先逐一比对相对路径、大小和内容，再以本地文件身份生成 `archive-manifest.json`，重新通过校验且 build ID 不变。现有安装继续使用原清单。必要时在独立目录恢复副本，重新核验内容、构建标识及文件身份。
 - `oci/` 下的三个 skopeo dir 副本保存实际 manifest、配置和所有层。重启后优先直接核验本地 registry 的摘要。缺失时用 `skopeo copy --preserve-digests --dest-tls-verify=false dir:目录 docker://本地仓库:新标签` 恢复到原 repository，不覆盖既有标签。回放只按摘要访问。
 - `locked-inputs/` 保存输入、脚本和图。独立复算 K 必须还原测量时的脚本和输入。`oracle/` 保存独立参考输出，`ref3/` 保存冻结结果和逐项核对值。原始反馈、地址、日志和映射只在私有目录。
 - `diag` 是 K 的 gate 与 ept-held，`diag0` 是 K0 的 ept。`K0-页序-1`、`K-页序-轮次` 分别保存独立微测。正式图按 K-xarray-1、K-ruff-1、K-ruff-2、K-xarray-2、K-xarray-3、K-ruff-3 串行运行。`first` 只保留 S1 前缀和四路首工具。每个成功单元保留准备、服务清理、VMM 读回、原始时间点、结果和 RAM 复核。
 - 两个 K0 微测完成后，调度器在第二个单元释放完毕时停止，原退出码 143。`lock.json`、`meta/pre-zero/` 保存切换前的锁和脚本。复核锁差异仅为两份执行与核验脚本及显式等待选项。无在途单元或被丢弃的慢样本。原目录继续按 `lock-zero.json` 运行。
 
-[标准宿主输入核验](../scripts/after.py)先检查 `lock-zero.json` 自身的固定摘要。只有[三份已结束的计划](../../REFERENCES.md#已结束的计划)在工作树缺失时，才使用 K 批次 `locked-inputs/improvements/standard-kvm/` 下的同名文件。每份仍按原锁逐字节计算并比对 SHA-256。工作树中同名文件发生变化、冻结副本缺失或摘要不符都会导致核验失败。当前图、夹具和脚本仍从原路径读取。
+[标准宿主输入核验](../scripts/after.py)先检查 `lock-zero.json` 自身的固定摘要。只有[三份已结束的计划](../../REFERENCES.md#已结束的计划)在工作树缺失时，才使用 K 批次 `locked-inputs/improvements/standard-kvm/` 下的同名文件。每份仍按原锁逐字节计算并比对 SHA-256。工作树中同名文件发生变化、冻结副本缺失或摘要不符都会导致核验失败。当前图和夹具从原路径读取。原宿主对照的 paired.py 和 trace.py 改从合并后的 [scripts](../scripts/) 加载，按实际新路径记录摘要。
 
 ## 复算命令
 
@@ -41,7 +41,7 @@ sudo -n rmdir "$out/tables"
 rmdir "$out"
 ~~~
 
-独立还原 K 的八张表时，用原批次 `locked-inputs` 和 `delivery` 建临时目录，在其中校验当时的 `SHA256SUMS`。完整命令见 `git show 9838113c:improvements/standard-kvm/results/AFTER.md` 的「离线复算」末段。其他历史输入与计时的查询方法见[筛选资料](ACCEPTANCE.md#历史筛选资料)。
+独立还原 K 的八张表时，用原批次 `locked-inputs` 和 `delivery` 建临时目录，在其中校验当时的 `SHA256SUMS`。完整命令见 `git show 9838113c:improvements/standard-kvm/results/AFTER.md` 的「离线复算」末段。该命令还依赖当时的脚本相对路径，应在 `74da178f` 的独立临时工作树中执行。其他历史输入与计时的查询方法见[筛选资料](ACCEPTANCE.md#历史筛选资料)。
 
 ## 参考审核与失败记录
 

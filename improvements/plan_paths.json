@@ -1,11 +1,11 @@
 {
   "historical_commit": "9ff7608a5715aea969d7fcfe4907246facaca554",
   "plans": {
-    "improvements/page-cache-ownership/README.md": {
+    "improvements/standard-kvm/OWNERSHIP.md": {
       "sha256": "514c40020db23c759e52ef8a9481f3988ab289c421a877dc7920d04fc43711f4",
       "original_parent": "IDAX_sandbox/improvements/page-cache-ownership"
     },
-    "improvements/performance/README.md": {
+    "improvements/standard-kvm/PERFORMANCE.md": {
       "sha256": "2a7d9e23f17f7fbf34237c72b56af24f32eccdecaf2ac3a1df72183c8c7bdc74",
       "original_parent": "IDAX_sandbox/improvements/performance"
     },
@@ -44,6 +44,10 @@
     },
     "idaxfs/improvement/round3/idax_round3_window_and_pf_plan.md": {
       "sha256": "612d35cad6eb4e80aa0c1f7e2d4b2d65cde46ce10b263f7cad57302ada12c2c3"
+    },
+    "improvements/standard-kvm/LATE_BLOCK_BINDING.md": {
+      "sha256": "2a30e9dbc59309c6bbf40d3cf9a4113c694a50c7b031b46bcf854c699d66c791",
+      "original_parent": "improvements/late-block-binding"
     }
   },
   "replacements": {
@@ -52,31 +56,35 @@
     "evaluation/branching/page_probe/state.py": "evaluation/checkpoint/probes/state.py",
     "evaluation/branching/profiles/scale_v2.json": "evaluation/workloads/README.md",
     "evaluation/branching/profiles/stage_checks_v2.json": "evaluation/workloads/README.md",
-    "evaluation/branching/results/p16/README.md": "improvements/evidence/README.md",
-    "evaluation/branching/results/p16/cuts.csv": "improvements/evidence/README.md",
-    "evaluation/branching/results/p16/fork-coverage.csv": "improvements/evidence/README.md",
-    "evaluation/branching/results/p16/metrics.csv": "improvements/evidence/README.md",
+    "evaluation/branching/results/p16/README.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/branching/results/p16/cuts.csv": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/branching/results/p16/fork-coverage.csv": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/branching/results/p16/metrics.csv": "improvements/standard-kvm/results/EVIDENCE.md",
     "evaluation/optimization/OPTIMIZATION_STATUS.md": "improvements/STATUS.md",
     "evaluation/optimization/opt17/results/MEASUREMENTS.md": "evaluation/workloads/README.md",
     "evaluation/optimization/opt17/results/graphs/django-patr.json": "evaluation/workloads/graphs/django-patr.json",
     "evaluation/optimization/opt17/results/graphs/ruff-bpo.json": "evaluation/workloads/graphs/ruff-bpo.json",
-    "evaluation/optimization/opt17/results/pages.csv": "improvements/evidence/page_totals.csv",
+    "evaluation/optimization/opt17/results/pages.csv": "improvements/standard-kvm/results/evidence/opt_page_totals.csv",
     "evaluation/optimization/opt18/results/MEASUREMENTS.md": "improvements/STATUS.md",
-    "evaluation/optimization/opt18/results/RESULTS.md": "improvements/evidence/README.md",
-    "evaluation/optimization/opt18/results/cuts.csv": "improvements/evidence/handoff.csv",
+    "evaluation/optimization/opt18/results/RESULTS.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/optimization/opt18/results/cuts.csv": "improvements/standard-kvm/results/evidence/opt_handoff.csv",
     "evaluation/optimization/opt19/AGENTS.md": "AGENTS.md",
-    "evaluation/optimization/opt19/README.md": "improvements/handoff/README.md",
-    "evaluation/optimization/opt19/results/ANALYSIS.md": "improvements/handoff/README.md",
-    "evaluation/optimization/opt19/results/MEASUREMENTS.md": "improvements/evidence/README.md",
-    "evaluation/optimization/opt19/results/RESULTS.md": "improvements/evidence/README.md",
-    "evaluation/optimization/opt19/results/next/ACCEPTANCE.md": "improvements/handoff/results/ACCEPTANCE.md",
-    "evaluation/optimization/opt19/results/next/MEASUREMENTS.md": "improvements/handoff/results/MEASUREMENTS.md",
-    "evaluation/optimization/opt19/results/next/behavior_branches.csv": "improvements/handoff/results/behavior_branches.csv",
-    "evaluation/optimization/opt19/results/next/behavior_rereads.csv": "improvements/handoff/results/behavior_rereads.csv",
+    "evaluation/optimization/opt19/README.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/optimization/opt19/results/ANALYSIS.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/optimization/opt19/results/MEASUREMENTS.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/optimization/opt19/results/RESULTS.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/optimization/opt19/results/next/ACCEPTANCE.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/optimization/opt19/results/next/MEASUREMENTS.md": "improvements/standard-kvm/results/EVIDENCE.md",
+    "evaluation/optimization/opt19/results/next/behavior_branches.csv": "improvements/standard-kvm/results/evidence/behavior_branches.csv",
+    "evaluation/optimization/opt19/results/next/behavior_rereads.csv": "improvements/standard-kvm/results/evidence/behavior_rereads.csv",
     "evaluation/optimization/opt19/scripts/next_run.py": "evaluation/checkpoint/run.py",
     "evaluation/optimization/opt19/scripts/sectors.c": "evaluation/setup/sectors.c",
     "evaluation/rollout/backends.py": "evaluation/workloads/runner/backends.py",
     "evaluation/rollout/runtime.py": "evaluation/workloads/runner/runtime.py",
-    "evaluation/rollout/README.md": "evaluation/workloads/runner/README.md"
+    "evaluation/rollout/README.md": "evaluation/workloads/runner/README.md",
+    "improvements/page-cache-ownership/README.md": "improvements/standard-kvm/OWNERSHIP.md",
+    "improvements/page-cache-ownership/results/targets.csv": "improvements/standard-kvm/results/evidence/ownership_targets.csv",
+    "improvements/page-cache-ownership/results/EXT4.md": "improvements/standard-kvm/results/EXT4.md",
+    "improvements/late-block-binding/results/BASELINE.md": "improvements/standard-kvm/results/EVIDENCE.md"
   }
 }

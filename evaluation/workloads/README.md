@@ -6,9 +6,9 @@
 
 [标准 KVM 历史基线](../../improvements/standard-kvm/results/BASELINE.md)选用 Xarray #6992 和 Ruff #7882。[Xarray 原轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/README.md)由统一入口无等待回放，保留 7 个终态。该批次两图都用 `--wait zero --cap 30.5`。Ruff 保留原 BPO 图、工具动作和等待记录，执行时不休眠。原有四图及历史成本矩阵不变。
 
-[宿主 KVM 接口实验](../../improvements/unpatched-host/results/MEASUREMENTS.md)只改变 C 的宿主私有调用策略。用 `init BATCH --host-source on` 或 `off` 分批准备。原图 django-patr 和 ruff-bpo 分别沿用 `--wait recorded --cap 4` 和 `--wait recorded --cap 30.5`。另用 Django 生命周期和 4 MiB 封存文件核对物理共享、错误代次与回收重读。
+[宿主 KVM 接口实验](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)只改变 C 的宿主私有调用策略。用 `init BATCH --host-source on` 或 `off` 分批准备。原图 django-patr 和 ruff-bpo 分别沿用 `--wait recorded --cap 4` 和 `--wait recorded --cap 30.5`。另用 Django 生命周期和 4 MiB 封存文件核对物理共享、错误代次与回收重读。
 
-另有[合成普通文件诊断](../file_io/README.md)。`file-io` 只复用执行器和镜像准备，采用固定输入、2 vCPU、8 GiB、整组 30.5 GiB，无模型命令和录制等待。`file-pmem` 单独运行标准 virtio-pmem。真实四图的[连续写统计](../../improvements/shale-comparison/results/real.csv)复用原录制等待回执。
+另有[合成普通文件诊断](../file_io/README.md)。`file-io` 只复用执行器和镜像准备，采用固定输入、2 vCPU、8 GiB、整组 30.5 GiB，无模型命令和录制等待。`file-pmem` 单独运行标准 virtio-pmem。真实四图的[连续写统计](../../improvements/standard-kvm/results/evidence/file_real.csv)复用原录制等待回执。
 
 [本地命令与等待优化](../../improvements/standard-kvm/results/ACCEPTANCE.md#本地命令与保存等待)沿用上述 4 MiB 文件和零等待，未改录制图。以独立批次运行普通 A、`--standard-combined buffered` 和 `--standard-tuned buffered`，分开记录首路与右路、内层读窗与打开关闭、写调用与 fsync、可执行与完整恢复。window 和 base 仅用于筛选。详见[构建与适用范围](../setup/README.md#同机读写与保存恢复)。
 
@@ -20,7 +20,7 @@
 | [ruff-bpo](graphs/ruff-bpo.json) | Ruff #7882 的 f-string 误报。第 1、2、4、6 轮预设分叉，每点派生三路，分波执行 | 90 次工具调用，4 次保存 | 30.5 GiB |
 | [ruff-patr-long](graphs/ruff-patr-long.json) | 同题要求补回归用例，四路评分、选两路各派生两个后继，旧根滚动释放 | 44 次工具调用，8 次保存，实际最深 5 代 | 30.5 GiB |
 
-[历史三图](../../improvements/evidence/graphs.csv)和[本阶段长图](../../improvements/file-lifecycle/results/graph.csv)中的工具调用与评分、终验分开。TVCache 命中工具结果不能推断读到了文件页。上限是整组预算，每 VM 仍为 2 vCPU、8 GiB。Django 以迁移优化的正反例和回归测试终验，Ruff 先离线构建再查行为与 Rust 单测。参考补丁只供独立验收。
+[五图摘要](graphs/digests.csv)供入口测试独立核对。表中工具调用与评分、终验分开。TVCache 命中工具结果不能推断读到了文件页。上限是整组预算，每 VM 仍为 2 vCPU、8 GiB。Django 以迁移优化的正反例和回归测试终验，Ruff 先离线构建再查行为与 Rust 单测。参考补丁只供独立验收。
 
 ### Xarray 6992
 
@@ -49,7 +49,7 @@ sudo -n "$run" init "$batch" --host-source off
 
 ### 为什么选 Django 和 Ruff
 
-[试采](../../improvements/evidence/sampling.csv)中 Django、Matplotlib、Ruff 的动作期 guest 根盘写入约 3.48、17.96、4,242 MiB。Matplotlib 的预装扩展与新增写入没有补充独特模式。Django 有低写入、多后继和跨批次验证需求。Ruff 有大量新建文件、连续写入及冻结排脏。旧的 HF、C4、Xarray、PDF.js、Cython 批次不再进入当前成本矩阵。早期 Cython 基底的固定摘要仍用于制作 Ruff 的工具镜像。
+[试采](../../improvements/standard-kvm/results/evidence/opt_sampling.csv)中 Django、Matplotlib、Ruff 的动作期 guest 根盘写入约 3.48、17.96、4,242 MiB。Matplotlib 的预装扩展与新增写入没有补充独特模式。Django 有低写入、多后继和跨批次验证需求。Ruff 有大量新建文件、连续写入及冻结排脏。旧的 HF、C4、Xarray、PDF.js、Cython 批次不再进入当前成本矩阵。早期 Cython 基底的固定摘要仍用于制作 Ruff 的工具镜像。
 
 ### 两条短图
 
@@ -60,7 +60,7 @@ sudo -n "$run" init "$batch" --host-source off
 
 ### 文件生命周期的长图
 
-[Ruff PATR 长图](../../improvements/file-lifecycle/results/MEASUREMENTS.md#固定输入与检查)沿用 #7882、原评分和终验，额外要求补正反例回归测试。策略名为 `patr-long`，只接受 Ruff、宽度 4。首轮共享一次开场，再从四条路径中按三项检查的总分选择。第 4 轮起每 3 轮取分数至少 1 的前两条，各派生两路。同分按路径序号。第 31 轮为最后一次选择，第 34 轮结束。已结束者直接终验，无合格路径即停止。每波在本波保存、父退出后释放上一波根。[策略审计](runner/decisions.py)检查等待轮次、评分、排序、派生和释放。实际保存代数以冻结图为准。
+[Ruff PATR 长图](../../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期)沿用 #7882、原评分和终验，额外要求补正反例回归测试。策略名为 `patr-long`，只接受 Ruff、宽度 4。首轮共享一次开场，再从四条路径中按三项检查的总分选择。第 4 轮起每 3 轮取分数至少 1 的前两条，各派生两路。同分按路径序号。第 31 轮为最后一次选择，第 34 轮结束。已结束者直接终验，无合格路径即停止。每波在本波保存、父退出后释放上一波根。[策略审计](runner/decisions.py)检查等待轮次、评分、排序、派生和释放。实际保存代数以冻结图为准。
 
 ## 采样与回放如何共用执行器
 
@@ -102,13 +102,13 @@ batch="/data/idax-sample-$(date +%Y%m%d-%H%M%S)-$$"
 
 Ruff 长图换用 `"$batch/frozen/ruff-patr-long.json"` 与 `--cap 30.5`。先验证 A，再按[运行指引](../README.md)用 C 诊断。已有冻结图时跳过采样和冻结，每次新采样另需授权。
 
-同一张图的 C 诊断可以用 `--trace-sources` 查引用并集，或用 `--trace-layout` 同时核对 ext4 分配与文件分组。后者只在波末读取已封存的元数据。Django PATR 和 Ruff BPO 的 `lifecycle` 短片段另测写回、失效与恢复，保留原工具命令和录制等待。见[运行方式](../README.md#文件生命周期)及[统计边界](../../improvements/file-lifecycle/results/MEASUREMENTS.md)。
+同一张图的 C 诊断可以用 `--trace-sources` 查引用并集，或用 `--trace-layout` 同时核对 ext4 分配与文件分组。后者只在波末读取已封存的元数据。Django PATR 和 Ruff BPO 的 `lifecycle` 短片段另测写回、失效与恢复，保留原工具命令和录制等待。见[运行方式](../README.md#文件生命周期)及[统计边界](../../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期)。
 
 在 [`--trace-content` 诊断](../README.md#分叉后的内容重叠)中，Ruff 长图有三对同父保存点。Django PATR 只提供独立初始根和不同父根的双路对照。诊断读取封存正文，无法观测未保存的版本，不能用于成本回放。
 
-在独立批次用 `--trace-writers` 代替 `--trace-content`，可将 Ruff 长图的成功写入、文件代次、冻结页与直接后继的自然读取对齐。保留录制等待、评分、剪枝与终验顺序。只有两条保存路径可以核对页内容。另两条的写入字节单列，不能按保存路径推算命中。[入口与限制](../README.md#分叉后的内容重叠) · [逐波窗口](../../improvements/post-fork-sharing/results/writers/windows.csv)
+在独立批次用 `--trace-writers` 代替 `--trace-content`，可将 Ruff 长图的成功写入、文件代次、冻结页与直接后继的自然读取对齐。保留录制等待、评分、剪枝与终验顺序。只有两条保存路径可以核对页内容。另两条的写入字节单列，不能按保存路径推算命中。[入口与限制](../README.md#分叉后的内容重叠) · [逐波窗口](../../improvements/standard-kvm/results/evidence/writers_windows.csv)
 
-比较四图的未保存后缀时，改用独立的 [`--trace-branches`](../README.md#未保存的同父分支)。同波按非空父根分组。分开统计各路最后一条工具结束、整波首次汇合及剪枝终验后的页，区分已写入和尚能确认写回完成的版本。TVCache 跨批命中、BPO 下一波的第三路、单后继和独立初始根均不凑成同波兄弟。[多图诊断](../../improvements/post-fork-sharing/results/BRANCHES.md)
+比较四图的未保存后缀时，改用独立的 [`--trace-branches`](../README.md#未保存的同父分支)。同波按非空父根分组。分开统计各路最后一条工具结束、整波首次汇合及剪枝终验后的页，区分已写入和尚能确认写回完成的版本。TVCache 跨批命中、BPO 下一波的第三路、单后继和独立初始根均不凑成同波兄弟。[多图诊断](../../improvements/standard-kvm/results/EVIDENCE.md#分叉与历史检索)
 
 `tasks/` 中的 Django 题面与清单供采样使用。Ruff 使用 [search.py](search.py) 中的任务描述和 [checks.py](checks.py) 中的验收逻辑。
 

@@ -1,3 +1,0 @@
-host,kernel,boot,api,readonly,prefault,ept,ublk,controllers,probe_errno
-H0,6.19.9-idax-asb-host,2ea6177f-663d-4c90-8438-d699534376d5,12,1,1,Y,True,cpuset cpu io memory hugetlb pids rdma misc dmem,0
-H2,6.19.9-stock-l1,888cf4dc-dfe4-4d07-865c-4ea592b818dd,12,1,1,Y,True,cpuset cpu io memory hugetlb pids rdma misc,25

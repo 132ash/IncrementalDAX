@@ -5,7 +5,7 @@ IncrementalDAX 让独立虚机共享 Agent 运行中生成的依赖、构建产�
 **当前工作是[真实 Agent rollout 对照方案](improvements/agent-rollout/PLAN.md)。** 标准 KVM 上，显式选择的 IDAX 组合在两批文件小图中与 AgentENV 总耗时接近。五张真实图的时延与内存尚未测量，详见[已验证的优化、原值和限制](improvements/standard-kvm/results/CURRENT.md)。
 
 - [构建与开关](improvements/STATUS.md) · [工作负载](evaluation/workloads/README.md) · [评测入口](evaluation/README.md) · [历次验收](improvements/README.md)
-- [现有架构](docs/design/08-paper-narrative.md) · [延迟块绑定设想](docs/design/09-late-block-binding.md) · [关键证据](improvements/evidence/README.md) · [旧计划引用](improvements/REFERENCES.md)
+- [现有架构](docs/design/08-paper-narrative.md) · [延迟块绑定设想](docs/design/09-late-block-binding.md) · [关键证据](improvements/standard-kvm/results/EVIDENCE.md#历史选型) · [旧计划引用](improvements/REFERENCES.md)
 
 ## 从哪里开始
 

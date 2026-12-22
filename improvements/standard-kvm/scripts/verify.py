@@ -1,7 +1,6 @@
 """Qualify one standard-KVM cell from private receipts, including after cleanup."""
 from copy import deepcopy
 from hashlib import sha256
-from importlib import import_module
 from pathlib import Path
 
 from evaluation.checkpoint.report import check_path
@@ -17,9 +16,8 @@ from evaluation.workloads.runner.run import GRAPHS, first_tools, read_graph
 from evaluation.workloads.runner.vm.dax_evidence import validate_dax
 from evaluation.workloads.runner.vm.ram import audit_ram
 
-paired = import_module("improvements.unpatched-host.scripts.paired")
-diag = import_module("improvements.unpatched-host.scripts.diagnostics")
-report = import_module("improvements.unpatched-host.scripts.report")
+from . import diagnostics as diag, host_report as report, paired
+
 load = paired.load
 GRAPHS_K = ("xarray-bpo", "ruff-bpo")
 BUDGET = 131072

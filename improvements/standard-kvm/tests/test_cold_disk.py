@@ -3,7 +3,7 @@ from importlib import import_module
 
 import pytest
 
-summarize = import_module("improvements.standard-kvm.results.lifecycle.disk").summarize
+summarize = import_module("improvements.standard-kvm.scripts.disk").summarize
 
 
 def receipt(folder, counters, header="entries-in-buffer/entries-written: 15/15"):

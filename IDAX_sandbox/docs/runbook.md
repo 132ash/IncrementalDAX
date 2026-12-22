@@ -37,7 +37,7 @@ C 的 `idax-guest` 位于只读 tools 盘顶层，只有 `/agentenv` 子目录�
 
 ## 按需使用嵌套宿主
 
-M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。[原页交接计划](../../improvements/page-cache-ownership/README.md)也先使用这种隔离环境。以下各项按需单选，P1 可检查已有只读文件来源的 PFN 共享，尚不能证明普通 RAM 页的所有权已转移。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主应用对照](../../evaluation/README.md)。
+M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。[原页交接计划](../../improvements/standard-kvm/OWNERSHIP.md)也先使用这种隔离环境。以下各项按需单选，P1 可检查已有只读文件来源的 PFN 共享，尚不能证明普通 RAM 页的所有权已转移。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主应用对照](../../evaluation/README.md)。
 
 ```bash
 sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p0

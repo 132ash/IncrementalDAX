@@ -111,7 +111,7 @@ def test_advice_joins_generation_and_counts_duplicates():
 
 
 def test_file_advice_separates_requested_pages_from_kvm_completion():
-    cold = import_module("improvements.standard-kvm.scripts.cold")
+    cold = import_module("improvements.standard-kvm.scripts.report")
     event = dict(index=1, generation=3, offset=0, length=32*4096, skip=0,
                  file_bytes=32*4096, file_ns=15, submitted=16*4096, failed=False, op=6)
     row = dict(advice_trace=dict(events=[event, event, dict(event, generation=4)]))

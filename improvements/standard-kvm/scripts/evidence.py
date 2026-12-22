@@ -148,4 +148,3 @@ def selection(folder, records):
             check(row["standard"] == len(runs) and row["prefault_B"] == 131072, "restore calls")
             row.update(order="longest" if ordered else "original", base_B=base,
                        incremental_B=131072-base, longest_B=max(h["length"] for h in hints))
-

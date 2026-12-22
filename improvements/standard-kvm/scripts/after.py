@@ -53,7 +53,15 @@ def stock(root, baseline):
     for key in ("artifacts", "build", "cpus", "numa", "governors", "ksm", "thp", "mount"):
         check(lock[key] == old[key], "different from K: " + key)
     lock.pop("schedule")
-    paths = set(old["scripts"]) | set(lock["scripts"])
+    # The old runner keys are immutable receipt identifiers. Hash the
+    # corresponding live modules at their published locations on new runs.
+    moved = {
+        "improvements/unpatched-host/scripts/paired.py": "paired.py",
+        "improvements/unpatched-host/scripts/trace.py": "trace.py",
+    }
+    folder = Path(__file__).parent.relative_to(paired.REPO)
+    paths = {str(folder / moved[name]) if name in moved else name for name in old["scripts"]}
+    paths.update(lock["scripts"])
     for folder in ("file_io", "setup"):
         paths.update(str(p.relative_to(paired.REPO)) for p in (paired.RUN.parent / folder).glob("*.py"))
     paths.update(str(p.relative_to(paired.REPO)) for p in Path(__file__).parent.glob("*.py"))

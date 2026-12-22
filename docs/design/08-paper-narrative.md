@@ -35,7 +35,7 @@
 
 **IDAX 在同一块可写盘、同一个 ext4 文件内同时使用两条路径。** 直接映射只服务于已发布版本的读取。ext4 在接收修改时知道文件偏移和覆盖范围，可在普通页缓存中组装内容、延迟分配，再向 OverlayBD 提交块写。写者无需通过可写 pmem 映射表达文件修改，读者仍然能直接使用封存数据。代价是需要修改 guest 文件系统，在检查点完成必要的写回，还可能把同一内容重复保存在 RAM 快照中。
 
-这个选择产生了可检验的预测。若构建产生大量短命或分次写成的文件，缓冲和延迟分配有机会减少实际提交工作。若写入很快就要同步，或 Shale 的写大多直接命中零区和私有上层，等待写回和维护两条路径的成本可能更高。[当前写入追踪](../../improvements/version-reclamation/results/WRITES.md)只测了 IDAX，不能从新建文件数推算 Shale 会复制多少数据。
+这个选择产生了可检验的预测。若构建产生大量短命或分次写成的文件，缓冲和延迟分配有机会减少实际提交工作。若写入很快就要同步，或 Shale 的写大多直接命中零区和私有上层，等待写回和维护两条路径的成本可能更高。[当前写入追踪](../../improvements/standard-kvm/results/EVIDENCE.md#版本回收)只测了 IDAX，不能从新建文件数推算 Shale 会复制多少数据。
 
 ## 3. 一份块版本怎样支持两条读路径
 
@@ -64,11 +64,11 @@ flowchart LR
 
 最有解释力的对照保留相同的 ext4 写路径、OverlayBD 封层、父 RAM COW 和基底 DAX。**S** 只允许基底直接映射，**M** 再允许按需映射运行时增量。两组都关闭主动交接。这样可以单独问一句，块版本已经保存好，给它增加一条读路径还有多少价值？
 
-**可重建性。** [受控跨根实验](../../improvements/evidence/pfns.csv#L50-L68)中，同源的 4,096 个页在 S 下占 8,192 个宿主物理页，在 M 下占 4,096 个。M 的独立回收测试中，重读时 4,096 个匹配页的页帧号全部改变，仍全部共享。这说明共享关系可以脱离原物理页重建。
+**可重建性。** [受控跨根实验](../../improvements/standard-kvm/results/evidence/opt_pfns.csv#L50-L68)中，同源的 4,096 个页在 S 下占 8,192 个宿主物理页，在 M 下占 4,096 个。M 的独立回收测试中，重读时 4,096 个匹配页的页帧号全部改变，仍全部共享。这说明共享关系可以脱离原物理页重建。
 
-**自然重读。** [Django 两个真实后继](../../improvements/file-lifecycle/results/ACCEPTANCE.md#物理共享和隔离)在父 VM 退出后共同重读的 1,001 个完整页均确认共享，其中 976 页来自祖先，25 页由直接父代新增。另有 332 个尾页未确认。两路来自同一父根，这一组说明应用用到了多代内容，单独无法排除 RAM 继承的贡献。
+**自然重读。** [Django 两个真实后继](../../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期)在父 VM 退出后共同重读的 1,001 个完整页均确认共享，其中 976 页来自祖先，25 页由直接父代新增。另有 332 个尾页未确认。两路来自同一父根，这一组说明应用用到了多代内容，单独无法排除 RAM 继承的贡献。
 
-**整图成本。** [默认 C](../../improvements/STATUS.md)在 M 的基础上增加了保存时的主动交接。下表取 [opt18 原始回执](../../improvements/evidence/pairs.csv)及[配对差值](../../improvements/evidence/comparisons.csv)，同构建、同图、录制等待、自然缓存。每组一轮，百分比均相对本图的 S。
+**整图成本。** [默认 C](../../improvements/STATUS.md)在 M 的基础上增加了保存时的主动交接。下表取 [opt18 原始回执](../../improvements/standard-kvm/results/evidence/opt_pairs.csv)及[配对差值](../../improvements/standard-kvm/results/evidence/opt_comparisons.csv)，同构建、同图、录制等待、自然缓存。每组一轮，百分比均相对本图的 S。
 
 | 任务与整组内存预算 | 对照 | 宿主读量 MiB | 峰值内存 | 内存时间积分 | 整图墙钟 |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -89,4 +89,4 @@ Ruff 三组的 90 次调用和 13 个通过的终点保持一致。M 让宿主�
 
 S 与 M 解释运行时增量为何值得直接映射。对照完整的 [Shale 原位封层路径](https://arxiv.org/html/2612.20824v1#S5.SS5)，才能判断写入期省下的工作能否抵消保存时的成本。[本地 Shale 原型](../../evaluation/shale/README.md)只能核对机制，尚无同条件系统结论。即使这两项比较都取得收益，也需要独立证明[新主张中的后备连续性](09-late-block-binding.md)。
 
-**现有证据支持在可写块设备上按版本重建跨 VM 文件共享，且在 Ruff 上观察到明显的读量下降。** 缓冲写相对 pmem COW 的净优势和真实分支容量提升仍待验证。[主动交接](../../improvements/handoff/results/ACCEPTANCE.md)与[历史回收](../../improvements/version-reclamation/results/ACCEPTANCE.md)分别影响快照开销和长期空间，放在实现与局限中讨论。
+**现有证据支持在可写块设备上按版本重建跨 VM 文件共享，且在 Ruff 上观察到明显的读量下降。** 缓冲写相对 pmem COW 的净优势和真实分支容量提升仍待验证。[主动交接](../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)与[历史回收](../../improvements/standard-kvm/results/EVIDENCE.md#版本回收)分别影响快照开销和长期空间，放在实现与局限中讨论。

@@ -4,7 +4,7 @@
 
 ## 范围与标准
 
-2026-12-22 · [上一批父机等待](PARENT.md) · [逐图数据](lifecycle/measurements.csv) · [复算](lifecycle/recompute.py)
+2026-12-22 · [上一批父机等待](PARENT.md) · [逐图数据](lifecycle/measurements.csv) · [复算](../scripts/lifecycle.py)
 
 目标是缩短新转换后的首次启动、降低写者恢复波动和增量保存期间的冻结开销。父 VM 仍在检查后退出。仅限本机可恢复的 C 与 AgentENV。保留旧的 20 项各自不超过对照 105% 的筛选条件，慢图不剔除。以每图 START、启动后的工作、写者完整 FORK、冻结 ioctl 及整个保存创建分开计量。五图的最大最小值用于描述样本范围，不能作为稳定的尾分位估计。
 
@@ -68,7 +68,7 @@ life_stage tests.cold_disk wake-expedited-buffered preadwake pread
 另两组时间线的临时驱动随原始私有回执归档于 `lock/probes.tgz`。在仓外权限 0700 目录提取其中的 `timeline.py`，保持可执行，仓库根运行 `sudo -n /usr/bin/python3 -Bu "$probe" "$batch" "$K" handoff-buffered timeline pread write`，再将末尾四项改为 `wake-expedited-buffered timelinenew pread write`。仅这两组显式加 trace_fork 并核验相应的环境变量和预算。验收复算对原批的构建和执行器摘要有绑定，输出目录需不存在。
 
 ~~~bash
-sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.results.lifecycle.recompute "$original" "$out"
+sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.scripts.lifecycle "$original" "$out"
 ~~~
 
 - [机制核验](lifecycle/gates.csv)包括三组 gate 和三组 ept-held。验证父退出、版本隔离、旧根、后继恢复、1,024 页同帧共享和驱逐重读。跟踪的宿主私有调用与丢失均为 0。16 次独立准备，51 个运行单元全部通过，包括 6 张机制图、6 张磁盘诊断、4 张写者时间线和 35 张无上述跟踪的计时图。没有删除慢图。

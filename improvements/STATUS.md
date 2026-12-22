@@ -27,14 +27,14 @@
 
 | 入口 | 适用范围与边界 |
 | --- | --- |
-| [版本回收](version-reclamation/results/ACCEPTANCE.md) | `version-reclamation/integrated` 的 `--versions off/discard/defer/reuse` 分别对照关释放、逐根释放、推迟和本批范围复用。Ruff 两轮少读约 46%，尚无稳定内存收益证明 |
-| [文件生命周期](file-lifecycle/results/ACCEPTANCE.md) | `lifecycle`、`--trace-sources` 和 `--trace-layout` 只做诊断。标准路径保留 Native GC 与选择性压实 |
-| [写回前检索](history-reuse/results/ACCEPTANCE.md) · [分叉后共享](post-fork-sharing/results/ACCEPTANCE.md) | `--trace-content`、`--trace-writers`、`--trace-branches` 分批使用，不能把匹配量视为实际节省。`--late-binding` 为独立原型，未完成机制验收 |
-| [Shale 机制实验](shale-comparison/results/ACCEPTANCE.md) | 普通文件、pmem 与 OverlayFS 机制核验，缺少完整 Shale 整图可比测量 |
+| [版本回收](standard-kvm/results/EVIDENCE.md#版本回收) | `version-reclamation/integrated` 的 `--versions off/discard/defer/reuse` 分别对照关释放、逐根释放、推迟和本批范围复用。Ruff 两轮少读约 46%，尚无稳定内存收益证明 |
+| [文件生命周期](standard-kvm/results/EVIDENCE.md#文件生命周期) | `lifecycle`、`--trace-sources` 和 `--trace-layout` 只做诊断。标准路径保留 Native GC 与选择性压实 |
+| [写回前检索与分叉后共享](standard-kvm/results/EVIDENCE.md#分叉与历史检索) | `--trace-content`、`--trace-writers`、`--trace-branches` 分批使用，不能把匹配量视为实际节省。`--late-binding` 为独立原型，未完成机制验收 |
+| [Shale 机制实验](standard-kvm/results/EVIDENCE.md#文件与-shale-对照) | 普通文件、pmem 与 OverlayFS 机制核验，缺少完整 Shale 整图可比测量 |
 
 ## 历史写回与交接配置
 
-以下组名只用于 [opt19-next 诊断和片段](handoff/results/ACCEPTANCE.md)。标准 KVM 当前组合请用上方表格。
+以下组名只用于 [opt19-next 诊断和片段](standard-kvm/results/EVIDENCE.md#保存与交接)。标准 KVM 当前组合请用上方表格。
 
 | 组 | 生效范围 | 目的与结论 |
 | --- | --- | --- |
@@ -42,20 +42,20 @@
 | S | 手选，仅基底 DAX，保持增量封层与父 RAM CoW | 隔离增量读映射的效果 |
 | M | 手选，允许合格增量按需 DAX，关主动交接 | 大图 Ruff 在等额录制等待下相对 S 宿主读量减少 52.50%。作为评估主动交接是否值得的基线 |
 | C | 常规集成默认，在 M 上加全量主动交接 | 同一 Ruff 大图比 M 多花 31.87% 创建时间。评估开销时保留 C 对照 |
-| R / W | 仅实验构建。`handoff_mode` 默认 0，1 首次修改登记，2 再复用有效写回提示。定版 W 还启用紧凑传输 | [受控图](evidence/controls.csv)四次创建 W 比 C 快 18.60%，仍比 M 慢 13.98%。正式真实片段的提示复用次数很少 |
+| R / W | 仅实验构建。`handoff_mode` 默认 0，1 首次修改登记，2 再复用有效写回提示。定版 W 还启用紧凑传输 | [受控图](standard-kvm/results/evidence/opt_controls.csv)四次创建 W 比 C 快 18.60%，仍比 M 慢 13.98%。正式真实片段的提示复用次数很少 |
 | T | 在 W 上显式设置 `discard_handoff=Y`，默认关闭 | DAX 安装成功后暂持旧页，同步通知 VMM，暂停后重验。Django 单项检查的 1,315 页重复正文由 5.14 MiB 降至 0。Ruff 组合版正式交接中的定向等待为 1.08 s |
 | B | 在 W 上显式设置 guest `vm.dirty_background_bytes=100663296`，取代默认 10% 后台水位 | Ruff 单项诊断中冻结内少写 791.93 MiB，前后合计多写 44.07 MiB。适用于重写入候选，保留独立开关 |
 | TB | 实验套件定版组，组合 T 和 B | 相对 W，Django / Ruff 两次完整创建合计下降 20.44% / 17.80%，整图墙钟下降 1.96% / 1.48%。Django 的 RAM 新增反升 0.74%，Ruff 的内存积分上升 5.64% |
-| D | [历史计划](page-cache-ownership/README.md)，无可用开关 | [普通写回路径](page-cache-ownership/results/EXT4.md)未找到可独占撤写的窗口。现行 T 需要成功写回和 DAX 安装 |
+| D | [历史计划](standard-kvm/OWNERSHIP.md)，无可用开关 | [普通写回路径](standard-kvm/results/EXT4.md)未找到可独占撤写的窗口。现行 T 需要成功写回和 DAX 安装 |
 
-每个正式组仅一份有效记录。上述大图、受控图、诊断和真实片段分开解释。TB 采用了不同的写回时机与安装页集合，整体差值不能按单项拆分。详见[逐切点结果](handoff/results/cuts.csv)与[未覆盖项](handoff/results/ACCEPTANCE.md)。
+每个正式组仅一份有效记录。上述大图、受控图、诊断和真实片段分开解释。TB 采用了不同的写回时机与安装页集合，整体差值不能按单项拆分。详见[逐切点结果](standard-kvm/results/evidence/handoff_cuts.csv)与[未覆盖项](standard-kvm/results/EVIDENCE.md#保存与交接)。
 
 ### 如何确认历史片段的配置
 
 1. [构建选择](../evaluation/workloads/runner/vm/target.py)区分常规安装和实验安装。历史片段目标设置 `fair=true`、`branching_zero=true`、`optimization_build="opt19-next"`。A 用 `build/fair/upstream`，其余组用同一实验集成构建。`opt19-next` 的 VMM 含额外 MMIO 和位图，关 T 后仍有这部分代码。
 2. [后端](../evaluation/workloads/runner/backends.py)决定 S / M / C，实验中 W / T / B / TB 均由 C 加[显式选项](../evaluation/checkpoint/run.py)构成。统一入口 `suite` 的第五组是 TB。全图 `replay` 只接受 A、S、M、C。早期 A-drop、P、Z、Q 和只换内核的后端已退出注册表。
-3. 核对 [receipts](handoff/results/receipts.csv) 的构建摘要、镜像、反馈、compact 和 dirty 参数，再看 [guest](handoff/results/guest.csv) 的开关及链末计数。`reuse` 表示实际复用，`missed` 表示未登记尝试次数。能力可用或设置开关均不能直接当作命中。
-4. [实测取舍](evidence/README.md)中仍属可选的策略包括空闲回收、脏区间细分、紧凑传输、交接时间预算、流式 RAM 摘要、额外零值打包与预同步。空闲回收在早期 Ruff 降低平均内存 11.98%，首工具 P95 增加 1.59 s。整页覆盖保留原默认，受控试验少复制 83.34 MiB，含同步的总时间未见改善。试过的尾页过滤、变更 inode 提示和连续区间门槛缺少稳定整体收益，已移除对应试验脚本。
+3. 核对 [receipts](standard-kvm/results/evidence/handoff_receipts.csv) 的构建摘要、镜像、反馈、compact 和 dirty 参数，再看 [guest](standard-kvm/results/evidence/handoff_guest.csv) 的开关及链末计数。`reuse` 表示实际复用，`missed` 表示未登记尝试次数。能力可用或设置开关均不能直接当作命中。
+4. [实测取舍](standard-kvm/results/EVIDENCE.md#历史选型)中仍属可选的策略包括空闲回收、脏区间细分、紧凑传输、交接时间预算、流式 RAM 摘要、额外零值打包与预同步。空闲回收在早期 Ruff 降低平均内存 11.98%，首工具 P95 增加 1.59 s。整页覆盖保留原默认，受控试验少复制 83.34 MiB，含同步的总时间未见改善。试过的尾页过滤、变更 inode 提示和连续区间门槛缺少稳定整体收益，已移除对应试验脚本。
 
 ## 常规读写、存储与恢复
 

@@ -3,11 +3,11 @@ from importlib import import_module
 
 import pytest
 
-recompute = import_module("improvements.standard-kvm.results.next.recompute")
+recompute = import_module("improvements.standard-kvm.scripts.compare")
 
 
 def test_round_order_and_total_time_guard():
-    jobs = list(recompute.recheck.jobs())
+    jobs = list(recompute.read_jobs())
     assert len(jobs) == 18
     rows = []
     for task in ("pread", "mmap", "shuffle"):

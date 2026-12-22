@@ -1,6 +1,6 @@
 # 首次保存后的父 VM 等待
 
-2026-12-22 · [阶段验收](ACCEPTANCE.md) · [上一轮五图](ACCEPTANCE.md#冷启动与写入布局) · [复算器](parent/recompute.py)
+2026-12-22 · [阶段验收](ACCEPTANCE.md) · [上一轮五图](ACCEPTANCE.md#冷启动与写入布局) · [复算器](../scripts/parent.py)
 
 **两轮各五张同机小图，原 slim 等待合计 6.617 秒，首批基底预读降到 0.898 秒，减少 86.4%。** 超过 500 ms 的等待从 6/10 变成 0/10。首保存和等待的合计在两轮均缩短。顺序读在两轮都超出对照 5%，写者恢复也有一轮超限，保留显式实验，默认路径不变。
 
@@ -69,7 +69,7 @@ run_parent_experiment scripts.tune_cost placed placement-buffered,handoff-placem
 下列复算仅用于保留的原批次，锁定实际构建和分阶段执行脚本。原批最早诊断早于新开关，旧观察器失败样本计入分母。完整成本两轮的脚本一致。布局对照另行加入双组件选择器并收紧计数校验，两臂脚本仍一致。新建批次不能复用旧批次的摘要作为验收。私有回执的输出目录须不存在。
 
 ```bash
-sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.results.parent.recompute "$original" "$out"
+sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.scripts.parent "$original" "$out"
 ```
 
 ### 回归与清理

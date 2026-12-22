@@ -172,12 +172,12 @@ PY
         done
         exec "${as_root[@]}" evaluation.file_io.pmem "$root" "$@" ;;
     ownership-report) [[ $# == 1 && $1 = /* ]] || invalid
-        exec "${as_root[@]}" improvements.page-cache-ownership.scripts.analyze "$root" "$1" ;;
+        exec "${as_root[@]}" evaluation.checkpoint.ownership_report "$root" "$1" ;;
     suite) [[ $# == 0 ]] || invalid
         exec "${as_root[@]}" evaluation.checkpoint.suite "$root" ;;
     report) [[ $# -ge 1 && $1 = /* ]] || invalid
         exec "${as_root[@]}" evaluation.checkpoint.report "$root" --dest "$@" ;;
     behavior) [[ $# == 1 && $1 = /* ]] || invalid
-        exec "${as_root[@]}" improvements.handoff.scripts.behavior "$root" "$1" ;;
+        exec "${as_root[@]}" evaluation.checkpoint.behavior "$root" "$1" ;;
     *) invalid ;;
 esac

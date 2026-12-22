@@ -22,14 +22,8 @@ def cli(cwd, *args):
 
 
 def test_frozen_inputs_match_image_preflight_and_published_digest():
-    with (ROOT / "improvements/evidence/graphs.csv").open() as stream:
+    with (GRAPHS / "digests.csv").open() as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == 3
-    with (ROOT / "improvements/file-lifecycle/results/graph.csv").open() as stream:
-        rows.extend(csv.DictReader(stream))
-    assert len(rows) == 4
-    rows.append(dict(task="xarray", strategy="bpo",
-                     digest="017ea2f0ffa6b51c3a0aaef7281dd92485ba78c600e150e7e5929b5e2543aaee"))
     assert len(rows) == len(CAPS) == 5
     assert {row["task"] + "-" + row["strategy"] for row in rows} == set(CAPS)
     for row in rows:

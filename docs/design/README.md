@@ -2,7 +2,7 @@
 
 **论文讨论**可先读[文件先写成，盘块后分配，数据能否留在原处？](09-late-block-binding.md) 这一候选设计仍需实现。已有的 ext4、OverlayBD 和只读增量 DAX 机制与实测边界见[从块快照重建跨虚机的文件页共享](08-paper-narrative.md)。
 
-> 实验数据见[整图对照](../../improvements/evidence/README.md)和[阶段验收](../../improvements/README.md)。第 0 至 7 章沿用各自的历史构建和实验条件。
+> 实验数据见[整图对照](../../improvements/standard-kvm/results/EVIDENCE.md#历史选型)和[阶段验收](../../improvements/README.md)。第 0 至 7 章沿用各自的历史构建和实验条件。
 
 本部分参考 **FAST / OSDI / SOSP** 等顶级系统会议论文的组织方式，系统性地阐述 **IncrementalDAX（IDAX）** 从问题提出、架构设计、关键机制、设计取舍、两阶段工程实现到实验评估的完整脉络。
 
@@ -38,7 +38,7 @@ flowchart LR
 | **第 7 章** | [07-evaluation-results.md](07-evaluation-results.md) | Firecracker 论文评估（E1–E4，40 组有效实验）与独立 `idaxfs`（Round 3 + 18 场景矩阵 + K1–K3 微基准）的完整数据、核心结论与诚实边界是什么？ |
 | **第 8 章** | [08-paper-narrative.md](08-paper-narrative.md) | ext4、OverlayBD 和增量 DAX 怎样让本代的私有写入成为后继可重建的共享读来源？ |
 | **第 9 章 · 候选主张** | [09-late-block-binding.md](09-late-block-binding.md) | 能否等 ext4 分配盘块后，让 OverlayBD 直接引用最初接收写入的后备？ |
-| **版本回收专题** | [试验前推导](version-reclamation-analysis.md) · [验收](../../improvements/version-reclamation/results/ACCEPTANCE.md) | 多个检查点如何在释放旧版本时减少重复搬迁？ |
+| **版本回收专题** | [试验前推导](version-reclamation-analysis.md) · [验收](../../improvements/standard-kvm/results/EVIDENCE.md#版本回收) | 多个检查点如何在释放旧版本时减少重复搬迁？ |
 
 ---
 

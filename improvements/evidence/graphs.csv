@@ -1,4 +1,0 @@
-task,strategy,digest,depth,frontier,saves,forks,calls,model_turns,scores,wait_sum_s,pruned,cache_hits,across_batches,evicted,recomputed
-django,patr,e3205b34efa308cf5011e5faab02d76b1f9103546213537efee74ee248df45c2,3,4 4 3 2,7,9,39,43,27,175.85187,2,0,0,0,0
-django,tvcache,36e484bb6d8adf4df96f18c41ee0bdc56d5d380d080bf8205a9aaa5b04716030,2,1 1 4 8 8,2,21,136,188,0,1101.898726,0,38,32,1,0
-ruff,bpo,05bb29888d5825eccbdfd511f844000529f9b7981de971f576e979fc3884b650,4,1 1 1 1 1 8 4,4,16,90,91,3,431.959942,0,0,0,0,0

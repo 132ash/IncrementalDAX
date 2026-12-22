@@ -40,6 +40,31 @@ def compare(rows):
             yield result
 
 
+def read_jobs():
+    for n in (1, 2, 3):
+        for order in ORDERS:
+            for arm in ("ON" if n % 2 else "NO"):
+                yield arm, [f"check-{arm}-{order}-{n}", "O", order, n]
+
+
+def comparisons(rows):
+    for task in ORDERS:
+        for field, limit in (("elapsed_ns", 100), ("total_ns", 105)):
+            points = {}
+            for arm in "KON":
+                raw = [r for r in rows if r["task"] == task and r["group"] == arm]
+                check([r["round"] for r in raw] == [1, 2, 3], "missing round")
+                points[arm] = [r[field] for r in raw]
+            k, o, n = [median(points[g]) for g in "KON"]
+            item = dict(task=task, metric=field, K=k, O=o, N=n, N_K=n/k, N_O=n/o,
+                        limit_pct=limit, K_ok=n*100 <= limit*k, O_ok=n*100 <= limit*o)
+            for arm, v in points.items():
+                item[arm+"_min"], item[arm+"_max"] = min(v), max(v)
+            for i in range(3):
+                item["N_O_"+str(i+1)] = points["N"][i]/points["O"][i]
+            yield item
+
+
 def export(root, baseline, out):
     initial, final = (load(root / (s+".json")) for s in ("initial", "final"))
     k = load(baseline / "lock-zero.json")
@@ -85,4 +110,3 @@ def export(root, baseline, out):
 
 if __name__ == "__main__":
     export(*map(Path, sys.argv[1:]))
-

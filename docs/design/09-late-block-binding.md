@@ -31,11 +31,11 @@ ext4 将文件偏移映射到虚拟盘块号。OverlayBD 再将虚拟盘块号�
 
 要验证的是一条连续的来源关系。**分配盘块前的文件页后备、发布后块索引指向的后备、后继 DAX 映射的后备，三者为同一对象的同一范围。** 还要确认没有中间正文复制和 RAM 快照重复导出。允许宿主驱逐和重新读入，物理页帧号可以改变。持久化需要的写盘、应用写入和局部修改时保留旧字节的成本都要计算。
 
-这改变了[原页接管 D](../../improvements/page-cache-ownership/README.md)的一个关键前提。D 尝试在写完后接管普通匿名后备。这里允许写入前就提供可转交的宿主后备，把虚拟盘块号留到写回时决定。这样引入了专用页池、写权限撤销和宿主回写的成本。尤其要检查短命数据是否被宿主提前写盘。[现有 ext4 的冻结与完成顺序](../../improvements/page-cache-ownership/results/EXT4.md)尚无这样的提交接口。
+这改变了[原页接管 D](../../improvements/standard-kvm/OWNERSHIP.md)的一个关键前提。D 尝试在写完后接管普通匿名后备。这里允许写入前就提供可转交的宿主后备，把虚拟盘块号留到写回时决定。这样引入了专用页池、写权限撤销和宿主回写的成本。尤其要检查短命数据是否被宿主提前写盘。[现有 ext4 的冻结与完成顺序](../../improvements/standard-kvm/results/EXT4.md)尚无这样的提交接口。
 
 ## 为什么值得研究，怎样否定它
 
-在 [Ruff 两个保存点的 W 诊断](../../improvements/page-cache-ownership/results/pages.csv#L71-L136)中，按保存点分别计页版本，合计 666,152 个仍有效的修改页里有 234,605 个待写回。其中 **234,604 个仍在延迟分配，占全部有效修改页的 35.22%**。只接受已稳定分配盘块的旧筛选在 guest 侧最多留下 1 页。这里按 `dirty_pending` 与 `all_delayed` 复算，后者包含尾页等尚不能转交的情况。[Django 第二个切点](../../improvements/page-cache-ownership/results/pages.csv#L36-L65)的待写回页数为零。这些数据说明原筛选错过哪类写入，不能换算成节省的字节或时间。
+在 [Ruff 两个保存点的 W 诊断](../../improvements/standard-kvm/results/evidence/ownership_pages.csv#L75-L142)中，按保存点分别计页版本，合计 666,152 个仍有效的修改页里有 234,605 个待写回。其中 **234,604 个仍在延迟分配，占全部有效修改页的 35.22%**。只接受已稳定分配盘块的旧筛选在 guest 侧最多留下 1 页。这里按 `dirty_pending` 与 `all_delayed` 复算，后者包含尾页等尚不能转交的情况。[Django 第二个切点](../../improvements/standard-kvm/results/evidence/ownership_pages.csv#L38-L74)的待写回页数为零。这些数据说明原筛选错过哪类写入，不能换算成节省的字节或时间。
 
 **原创性边界。** [Egger 等](https://www.changyeon.net/assets/pdf/publications/2016.TC.Egger.pdf)已能从 VM 检查点省去与磁盘重复的缓存页。[SplitFS 的 relink](https://www.cs.utexas.edu/~vijay/papers/sosp19-splitfs.pdf#page=5)已能把暂存数据重映射到目标文件。单独的去重、重映射和原位封层都有先例。这里要解决的跨虚机问题是，如何让一页数据从 guest 可任意改写的缓存，安全变成能独立于该 VM 存活的块后备，并让后继经 DAX 使用它，同时保留 guest 延迟分配。若已有机制已能满足整条约束，就需要收窄原创性主张。
 

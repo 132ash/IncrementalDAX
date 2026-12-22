@@ -6,13 +6,13 @@
 
 1. [host](host.py) 选择构建并准备或核验镜像。[run](run.py) 在线时接入[采样策略](../search.py)，回放时载入冻结图，按图中记录的命令、反馈摘要和等待驱动引擎。
 2. [runtime](runtime.py) 通过 [AgentSandboxBench](../../AgentSandboxBench/README.md) 管理服务、VM 和快照句柄。[vm](vm/) 负责持久 shell、设备读回、DAX 来源和 RAM 链核验。
-3. [decisions](decisions.py) 核对分叉和前缀复用。[metrics](metrics.py) 核对完整事件并提取切点。[audit](audit.py) 在清理前检查策略和回执。计量边界见[复算说明](../../../improvements/handoff/results/MEASUREMENTS.md)。
+3. [decisions](decisions.py) 核对分叉和前缀复用。[metrics](metrics.py) 核对完整事件并提取切点。[audit](audit.py) 在清理前检查策略和回执。计量边界见[复算说明](../../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)。
 
 ## 宿主私有来源接口
 
 [专用构建](../../setup/README.md#宿主-kvm-接口实验)的 C 回放使用 [host_source](vm/host_source.py) 逐 VM 核对策略、KSM、绑定及预填进度。[`--standard-fast`](../../setup/README.md#标准-kvm-读与恢复优化) 还核对 `host-source.jsonl` 中的恢复策略与实际命中，以及 [guest 启动参数和模块读回](vm/damon.py)。
 
-[恢复请求和持久 shell 重连](runtime.py)计入 `executable_ready_ns`。[FORK 事件](engine.py)还包括 RAM 后备、DAX 来源与驻留核验。首条工具在 FORK 结束后执行。独立诊断加 `--trace-fork`，用 `fork-timeline.jsonl` 分开查看存储创建、VMM 启动、快照装入、绑定、提示遍历、预填、解冻和 guest 就绪。正式计时保留 FORK 原边界，关闭追踪。[方法与复算](../../../improvements/unpatched-host/results/MEASUREMENTS.md)
+[恢复请求和持久 shell 重连](runtime.py)计入 `executable_ready_ns`。[FORK 事件](engine.py)还包括 RAM 后备、DAX 来源与驻留核验。首条工具在 FORK 结束后执行。独立诊断加 `--trace-fork`，用 `fork-timeline.jsonl` 分开查看存储创建、VMM 启动、快照装入、绑定、提示遍历、预填、解冻和 guest 就绪。正式计时保留 FORK 原边界，关闭追踪。[方法与复算](../../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)
 
 仅在该追踪下，[RAM 核验](vm/ram.py)会在 shell 重连后读取 `ram_backing.restore_io`，记录读请求数、字节数、累计读毫秒、在途请求数和预读窗口。按设备代次 `diskseq` 核对，同代并发读者可能共享计数，不能跨分支累加，也不能用累计读毫秒代替恢复墙钟时间。
 

@@ -74,7 +74,7 @@ source IDAX_sandbox/scripts/env.sh
 
 [构建锁](../checkpoint/suite.py)只对已验收的 `6be21be02761…` 接受历史路径。`build.py` 和 `next_discard.rs` 取当前同名文件，旧 `next_build.py`、`next_memory.patch` 按 Git 对象 ID 取提交 `4285065a` 中的精确原文。四份内容均须匹配安装清单的 SHA-256。校验这个历史版本需要包含原文件的 Git 历史。可用 `git show 4285065a:evaluation/setup/next_memory.patch` 查阅原补丁。新构建全部核对当前文件，另记录生成器、钩子和基础补丁的摘要。
 
-已在隔离副本验证补丁和定向单测。尚未从空目录重建完整安装，未用新 VMM 重测应用成本。现有[实测结果](../../improvements/handoff/results/ACCEPTANCE.md)仍对应旧安装。
+已在隔离副本验证补丁和定向单测。尚未从空目录重建完整安装，未用新 VMM 重测应用成本。现有[实测结果](../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)仍对应旧安装。
 
 ## 宿主 KVM 接口实验
 
@@ -85,7 +85,7 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -EBu -m evaluation.setup.host_build
 ~~~
 
-`evaluation/run.sh init BATCH --host-source on` 要求私有来源接口，`off` 从首次初始化起跳过它的全部调用，含探测。两组都需要标准只读槽与预填能力。准备缓存分开。普通 init 仍选择原构建。原版 L1 的源码、配置、启动和结果见[独立复核](../../improvements/unpatched-host/results/MEASUREMENTS.md#原版-linux)。
+`evaluation/run.sh init BATCH --host-source on` 要求私有来源接口，`off` 从首次初始化起跳过它的全部调用，含探测。两组都需要标准只读槽与预填能力。准备缓存分开。普通 init 仍选择原构建。原版 L1 的源码、配置、启动和结果见[独立复核](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)。
 
 [裸机 K 基线](../../improvements/standard-kvm/results/BASELINE.md)使用该独立构建。原宿主 B 须先核对启动身份、[冻结制品和图](../../improvements/standard-kvm/results/MEASUREMENTS.md)，再用同一构建显式 off。Xarray 与 Ruff 比较均使用 `--wait zero --cap 30.5`。
 

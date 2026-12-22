@@ -3,8 +3,8 @@ from importlib import import_module
 
 import pytest
 
-ept = import_module("improvements.standard-kvm.results.split.ept")
-summary = import_module("improvements.standard-kvm.results.split.recompute")
+ept = import_module("improvements.standard-kvm.scripts.ept")
+summary = import_module("improvements.standard-kvm.scripts.split_report")
 
 
 def test_fault_pairing_and_frame_union():

@@ -1,6 +1,6 @@
 # 普通文件与标准 pmem 诊断
 
-[统一命令](../README.md) · [构建](../setup/README.md) · [本批验收](../../improvements/shale-comparison/results/ACCEPTANCE.md) · [回执复算](../../improvements/shale-comparison/results/MEASUREMENTS.md)
+[统一命令](../README.md) · [构建](../setup/README.md) · [对照结果与复算](../../improvements/standard-kvm/results/EVIDENCE.md#文件与-shale-对照)
 
 这里使用合成文件和实际虚拟机。`file-io` 复用 AgentENV 的启动、同机保存、父退出、派生和回收路径。`file-pmem` 独立启动带标准 virtio-pmem 的 QEMU。它可以配置 guest OverlayFS，没有快照或 Seal。带逐页探针的诊断仅用于机制核对。独立计时入口使用无探针的两路新后继。
 
@@ -8,7 +8,7 @@
 
 需要匹配 `opt19-next/integrated` 的 guest 内核构建目录和 `Module.symvers`、GCC、静态 libcrypto、Python 3.12 与现有运行环境。标准 pmem 还需要实验机的 `/boot/vmlinuz-$(uname -r)`、同版本未压缩的 `nd_btt`、`nd_pmem`、`nd_virtio`、`virtio_pmem`、内建 ext4 DAX、OverlayFS、virtio-blk、tracefs、kprobe、KVM、静态 BusyBox、QEMU、cpio 与 e2fsprogs。容量镜像还依赖锁定的 OverlayBD 工具、系统 Python 标准库和回环端口。
 
-选择全新的私有批次，外层目录必须允许工程组穿过。下例给出本机 CPU 集和批次内标签。每个阶段运行一次，完成前一项后再启动下一项。若出现校验或回收失败，保留回执，停止该路径后续试验。复核已保存数据请直接用[复算命令](../../improvements/shale-comparison/results/MEASUREMENTS.md)。
+选择全新的私有批次，外层目录必须允许工程组穿过。下例给出本机 CPU 集和批次内标签。每个阶段运行一次，完成前一项后再启动下一项。若出现校验或回收失败，保留回执，停止该路径后续试验。复核已保存数据请直接用[复算命令](../../improvements/standard-kvm/results/EVIDENCE.md#文件与-shale-对照)。
 
 ~~~bash
 set -euo pipefail
@@ -46,9 +46,9 @@ run_file_diagnostic coverage C cover1
 
 ## 宿主接口与重缺页
 
-先按[实验指引](../../improvements/unpatched-host/results/MEASUREMENTS.md)准备专用 C 批次。用 `evaluation/run.sh file-io BATCH gate C gate` 核对 4 MiB 文件的多版本隔离，再用 `evaluation/run.sh file-io BATCH refault C ref1` 注入错误代次并核对旧根恢复。后者只在专用构建上执行。顺序 pread、只读 mmap 和种子 19 的跳读各恢复两个后继，核对三段内容摘要、文件驻留、回收前后双路 PFN 及实际 DAX 与块读。定向回收仅用于独立诊断，不能在正式图中执行。
+先按[实验指引](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)准备专用 C 批次。用 `evaluation/run.sh file-io BATCH gate C gate` 核对 4 MiB 文件的多版本隔离，再用 `evaluation/run.sh file-io BATCH refault C ref1` 注入错误代次并核对旧根恢复。后者只在专用构建上执行。顺序 pread、只读 mmap 和种子 19 的跳读各恢复两个后继，核对三段内容摘要、文件驻留、回收前后双路 PFN 及实际 DAX 与块读。定向回收仅用于独立诊断，不能在正式图中执行。
 
-Intel EPT 诊断可把阶段 `refault` 换成 `ept`。按当前设备的来源、代次和偏移匹配 `kvm_page_fault`，只计本文件覆盖页。要求有权创建私有 tracefs 实例。`ept-n` 仅允许在 `--host-source off` 中使用，唯一策略改动为 `demand_batch=N`。两者都在每次 guest 读之前核验实值。[实测与限制](../../improvements/unpatched-host/results/ACCEPTANCE.md)
+Intel EPT 诊断可把阶段 `refault` 换成 `ept`。按当前设备的来源、代次和偏移匹配 `kvm_page_fault`，只计本文件覆盖页。要求有权创建私有 tracefs 实例。`ept-n` 仅允许在 `--host-source off` 中使用，唯一策略改动为 `demand_batch=N`。两者都在每次 guest 读之前核验实值。[实测与限制](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)
 
 ## 4 MiB 计时
 

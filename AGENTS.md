@@ -4,7 +4,7 @@
 
 ## 保护执行计划
 
-- **已确定的执行计划只读。** 包括用户指定的计划、`improvements/<阶段>/PLAN.md`、以阶段 README 承载的计划，以及已有的 [page cache 所有权转换计划](improvements/page-cache-ownership/README.md)和 [opt19 后续计划](evaluation/optimization/opt19/NEXT_PLAN.md)。约束覆盖文档中的顺序、门槛、测试条件和原文。
+- **已确定的执行计划只读。** 包括用户指定的计划、`improvements/<阶段>/PLAN.md`、以阶段 README 承载的计划，以及已有的 [page cache 所有权转换计划](improvements/standard-kvm/OWNERSHIP.md)和 [opt19 后续计划](evaluation/optimization/opt19/NEXT_PLAN.md)。约束覆盖文档中的顺序、门槛、测试条件和原文。
 - 未经用户对具体计划的明确授权，禁止编辑、格式化、覆盖、移动、改名、删除或通过生成器、清理、归档、回退间接改变它。普通的优化、整理、更新索引或验收请求不授权改计划。不得通过修改规则或校验绕过保护。
 - 用户要求拟定新计划时可新建。计划确定后，进展、偏差、失败、修正建议、路径迁移和结论另写。目标变化时追加新阶段或补充说明，并保留原计划。操作前后核对涉及计划的文件摘要。
 
