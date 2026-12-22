@@ -33,7 +33,7 @@ if (BASE/name).exists():original=(BASE/name).read_text()
 edit(name,original,original+'\n#[path = "materialize.rs"]\nmod materialize;\n')
 edit('lsmt/shared_index.rs','const PAGE: usize = 4096;','''#[path = "shared_compact.rs"]
 mod compact;
-pub use compact::{CompactPolicy, CompactPlan, CompactStats, Compacted};
+pub use compact::{CompactOptions, CompactPolicy, CompactPlan, CompactStats, Compacted};
 
 const PAGE: usize = 4096;''')
 edit('lsmt/shared_index.rs','''pub struct Root {
@@ -70,24 +70,31 @@ edit('image/native_snapshot.rs','''    pub block_index: Option<serde_json::Value
 edit('image/native_snapshot.rs','''        let (next, snapshot) = next_config(&state.config, path, self.size_bytes(), generation)?;''','''        let (mut next, snapshot) = next_config(&state.config, path, self.size_bytes(), generation)?;''')
 edit('image/native_snapshot.rs','''        let lower = if let Some(root_path) = &next.native_index {''','''        let mut lower = if let Some(root_path) = &next.native_index {''')
 edit('image/native_snapshot.rs','''        let block_index = lower.shared_index().map(|i| serde_json::json!({''','''        let mut compacted = None;
+        let mut compact_policy = serde_json::Value::Null;
         if let Some(index) = lower.shared_index() {
             let policy = crate::lsmt::shared_index::CompactPolicy::from_env()?;
-            if let Some(plan) = policy.select(&index.root)? {
-                let destination = path.parent().context("native directory")?
-                    .join(format!("index-{}-compact-{}.json", index.root.generation, Uuid::new_v4()));
-                let result = index.compact_suffix(&destination, plan, &mut boundary).await?;
+            let options = crate::lsmt::shared_index::CompactOptions::from_env()?;
+            let destination = path.parent().context("native directory")?
+                .join(format!("index-{}-compact-{}.json", index.root.generation, Uuid::new_v4()));
+            let (result, decision) = index.compact_capture(&destination,
+                block_root.as_ref().map(|p| &p.root), &policy, &options, &mut boundary).await?;
+            compact_policy = decision;
+            if let Some(result) = result {
                 lower = LSMTReadOnlyFile::open_shared(&destination, self.direct_io)?;
                 next.native_index = Some(destination);
                 files.extend(result.files.iter().cloned());
                 compacted = Some(result);
             }
         }
-        let compaction = compacted.as_ref().map(|c| serde_json::to_value(&c.stats)).transpose()?;
-        let block_index = lower.shared_index().map(|i| serde_json::json!({''')
+        let block_index = lower.shared_index().map(|i| serde_json::json!({
+            "compact_policy":compact_policy,''')
 edit('image/native_snapshot.rs','''        let files_sync_ns = publish_generation(path, &next, &snapshot,''','''        // From this boundary onward image.json may already point at the new
         // files after an injected failure. Recovery, then GC, owns those files.
         if let Some(result) = &mut compacted { result.persist(); }
         let files_sync_ns = publish_generation(path, &next, &snapshot,''')
+edit('image/native_snapshot.rs','''        let result = NativeSnapshot {''','''        if let Some(result) = &mut compacted { result.publish_relocation(); }
+        let compaction = compacted.as_ref().map(|c| serde_json::to_value(&c.stats)).transpose()?;
+        let result = NativeSnapshot {''')
 edit('image/native_snapshot.rs','''            block_index,
         };''','''            block_index,
             compaction,
@@ -107,4 +114,5 @@ patches.append(install_native_runtime(ROOT))
 (ROOT/'build/integrated/patches/storage.patch').write_text(''.join(patches))
 shutil.copy2(ROOT/'src/storage/materialize.rs',TREE/'image/materialize.rs')
 shutil.copy2(ROOT/'src/storage/shared_compact.rs',TREE/'lsmt/shared_compact.rs')
+shutil.copy2(ROOT/'src/storage/relocation.rs',TREE/'lsmt/relocation.rs')
 shutil.copy2(ROOT/'src/storage/ram_pack.rs',TREE/'lsmt/file/ram_pack.rs')

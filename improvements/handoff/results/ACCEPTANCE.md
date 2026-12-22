@@ -29,6 +29,6 @@
 
 - 本次独立核对 [16 份回执](receipts.csv) 的原始摘要、构建和清理标志，重建 `evaluation.checkpoint.suite.lockfile` 与锁定配置一致。两图各五组的输入、图、镜像和反馈匹配。按[复算命令](MEASUREMENTS.md#复算和重放)重建的 25 张表逐字节一致。按 `cuts.csv` 再加总每组两个切点，核对了样本来源、扇区、漏采、错误留洞和暂持归零。整理前的 5 组专项测试共 56 项通过。未重跑 VM。
 - [故障组](targets.csv)覆盖首批开始前取消、保留 1,218 页正文和下一代一个旧地址写入新哨兵。父退出、双后继隔离、局部写和直接块读有诊断证据。Ruff 终点另选 16 页中 15 页能核对文件读。[100 ms 截止](../../../evaluation/setup/next_discard.rs#L47-L73)只阻止发起下一个范围。通用启用前需验证部分成功后失败、执行中阻塞、未确认项处理与引用释放。VMM 仍依赖 [guest 排他检查](../../../idaxfs/linux/idax/native_discard.inc)，应明确双方能力协商和可接收请求的状态。
-- **验收时的 VMM 冲突已在后续整理中解决。** 当时的补丁可用于已锁定安装，重新生成带 `private_file` 的 `memory.rs` 时 8 段有 3 段失败。[修复与验证](../../maintenance/results/ACCEPTANCE.md)覆盖生成和定向单测。以下结果均来自当时的安装。
+- **验收时的 VMM 冲突已在后续整理中解决。** 当时的补丁可用于已锁定安装，重新生成带 `private_file` 的 `memory.rs` 时 8 段有 3 段失败。[修复与验证](../../evidence/results/ACCEPTANCE.md)覆盖生成和定向单测。以下结果均来自当时的安装。
 
 下一步见[页缓存所有权转换与评测](../../page-cache-ownership/README.md)。优先查真实切点的可接管页和交接开销。若只减少冻结，Ruff TB 现有冻结仅占创建的 4.23%，应同时核算减少的交接、RAM 导出和新增的留存成本。

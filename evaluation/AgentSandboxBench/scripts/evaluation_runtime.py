@@ -22,10 +22,11 @@ import uuid
 
 from backend_profiles import get_profile, ksm_lease, parameter_lease
 from IDAX_sandbox.scripts.configure import toml_text
-from evaluation.workloads.runner.backends import A_DEFAULTS, GUEST_LIMITS, UPSTREAM, ZERO_POLICY, a_options, ablation_policy
+from evaluation.workloads.runner.backends import A_DEFAULTS, PUBLISH_BUILDS, GUEST_LIMITS, UPSTREAM, ZERO_POLICY, a_options, ablation_policy
 from evaluation.workloads.runner.runtime import (IMAGE_CACHE, AgentEnvRuntime, resolve_target, service_environment, validate_profile,
                                        observe_service, observe_vm)
 from evaluation.workloads.runner.vm.transport import offline
+from evaluation.workloads.runner.vm import host_source, upstream_io
 from evaluation.workloads.runner.vm.flush_audit import audit as audit_flush, confirmed as confirmed_flush, observed as observed_flush
 from experiment_disk_guard import RESERVE_BYTES, writer_lock
 from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
@@ -156,8 +157,18 @@ def service_config(target, profile, output):
 
     if not target.get('manifest_path') or target.get('service_template'):
         raise ValueError('service requires a verified build manifest')
-    return render_config(profile['name'], Path(target['manifest_path']), Path(output).resolve(),
+    ram = host_source.ram_policy(target, profile)
+    config = render_config(profile['name'], Path(target['manifest_path']), Path(output).resolve(),
                          **a_options(target), fair=target.get('fair', False), memory_mib=target.get('memory_mib'))
+    mode = host_source.policy(target, profile['name'])
+    if mode:
+        config['firecracker']['idax_require_kvm_source'] = mode == 'on'
+    if target.get('guest_expedited'):
+        from evaluation.workloads.runner.vm.damon import EXPEDITED_ARG
+        config['firecracker']['boot_args'] += ' ' + EXPEDITED_ARG
+    if ram == 'buffered':
+        upstream_io.install_launcher(config, Path(output).resolve(), ram=True)
+    return config
 
 
 class ServiceSession:
@@ -211,6 +222,12 @@ class ServiceSession:
         with os.fdopen(fd,'w') as stream:stream.write(toml_text(dict(url=self.url,api_key=token)))
         self.env=service_environment(self.profile,port,token,credentials_root,self.config['home_path'])
         self.env.update(registry_environment(self.target))
+        if 'host_source' in self.target:
+            self.env['IDAX_HOST_SOURCE'] = self.target['host_source']
+        if 'standard_prefault' in self.target:
+            self.env['IDAX_STANDARD_PREFAULT'] = self.target['standard_prefault']
+        if self.target.get('optimization_build') in PUBLISH_BUILDS:
+            self.env['IDAX_RAM_STREAM_HASH'] = 'on'
         self.log=(self.output/'server.log').open('xb')
         command=self.target.get('server',str(Path(self.target['idax_root'])/'build/cargo/release/server'))
         def enter():(self.cgroup/'cgroup.procs').write_text(str(os.getpid()))
@@ -321,7 +338,7 @@ class ServiceSession:
         return self.cleanup
 
 
-async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
+async def ensure_prepared_image_caches(target,profile,kernel,workloads,output, *, prepare_local=None):
     """Prepare once in a separate owned service/cgroup, before any measured run.
 
     Caller holds writer_lock through preparation, cold eviction and rollout.
@@ -359,6 +376,11 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
                          "Run evaluation/run.sh prepare for this batch, backend and task.")
     root.mkdir(parents=True,exist_ok=True)
     directory=root/(key[:16]+'-'+uuid.uuid4().hex[:12])
+    if prepare_local is not None:
+        # Synthetic ext4 images can select a capacity before service startup.
+        # They still require the normal cold boot, FLUSH audit and cache seal.
+        directory.mkdir()
+        prepare_local(directory)
     prep_profile=dict(profile,name=name,env=spec['conversion_env'])
     if target.get('fair'):
         target = dict(target, memory_mib=workloads[0]['spec']['memory_mib'])
@@ -380,6 +402,8 @@ async def ensure_prepared_image_caches(target,profile,kernel,workloads,output):
             for path in (directory/'service').rglob('ublk.json'):
                 device=json.loads(path.read_text()).get('device')
                 if device:devices.add(device)
+            if 'host_source' in target:
+                host_source.sample(backend,backend.vm_evidence[-1],True,'exit')
             await backend.command('delete',sid);live.remove(sid)
     except BaseException as exc:
         failure=exc;raise
@@ -639,6 +663,8 @@ print(json.dumps(r))
                                vcpu=machine['vcpu_count'],memory_mib=machine['mem_size_mib'],
                                boot_args=(config.get('boot-source') or {}).get('boot_args'))
                 row['diskseq']=self.remember_vm_device(row['device'])
+                if 'host_source' in self.session.target:
+                    host_source.sample(self,row,cold,'ready')
                 self.vm_evidence.append(row)
                 return
             for drive in drives_for_vm(vm):
@@ -652,6 +678,9 @@ print(json.dumps(r))
         if sid not in self.live:raise ValueError('delete outside owned sandbox')
         try:
             if sid in self.guest_monitor.active:await owned_blocking(self.guest_monitor.stop,sid)
+            if 'host_source' in self.session.target:
+                vm, = [r for r in self.vm_evidence if r['sandbox_id']==self.sandbox_ids[sid]]
+                host_source.sample(self,vm,vm['cold'],'exit')
             if self.host_monitor:self.host_monitor.sample('before_delete:'+sid)
         finally:
             await self.retire(sid)
@@ -817,7 +846,9 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
         raise ValueError('case build changed')
     case=dict(case,monitor_profile=case.get('monitor_profile','light'), **options)
     kernel=load_kernel_profile(target['kernel_profile']);output=Path(output);output.mkdir(parents=True,exist_ok=True)
-    if (case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax') or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
+    trace_fork = case.get('trace_fork') is True and 'host_source' in target
+    if (trace_fork or (case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax')
+            or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']):
         profile['env']['IDAX_FORK_TIMELINE']=str(output.resolve()/'fork-timeline.jsonl')
     if case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax':
         profile['env']['IDAX_NATIVE_GC_TRACE']=str(output.resolve()/'native-runtime-gc.jsonl')
@@ -837,7 +868,7 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
     loop.add_signal_handler(signal.SIGTERM,asyncio.current_task().cancel)
     try:
         lock = writer_lock() if sampling_lock_fd is None else writer_lock(inherited_fd=sampling_lock_fd)
-        with lock,ksm_lease(profile) as saved_ksm:
+        with lock,host_source.host_parameters(target,profile,ksm_lease) as saved_ksm:
             write_json(output/'host-settings-before.json',dict(ksm=saved_ksm))
             prepare=ensure_prepared_image_caches(target,profile,kernel,members,output)
             prepared=await within_disk_reserve(prepare,watched,'image preparation')
@@ -993,8 +1024,12 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             if result.get('events_sha256')!=case['events_sha256']:
                 result.update(status='FAIL',receipt_error='replayed events differ from the planned campaign')
         result['rollout_started']=rollout_started
+        close_start=time.monotonic_ns()
         result['service_cleanup']=session.close()
         result['service_cleanup'].update(ublk_cleanup(backend))
+        if 'host_source' in target:
+            result['service_close_ns']=time.monotonic_ns()-close_start
+            result['service_closed_at_ns']=time.monotonic_ns()
         result['service_cleanup']['source_fds']=[] if not result['service_cleanup']['processes'] else None
         result['service_cleanup']['unreleased_sandbox_handles']=[
             getattr(backend,'sandbox_ids',{}).get(sid,sid) for sid in backend.live] if backend else []

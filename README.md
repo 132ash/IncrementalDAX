@@ -1,11 +1,11 @@
 # IncrementalDAX
 
-IncrementalDAX 面向有状态 Agent 沙箱。每个分支在独立 VM 中执行，文件修改采用 ext4 buffered write 和私有块写层。保存时封存增量版本。后继可按需映射只读内容，并通过 RAM 快照恢复进程状态。
+IncrementalDAX 让独立虚机共享 Agent 运行中生成的依赖、构建产物和其他文件数据。**ext4 负责缓冲写，OverlayBD 在检查点封存私有增量，增量 DAX 让后继按需映射其中的只读文件页。** 同一份块版本既能恢复磁盘，也能在文件缓存被淘汰后重新建立共享。进程和设备状态随 VM 快照恢复。
 
-**当前研究问题**是分叉时能否将普通 page cache 的原页直接交给宿主，供后继共享。默认 C 先写回并主动安装 DAX。实验组 T 还会定向回收旧 RAM 页，B 调整后台写回水位。两者默认关闭。原位接管 D 尚未实现。
+**[候选论文主线](docs/design/09-late-block-binding.md)** 追问，ext4 写入一页数据后，能否等到分配盘块时才让 OverlayBD 绑定这份数据，后继再从原处直接读取？该方案尚未实现。[现有架构与实测证据](docs/design/08-paper-narrative.md)支持从块快照重建共享，尚未证明相对 Shale 的端到端优势。
 
-- [当前计划](improvements/page-cache-ownership/README.md) · [计划引用的现行位置](improvements/REFERENCES.md) · [优化开关与效果](improvements/STATUS.md)
-- [最新验收](improvements/handoff/results/ACCEPTANCE.md) · [Django 和 Ruff 的选择依据](evaluation/workloads/README.md) · [采样和运行](evaluation/README.md)
+- [整图对照与共享证据](improvements/evidence/README.md) · [默认路径与实验开关](improvements/STATUS.md) · [Django 和 Ruff 的选择依据](evaluation/workloads/README.md) · [采样和运行](evaluation/README.md)
+- [阶段计划与验收](improvements/README.md) · [写回与交接](improvements/handoff/results/ACCEPTANCE.md) · [文件生命周期](improvements/file-lifecycle/results/ACCEPTANCE.md) · [版本回收](improvements/version-reclamation/results/ACCEPTANCE.md) · [计划引用的现行位置](improvements/REFERENCES.md)
 
 ## 从哪里开始
 

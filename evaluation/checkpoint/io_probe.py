@@ -55,8 +55,8 @@ async def _guest(p, *args):
     return result["stdout"].strip()
 
 
-async def load(p, blocks=False):
-    await p.b.command("upload", p.sid, MODULE, GUEST)
+async def load(p, blocks=False, *, module=MODULE):
+    await p.b.command("upload", p.sid, module, GUEST)
     script = LOAD.replace("root_fd=%d", "root_fd=%d blocks=1") if blocks else LOAD
     check(await _guest(p, "python3", "-IBS", "-c", script) == "loaded", "missing I/O probe")
 

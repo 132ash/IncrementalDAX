@@ -1,0 +1,260 @@
+--- a/src/vmm/src/devices/idax.rs
++++ b/src/vmm/src/devices/idax.rs
+@@ -218,6 +218,140 @@
+     Ok(ordered)
+ }
+ 
++// On already merged inputs, restore_order cannot change the first longest
++// span: equal lengths retain parent order. A contiguous successor is a
++// canonical split only after a full 16 MiB span. Reject any ambiguity here
++// and let the normal merge/sort handle it.
++fn canonical_longest(hints: &[Hint]) -> Option<&Hint> {
++    let mut best = hints.first()?;
++    for pair in hints.windows(2) {
++        let (a, b) = (&pair[0], &pair[1]);
++        let left = (a.index, a.generation);
++        let right = (b.index, b.generation);
++        if left > right {
++            return None;
++        }
++        if left == right {
++            let end = a.offset.checked_add(a.length)?;
++            if end > b.offset || (end == b.offset && a.length != BUDGET) {
++                return None;
++            }
++        }
++        if b.length > best.length {
++            best = b;
++        }
++    }
++    Some(best)
++}
++
++fn restore_plan(
++    hints: &[Hint],
++    budget: u64,
++    fast: bool,
++    source_hints: bool,
++    mut validate: impl FnMut(&Hint) -> io::Result<()>,
++) -> io::Result<(Vec<Hint>, bool)> {
++    // Only skip calls when hint() is a no-op and the first span alone
++    // exhausts the entire fixed budget. Always validate the tail before I/O.
++    if fast && !source_hints && budget == 128 << 10 {
++        if let Some(best) = canonical_longest(hints).filter(|h| h.length >= budget) {
++            for h in hints {
++                validate(h)?;
++            }
++            return Ok((vec![best.clone()], true));
++        }
++    }
++    restore_order(hints, validate).map(|ordered| (ordered, false))
++}
++
++#[cfg(test)]
++mod standard_fast {
++    use super::*;
++
++    fn span(index: u64, offset: u64, pages: u64) -> Hint {
++        Hint { index, generation: 1, offset: offset * PAGE, length: pages * PAGE }
++    }
++
++    fn compare(input: &[Hint], fast: bool, private: bool, expected: bool) {
++        let budget = 128 << 10;
++        let mut validated = 0;
++        let (actual, used) = restore_plan(input, budget, fast, private, |_| {
++            validated += 1;
++            Ok(())
++        }).unwrap();
++        let original = restore_order(input, |_| Ok(())).unwrap();
++        assert_eq!(validated, input.len());
++        assert_eq!(used, expected);
++        if used {
++            assert!(actual[0].length >= budget);
++            assert_eq!(json!(actual), json!(&original[..1]));
++        } else {
++            assert_eq!(json!(actual), json!(original));
++        }
++    }
++
++    #[test]
++    fn sorted_splits_and_ties_match_parent_order() {
++        let split = BUDGET / PAGE;
++        let saved = [
++            span(0, 0, 2), span(0, 4, split), span(0, 4 + split, split),
++            span(0, 4 + 2 * split, 1), span(1, 0, split),
++        ];
++        compare(&saved, true, false, true);
++        compare(&saved, false, false, false);
++        compare(&saved, true, true, false);
++        compare(&[span(1, 0, 32), span(2, 0, 32)], true, false, true);
++    }
++
++    #[test]
++    fn overlap_adjacency_inversion_and_short_input_fall_back() {
++        for saved in [
++            [span(0, 0, 64), span(0, 8, 72)],
++            [span(0, 0, 64), span(0, 64, 9)],
++            [span(1, 0, 64), span(0, 0, 33)],
++            [span(0, 80, 64), span(0, 0, 33)],
++            [span(0, 0, 31), span(0, 35, 5)],
++        ] {
++            compare(&saved, true, false, false);
++        }
++        compare(&[], true, false, false);
++    }
++
++    #[test]
++    fn invalid_tail_cannot_hide_behind_budget() {
++        let saved = [span(0, 0, 64), span(1, 0, 2)];
++        for fast in [false, true] {
++            let err = restore_plan(&saved, 128 << 10, fast, false, |h| {
++                if h.index == 1 {
++                    return Err(io::Error::from_raw_os_error(libc::ESTALE));
++                }
++                Ok(())
++            }).unwrap_err();
++            assert_eq!(err.raw_os_error(), Some(libc::ESTALE));
++        }
++    }
++
++    #[test]
++    fn mode_readback_and_guest_flags_agree() {
++        for (name, order, guest) in [
++            ("both", false, 0), ("restore", true, 0),
++            ("lookup", false, 1), ("stream", false, 2),
++            ("fastlookup", true, 1), ("faststream", true, 2), ("full", true, 3),
++        ] {
++            let mode = PrefaultMode::parse(false, Some(name)).unwrap();
++            assert_eq!(json!(mode), json!(name));
++            assert_eq!(mode.fast_order(), order);
++            assert!(PrefaultMode::parse(true, Some(name)).is_err());
++            assert!(mode.accepts(5) && mode.accepts(6) && !mode.accepts(7));
++            let mut arg = " native_cache.standard_prefault=3".to_string();
++            if guest != 0 {
++                arg.push_str(&format!(" native_cache.standard_read_opt={guest}"));
++            }
++            assert_eq!(mode.boot_arg(), arg);
++        }
++    }
++}
++
+ #[cfg(test)]
+ mod standard_restore {
+     use super::*;
+@@ -257,6 +391,7 @@
+ #[derive(Debug)]
+ pub struct Idax {
+     mode: PrefaultMode,
++    fast_order_used: bool,
+     advice: Advice,
+     host_stats: std::cell::Cell<HostStats>,
+     pub state: State,
+@@ -388,6 +523,7 @@
+         };
+         let device = Self {
+             mode,
++            fast_order_used: false,
+             advice: Advice::default(),
+             state,
+             base: address as usize,
+@@ -909,7 +1045,8 @@
+             if r["host_stats"].as_bool() == Some(true) {
+                 return Ok(json!({"source_hints": self.source_hints, "stats": self.host_stats.get(),
+                     "standard_prefault": self.mode, "advice": self.advice.stats,
+-                    "restore_order": "longest",
++                    "restore_order": "longest", "fast_order": self.mode.fast_order(),
++                    "fast_order_used": self.fast_order_used,
+                     "bound": self.files.iter().flatten().count(), "hints": self.state.hints.len(),
+                     "restoring": self.restoring, "memslots": 1}));
+             }
+@@ -988,7 +1125,10 @@
+                 let windows: Vec<_> = self.state.windows.values().cloned().collect();
+                 let mut window_map_ns = window_started.elapsed().as_nanos() as u64;
+                 let ordered_at = Instant::now();
+-                let hints = restore_order(&self.state.hints, |h| self.validate_hint(h))?;
++                let (hints, fast_order_used) = restore_plan(
++                    &self.state.hints, budget, self.mode.fast_order(), self.source_hints,
++                    |h| self.validate_hint(h),
++                )?;
+                 let mut hint_ns = ordered_at.elapsed().as_nanos() as u64;
+                 let mut remaining = budget;
+                 let mut prefault_ns = 0u64;
+@@ -1024,12 +1164,14 @@
+                 let mut stats = self.host_stats.get();
+                 stats.restore = Some((budget, budget - remaining));
+                 self.host_stats.set(stats);
++                self.fast_order_used = fast_order_used;
+                 self.restoring = false;
+                 self.quiesced = true;
+                 return Ok(
+                     json!({"prefault_bytes":budget-remaining,"budget_bytes":budget,
+                     "hint_count":self.state.hints.len(),"window_count":self.state.windows.len(),
+                     "restore_order":"longest","prefault_runs":prefault_runs,
++                    "fast_order":self.mode.fast_order(),"fast_order_used":fast_order_used,
+                     "hint_ns":hint_ns,"window_map_ns":window_map_ns,"prefault_ns":prefault_ns,
+                     "restore_ns":restore_started.elapsed().as_nanos() as u64}),
+                 );
+--- a/src/vmm/src/devices/prefault.rs
++++ b/src/vmm/src/devices/prefault.rs
+@@ -10,6 +10,12 @@
+     Read,
+     Mmap,
+     Both,
++    Restore,
++    Lookup,
++    Stream,
++    Full,
++    FastLookup,
++    FastStream,
+ }
+ 
+ impl PrefaultMode {
+@@ -20,6 +26,12 @@
+             (false, Some("read")) => Ok(Self::Read),
+             (false, Some("mmap")) => Ok(Self::Mmap),
+             (false, Some("both")) => Ok(Self::Both),
++            (false, Some("restore")) => Ok(Self::Restore),
++            (false, Some("lookup")) => Ok(Self::Lookup),
++            (false, Some("stream")) => Ok(Self::Stream),
++            (false, Some("full")) => Ok(Self::Full),
++            (false, Some("fastlookup")) => Ok(Self::FastLookup),
++            (false, Some("faststream")) => Ok(Self::FastStream),
+             _ => Err(invalid(
+                 "expected explicit standard prefault mode and host source off",
+             )),
+@@ -31,15 +43,31 @@
+             Self::Off | Self::Hints => "",
+             Self::Read => " native_cache.standard_prefault=1",
+             Self::Mmap => " native_cache.standard_prefault=2",
+-            Self::Both => " native_cache.standard_prefault=3",
+-        }
++            Self::Both | Self::Restore => " native_cache.standard_prefault=3",
++            Self::Lookup | Self::FastLookup => {
++                " native_cache.standard_prefault=3 native_cache.standard_read_opt=1"
++            }
++            Self::Stream | Self::FastStream => {
++                " native_cache.standard_prefault=3 native_cache.standard_read_opt=2"
++            }
++            Self::Full => " native_cache.standard_prefault=3 native_cache.standard_read_opt=3",
++        }
++    }
++
++    fn fast_order(self) -> bool {
++        matches!(self, Self::Restore | Self::Full | Self::FastLookup | Self::FastStream)
+     }
+ 
+     fn accepts(self, op: u64) -> bool {
+         match op {
+             0..=4 => true,
+-            5 => matches!(self, Self::Read | Self::Both),
+-            6 => matches!(self, Self::Mmap | Self::Both),
++            5 | 6 => match self {
++                Self::Off | Self::Hints => false,
++                Self::Read => op == 5,
++                Self::Mmap => op == 6,
++                Self::Both | Self::Restore | Self::Lookup | Self::Stream
++                | Self::Full | Self::FastLookup | Self::FastStream => true,
++            },
+             _ => false,
+         }
+     }

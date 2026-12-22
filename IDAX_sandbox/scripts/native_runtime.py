@@ -12,6 +12,7 @@ def install(root):
     edit('#[path = "native_sources.rs"]','#[path = "../../../../idaxfs/src/bin/support/native_sources.rs"]')
     edit('''                            Some("checkpoint") => runtime.block_on(async {''','''                            Some("flush") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
+                                target.check_upper()?;
                                 target.image.sync().await?;
                                 Ok(json!({"private_upper_flushed":true,"incremental_seal":false}).into())
                             }),

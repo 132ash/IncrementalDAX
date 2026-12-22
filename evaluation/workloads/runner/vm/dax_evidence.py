@@ -1,5 +1,8 @@
 """Check IDAX bundles before release. Only read metadata and stat payload files."""
+from hashlib import sha256
+import fcntl
 import json
+import os
 from pathlib import Path
 import stat
 from uuid import UUID
@@ -28,9 +31,26 @@ def _read(path):
     return json.loads(path.read_text())
 
 
+def _resolved(path):
+    """Pin the actual object during the Linux path and inode checks.
+
+    The kernel already walks every component on open. Avoid separately
+    resolving every ancestor in Python for each source and alias. Recheck the
+    canonical name before returning. No file contents or atime are touched.
+    """
+    fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+    try:
+        resolved = Path(os.readlink(f'/proc/self/fd/{fd}'))
+        info = os.fstat(fd)
+        check(resolved.is_absolute() and os.path.samestat(info, resolved.stat()),
+              'native object renamed or unlinked during inspection')
+        return resolved, info
+    finally:
+        os.close(fd)
+
+
 def _file(path, directory, writable):
-    path = Path(path).resolve(strict=True)
-    info = path.stat()
+    path, info = _resolved(path)
     check(path.parent == directory and stat.S_ISREG(info.st_mode)
           and bool(info.st_mode & 0o222) == writable, 'unexpected native file location or permissions')
     return dict(identity=[info.st_dev, info.st_ino], bytes=info.st_size)
@@ -46,7 +66,7 @@ def _sources(root):
         if source is None:
             continue
         path = Path(source['path'])
-        info = _file(path, path.parent.resolve(strict=True), False)
+        info = _file(path, _resolved(path.parent)[0], False)
         check(info['bytes'] == source['bytes'], 'native source length mismatch')
         result.append(dict(info, slot=slot, live_bytes=root['source_sectors'][slot] * 512))
     return result
@@ -94,6 +114,14 @@ def _bundle(directory, fair=False):
                    installed_pages=metrics['installed_pages'], native_checkpoint_ns=metrics['native_checkpoint_ns'],
                    handoff_ns=metrics['handoff_ns'], private_upper_flushed=sealed.get('private_upper_flushed', False),
                    block_index=sealed.get('block_index'), seal_ns=sealed.get('seal_ns'))
+    if "native_io" in sealed:
+        capture["native_io"] = sealed["native_io"]
+        capture["allocated"] = {
+            table: [dict(slot=i, bytes=Path(r["path"]).stat().st_blocks * 512,
+                         generation=r["generation"]) for i, r in enumerate(root[table]) if i and r]
+            for table in ("sources", "nodes")
+        }
+        capture["freeze_io"] = [metrics["native_before_freeze"], metrics["native_after_freeze"]]
     upper = _upper(image['upper'], directory, False) if capture['private_upper'] else {}
     if 'base_installed_pages' in metrics or 'incremental_installed_pages' in metrics:
         capture.update(base_installed_pages=metrics['base_installed_pages'],
@@ -168,6 +196,31 @@ def _collect(output, work, command, snapshot, kind, *, fair=False):
     return result
 
 
+def upper_versions(work):
+    """Read ext4 inode generations on the private upper, without keeping a GC lease."""
+    native = work / 'native'
+    upper = _read(native / 'image.json')['upper']
+    result = {}
+    for part in PARTS:
+        path = Path(upper[part])
+        check(_resolved(path.parent)[0] == native, 'upper outside native directory')
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            st = os.fstat(fd)
+            check(stat.S_ISREG(st.st_mode) and st.st_mode & 0o222, 'not a writable upper')
+            # FS_IOC_GETVERSION is _IOR('v', 1, long) on x86_64, returning a u32.
+            generation = int.from_bytes(fcntl.ioctl(fd, 0x80087601, bytes(4)), 'little')
+            result[part] = [st.st_dev, st.st_ino, generation]
+        finally:
+            os.close(fd)
+    return result
+
+
+def record_prior_upper(backend, sid, row):
+    if {'version_mode', 'host_source'} & getattr(backend.session, 'target', {}).keys():
+        row['prior_upper_versions'] = upper_versions(_work(backend, sid)[0])
+
+
 def record_dax(backend, sid, snapshot, row):
     session = getattr(backend, 'session', None)
     if (getattr(session, 'target', {}).get('host_cache_policy') != ZERO_POLICY
@@ -177,6 +230,26 @@ def record_dax(backend, sid, snapshot, row):
     fair = session.target.get('fair', False) or session.profile.get('fair', False)
     row['dax'] = _collect(session.output, work, command, snapshot, row['kind'], fair=fair)
     _validate_event(row, session.profile['name'], fair=fair)
+    if {'version_mode', 'host_source'} & session.target.keys():
+        row['upper_versions'] = upper_versions(work)
+    if 'version_mode' in session.target:
+        from page_chain_audit import control
+        vm = session.binding.resolve(sid)
+        row['dax']['discard'] = control(Path('/proc', str(vm['pid']), 'cwd/idax.sock'),
+                                         {'op': 'block-discard'})
+        if session.target['version_trace'] and row['kind'] == 'SNAPSHOT':
+            capture = row['dax']['capture']
+            generation = capture['sealed_generation']
+            traces = ['discard'] + (['migration'] if capture['compaction'] else [])
+            row['mutation_trace'] = {}
+            for name in traces:
+                path = work / 'native' / f'{name}-{generation}.csv'
+                check(path.resolve(strict=True) == path and path.is_file(), 'foreign trace')
+                data = path.read_bytes()
+                directory = Path(backend.output) / 'source-trace'
+                with (directory / f"{row['snapshot_id']}.{name}").open('xb') as out:
+                    out.write(data)
+                row['mutation_trace'][name] = sha256(data).hexdigest()
 
 
 def _count(value, minimum=0):
@@ -325,6 +398,20 @@ def _validate_event(row, backend, *, fair=False):
                   'private upper restore clone mismatch')
 
 
+def _upper_ids(upper, versions):
+    ids = {}
+    for k in PARTS:
+        pair = _pair(upper[k]['identity'])
+        gen = None
+        if versions is not None:
+            dev, ino, gen = versions[k]
+            check(pair == (dev, ino) and _count(gen) and gen < 2**32,
+                  'wrong writable inode generation evidence')
+        ids[pair] = gen
+    check(len(ids) == len(PARTS), 'overlapping writable upper parts')
+    return ids
+
+
 def _check_upper_lifetimes(events, lifetimes):
     """An upper index can be reclaimed as soon as its own generation is sealed."""
     intervals = []
@@ -332,19 +419,29 @@ def _check_upper_lifetimes(events, lifetimes):
     for event in events:
         if event['kind'] in PHASES:
             by_vm.setdefault(event['sandbox_id'], []).append(event)
+    reused = 0
     for vm, rows in by_vm.items():
         start, stop = lifetimes.get(vm, (0, float('inf')))
-        snapshots = [e for e in rows if e['kind'] == 'SNAPSHOT']
-        generations = [(e['dax']['capture']['previous_upper'], e) for e in snapshots]
-        generations.append((rows[-1]['dax']['active'], {}))
-        for upper, seal in generations:
+        active, generations = None, []
+        for e in rows:
+            if e['kind'] == 'SNAPSHOT':
+                ids = _upper_ids(e['dax']['capture']['previous_upper'], e.get('prior_upper_versions'))
+                check(active is None or ids == active, 'changed writable generation before seal')
+                generations.append((ids, e))
+            active = _upper_ids(e['dax']['active'], e.get('upper_versions'))
+        generations.append((active, {}))
+        for identities, seal in generations:
             until = seal.get('end_ns', stop)
-            identities = {_pair(upper[k]['identity']) for k in PARTS}
             for other, begin, end, occupied in intervals:
-                if other != vm and not identities.isdisjoint(occupied):
-                    check(until <= begin or end <= start, 'writable native upper shared across VMs')
+                if other != vm and until > begin and end > start:
+                    for key in identities.keys() & occupied.keys():
+                        a, b = identities[key], occupied[key]
+                        check(a is not None and b is not None and a != b,
+                              'writable native upper shared across VMs')
+                        reused += 1
             intervals.append((vm, start, until, identities))
             start = seal.get('start_ns', start)
+    return reused
 
 
 def validate_dax(events, backend, *, fair=False):
@@ -419,5 +516,7 @@ def validate_dax(events, backend, *, fair=False):
                 totals[kind.lower() + '_copy_bytes'] += sum(phase[key]['bytes'] for key in PARTS)
                 totals[kind.lower() + '_copy_ns'] += phase['elapsed_ns']
     if fair and backend in NATIVE_BACKENDS:
-        _check_upper_lifetimes(events, lifetimes)
+        reused = _check_upper_lifetimes(events, lifetimes)
+        if any('upper_versions' in e for e in events):
+            totals['upper_inode_reuse'] = reused
     return totals

@@ -1,0 +1,16 @@
+case,branch,eligible_B,mapped_B
+pread,writer,8255438848,8255438848
+pread,left,4194304,4194304
+pread,right,4194304,4194304
+mmap,writer,8250195968,8250195968
+mmap,left,4194304,4194304
+mmap,right,4194304,4194304
+shuffle,writer,8257798144,8257798144
+shuffle,left,0,0
+shuffle,right,0,0
+write,writer,8260681728,8260681728
+write,left,4194304,4194304
+write,right,4194304,4194304
+random,writer,8254914560,8254914560
+random,left,0,0
+random,right,0,0

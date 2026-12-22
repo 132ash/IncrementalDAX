@@ -1,0 +1,2 @@
+task,strategy,digest,depth,frontier,saves,forks,calls,model_turns,scores,wait_sum_s,pruned,cache_hits,across_batches,evicted,recomputed
+ruff,patr-long,f78afa5ed5f800f52d7995b3b061ecd7799807b54593e67ab35f6f637ea05476,5,1 4 4 4 4 2,8,18,44,49,39,213.935753,6,0,0,0,0

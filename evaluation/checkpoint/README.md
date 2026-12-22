@@ -11,7 +11,10 @@
 | 目的 | [统一命令](../README.md) | 输出 |
 | --- | --- | --- |
 | 定位某个机制 | `diagnose`，再用 `report --partial` | 当前单元的阶段计数、页样本与恢复核验 |
+| 核对文件退出和块引用 | [lifecycle](../README.md#文件生命周期) | C 片段的事件流、设备计数、冻结位图、增量来源和 Django 双后继 PFN |
 | 定版对比 | `suite`，再用 `report` | 同图成本表、切点分解和对照差值 |
 | 查已发表的数字 | [交接阶段的复算说明](../../improvements/handoff/results/MEASUREMENTS.md) | 历史回执与[核账测试](../../improvements/handoff/tests/) |
 
 程序只处理已有的写回后交接。D 的原页身份、撤写和跨进程持有验证应进入[原位交接阶段](../../improvements/page-cache-ownership/README.md)。
+
+[版本回收构建](../setup/README.md#版本回收实验)也可用 `lifecycle`。从该安装自己的 `probes` 取模块，保存并核对设备协商、实际挂载、native 请求顺序与封层策略。配套的[复算入口](../../improvements/version-reclamation/results/MEASUREMENTS.md)区分显式 ZERO、覆盖和搬迁。原构建的诊断继续使用原模块和原复算。

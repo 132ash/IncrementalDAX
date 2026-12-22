@@ -1,0 +1,173 @@
+--- a/src/vmm/src/devices/prefault.rs
++++ b/src/vmm/src/devices/prefault.rs
+@@ -10,6 +10,8 @@
+     Read,
+     Mmap,
+     Both,
++    File,
++    Near,
+ }
+ 
+ impl PrefaultMode {
+@@ -20,6 +22,8 @@
+             (false, Some("read")) => Ok(Self::Read),
+             (false, Some("mmap")) => Ok(Self::Mmap),
+             (false, Some("both")) => Ok(Self::Both),
++            (false, Some("file")) => Ok(Self::File),
++            (false, Some("near")) => Ok(Self::Near),
+             _ => Err(invalid(
+                 "expected explicit standard prefault mode and host source off",
+             )),
+@@ -31,22 +35,36 @@
+             Self::Off | Self::Hints => "",
+             Self::Read => " native_cache.standard_prefault=1",
+             Self::Mmap => " native_cache.standard_prefault=2",
+-            Self::Both => " native_cache.standard_prefault=3",
++            Self::Both | Self::File | Self::Near => " native_cache.standard_prefault=3",
+         }
+     }
+ 
+     fn accepts(self, op: u64) -> bool {
+         match op {
+             0..=4 => true,
+-            5 => matches!(self, Self::Read | Self::Both),
+-            6 => matches!(self, Self::Mmap | Self::Both),
++            5 => matches!(self, Self::Read | Self::Both | Self::File | Self::Near),
++            6 => matches!(self, Self::Mmap | Self::Both | Self::File | Self::Near),
+             _ => false,
++        }
++    }
++
++    // Return the file advisory range and synchronous KVM prefix separately.
++    fn advice_sizes(self, op: u64, length: u64) -> (u64, u64) {
++        let bounded = length.min(if op <= 4 { 16 * PAGE } else { 512 * PAGE });
++        match (self, op) {
++            (Self::File, 6) => (bounded, 0),
++            (Self::Near, 6) => (bounded, bounded.min(16 * PAGE)),
++            _ => (0, bounded),
+         }
+     }
+ }
+ 
+ #[derive(Debug, Default, Serialize)]
+ struct AdviceTotals {
++    file_calls: u64,
++    file_bytes: u64,
++    file_failed: u64,
++    file_ns: u64,
+     requests: u64,
+     requested: u64,
+     skipped: u64,
+@@ -77,6 +95,8 @@
+     offset: u64,
+     length: u64,
+     skip: u64,
++    file_bytes: u64,
++    file_ns: u64,
+     submitted: u64,
+     bytes: u64,
+     ioctls: u64,
+@@ -156,12 +176,25 @@
+         let legacy = r[5] <= 4;
+         let skip = if legacy { self.advice.overlap(r) } else { 0 };
+         let offset = r[2] + skip;
+-        let limit = if legacy { 16 } else { 512 };
+-        let submitted = (r[3] - skip).min(limit * PAGE);
++        let (file_bytes, submitted) = self.mode.advice_sizes(r[5], r[3] - skip);
++        let (file_failed, file_ns) = if file_bytes != 0 {
++            let address = (self.base + offset as usize) as *mut libc::c_void;
++            let start = Instant::now();
++            // SAFETY: direct_advice checked this page-aligned prefix against the
++            // current read-only binding. The device lock excludes remapping.
++            let rc = unsafe { libc::madvise(address, file_bytes as usize, libc::MADV_WILLNEED) };
++            (rc != 0, start.elapsed().as_nanos() as u64)
++        } else {
++            (false, 0)
++        };
+         let before = self.host_stats.get();
+-        let start = Instant::now();
+-        let failed = self.prefault_limited(offset, submitted, 8).is_err();
+-        let ns = start.elapsed().as_nanos() as u64;
++        let (failed, ns) = if submitted != 0 {
++            let start = Instant::now();
++            let failed = self.prefault_limited(offset, submitted, 8).is_err();
++            (failed, start.elapsed().as_nanos() as u64)
++        } else {
++            (false, 0)
++        };
+         let after = self.host_stats.get();
+         self.advice.previous = if legacy && !failed {
+             Some((
+@@ -181,6 +214,11 @@
+             6 => &mut self.advice.stats.mmap,
+             _ => &mut self.advice.stats.hints,
+         };
++        // Attempted file advice gives no evidence of actual disk reads or residency.
++        s.file_calls += u64::from(file_bytes != 0);
++        s.file_bytes += file_bytes;
++        s.file_failed += u64::from(file_failed);
++        s.file_ns += file_ns;
+         s.requests += 1;
+         s.requested += r[3];
+         s.skipped += skip;
+@@ -203,17 +241,19 @@
+                     offset: r[2],
+                     length: r[3],
+                     skip,
++                    file_bytes,
++                    file_ns,
+                     submitted,
+                     bytes: after.bytes - before.bytes,
+                     ioctls: after.standard - before.standard,
+-                    failed,
++                    failed: failed || file_failed,
+                     ns,
+                 });
+             } else {
+                 trace.lost += 1;
+             }
+         }
+-        // Only the optional KVM operation can fail softly. Binding errors
++        // Only optional advice can fail softly. Binding errors
+         // were already returned to the guest. No residency is promised.
+         Ok(())
+     }
+@@ -269,6 +309,8 @@
+             ("read", true, false),
+             ("mmap", false, true),
+             ("both", true, true),
++            ("file", true, true),
++            ("near", true, true),
+         ] {
+             let mode = PrefaultMode::parse(false, Some(name)).unwrap();
+             assert!(PrefaultMode::parse(true, Some(name)).is_err());
+@@ -279,6 +321,29 @@
+         }
+         assert!(PrefaultMode::parse(false, None).is_err());
+         assert!(PrefaultMode::parse(false, Some("auto")).is_err());
++    }
++
++    #[test]
++    fn standard_cold_file_and_near_only_change_mmap() {
++        for mode in [PrefaultMode::File, PrefaultMode::Near] {
++            assert_eq!(mode.boot_arg(), PrefaultMode::Both.boot_arg());
++            for op in [3, 4, 5] {
++                for pages in [2, 16, 31, 512, 2048] {
++                    assert_eq!(
++                        mode.advice_sizes(op, pages * PAGE),
++                        PrefaultMode::Both.advice_sizes(op, pages * PAGE)
++                    );
++                }
++            }
++        }
++        for (pages, file, near) in [(2, 2, 2), (16, 16, 16), (64, 64, 16), (513, 512, 16)] {
++            assert_eq!(PrefaultMode::File.advice_sizes(6, pages * PAGE), (file * PAGE, 0));
++            assert_eq!(
++                PrefaultMode::Near.advice_sizes(6, pages * PAGE),
++                (file * PAGE, near * PAGE)
++            );
++            assert_eq!(PrefaultMode::Both.advice_sizes(6, pages * PAGE), (0, file * PAGE));
++        }
+     }
+ 
+     #[test]

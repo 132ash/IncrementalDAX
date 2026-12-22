@@ -54,10 +54,15 @@ def cache_key(target,profile,kernel,workloads):
             k:v for k,v in profile['env'].items() if k not in excluded},
         images=sorted({image_reference(target,w) for w in workloads}),
         binaries={str(p.resolve()):identity(p) for p in binaries})
+    if 'host_source' in target:
+        spec['host_source'] = target['host_source']
+    if 'standard_prefault' in target:
+        spec['standard_prefault'] = target['standard_prefault']
     if target.get('fair'):
         from evaluation.workloads.runner.vm.damon import boot_args
         memory, = {w['spec']['memory_mib'] for w in workloads}
-        spec.update(fair=True, boot_args=boot_args(memory), upper_direct_io=profile['upper_direct_io'],
+        spec.update(fair=True, boot_args=boot_args(memory, expedited=target.get('guest_expedited', False)),
+                    upper_direct_io=profile['upper_direct_io'],
                     body_direct_io=profile['body_direct_io'], runtime_upper_mode='hybridLogStructured')
     if target.get('service_template'):
         raise ValueError('manifest runs do not accept external service templates')

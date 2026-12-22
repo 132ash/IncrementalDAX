@@ -1,0 +1,58 @@
+--- a/crates/aenv/src/grpc/mod.rs
++++ b/crates/aenv/src/grpc/mod.rs
+@@ -79,6 +79,7 @@
+             .tcp_keepalive_retries(2)
+             .pool_max_idle_per_host(0)
+             .pool_idle_timeout(None);
++        let builder = local_http(builder, base_url);
+         let builder = if bypass_proxy_for_base_url(base_url) {
+             builder.no_proxy()
+         } else {
+@@ -226,6 +227,37 @@
+             Some(Err(err)) => Err(err),
+             None => bail!("client stream ended without response"),
+         }
++    }
++}
++
++// Local HTTP uses no TLS. Avoid eager native certificate store loading
++// when a transitive dependency also selects native-tls. Keep the original
++// backend for HTTPS and all other origins. Redirects are disabled by both callers.
++fn loopback_http(base: &str) -> bool {
++    reqwest::Url::parse(base).is_ok_and(|url| {
++        url.scheme() == "http"
++            && url.host_str().is_some_and(|s| {
++                s.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
++            })
++    })
++}
++
++pub(crate) fn local_http(
++    builder: reqwest::ClientBuilder,
++    base: &str,
++) -> reqwest::ClientBuilder {
++    if loopback_http(base) {
++        builder.tls_backend_rustls()
++    } else {
++        builder
++    }
++}
++
++#[test]
++fn only_loopback_http() {
++    assert!(loopback_http("http://127.0.0.1:1234"));
++    for base in ["https://127.0.0.1", "http://127.example", "http://192.0.2.1", ""] {
++        assert!(!loopback_http(base));
+     }
+ }
+ 
+--- a/crates/aenv/src/client/files.rs
++++ b/crates/aenv/src/client/files.rs
+@@ -54,6 +54,7 @@
+             .connect_timeout(Duration::from_secs(5))
+             .redirect(reqwest::redirect::Policy::none())
+             .default_headers(headers);
++        builder = crate::grpc::local_http(builder, base_url);
+         if crate::grpc::bypass_proxy_for_base_url(base_url) {
+             builder = builder.no_proxy();
+         }

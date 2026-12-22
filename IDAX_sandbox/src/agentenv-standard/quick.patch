@@ -1,0 +1,67 @@
+--- a/src/sandbox/envd.rs
++++ b/src/sandbox/envd.rs
+@@ -29,6 +29,23 @@
+         .expect("build envd bootstrap HTTP client")
+ });
+ 
++// Firecracker constructs the bootstrap origin from a slot IPv4 and port.
++// A native-tls dependency would otherwise initialize OpenSSL immediately
++// after spawning the VMM, before we send its first configuration request.
++// Keep certificate verification, redirects, and zero idle connections.
++static SLOT_HTTP_CLIENT: LazyLock<Client> = LazyLock::new(|| {
++    Client::builder()
++        .pool_max_idle_per_host(0)
++        .tls_backend_rustls()
++        .build()
++        .unwrap_or_else(|_| ENVD_BOOTSTRAP_HTTP_CLIENT.clone())
++});
++
++fn slot_origin(base: &str) -> bool {
++    base.strip_prefix("http://")
++        .is_some_and(|s| s.parse::<std::net::SocketAddrV4>().is_ok())
++}
++
+ #[derive(Clone)]
+ pub(crate) struct EnvdInstance {
+     config: Configuration,
+@@ -40,13 +57,18 @@
+ impl EnvdInstance {
+     pub(crate) fn new(base_path: String, access_token: Option<EnvdAccessToken>) -> Self {
+         let grpc_address = base_path.clone();
++        let client = if slot_origin(&base_path) {
++            SLOT_HTTP_CLIENT.clone()
++        } else {
++            ENVD_BOOTSTRAP_HTTP_CLIENT.clone()
++        };
+         Self {
+             // Share client configuration without retaining bootstrap TCP
+             // connections across sandbox runtime generations.
+             config: Configuration {
+                 base_path,
+                 user_agent: None,
+-                client: ENVD_BOOTSTRAP_HTTP_CLIENT.clone(),
++                client,
+                 basic_auth: None,
+                 oauth_access_token: None,
+                 bearer_access_token: None,
+@@ -189,6 +211,20 @@
+ 
+     use super::*;
+ 
++    #[test]
++    fn only_slot_http_origin() {
++        assert!(slot_origin("http://127.0.0.1:1234"));
++        for other in [
++            "https://127.0.0.1:1234",
++            "http://localhost:1234",
++            "http://127.0.0.1:1234/more",
++            "http://127.0.0.1",
++            "",
++        ] {
++            assert!(!slot_origin(other));
++        }
++    }
++
+     async fn capture_init_request(
+         State(sender): State<mpsc::Sender<(HeaderMap, Value)>>,
+         headers: HeaderMap,

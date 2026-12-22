@@ -1,0 +1,106 @@
+--- a/src/vmm/src/devices/idax.rs
++++ b/src/vmm/src/devices/idax.rs
+@@ -167,6 +167,8 @@
+     private: [u64; 8],
+     errors: u64,
+     binds: u64,
++    base_normal: u64,
++    base_failed: u64,
+     standard: u64,
+     interrupted: u64,
+     failed: u64,
+@@ -174,6 +176,80 @@
+     partial: u64,
+     bytes: u64,
+     restore: Option<(u64, u64)>,
++}
++
++impl HostStats {
++    // The broker allocates the immutable base at offset 0 in slot 0.
++    // Only bind() calls this, after verifying the FD and any saved identity.
++    // Window mappings, partial files and reused slots keep MADV_RANDOM.
++    fn advise_base(&mut self, mode: PrefaultMode, b: &Binding, advise: impl FnOnce() -> i32) {
++        if mode != PrefaultMode::Ahead
++            || b.index != 0
++            || b.generation != 1
++            || b.layer != 0
++            || b.offset != 0
++            || b.file_offset != 0
++            || b.length != b.file_size
++        {
++            return;
++        }
++        if advise() == 0 {
++            self.base_normal += 1;
++        } else {
++            self.base_failed += 1;
++        }
++    }
++}
++
++#[cfg(test)]
++mod standard_base {
++    use super::*;
++
++    fn base() -> Binding {
++        Binding {
++            index: 0,
++            generation: 1,
++            offset: 0,
++            length: 2 * PAGE,
++            file_offset: 0,
++            layer: 0,
++            device: 1,
++            inode: 2,
++            file_size: 2 * PAGE,
++            refs: 0,
++        }
++    }
++
++    #[test]
++    fn whole_base_only() {
++        let mut stats = HostStats::default();
++        for other in [
++            Binding { index: 1, ..base() },
++            Binding { generation: 2, ..base() },
++            Binding { layer: 1, ..base() },
++            Binding { offset: PAGE, ..base() },
++            Binding { file_offset: PAGE, ..base() },
++            Binding { length: PAGE, ..base() },
++        ] {
++            stats.advise_base(PrefaultMode::Ahead, &other, || panic!("unexpected advice"));
++        }
++        stats.advise_base(PrefaultMode::Off, &base(), || panic!("disabled policy"));
++        assert_eq!((stats.base_normal, stats.base_failed), (0, 0));
++        // Restored bindings may already be referenced by saved guest mappings.
++        let restored = Binding { refs: 3, ..base() };
++        stats.advise_base(PrefaultMode::Ahead, &restored, || 0);
++        assert_eq!((stats.base_normal, stats.base_failed), (1, 0));
++    }
++
++    #[test]
++    fn optional_failure() {
++        let mut stats = HostStats::default();
++        stats.advise_base(PrefaultMode::Ahead, &base(), || -1);
++        let row = json!(stats);
++        assert_eq!(row["base_normal"], 0);
++        assert_eq!(row["base_failed"], 1);
++        assert_eq!(stats.failed, 0);
++    }
+ }
+ 
+ fn enable_source(mode: Option<&str>, require: Option<&str>) -> io::Result<bool> {
+@@ -1029,6 +1105,13 @@
+         self.hint(index, generation, offset, length, 0)?;
+         let mut stats = self.host_stats.get();
+         stats.binds += 1;
++        stats.advise_base(self.mode, &binding, || {
++            let address = (self.base + offset as usize) as *mut libc::c_void;
++            // SAFETY: map() just installed this exact extent under the device
++            // lock. NORMAL allows kernel demand readahead without submitting
++            // I/O here. On failure retain the original RANDOM policy.
++            unsafe { libc::madvise(address, length as usize, libc::MADV_NORMAL) }
++        });
+         self.host_stats.set(stats);
+         self.files[n] = Some(file);
+         self.state.generations[n] = generation;

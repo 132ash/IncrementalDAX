@@ -25,6 +25,29 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -Bu -m evaluation.setup.next_build kernel probes
 ~~~
 
+对[文件生命周期诊断](../README.md#文件生命周期)，已有配套的 `kernel` 和 `Module.symvers` 时按需单独构建。Django 复用 `ownership`，Ruff 使用独立的 `lifecycle` 模块，容纳全量主动交接在冻结与恢复之间的逐页事件。构建输出分别位于 `opt19-next/probe/ownership.ko` 和 `opt19-next/lifecycle/lifecycle.ko`。若已有匹配模块，只构建缺少的一项。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -Bu -m evaluation.setup.next_build ownership lifecycle
+~~~
+
+[合成普通文件诊断](../file_io/README.md)在同一内核准备完成后用 `evaluation/run.sh file-build "$batch"` 生成 `opt19-next/file_rq/file_rq.ko` 和批次内的静态 `fixture`。模块显式启用 `IDAX_FILE_RQ`，只增加诊断记录。需要 GCC、静态 libcrypto 与匹配的 `Module.symvers`。常规后端和已有探针构建保持原配置。
+
+整图 [`--trace-writers`](../README.md#分叉后的内容重叠) 使用同一内核构建目录和独立的 `opt19-next/writers/writers.ko`。仅为写入诊断构建，不覆盖前两种模块。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -Bu -m evaluation.setup.next_build writers
+~~~
+
+观测[未保存的同父分支](../README.md#未保存的同父分支)时，在同一环境中单独构建 `opt19-next/branches/branches.ko`。该模块使用配套内核的 SHA-256 接口。与 `writers.ko` 的事件格式不同，同一次回放只选择其中一个。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -Bu -m evaluation.setup.next_build branches
+~~~
+
 ## 缺失安装时
 
 这些适配脚本按依赖顺序生成不同的构建制品。它们共用一套评测入口。只执行缺失步骤，不能覆盖已签收安装。独立构建使用锁定的 vendor 源树、离线 Cargo、musl 及已准备的工具盘。
@@ -50,3 +73,128 @@ source IDAX_sandbox/scripts/env.sh
 [构建锁](../checkpoint/suite.py)只对已验收的 `6be21be02761…` 接受历史路径。`build.py` 和 `next_discard.rs` 取当前同名文件，旧 `next_build.py`、`next_memory.patch` 按 Git 对象 ID 取提交 `4285065a` 中的精确原文。四份内容均须匹配安装清单的 SHA-256。校验这个历史版本需要包含原文件的 Git 历史。可用 `git show 4285065a:evaluation/setup/next_memory.patch` 查阅原补丁。新构建全部核对当前文件，另记录生成器、钩子和基础补丁的摘要。
 
 已在隔离副本验证补丁和定向单测。尚未从空目录重建完整安装，未用新 VMM 重测应用成本。现有[实测结果](../../improvements/handoff/results/ACCEPTANCE.md)仍对应旧安装。
+
+## 宿主 KVM 接口实验
+
+已有 `opt19-next/integrated` 时，[host_build](host_build.py)从临时源码树构建同一版实验 Firecracker。验证 7 项 VMM 测试，确认其余制品的摘要不变。只在缺少 `IDAX_sandbox/build/unpatched-host/integrated` 时运行。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EBu -m evaluation.setup.host_build
+~~~
+
+`evaluation/run.sh init BATCH --host-source on` 要求私有来源接口，`off` 从首次初始化起跳过它的全部调用，含探测。两组都需要标准只读槽与预填能力。准备缓存分开。普通 init 仍选择原构建。原版 L1 的源码、配置、启动和结果见[独立复核](../../improvements/unpatched-host/results/MEASUREMENTS.md#原版-linux)。
+
+[裸机 K 基线](../../improvements/standard-kvm/results/BASELINE.md)使用该独立构建。原宿主 B 须先核对启动身份、[冻结制品和图](../../improvements/standard-kvm/results/MEASUREMENTS.md)，再用同一构建显式 off。Xarray 与 Ruff 比较均使用 `--wait zero --cap 30.5`。
+
+### 标准 KVM 候选
+
+仅通过 `evaluation/run.sh init BATCH` 的显式选项选择候选，后端固定为 C。每种配置使用独立的新批次和准备缓存。所有候选从准备开始都设 `host_source=off`，保留只读槽、标准预填、`demand_batch=Y` 和每次恢复 131,072 B 预算。普通 `init` 的默认构建不变。
+
+| init 选项 | `IDAX_sandbox/build/` 下的安装 | 用途 |
+| --- | --- | --- |
+| `--standard-kvm hints` | `standard-kvm-vmm/integrated` | 仅供复核早期筛选，沿用 B guest。旧提示尚未收紧完整页和私有页边界，不建议部署 |
+| `--standard-kvm off` | `standard-kvm/integrated` | 在完整候选中关闭新增预填，用于核对回退行为 |
+| `--standard-kvm read`、`mmap` 或 `both` | `standard-kvm/integrated` | 在完整 guest 上分别启用顺序小读、映射预测或两者，使用原恢复顺序 |
+| `--standard-restore read`、`mmap` 或 `both` | `standard-kvm-restore/integrated` | 复用完整 guest，在相同恢复预算内合并提示并优先选择长连续段 |
+| `--standard-cold file` 或 `near` | `standard-kvm-cold/integrated` | 只在冷映射筛选使用。在 O 的基础上把新映射请求改为有限文件预读，near 另同步预填前 16 页以内 |
+| `--standard-fast MODE` | `standard-kvm-fast/integrated` | 在恢复版上分别验证[单页读取、短提示和恢复排序](#标准-kvm-读与恢复优化) |
+| `--host-source off` | `unpatched-host/integrated` | 回退到 B 的原 VMM 和 guest，继续禁用宿主私有接口 |
+
+**只构建缺少的阶段。** [构建器](standard_build.py)要求 K/B 锁定的 `unpatched-host` 安装、对应的 `opt19-next` 源树与内核配置。若首次构建 VMM 或复核 K/B 文件诊断时缺少配套模块，从[基线私有归档](../../improvements/standard-kvm/results/MEASUREMENTS.md#私有批次)的 `lock/file_rq.ko` 恢复到 `IDAX_sandbox/build/opt19-next/file_rq/file_rq.ko`。核对 SHA-256 为 `14690c3afd86c73e73c6d0da3eb9229987dc285563ec0d6b3bec0798d3013876`。已有文件不匹配时保留现场，另用独立目录恢复。K/B 复核使用同一归档的 `lock/fixture`，避免调用通用 `file-build` 重建锁定模块。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EBu -m evaluation.setup.standard_build vmm
+/usr/bin/python3 -EBu -m evaluation.setup.standard_build guest
+/usr/bin/python3 -EBu -m evaluation.setup.restore_build
+~~~
+
+第一步生成独立 VMM。第二步复用该二进制，在临时树应用 [guest 补丁](../../idaxfs/linux/idax/standard-kvm/guest.patch)，编译内核及匹配的 `file_rq.ko`。第三步生成[恢复版](restore_build.py)，沿用第二步内核和模块，只更换 VMM。三套安装均拒绝覆盖。候选批次的 `file-build` 校验本安装内的模块并生成批次夹具。正式计时不加载诊断模块。
+
+另做冷映射筛选时，第三步完成后在相同环境运行 `/usr/bin/python3 -EBu -m evaluation.setup.cold_build`。[构建器](cold_build.py)核对完整恢复安装及依赖，应用[单独补丁](../../IDAX_sandbox/src/firecracker-standard/cold.patch)。保留原 seccomp 过滤器。两种模式都读回 guest 值 3，额外记录 `restore_build_id`、`file_advice=madvise` 和文件建议计数。
+
+核对安装清单的 `parent_build_id`、`standard_kvm.build` 与 `file_rq_sha256`。恢复顺序试验还记录 `standard_build_id`。逐 VMM 的 `host-source.jsonl` 应显示 `source_hints=false`、各类私有调用均为 0、`standard_prefault` 与选择一致，恢复顺序试验另有 `restore_order=longest`。完整 guest 的 `native_cache.standard_prefault` 对应 off、read、mmap、both 分别为 0、1、2、3。详见[策略核验](../workloads/runner/vm/host_source.py)与[来宾读回](../workloads/runner/vm/damon.py)。
+
+### 标准 KVM 读与恢复优化
+
+前三步齐备后，在仓库根执行以下命令，无需构建冷映射版。[构建器](fast_build.py)核对已有安装，在临时树应用 [guest](../../idaxfs/linux/idax/standard-kvm/fast.patch) 和 [VMM](../../IDAX_sandbox/src/firecracker-standard/fast.patch) 补丁，运行 VMM 定向测试，重编匹配的 `file_rq.ko`。相对恢复版，制品清单中只替换内核和 Firecracker，另记 `restore_build_id` 和 `fast_path=true`，拒绝覆盖已有安装。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EBu -m evaluation.setup.fast_build
+~~~
+
+`evaluation/run.sh init BATCH --standard-fast MODE` 只选下表一个模式。各模式沿用 `--standard-restore both` 的 `native_cache.standard_prefault=3`、`restore_order=longest` 和 128 KiB 恢复预算。
+
+| guest 行为 | `native_cache.standard_read_opt` 读回 | 原排序 | 允许跳过重复排序 |
+| --- | ---: | --- | --- |
+| 沿用原读取路径 | 0 | 用原构建 `--standard-restore both` 对照 | `restore` |
+| 对齐整页读复核已有映射，减少重复解析 | 1 | `lookup` | `fastlookup` |
+| 跳过仅覆盖 2–3 页的顺序读提示，保留 mmap 提示 | 2 | `stream` | `faststream` |
+| 同时启用两项读取优化 | 3 | 无单独模式 | `full` |
+
+`restore` 不追加读取参数，guest 默认读回 0。原恢复版没有该参数。VMM 仅在提示已按来源、代次和偏移排好并合并、首个最长段足以用完预算时跳过排序，仍检查全部提示。其余输入走原合并排序流程。用 `host-source.jsonl` 的 `fast_order` 核对策略，用 `fast_order_used` 核对本次恢复是否实际跳过排序。
+
+## 版本回收实验
+
+[独立构建](version_build.py)从上述已验收的 `6be21be02761…`、配套内核构建目录和集成存储适配输入起步。在工作树根目录执行，已有 `version-reclamation/integrated` 时跳过重建。短片段缺少模块可单独运行 `version_build probes`，正式组不需要模块。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EB -m evaluation.setup.discard_vmm
+/usr/bin/python3 -EB -m evaluation.setup.version_build probes native install
+~~~
+
+[设备构建](discard_vmm.py)重放锁定补丁并运行块设备与 RAM 测试。存储在临时副本里应用生成器、执行测试和编译。安装前核对两份源码清单，拒绝覆盖既有安装。复用原服务、broker、guest 内核与工具盘内容，仅替换 Firecracker、idax-native 和工具盘内按设备能力选择挂载选项的 `/init`，检查工具盘与新产物摘要。原 vendor 和两套既有安装保留。实验安装与可重建模块分别在 `IDAX_sandbox/build/version-reclamation/{integrated,probes}`。操作见[版本回收](../README.md#版本回收)。
+
+## 同机读写与保存恢复
+
+以下为显式筛选安装，依赖上文 fast 版。每个安装独立，已存在时只验清单，不重新写入。先执行 `source IDAX_sandbox/scripts/env.sh`，按依赖构建缺少的项。
+
+| 构建命令（在仓库根执行） | `evaluation/run.sh init BATCH` 的参数 | 相对直接父版的变化 |
+| --- | --- | --- |
+| `/usr/bin/python3 -EB -m evaluation.setup.sequential_build` | `--standard-sequential` | fastlookup 只对已建立的连续窗口简化单页解析，guest 和诊断模块一起编译 |
+| `/usr/bin/python3 -EB -m evaluation.setup.sparse_build sparse` | `--standard-sparse [buffered]` | 基于 sequential，只为可能丢弃的区段读取宿主页表 |
+| `/usr/bin/python3 -EB -m evaluation.setup.sparse_build ahead` | `--standard-ahead [buffered]` | 基于 sparse，仅对预填中已经接纳的 4–512 页读和映射区段建议文件预读 |
+| `/usr/bin/python3 -EB -m evaluation.setup.report_build` | `--standard-report [buffered]` | 基于 sparse，guest 按节点、zone 和 order 核对已报告的空闲块数 |
+| `/usr/bin/python3 -EB -m evaluation.setup.combined_build` | `--standard-combined [buffered]` | 基于 report 和 ahead，增量保存按 64 页排除两份日志均干净且无丢弃候选的范围 |
+| `/usr/bin/python3 -EB -m evaluation.setup.local_build` | `--standard-local [buffered]` | 只替换 combined 的 aenv，缩短 HTTP 回环调用初始化 |
+| `/usr/bin/python3 -EB -m evaluation.setup.keyboard_build` | `--standard-keyboard [buffered]` | 只替换 combined 的 VMM，补齐 IDAX 冷启动的键盘识别应答 |
+| `/usr/bin/python3 -EB -m evaluation.setup.publish_build` | `--standard-publish [buffered]` | 只替换 combined 的 server，写入与回读 RAM 临时文件重叠 |
+| `/usr/bin/python3 -EB -m evaluation.setup.tuned_build` | `--standard-tuned [buffered]` | 组合 local、keyboard、publish，复用 combined 的 guest 及其模块 |
+| `/usr/bin/python3 -EB -m evaluation.setup.window_build` | `--standard-window [buffered]` | 基于 combined 的顺序来源复用实验，替换 guest，重建配套模块 |
+| `/usr/bin/python3 -EB -m evaluation.setup.base_build` | `--standard-base [buffered]` | 基于 keyboard 的只读根盘基底按需预读实验，整轮读量增加 |
+
+每个构建放在 `IDAX_sandbox/build/standard-kvm-名称/integrated`。方括号表示可选，省略走 RAM 层直接 I/O。显式 `buffered` 只改变当前服务的 RAM 快照下层读法，保留根盘直接 I/O、同机恢复承诺、128 KiB 恢复预填和私有接口关闭。普通批次、旧构建和上游 A 不接受这个开关。安装摘要和适用范围见[本批验收](../../improvements/standard-kvm/results/PARITY.md)。
+
+[等待优化小样](../../improvements/standard-kvm/results/TUNING.md)只测新版本的 buffered 组合。仅 publish 和 tuned 给服务设置 `IDAX_RAM_STREAM_HASH=on`，按实际运行的 server 路径及环境复核。window 和 base 各自筛选，未组合。所有新安装均须显式选择。回退使用新目录与 `--host-source off`。
+
+### 冷启动和写入布局
+
+从已核验的 tuned 开始，在仓库根加载 `source IDAX_sandbox/scripts/env.sh`，按依赖顺序在空的候选构建目录安装。脚本拒绝覆盖已有安装。候选均使用 `IDAX_sandbox/build/standard-kvm-名称/integrated`。原版函数图观察仍用原 guest。
+
+```bash
+for step in lean_build quick_build swift_build slim_build holes_build holes_server holes_install placement_native placement_build; do
+    /usr/bin/python3 -EB -m "evaluation.setup.$step" || break
+done
+```
+
+- `--standard-lean` 和 `--standard-quick` 分别替换 guest 和服务端，`--standard-swift` 组合两者。slim 在 swift 上换用延迟初始化的 guest。holes 在 swift 上替换 VMM 和服务端，仅处理顶层显式 ZERO。placement 在 slim 上只替换写入服务。均用 `evaluation/run.sh init "$batch" --standard-slim buffered` 的形式显式选择，省略 buffered 时沿用原直接 I/O。成本结果仅覆盖 buffered。
+- 机制验证、真实后备和开关读取以及不同构建的 SHA256 见[冷启动和写路径验收](../../improvements/standard-kvm/results/SPRINT.md)。原有 C 和标准宿主回退路径保持原样。
+
+### 父机首次交接
+
+先按[上一节](#冷启动和写入布局)构建 slim。加载 `source IDAX_sandbox/scripts/env.sh` 后在仓库根执行 `/usr/bin/python3 -EB -m evaluation.setup.handoff_build`，安装 `standard-kvm-handoff/integrated`。选择 `evaluation/run.sh init "$batch" --standard-handoff buffered`。该构建仅更换 VMM，沿用现有只读基底，在冷父首次批量交接时最多对 64 个连续范围、合计 4 MiB 给出文件读取建议，恢复预算不变。
+
+仅在复查读取布局时，额外使用已经安装的 placement，执行 `/usr/bin/python3 -EB -m evaluation.setup.handoff_placement`，再以 `--standard-handoff-placement buffered` 选择 `standard-kvm-handoff-placement/integrated`。对应对照为 `--standard-placement buffered`。两条路径均为显式实验。测量范围和回退见[验收](../../improvements/standard-kvm/results/PARENT.md)。
+
+### 冷启动和冻结
+
+以上一节的 handoff 为对照。加载 `source IDAX_sandbox/scripts/env.sh` 后在仓库根运行 `/usr/bin/python3 -EB -m evaluation.setup.wake_build`。独立安装到 `IDAX_sandbox/build/standard-kvm-wake/integrated`，仅更换 server，安装前后核验 handoff 的制品与源码。已存在的目录不会被覆盖。
+
+- `evaluation/run.sh init "$control" --standard-handoff buffered` 保持原来的 guest RCU 策略。
+- `evaluation/run.sh init "$rcu" --standard-handoff buffered --guest-expedited` 在同一 guest 上设置 `rcupdate.rcu_expedited=1`。这个参数影响整个 guest，启动及后继核验会读取实际值和两个 normal 选项。
+- `evaluation/run.sh init "$wake" --standard-wake buffered --guest-expedited` 在上述设置上加入镜像原生基底未命中时的异步层写回，以及 broker 元数据读写缓冲。不带末尾开关可独立使用服务候选，未做该组合的计时。
+
+各变量应为不同的仓外绝对路径。继续使用原有 `prepare`、`file-build` 和 `file-io`。新服务保留逐文件同步、目录同步、FLUSH 和启动前检查，未改宿主参数。[小样验收和批量复算](../../improvements/standard-kvm/results/LIFECYCLE.md)

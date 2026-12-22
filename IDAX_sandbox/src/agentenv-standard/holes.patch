@@ -1,0 +1,115 @@
+--- a/src/sandbox/firecracker/ram_publish.rs
++++ b/src/sandbox/firecracker/ram_publish.rs
+@@ -50,6 +50,7 @@
+ pub(crate) struct Receipt {
+     version: Version,
+     digest: FileDigest,
++    zero: ZeroRuns,
+     hash_ns: u64,
+     tail_ns: u64,
+ }
+@@ -62,6 +63,7 @@
+ }
+ 
+ include!("physical.rs");
++include!("holes.rs");
+ 
+ #[derive(Default)]
+ pub(crate) struct PublishStats {
+--- a/src/sandbox/firecracker/physical.rs
++++ b/src/sandbox/firecracker/physical.rs
+@@ -159,6 +159,7 @@
+         let (digest, hash_ns) = self.task.await.ok()??;
+         let after = Version::read(self.file.metadata().ok()?)?;
+         (digest.size == version.size && version == after).then(|| Receipt {
++            zero: ZeroRuns::default(),
+             version,
+             digest,
+             hash_ns,
+--- a/src/sandbox/firecracker/overlaybd_snapshot.rs
++++ b/src/sandbox/firecracker/overlaybd_snapshot.rs
+@@ -821,7 +821,7 @@
+     let (mappings, memory_size) = dirty_ranges_to_segment_mappings(dirty_ranges)?;
+     let source_file: Arc<dyn VirtualFile> = Arc::new(ProcessVmReader::new(firecracker_pid));
+     let src_layers = vec![source_file];
+-    let receipt = publish_memory_overlaybd_layer(
++    let mut receipt = publish_memory_overlaybd_layer(
+         &src_layers,
+         &mappings,
+         memory_size,
+@@ -840,6 +840,9 @@
+         "skipped_zero_pages":dirty_ranges.skipped_zero_pages,
+         "memory_size":memory_size,"ranges":dirty_ranges.ranges}))?).await?;
+ 
++    if let Some(r) = &mut receipt {
++        r.remember_zero(&mappings, memory_size);
++    }
+     Ok((data_path, memory_size, receipt))
+ }
+ 
+--- a/src/snapshot/repository/backends/posixfs/artifacts.rs
++++ b/src/snapshot/repository/backends/posixfs/artifacts.rs
+@@ -81,6 +81,16 @@
+         let memory_layers = self.derive_memory_layers(
+             &manifest.memory.image_config_path, manifest.ram_receipt.as_ref(), &mut stats,
+         )?;
++        if let (Some(receipt), Some(meta), Some(top)) = (
++            manifest.ram_receipt.as_ref(), manifest.idax_metadata.as_deref(), memory_layers.last(),
++        ) {
++            if stats.reused_bytes == top.size && stats.rehash_bytes == 0 {
++                let _ = receipt.bind_zero(
++                    meta, &committed_layout.path(SNAPSHOT_ARTIFACT_LAYOUT.vm_state),
++                    &self.managed_layer_path(&top.digest), &top.digest, top.size,
++                );
++            }
++        }
+         stats.record(&manifest.vm_state.path, &committed_layout.snapshot_dir(),
+                      manifest.ram_receipt.as_ref(), publish, memory_start)
+             .map_err(|e| RepositoryError::backend("record snapshot stages", e))?;
+--- a/src/sandbox/firecracker/instance.rs
++++ b/src/sandbox/firecracker/instance.rs
+@@ -38,6 +38,7 @@
+     stderr_path: Option<PathBuf>,
+     process: Option<Child>,
+     idax: Option<bool>,
++    pub(super) restore_zero: Option<String>,
+ }
+ 
+ impl FirecrackerInstance {
+@@ -50,6 +51,7 @@
+             stderr_path: None,
+             process: None,
+             idax: None,
++            restore_zero: None,
+         }
+     }
+ 
+@@ -108,7 +110,11 @@
+         let mut cmd = Command::new(&firecracker_binary);
+         cmd.process_group(0);
+         cmd.env_remove("IDAX_CONTROL_SOCKET").env_remove("IDAX_REQUIRE_KVM_SOURCE");
++        cmd.env_remove("IDAX_RESTORE_ZERO");
+         if let Some(require_source) = self.idax {
++            if let Some(ranges) = self.restore_zero.take() {
++                cmd.env("IDAX_RESTORE_ZERO", ranges);
++            }
+             cmd.env("IDAX_CONTROL_SOCKET", self.work_dir.join("idax.sock"));
+             if require_source { cmd.env("IDAX_REQUIRE_KVM_SOURCE","1"); }
+         }
+--- a/src/sandbox/firecracker/sandbox.rs
++++ b/src/sandbox/firecracker/sandbox.rs
+@@ -1941,6 +1941,14 @@
+             let stdout_path = self.firecracker_stdout_path();
+             let stderr_path = self.firecracker_stderr_path();
+ 
++            if self.idax_runtime.is_some() && config.mem_overlaybd_config.read_only {
++                self.fc_instance.restore_zero = config.common.idax_metadata.as_deref().and_then(|metadata| {
++                    super::ram_publish::restore_zero(
++                        metadata, &vm_state_src, &config.mem_overlaybd_config.image_config_path,
++                        config.mem_virtual_size,
++                    )
++                });
++            }
+             self.fc_instance
+                 .spawn_with_netns(
+                     &firecracker_binary,

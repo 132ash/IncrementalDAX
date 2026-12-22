@@ -333,6 +333,54 @@ fn compact_ten_patterns_keep_bytes_prefix_and_old_roots() -> Result<()> {
 }
 
 #[test]
+fn retired_source_alias_survives_zero_and_slot_reuse() -> Result<()> {
+    runtime().block_on(async {
+        let temp = tempfile::tempdir()?;
+        let dir = temp.path();
+        let size = 16 << 10;
+        let (base, map) = body(&dir.join("base"), size, &[(0, vec![1; size])]).await?;
+        let base = SharedIndex::build(&dir.join("base.json"), size as u64, vec![Some(base)], &map)?;
+        let (mut source, mut changes) =
+            body(&dir.join("old"), size, &[(4096, vec![2; 4096])]).await?;
+        let original = source.path.clone();
+        let alias = dir.join("published.data");
+        fs::hard_link(&original, &alias)?;
+        source.path = alias.clone();
+        let slot = base.root.free_source()?;
+        for m in &mut changes {
+            m.tag = slot as u8;
+        }
+        let parent = base.updated(&dir.join("parent.json"), Some((slot, source)), &changes)?;
+        let held = LSMTReadOnlyFile::open_shared(&parent.path, true)?;
+        let zero = parent.updated(
+            &dir.join("zero.json"),
+            None,
+            &[SegmentMapping::new(8, 8, 0, true, 0)],
+        )?;
+        assert_eq!(zero.root.free_source()?, slot);
+        let (new, mut writes) = body(&dir.join("new"), size, &[(4096, vec![3; 4096])]).await?;
+        for m in &mut writes {
+            m.tag = slot as u8;
+        }
+        let child = zero.updated(&dir.join("child.json"), Some((slot, new)), &writes)?;
+        fs::rename(original, dir.join("retired.data"))?;
+        let mut expected = vec![1; size];
+        expected[4096..8192].fill(2);
+        compare(&parent, &expected).await?;
+        // Dropping an old publication must never clear a reused slot by number.
+        fs::remove_file(alias)?;
+        assert_eq!(held.read_at(0, size).await?.as_ref(), expected);
+        drop(held);
+        drop(parent);
+        expected[4096..8192].fill(0);
+        compare(&zero, &expected).await?;
+        expected[4096..8192].fill(3);
+        compare(&child, &expected).await?;
+        Ok(())
+    })
+}
+
+#[test]
 fn compact_failure_preserves_root_and_removes_every_new_file() -> Result<()> {
     runtime().block_on(async {
         let temp = tempfile::tempdir()?;
@@ -433,3 +481,6 @@ fn compact_native_300_generations_and_bounded_gc() -> Result<()> {
         Ok(())
     })
 }
+
+#[path = "relocation_tests.rs"]
+mod relocation_tests;

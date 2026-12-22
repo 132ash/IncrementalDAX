@@ -1,0 +1,8 @@
+branch,role,add,first,first_bytes,last,census,allocated,pre_bio,first_issue,requeues,issue,completed,initialized,verdict,pyc_control,live,observed,sampled,repeated,dax_readers
+g0r2,first,1276,1277,283,1277,41600,43161,43162,43240,0,43240,43379,43417,ordinary,False,True,False,False,False,
+g0r2,first_full_head,1284,1285,4096,1285,41833,43163,43164,43241,0,43241,43380,43418,ordinary,False,True,True,True,True,g1r2 g2r0 g2r1
+g1r2,first,63098,63099,4,63099,0,0,0,0,0,0,0,0,unknown,False,False,False,False,False,
+g1r2,first_full_head,63489,63490,4096,63490,72554,63514,63515,63527,0,63527,63535,63539,ordinary,True,True,False,True,True,g2r0 g2r1
+trunk1,first,14039,14040,177,14040,0,519266,519267,519801,0,519801,521643,521664,ordinary,False,True,False,False,False,
+trunk1,first_full_head,48366,48367,4096,48635,7620179,519649,519651,519808,0,519808,522019,522040,ordinary,False,True,False,True,True,
+trunk2,first_and_full_head,8495440,8495441,4096,8495441,0,8496557,8496558,8496901,0,8496901,8497017,8497504,ordinary,False,False,False,False,False,

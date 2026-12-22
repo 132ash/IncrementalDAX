@@ -5,6 +5,64 @@ from collections import Counter
 from evaluation.workloads.runner.events import check, identity
 
 
+LONG_LIMIT = 34
+
+
+def long_selection():
+    return dict(prefix=1, rounds=list(range(4, LONG_LIMIT, 3)), minimum=1,
+                keep=2, expand=2, tie="path index")
+
+
+def select_long(scores):
+    """Retain at most two passing parents, in original order, for two forks each."""
+    ranked = sorted((i for i, s in enumerate(scores) if s >= 1), key=lambda i: (-scores[i], i))
+    return [2 if i in ranked[:2] else 0 for i in range(len(scores))]
+
+
+def audit_long(graph):
+    from evaluation.workloads import checks
+
+    rule = long_selection()
+    check(graph["task"] == "ruff" and graph["capacity"] == 4
+          and graph["turn_limit"] == LONG_LIMIT and graph["selection"] == rule, "wrong long PATR rule")
+    parents, start = [None], 0
+    stops = [rule["prefix"], *rule["rounds"], LONG_LIMIT]
+    for level, wave in enumerate(graph["waves"]):
+        paths = wave["paths"]
+        check(level < len(stops) and parents == [p["parent"] for p in paths]
+              and wave["release"] == list(dict.fromkeys(k for k in parents if k)), "long PATR frontier")
+        stop = stops[level]
+        active = []
+        for i, p in enumerate(paths):
+            ops = p["ops"]
+            waits = [o["turn"] for o in ops if o["kind"] == "WAIT"]
+            scored = [o for o in ops if o["kind"] == "SCORE"]
+            check(p["id"] == f"g{level}r{i}" and waits and waits[-1] <= stop
+                  and waits == list(range(start + 1, waits[-1] + 1)), "long PATR turns")
+            terminal = bool(p.get("terminal"))
+            check(bool(p["save"]) != terminal and
+                  [o["kind"] for o in ops if o["kind"] in ("ARTIFACT", "VERIFY")]
+                  == (["ARTIFACT", "VERIFY"] if terminal else []), "long PATR terminal")
+            if "decision" in p:
+                check(level and stop != LONG_LIMIT and waits[-1] == stop
+                      and [o["command"] for o in scored] == checks.stage("ruff")
+                      and (p.get("terminal") == "pruned") == terminal, "long PATR scoring")
+                active.append(p)
+            else:
+                check(not scored and "score" not in p and p.get("terminal") != "pruned"
+                      and (terminal or level == 0), "long PATR missing decision")
+        if level == 0:
+            parents = [paths[0]["id"]] * 4 if paths[0]["save"] else []
+        else:
+            counts = select_long([sum(p["score"]) for p in active])
+            parents = []
+            for p, n in zip(active, counts):
+                check(p["decision"] == ("expand" if n else "prune"), "long PATR ranking")
+                parents.extend([p["id"]] * n)
+        start = stop
+    check(not parents, "unfinished long PATR")
+
+
 def audit_cache(graph):
     initial = graph["input"]["input_digest"]
     entries, held = {}, {}
@@ -62,9 +120,14 @@ def audit_cache(graph):
 
 
 def audit_policy(graph):
+    if graph.get("task") == "xarray":
+        from evaluation.workloads.xarray import audit
+        audit(graph)
     if graph.get("strategy") == "tvcache":
         audit_cache(graph)
-    if graph.get("strategy") == "patr":
+    if graph.get("strategy") == "patr-long":
+        audit_long(graph)
+    if graph.get("strategy") in ("patr", "patr-long"):
         children = Counter(p["parent"] for w in graph["waves"] for p in w["paths"])
         for wave in graph["waves"]:
             for p in wave["paths"]:

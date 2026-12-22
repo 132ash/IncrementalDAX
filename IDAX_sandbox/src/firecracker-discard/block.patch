@@ -1,0 +1,322 @@
+--- a/resources/seccomp/x86_64-unknown-linux-musl.json
++++ b/resources/seccomp/x86_64-unknown-linux-musl.json
+@@ -6,6 +6,13 @@
+             {
+                 "syscall": "stat",
+                 "comment": "Used when creating snapshots in vmm:persist::snapshot_memory_to_file through std::fs::File::metadata"
++            },
++            {
++                "syscall": "ioctl",
++                "comment": "BLKDISCARD on validated IDAX workload disk",
++                "args": [
++                    {"index": 1, "type": "dword", "op": "eq", "val": 4727}
++                ]
+             },
+             {
+                 "syscall": "epoll_ctl"
+--- a/src/vmm/src/devices/idax.rs
++++ b/src/vmm/src/devices/idax.rs
+@@ -787,6 +787,9 @@
+ 
+     fn command(&mut self, r: Value, mut fds: Vec<File>) -> io::Result<Value> {
+         let op = r["op"].as_str().ok_or_else(|| invalid("operation"))?;
++        if op == "block-discard" && fds.is_empty() {
++            return Ok(crate::devices::virtio::block::virtio::discard::counters());
++        }
+         if op == "query" {
+             if r["bindings_only"].as_bool() == Some(true) {
+                 return Ok(json!({"bindings":self.state.bindings}));
+--- a/src/vmm/src/devices/virtio/block/virtio/device.rs
++++ b/src/vmm/src/devices/virtio/block/virtio/device.rs
+@@ -21,6 +21,7 @@
+ use vm_memory::ByteValued;
+ use vmm_sys_util::eventfd::EventFd;
+ 
++use super::discard;
+ use super::io::async_io;
+ use super::request::*;
+ use super::{BLOCK_QUEUE_SIZES, SECTOR_SHIFT, SECTOR_SIZE, VirtioBlockError, io as block_io};
+@@ -322,6 +323,15 @@
+             avail_features |= 1u64 << VIRTIO_BLK_F_FLUSH;
+         }
+ 
++        if discard::supported(
++            &config.drive_id,
++            config.is_read_only,
++            config.direct,
++            config.cache_type,
++            &disk_properties,
++        ) {
++            avail_features |= discard::FEATURE;
++        }
+         if config.is_read_only {
+             avail_features |= 1u64 << VIRTIO_BLK_F_RO;
+         };
+@@ -429,6 +439,8 @@
+ 
+                         request.process(
+                             &mut self.disk,
++                            self.acked_features & self.avail_features & discard::FEATURE != 0
++                                && !self.read_only,
+                             head.index,
+                             &active_state.mem,
+                             &self.metrics,
+@@ -556,6 +568,10 @@
+ 
+     /// Update the backing file and the config space of the block device.
+     pub fn update_disk_image(&mut self, disk_image_path: String) -> Result<(), VirtioBlockError> {
++        // The negotiated capability is bound to this exact open file.
++        if self.avail_features & discard::FEATURE != 0 {
++            return Err(VirtioBlockError::Config);
++        }
+         self.disk.update(disk_image_path, self.read_only, self.direct)?;
+         self.config_space.capacity = self.disk.nsectors.to_le(); // virtio_block_config_space();
+ 
+@@ -642,7 +658,14 @@
+     }
+ 
+     fn read_config(&self, offset: u64, data: &mut [u8]) {
+-        if let Some(config_space_bytes) = self.config_space.as_slice().get(u64_to_usize(offset)..) {
++        let extended;
++        let bytes = if self.avail_features & discard::FEATURE != 0 {
++            extended = discard::config(self.disk.nsectors);
++            extended.as_slice()
++        } else {
++            self.config_space.as_slice()
++        };
++        if let Some(config_space_bytes) = bytes.get(u64_to_usize(offset)..) {
+             let len = config_space_bytes.len().min(data.len());
+             data[..len].copy_from_slice(&config_space_bytes[..len]);
+         } else {
+@@ -652,6 +675,9 @@
+     }
+ 
+     fn write_config(&mut self, offset: u64, data: &[u8]) {
++        if self.avail_features & discard::FEATURE != 0 {
++            return;
++        }
+         let config_space_bytes = self.config_space.as_mut_slice();
+         let start = usize::try_from(offset).ok();
+         let end = start.and_then(|s| s.checked_add(data.len()));
+@@ -688,6 +714,7 @@
+             self.metrics.activate_fails.inc();
+             return Err(ActivateError::EventFd);
+         }
++        discard::observe(&self.id, self.avail_features, self.acked_features);
+         self.device_state = DeviceState::Activated(ActiveState { mem, interrupt });
+         Ok(())
+     }
+--- a/src/vmm/src/devices/virtio/block/virtio/io/async_io.rs
++++ b/src/vmm/src/devices/virtio/block/virtio/io/async_io.rs
+@@ -164,7 +164,10 @@
+         Ok(())
+     }
+ 
+-    #[cfg(test)]
++    pub fn all_completed(&self) -> Result<bool, AsyncIoError> {
++        self.ring.all_completed().map_err(AsyncIoError::IoUring)
++    }
++
+     pub fn file(&self) -> &File {
+         &self.file
+     }
+--- a/src/vmm/src/devices/virtio/block/virtio/mod.rs
++++ b/src/vmm/src/devices/virtio/block/virtio/mod.rs
+@@ -4,6 +4,7 @@
+ //! Implements a virtio block device.
+ 
+ pub mod device;
++pub(crate) mod discard;
+ mod event_handler;
+ mod io;
+ pub mod metrics;
+--- a/src/vmm/src/devices/virtio/block/virtio/persist.rs
++++ b/src/vmm/src/devices/virtio/block/virtio/persist.rs
+@@ -116,6 +116,22 @@
+         let avail_features = state.virtio_state.avail_features;
+         let acked_features = state.virtio_state.acked_features;
+ 
++        // Both feature words already travel with the virtio snapshot. Recheck
++        // the new branch's backing before letting the restored guest run.
++        if (acked_features & !avail_features & discard::FEATURE != 0)
++            || (avail_features & discard::FEATURE != 0
++                && !discard::supported(
++                    &state.id,
++                    is_read_only,
++                    state.direct,
++                    state.cache_type,
++                    &disk_properties,
++                ))
++        {
++            return Err(VirtioBlockError::Config);
++        }
++        discard::observe(&state.id, avail_features, acked_features);
++
+         let config_space = ConfigSpace {
+             capacity: disk_properties.nsectors.to_le(),
+         };
+--- a/src/vmm/src/devices/virtio/block/virtio/request.rs
++++ b/src/vmm/src/devices/virtio/block/virtio/request.rs
+@@ -9,12 +9,12 @@
+ 
+ use vm_memory::GuestMemoryError;
+ 
+-use super::{SECTOR_SHIFT, SECTOR_SIZE, VirtioBlockError, io as block_io};
++use super::{SECTOR_SHIFT, SECTOR_SIZE, VirtioBlockError, discard, io as block_io};
+ use crate::devices::virtio::block::virtio::device::DiskProperties;
+ use crate::devices::virtio::block::virtio::metrics::BlockDeviceMetrics;
+ pub use crate::devices::virtio::generated::virtio_blk::{
+     VIRTIO_BLK_ID_BYTES, VIRTIO_BLK_S_IOERR, VIRTIO_BLK_S_OK, VIRTIO_BLK_S_UNSUPP,
+-    VIRTIO_BLK_T_FLUSH, VIRTIO_BLK_T_GET_ID, VIRTIO_BLK_T_IN, VIRTIO_BLK_T_OUT,
++    VIRTIO_BLK_T_DISCARD, VIRTIO_BLK_T_FLUSH, VIRTIO_BLK_T_GET_ID, VIRTIO_BLK_T_IN, VIRTIO_BLK_T_OUT,
+ };
+ use crate::devices::virtio::queue::DescriptorChain;
+ use crate::logger::{IncMetric, error};
+@@ -23,7 +23,8 @@
+ 
+ #[derive(Debug, derive_more::From)]
+ pub enum IoErr {
+-    GetId(GuestMemoryError),
++    Guest(GuestMemoryError),
++    Discard(std::io::Error),
+     PartialTransfer { completed: u32, expected: u32 },
+     FileEngine(block_io::BlockIoError),
+ }
+@@ -34,6 +35,7 @@
+     Out,
+     Flush,
+     GetDeviceID,
++    Discard,
+     Unsupported(u32),
+ }
+ 
+@@ -44,6 +46,7 @@
+             VIRTIO_BLK_T_OUT => RequestType::Out,
+             VIRTIO_BLK_T_FLUSH => RequestType::Flush,
+             VIRTIO_BLK_T_GET_ID => RequestType::GetDeviceID,
++            VIRTIO_BLK_T_DISCARD => RequestType::Discard,
+             t => RequestType::Unsupported(t),
+         }
+     }
+@@ -167,6 +170,7 @@
+                 }
+                 status
+             }
++            (Ok(_), RequestType::Discard) => Status::Ok { num_bytes_to_mem: 0 },
+             (Ok(_), RequestType::Flush) => {
+                 block_metrics.flush_count.inc();
+                 Status::Ok {
+@@ -278,6 +282,22 @@
+                 .next_descriptor()
+                 .ok_or(VirtioBlockError::DescriptorChainTooShort)?;
+ 
++            if req.r#type == RequestType::Discard {
++                use crate::devices::virtio::queue::{VIRTQ_DESC_F_NEXT, VIRTQ_DESC_F_WRITE};
++                // Exactly one readable range and a terminal writable status.
++                if avail_desc.flags != VIRTQ_DESC_F_NEXT
++                    || avail_desc.len as usize != size_of::<RequestHeader>()
++                    || req.sector != 0
++                    || data_desc.flags != VIRTQ_DESC_F_NEXT
++                    || data_desc.len as usize != size_of::<discard::Range>()
++                    || status_desc.flags != VIRTQ_DESC_F_WRITE
++                    || status_desc.len != 1
++                {
++                    return Err(VirtioBlockError::InvalidDataLength);
++                }
++                mem.read_obj::<u8>(status_desc.addr)
++                    .map_err(VirtioBlockError::GuestMemory)?;
++            }
+             if data_desc.is_write_only() && req.r#type == RequestType::Out {
+                 return Err(VirtioBlockError::UnexpectedWriteOnlyDescriptor);
+             }
+@@ -366,6 +386,7 @@
+     pub(crate) fn process(
+         self,
+         disk: &mut DiskProperties,
++        allow_discard: bool,
+         desc_idx: u16,
+         mem: &GuestMemoryMmap,
+         block_metrics: &BlockDeviceMetrics,
+@@ -382,12 +403,23 @@
+                 disk.file_engine
+                     .write(self.offset(), mem, self.data_addr, self.data_len, pending)
+             }
++            RequestType::Discard => {
++                if !allow_discard {
++                    return ProcessingResult::Executed(pending.write_status_and_finish(
++                        &Status::Unsupported { op: VIRTIO_BLK_T_DISCARD },
++                        mem,
++                        block_metrics,
++                    ));
++                }
++                let res = discard::execute(disk, mem, self.data_addr);
++                return ProcessingResult::Executed(pending.finish(mem, res, block_metrics));
++            }
+             RequestType::Flush => disk.file_engine.flush(pending),
+             RequestType::GetDeviceID => {
+                 let res = mem
+                     .write_slice(&disk.image_id, self.data_addr)
+                     .map(|_| VIRTIO_BLK_ID_BYTES)
+-                    .map_err(IoErr::GetId);
++                    .map_err(IoErr::Guest);
+                 return ProcessingResult::Executed(pending.finish(mem, res, block_metrics));
+             }
+             RequestType::Unsupported(_) => {
+@@ -714,10 +746,8 @@
+                 (
+                     1u32,
+                     std::sync::Arc::new(Strategy::prop_map(any::<u32>(), |id| {
+-                        // Random unsupported requests for our implementation start at
+-                        // VIRTIO_BLK_T_GET_ID + 1 = 9.
+-                        // This can be further refined to include unsupported requests ids < 9.
+-                        RequestType::Unsupported(id.checked_add(9).unwrap_or(9))
++                        // DISCARD has its own fixed-length regression.
++                        RequestType::Unsupported(id.saturating_add(VIRTIO_BLK_T_DISCARD + 1))
+                     })),
+                 ),
+             ))
+@@ -731,6 +761,7 @@
+                 RequestType::Out => VIRTIO_BLK_T_OUT,
+                 RequestType::Flush => VIRTIO_BLK_T_FLUSH,
+                 RequestType::GetDeviceID => VIRTIO_BLK_T_GET_ID,
++                RequestType::Discard => VIRTIO_BLK_T_DISCARD,
+                 RequestType::Unsupported(id) => id,
+             }
+         }
+@@ -740,7 +771,7 @@
+     fn request_type_flags(request_type: RequestType) -> u16 {
+         match request_type {
+             RequestType::In => VIRTQ_DESC_F_NEXT | VIRTQ_DESC_F_WRITE,
+-            RequestType::Out => VIRTQ_DESC_F_NEXT,
++            RequestType::Out | RequestType::Discard => VIRTQ_DESC_F_NEXT,
+             RequestType::Flush => VIRTQ_DESC_F_NEXT,
+             RequestType::GetDeviceID => VIRTQ_DESC_F_NEXT | VIRTQ_DESC_F_WRITE,
+             RequestType::Unsupported(_) => VIRTQ_DESC_F_NEXT,
+--- a/src/vmm/src/io_uring/mod.rs
++++ b/src/vmm/src/io_uring/mod.rs
+@@ -232,6 +232,11 @@
+         self.do_submit(self.num_ops)
+     }
+ 
++    /// A short or interrupted enter must not let a discard bypass a write.
++    pub(crate) fn all_completed(&self) -> Result<bool, IoUringError> {
++        Ok(self.cqueue.ready().map_err(IoUringError::CQueue)? == self.num_ops)
++    }
++
+     /// Return the number of operations currently on the submission queue.
+     pub fn pending_sqes(&self) -> Result<u32, IoUringError> {
+         self.squeue.pending().map_err(IoUringError::SQueue)
+--- a/src/vmm/src/io_uring/queue/completion.rs
++++ b/src/vmm/src/io_uring/queue/completion.rs
+@@ -71,6 +71,11 @@
+         })
+     }
+ 
++    pub(crate) fn ready(&self) -> Result<u32, CQueueError> {
++        let tail = self.cqes.as_volatile_slice().load::<u32>(self.tail_off, Ordering::Acquire)?;
++        Ok(tail.wrapping_sub(self.unmasked_head.0))
++    }
++
+     pub(crate) fn count(&self) -> u32 {
+         self.count
+     }

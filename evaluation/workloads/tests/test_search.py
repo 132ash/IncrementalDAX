@@ -1,12 +1,16 @@
 """Exercise search selection, frozen graph validation and source release."""
+import asyncio
 import copy
 import os
+from types import SimpleNamespace
 import pytest
 from evaluation.workloads.runner.engine import graph_id, observable, validate
 from evaluation.workloads.inputs import workload
 from evaluation.workloads.online import Cache
 from evaluation.workloads.runner.residency import advise
-from evaluation.workloads.search import select
+from evaluation.workloads.portable import portable
+from evaluation.workloads.runner.decisions import select_long
+from evaluation.workloads.search import Route, Search, select
 from evaluation.workloads.runner.events import identity
 
 
@@ -35,6 +39,75 @@ def test_patr():
     assert select([2, 2, 2, 2], 4) == [2, 1, 1, 0]
     assert select([0, 0], 4) == [0, 0]
     assert max(select([3] * 8, 8)) == 2
+
+
+def test_long_patr():
+    assert select_long([1, 0, 1, 1]) == [2, 0, 2, 0]
+    assert select_long([1, 3, 2, 3]) == [0, 2, 0, 2]
+    assert select_long([0, 2]) == [0, 2]
+
+    class Offline(Search):
+        def fresh(self):
+            return Route([])
+
+        async def ask(self, path, route):
+            route.turn += 1
+            path.path["ops"].append(dict(kind="WAIT", turn=route.turn, ns=1))
+            await path.exec("example")
+            if route.turn >= self.limit:
+                route.done = "turn_limit"
+
+    class Path:
+        def __init__(self, name, parent):
+            self.name = name
+            self.path = dict(id=name, parent=parent, ops=[], save=None)
+
+        async def exec(self, command, kind="TOOL"):
+            result = dict(exit_code=0 if scores_pass else 1)
+            self.path["ops"].append(dict(kind=kind, command=command, feedback=result,
+                                         expected=identity(result)))
+            return result
+
+    class Engine:
+        async def wave(self, jobs):
+            paths = []
+            for name, parent, run in jobs:
+                path = Path(name, parent)
+                await run(path)
+                paths.append(path)
+            return paths
+
+        async def close_wave(self, paths, save, release=()):
+            for p in paths:
+                if p.name in save:
+                    p.path["save"] = p.name
+            self.graph["waves"].append(dict(paths=[p.path for p in paths], release=list(release)))
+
+    for scores_pass, depth in ((False, 1), (True, 11)):
+        e = Engine()
+        e.graph = dict(schema=1, task="ruff", strategy="patr-long", capacity=4, waves=[])
+        api = SimpleNamespace(cfg={}, tokens=0, cost=0)
+        asyncio.run(Offline(api, "ruff", "patr-long", 4)(e))
+        e.graph["digest"] = graph_id(e.graph)
+        graph = portable(e.graph)
+        assert validate(graph) == depth
+        assert sum(bool(p["save"]) for w in graph["waves"] for p in w["paths"]) == depth * 2 - 1
+    for change in ("release", "rank", "score", "turn"):
+        bad = copy.deepcopy(graph)
+        wave = bad["waves"][1]
+        first = wave["paths"][0]
+        if change == "release":
+            bad["waves"][2]["release"].reverse()
+        if change == "rank":
+            first["score"][0] = 0
+            first["ops"][-3]["status"] = 1
+        if change == "score":
+            first["ops"][-1]["status"] = 1
+        if change == "turn":
+            first["ops"][0]["turn"] += 1
+        bad["digest"] = graph_id(bad)
+        with pytest.raises(ValueError):
+            validate(bad)
 
 
 def test_cache():

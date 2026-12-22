@@ -9,7 +9,7 @@ from pathlib import Path
 
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.vm.damon import GuestChecks, sample_guest
-from evaluation.workloads.runner.vm.dax_evidence import record_dax, validate_dax
+from evaluation.workloads.runner.vm.dax_evidence import record_dax, record_prior_upper, validate_dax
 from evaluation.workloads.runner.vm.ram import audit_ram, committed_layers, ram_backing
 from evaluation.workloads.runner.vm.root_io import after_seal
 
@@ -43,6 +43,10 @@ def observable(result):
     }
     for stream in ("stdout", "stderr"):
         view[stream] = DURATION.sub(r"\1<duration>\2", view[stream])
+        view[stream] = re.sub(
+            r"(?m)^(self = <xarray\.tests\.test_dataset\.TestDataset object at )0x[0-9a-f]+>$",
+            r"\1<address>>", view[stream],
+        )
         # pytest includes the ASLR address of NumPy's comparison closure.
         view[stream] = re.sub(
             r"(?m)^(args = \(<function assert_allclose\.<locals>\.compare at )"
@@ -209,6 +213,9 @@ class PathRun:
                     + b"\n"
                 )
             if self.e.replay:
+                if self.e.graph.get("task") == "xarray" and "alternate" in op:
+                    if result["exit_code"] == op["alternate"]["status"]:
+                        op = dict(op, **op["alternate"])
                 check(
                     op["expected"] == row["feedback_id"]
                     and op.get("status", result["exit_code"]) == result["exit_code"],
@@ -240,6 +247,7 @@ class PathRun:
         self.path["save"] = self.name
         if hasattr(self.e.probe, "before_save"):
             self.e.probe.before_save(self)
+        record_prior_upper(self.b, self.sid, row)
         row["create_start_ns"] = time.monotonic_ns()
         snap = await self.b.snapshot(self.sid)
         row.update(snapshot_id=snap, create_ns=time.monotonic_ns() - row["create_start_ns"])
@@ -263,6 +271,9 @@ class PathRun:
             row["exit_guest_capabilities"] = await sample_guest(
                 self.b, self.sid, 8192, self.e.checks.root(row)
             )
+        if self.e.version_usage:
+            from .version_usage import end_io
+            row["version_io"] = end_io(self)
         tick = self.e.now()
         await self.b.delete(self.sid)
         row["exit_ns"] = self.e.now() - tick
@@ -273,11 +284,17 @@ class Engine:
     terminal_branch = None
 
     def __init__(
-        self, backend, out, graph, *, run=None, wait="zero", reclaim=False, probe=None, switches=None
+        self, backend, out, graph, *, run=None, wait="zero", reclaim=False, probe=None, switches=None,
+        source_trace=None
     ):
         self.backend, self.out, self.graph = backend, Path(out), graph
         self.collect, self.wait, self.replay = run, wait, run is None
         self.reclaim, self.probe = reclaim, probe
+        self.source_trace = source_trace
+        self.version_usage = None
+        if not source_trace and "version_mode" in getattr(backend.session, "target", {}):
+            from .version_usage import VersionUsage
+            self.version_usage = VersionUsage()
         self.switches = switches or {}
         self.run_id = uuid.uuid4().hex
         self.handles, self.saves, self.rows = {}, {}, []
@@ -288,6 +305,7 @@ class Engine:
             8192,
             backend.session.profile["build_flavor"] == "upstream",
             check_exits=True,
+            expedited=getattr(backend.session, "target", {}).get("guest_expedited", False),
         )
 
     def bundle(self, label):
@@ -332,6 +350,8 @@ class Engine:
             for p in paths:
                 if p.name in saves:
                     group.create_task(p.save())
+        if hasattr(self.source_trace, "readers"):
+            self.source_trace.readers(self, paths, saves)
         async with asyncio.TaskGroup() as group:
             for p in paths:
                 group.create_task(p.retire())
@@ -356,6 +376,9 @@ class Engine:
                 )
         if hasattr(self.probe, "after_exit"):
             self.probe.after_exit([p.name for p in paths])
+        observer = self.source_trace or self.version_usage
+        if observer:
+            observer.before(self, saves)
         for label in release:
             start = self.now()
             snapshot = self.handles[label]
@@ -371,11 +394,17 @@ class Engine:
                 )
             )
             self.current["release"].append(label)
+        if observer:
+            observer.after(self)
         if not self.replay:
             self.graph["waves"].append(self.current)
 
     async def playback(self):
         validate(self.graph)
+        graph = self.graph
+        if graph.get("task") == "xarray":
+            from evaluation.workloads.xarray import expand
+            graph = expand(graph)
 
         def stream(ops):
             async def play(path):
@@ -384,7 +413,7 @@ class Engine:
 
             return play
 
-        for wave in self.graph["waves"]:
+        for wave in graph["waves"]:
             if self.wait == "recorded":
                 await asyncio.gather(
                     *(
@@ -403,6 +432,8 @@ class Engine:
                 jobs.append((p["id"], p["parent"], stream(ops)))
             paths = await self.wave(jobs)
             # Pruning is decided only once the whole frontier has been scored.
+            if hasattr(self.probe, "frontier"):
+                self.probe.frontier(self, wave)
             for path, p in zip(paths, wave["paths"]):
                 if p.get("decision") == "prune":
                     await stream(p["ops"][-2:])(path)
@@ -443,6 +474,8 @@ class Engine:
                 wait=self.wait,
                 reclaim=self.reclaim,
                 switches=self.switches,
+                **({"source_trace": True} if self.source_trace else {}),
+                **({"version_usage": self.version_usage.waves} if self.version_usage else {}),
                 pressure=counters.counter_deltas(),
                 cg_events=counters.events_delta(),
             )
@@ -457,4 +490,7 @@ class Engine:
                     await self.backend.delete_snapshot(snap)
 
     def failure_diagnostics(self):
+        if 'host_source' in getattr(self.backend.session, 'target', {}):
+            # Preserve both sides of any generation collision for offline auditing.
+            (self.out / 'failed-events.json').write_bytes(canonical(self.rows))
         return self.rows[-3:]

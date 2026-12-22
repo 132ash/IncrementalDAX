@@ -13,6 +13,12 @@ use zerocopy::{
     little_endian::{U32, U64},
     IntoBytes,
 };
+#[path = "relocation.rs"]
+mod relocation;
+pub use relocation::CompactOptions;
+
+// (old slot, physical page) -> (new slot, physical sector), None for ZERO.
+type Pages = BTreeMap<(u8, u64), Option<(u8, u64)>>;
 
 #[derive(Clone, Debug)]
 pub struct CompactPolicy {
@@ -150,6 +156,8 @@ pub struct CompactPlan {
 #[derive(Debug, Serialize)]
 pub struct CompactStats {
     pub plan: CompactPlan,
+    pub pre_sources: Vec<relocation::Before>,
+    pub reuse: relocation::ReuseStats,
     pub read_bytes: u64,
     pub copied_bytes: u64,
     pub live_bytes: u64,
@@ -169,10 +177,17 @@ pub struct Compacted {
     pub stats: CompactStats,
     pub files: Vec<PathBuf>,
     committed: bool,
+    publication: Option<relocation::Publication>,
 }
 impl Compacted {
     pub fn persist(&mut self) {
         self.committed = true;
+    }
+    // Called only after the image configuration's durable rename.
+    pub fn publish_relocation(&mut self) {
+        if let Some(publication) = self.publication.take() {
+            publication.commit(&mut self.stats.reuse);
+        }
     }
 }
 impl Drop for Compacted {
@@ -209,10 +224,53 @@ fn append_run(runs: &mut Vec<SegmentMapping>, mapping: SegmentMapping) {
 }
 
 impl SharedIndex {
+    pub async fn compact_capture(
+        &self,
+        path: &Path,
+        previous: Option<&Root>,
+        policy: &CompactPolicy,
+        options: &CompactOptions,
+        boundary: impl FnMut(&str) -> Result<()>,
+    ) -> Result<(Option<Compacted>, serde_json::Value)> {
+        let mut decision = serde_json::json!({
+            "defer":options.defer,"reuse":options.reuse_dir.is_some(),
+            "trace":options.trace,"deferred":[],"deferred_live_bytes":0
+        });
+        let Some(plan) = policy.select(&self.root)? else {
+            return Ok((None, decision));
+        };
+        if previous.is_some_and(|prev| options.can_defer(policy, &plan, &self.root, prev)) {
+            let live: u64 = plan
+                .selected
+                .iter()
+                .map(|&id| self.root.source_sectors[id] * 512)
+                .sum();
+            decision["deferred"] = serde_json::json!(plan.selected);
+            decision["deferred_live_bytes"] = live.into();
+            return Ok((None, decision));
+        }
+        let compacted = self
+            .compact_impl(path, plan, Some(policy), options, boundary)
+            .await?;
+        Ok((Some(compacted), decision))
+    }
+
     pub async fn compact_suffix(
         &self,
         path: &Path,
         plan: CompactPlan,
+        boundary: impl FnMut(&str) -> Result<()>,
+    ) -> Result<Compacted> {
+        self.compact_impl(path, plan, None, &CompactOptions::default(), boundary)
+            .await
+    }
+
+    async fn compact_impl(
+        &self,
+        path: &Path,
+        plan: CompactPlan,
+        policy: Option<&CompactPolicy>,
+        options: &CompactOptions,
         mut boundary: impl FnMut(&str) -> Result<()>,
     ) -> Result<Compacted> {
         let started = Instant::now();
@@ -247,6 +305,7 @@ impl SharedIndex {
             path.with_extension("nodes"),
             path.to_owned(),
         ]);
+        let pre_sources = relocation::sources(&self.root)?;
         // Query in bounded sector intervals: the image may exceed 2 TiB.
         let mut runs = Vec::new();
         let mut first = 0;
@@ -263,20 +322,68 @@ impl SharedIndex {
         }
         // Every distinct physical page is copied once, including sector-edge
         // fragments. Only the selected sectors are redirected in the radix tree.
-        let mut pages = BTreeMap::<(u8, u64), Option<u64>>::new();
+        let mut pages = Pages::new();
+        let mut partial = BTreeSet::new();
         for mapping in &runs {
+            if mapping.moffset % 8 != 0 {
+                partial.insert((mapping.tag, mapping.moffset / 8));
+            }
+            if mapping.mend() % 8 != 0 {
+                partial.insert((mapping.tag, mapping.mend() / 8));
+            }
             for page in mapping.moffset / 8..mapping.mend().div_ceil(8) {
                 pages.insert((mapping.tag, page), None);
             }
         }
+        let mut reuse = relocation::ReuseStats::new(options.reuse_dir.is_some());
+        let mut shared = None;
+        let mut writer = None;
+        if let (Some(directory), Some(policy)) = (&options.reuse_dir, policy) {
+            if plan.selected.len() == 1 && relocation::eligible(policy, &plan, &self.root) {
+                let id = *plan.selected.first().unwrap();
+                let source = self.root.sources[id].as_ref().unwrap();
+                let link = parent.join(format!("compact-reused-{}.data", Uuid::new_v4()));
+                match relocation::Writer::acquire(directory, source, &mut reuse).await {
+                    Err(_) => reuse.state = "unavailable",
+                    Ok(guard) => {
+                        match guard.lookup(id as u8, &pages, &partial, &link, policy.min_liveness) {
+                            Ok(Some((body, hits))) => {
+                                pending.0.push(link);
+                                let slot = self.root.free_source()? as u8;
+                                reuse.reused_bytes = hits.len() as u64 * PAGE as u64;
+                                reuse.state = "hit";
+                                for (old, new) in hits {
+                                    pages.insert((id as u8, old), Some((slot, new * 8)));
+                                }
+                                shared = Some((slot, body));
+                            }
+                            result => {
+                                if result.is_err() {
+                                    reuse.state = "stale";
+                                }
+                                writer = Some(guard);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let mut copied = 0u64;
-        let read_bytes = pages.len() as u64 * PAGE as u64;
+        let read_bytes = pages.len() as u64 * PAGE as u64 - reuse.reused_bytes;
         let mut changes = Vec::new();
-        let new_slot = if pages.is_empty() {
+        let new_slot = if read_bytes == 0 {
             None
+        } else if let Some((slot, _)) = &shared {
+            Some(
+                ((*slot as usize + 1)..256)
+                    .find(|&id| self.root.sources.get(id).is_none_or(Option::is_none))
+                    .context("no free compact difference slot")?,
+            )
         } else {
             Some(self.root.free_source()?)
         };
+        let mut output_file = None;
+        let mut header = HeaderTrailer::new();
         if let Some(new_slot) = new_slot {
             ensure!(
                 !self.root.protected_prefix || new_slot != 0,
@@ -291,7 +398,6 @@ impl SharedIndex {
                 .create(false)
                 .direct_io(true)
                 .open(&body)?;
-            let mut header = HeaderTrailer::new();
             header.size = U32::new(std::mem::size_of::<HeaderTrailer>() as u32);
             header.virtual_size = U64::new(self.root.image_bytes);
             header.set_header();
@@ -303,7 +409,10 @@ impl SharedIndex {
                 output.write_at(0, &bytes).await? == PAGE,
                 "short compact header write"
             );
-            let keys: Vec<_> = pages.keys().copied().collect();
+            let keys: Vec<_> = pages
+                .iter()
+                .filter_map(|(&key, target)| target.is_none().then_some(key))
+                .collect();
             let mut n = 0;
             while n < keys.len() {
                 let (tag, first) = keys[n];
@@ -330,7 +439,10 @@ impl SharedIndex {
                     if page.iter().any(|b| *b != 0) {
                         pages.insert(
                             keys[n + index],
-                            Some((PAGE as u64 + copied + packed.len() as u64) / 512),
+                            Some((
+                                new_slot as u8,
+                                (PAGE as u64 + copied + packed.len() as u64) / 512,
+                            )),
                         );
                         packed.extend_from_slice(page);
                     }
@@ -344,26 +456,62 @@ impl SharedIndex {
                 }
                 n = end;
             }
-            for mapping in &runs {
-                let mut sector = mapping.moffset;
-                while sector < mapping.mend() {
-                    let count = (mapping.mend() - sector).min(8 - sector % 8) as u32;
-                    let target = pages[&(mapping.tag, sector / 8)];
-                    append_run(
-                        &mut changes,
-                        SegmentMapping::new(
-                            mapping.offset() + sector - mapping.moffset,
-                            count,
-                            target.map(|p| p + sector % 8).unwrap_or(0),
-                            target.is_none(),
-                            new_slot as u8,
-                        ),
-                    );
-                    sector += count as u64;
+            output_file = Some(output);
+        }
+        let mut trace = if options.trace {
+            let name = parent.join(format!("migration-{}.csv", self.root.generation));
+            let file = OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&name)?;
+            pending.0.push(name);
+            let mut csv = std::io::BufWriter::new(file);
+            writeln!(
+                csv,
+                "logical_sector,old_slot,old_sector,new_slot,new_sector,sectors,reused"
+            )?;
+            Some(csv)
+        } else {
+            None
+        };
+        for mapping in &runs {
+            let mut sector = mapping.moffset;
+            while sector < mapping.mend() {
+                let count = (mapping.mend() - sector).min(8 - sector % 8) as u32;
+                let target = pages[&(mapping.tag, sector / 8)];
+                let logical = mapping.offset() + sector - mapping.moffset;
+                let output = target.map(|(_, p)| p + sector % 8).unwrap_or(0);
+                let tag = target.map(|(slot, _)| slot).unwrap_or(0);
+                if let Some(csv) = &mut trace {
+                    let new_id = target.map(|_| tag as i32).unwrap_or(-1);
+                    let hit = shared
+                        .as_ref()
+                        .is_some_and(|(slot, _)| *slot as i32 == new_id);
+                    writeln!(
+                        csv,
+                        "{logical},{},{sector},{new_id},{output},{count},{}",
+                        mapping.tag,
+                        u8::from(hit)
+                    )?;
                 }
+                append_run(
+                    &mut changes,
+                    SegmentMapping::new(logical, count, output, target.is_none(), tag),
+                );
+                sector += count as u64;
             }
+        }
+        if let Some(mut csv) = trace {
+            csv.flush()?;
+        }
+        if let (Some(output), Some(new_slot)) = (output_file, new_slot) {
             let mut disk = Vec::new();
             for mapping in &changes {
+                // A reused body already has a sealed index. Its sectors are
+                // redirected only in the new root, never in the private layer.
+                if !mapping.zeroed && mapping.tag as usize != new_slot {
+                    continue;
+                }
                 let mut offset = mapping.offset();
                 while offset < mapping.end() {
                     let len = (mapping.end() - offset).min(Segment::MAX_LENGTH as u64) as u32;
@@ -395,7 +543,7 @@ impl SharedIndex {
             header.set_sealed();
             header.index_offset = U64::new(index_offset);
             header.index_size = U64::new(count as u64);
-            bytes.fill(0);
+            let mut bytes = vec![0u8; PAGE];
             bytes[..header.as_bytes().len()].copy_from_slice(header.as_bytes());
             ensure!(
                 output
@@ -407,12 +555,28 @@ impl SharedIndex {
             std::fs::set_permissions(&body, std::fs::Permissions::from_mode(0o444))?;
         }
         let mut edit = Edit::new(self)?;
+        if let Some((slot, source)) = shared {
+            let id = slot as usize;
+            edit.root
+                .sources
+                .resize(edit.root.sources.len().max(id + 1), None);
+            edit.root.source_sectors.resize(edit.root.sources.len(), 0);
+            edit.root.sources[id] = Some(source);
+        }
+        let mut publication = None;
         if let Some(id) = new_slot {
             edit.root
                 .sources
                 .resize(edit.root.sources.len().max(id + 1), None);
             edit.root.source_sectors.resize(edit.root.sources.len(), 0);
-            edit.root.sources[id] = Some(Source::body(&body)?);
+            let source = Source::body(&body)?;
+            if let Some(writer) = writer.filter(|_| copied > 0) {
+                match writer.stage(&source, &pages, &partial) {
+                    Ok(record) => publication = Some(record),
+                    Err(_) => reuse.state = "store-failed",
+                }
+            }
+            edit.root.sources[id] = Some(source);
         }
         for mapping in &changes {
             let mut old = Vec::new();
@@ -469,6 +633,8 @@ impl SharedIndex {
         File::open(parent)?.sync_all()?;
         let index = SharedIndex::open(path)?;
         let stats = CompactStats {
+            pre_sources,
+            reuse,
             read_bytes,
             copied_bytes: copied,
             live_bytes: runs.iter().map(|m| m.length() as u64 * 512).sum(),
@@ -495,6 +661,7 @@ impl SharedIndex {
             stats,
             files: std::mem::take(&mut pending.0),
             committed: false,
+            publication,
         })
     }
 }

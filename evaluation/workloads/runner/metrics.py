@@ -227,6 +227,9 @@ def forks(receipt):
 
 def verify_events(graph, receipt, *, page_trace=False):
     """Compare per-path receipts without imposing a total order on concurrent branches."""
+    if graph.get("task") == "xarray":
+        from evaluation.workloads.xarray import matched
+        graph = matched(graph, receipt["events"])
     ops = defaultdict(list)
     for e in receipt["events"]:
         if e["kind"] in ("WAIT", "TOOL", "SCORE", "VERIFY", "ARTIFACT"):

@@ -1,0 +1,210 @@
+--- a/arch/x86/kernel/setup.c
++++ b/arch/x86/kernel/setup.c
+@@ -17,6 +17,7 @@
+ #include <linux/initrd.h>
+ #include <linux/iscsi_ibft.h>
+ #include <linux/memblock.h>
++#include <linux/idax_late.h>
+ #include <linux/panic_notifier.h>
+ #include <linux/pci.h>
+ #include <linux/random.h>
+@@ -1079,6 +1080,7 @@
+ 	cleanup_highmap();
+ 
+ 	e820__memblock_setup();
++	idax_late_reserve();
+ 
+ 	/*
+ 	 * Needs to run after memblock setup because it needs the physical
+--- a/fs/super.c
++++ b/fs/super.c
+@@ -25,6 +25,7 @@
+ #include <linux/slab.h>
+ #include <linux/blkdev.h>
+ #include <linux/idax_native_cache.h>
++#include <linux/idax_late.h>
+ #include <linux/mount.h>
+ #include <linux/security.h>
+ #include <linux/writeback.h>		/* for the emergency remount stuff */
+@@ -2126,6 +2127,8 @@
+ 	}
+ 	if (!ret)
+ 		ret = sync_filesystem(sb);
++	if (!ret)
++		ret = idax_late_freeze(sb);
+ 	if (ret) {
+ 		if (memory) {
+ 			sb->s_op->memory_freeze(sb, false);
+--- a/fs/ext4/ext4.h
++++ b/fs/ext4/ext4.h
+@@ -1987,6 +1987,7 @@
+ 	EXT4_STATE_VERITY_IN_PROGRESS,	/* building fs-verity Merkle tree */
+ 	EXT4_STATE_FC_COMMITTING,	/* Fast commit ongoing */
+ 	EXT4_STATE_FC_FLUSHING_DATA,	/* Fast commit flushing data */
++	EXT4_STATE_LATE_FRESH,
+ 	EXT4_STATE_ORPHAN_FILE,		/* Inode orphaned in orphan file */
+ };
+ 
+--- a/fs/ext4/ialloc.c
++++ b/fs/ext4/ialloc.c
+@@ -15,6 +15,7 @@
+ 
+ #include <linux/time.h>
+ #include <linux/fs.h>
++#include <linux/idax_late.h>
+ #include <linux/stat.h>
+ #include <linux/string.h>
+ #include <linux/quotaops.h>
+@@ -1345,6 +1346,8 @@
+ 	}
+ 
+ 	ext4_debug("allocating inode %lu\n", inode->i_ino);
++	if (READ_ONCE(idax_late_mode) && S_ISREG(mode))
++		ext4_set_inode_state(inode, EXT4_STATE_LATE_FRESH);
+ 	trace_ext4_allocate_inode(inode, dir, mode);
+ 	brelse(inode_bitmap_bh);
+ 	return ret;
+--- a/fs/ext4/extents.c
++++ b/fs/ext4/extents.c
+@@ -19,6 +19,7 @@
+ 
+ #include <linux/fs.h>
+ #include <linux/idax_native_cache.h>
++#include <linux/idax_late.h>
+ #include <linux/time.h>
+ #include <linux/jbd2.h>
+ #include <linux/highuid.h>
+@@ -4478,6 +4479,8 @@
+ 	map->m_pblk = pblk;
+ 	map->m_len = ar.len;
+ 	allocated = map->m_len;
++	if (allocated_clusters)
++		idax_late_allocated(inode, map, flags);
+ 	ext4_ext_show_leaf(inode, path);
+ out:
+ 	/*
+--- a/fs/ext4/inode.c
++++ b/fs/ext4/inode.c
+@@ -50,6 +50,8 @@
+ #include "truncate.h"
+ 
+ #include <trace/events/ext4.h>
++
++#include "late.inc"
+ 
+ static void ext4_journalled_zero_new_buffers(handle_t *handle,
+ 					    struct inode *inode,
+@@ -3135,6 +3137,9 @@
+ 					len, foliop, fsdata);
+ 	}
+ 	*fsdata = (void *)0;
++	bool fresh = ext4_test_inode_state(inode, EXT4_STATE_LATE_FRESH);
++	if (fresh)
++		ext4_clear_inode_state(inode, EXT4_STATE_LATE_FRESH);
+ 	trace_ext4_da_write_begin(inode, pos, len);
+ 
+ 	if (ext4_test_inode_state(inode, EXT4_STATE_MAY_INLINE_DATA)) {
+@@ -3147,7 +3152,10 @@
+ 	}
+ 
+ retry:
+-	folio = write_begin_get_folio(iocb, mapping, index, len);
++	folio = late_begin(iocb, inode, pos, len, fresh);
++	fresh = false;
++	if (!folio)
++		folio = write_begin_get_folio(iocb, mapping, index, len);
+ 	if (IS_ERR(folio))
+ 		return PTR_ERR(folio);
+ 
+@@ -3156,6 +3164,7 @@
+ 
+ 	ret = ext4_block_write_begin(NULL, folio, pos, len,
+ 				     ext4_da_get_block_prep);
++	late_prepared(inode, folio, ret);
+ 	if (ret < 0) {
+ 		folio_unlock(folio);
+ 		folio_put(folio);
+@@ -3220,6 +3229,7 @@
+ 	 * flag, which all that's needed to trigger page writeback.
+ 	 */
+ 	copied = block_write_end(pos, len, copied, folio);
++	late_written(inode, folio, pos, copied);
+ 	new_i_size = pos + copied;
+ 
+ 	/*
+@@ -3415,6 +3425,8 @@
+ 				size_t length)
+ {
+ 	trace_ext4_invalidate_folio(folio, offset, length);
++	if (folio == READ_ONCE(late.held))
++		late_drop(folio->mapping->host, folio, !offset && length == PAGE_SIZE);
+ 
+ 	/* No journalling happens on data buffers when this function is used */
+ 	WARN_ON(folio_buffers(folio) && buffer_jbd(folio_buffers(folio)));
+--- a/fs/ext4/page-io.c
++++ b/fs/ext4/page-io.c
+@@ -21,6 +21,7 @@
+ #include <linux/uio.h>
+ #include <linux/bio.h>
+ #include <linux/idax_native_cache.h>
++#include <linux/idax_late.h>
+ #include <linux/workqueue.h>
+ #include <linux/kernel.h>
+ #include <linux/slab.h>
+@@ -209,6 +210,7 @@
+ 			 "(inode %lu, error %d)", inode->i_ino, ret);
+ 	}
+ 
++	idax_late_converted(io_end, ret);
+ 	ext4_clear_io_unwritten_flag(io_end);
+ 	ext4_release_io_end(io_end);
+ 	return ret;
+@@ -363,6 +365,7 @@
+ 		bio_put(bio);
+ 		return;
+ 	}
++	idax_late_completed(bio);
+ 	bio->bi_end_io = NULL;
+ 
+ 	if (bio->bi_status) {
+@@ -442,7 +445,8 @@
+ 			     struct folio *io_folio,
+ 			     struct buffer_head *bh)
+ {
+-	if (io->io_bio && (bh->b_blocknr != io->io_next_block ||
++	bool isolated = idax_late_held(folio);
++	if (io->io_bio && (isolated || bh->b_blocknr != io->io_next_block ||
+ 			   !fscrypt_mergeable_bio_bh(io->io_bio, bh))) {
+ submit_and_retry:
+ 		ext4_io_submit(io);
+@@ -461,6 +465,20 @@
+ 		idax_handoff_submit(folio, bh->b_blocknr);
+ 	wbc_account_cgroup_owner(io->io_wbc, folio, bh->b_size);
+ 	io->io_next_block++;
++	if (isolated) {
++		int result = idax_late_submit(io, folio, bh);
++		struct bio *one = io->io_bio;
++
++		if (!result) {
++			ext4_io_submit(io);
++		} else {
++			io->io_bio = NULL;
++			if (result < 0)
++				bio_io_error(one);
++			else
++				bio_endio(one);
++		}
++	}
+ }
+ 
+ int ext4_bio_write_folio(struct ext4_io_submit *io, struct folio *folio,
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -1698,6 +1698,7 @@
+ }
+ 
+ #include "native_catalog.inc"
++#include "late_control.inc"
+ #include "native_discard.inc"
+ #include "native_block.inc"
+ 

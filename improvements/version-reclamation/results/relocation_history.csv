@@ -1,0 +1,11 @@
+app,mode,diagnostic,origin_wave,cohort,origin_left,origin_right,initial_left,initial_right,kept_left,kept_right,left,right,readers,eligible,one_retained,full_file_pages,tail_pages,same_pfn,different_pfn,file_same_pfn,file_different_pfn,left_only,right_only,neither
+ruff-patr-long,discard,1,2,overlap,g2r0,g2r0,50460,50460,49332,49337,g3r0,g3r1,g3r0 g3r1,49330,0,47329,1225,16815,0,16484,0,1,0,32514
+ruff-patr-long,discard,1,2,single,g2r0,g2r0,1529,1529,300,676,g3r0,g3r1,g3r0 g3r1,300,0,288,12,300,0,288,0,0,0,0
+ruff-patr-long,discard,1,2,overlap,g2r0,g2r0,50460,50460,49285,49285,g4r3,g4r3,g5r0 g5r1,49285,0,47329,1225,17575,0,17051,0,0,224,31486
+ruff-patr-long,discard,1,2,single,g2r0,g2r0,1529,1529,676,676,g4r3,g4r3,g5r0 g5r1,676,0,650,25,675,0,650,0,0,0,1
+ruff-patr-long,discard,1,3,overlap,g3r1,g3r1,60,60,58,58,g4r3,g4r3,g5r0 g5r1,58,0,0,0,0,0,0,0,0,0,58
+ruff-patr-long,reuse,1,2,overlap,g2r0,g2r0,50453,50453,49322,49328,g3r0,g3r1,g3r0 g3r1,49321,0,47329,1225,17056,0,16744,0,15,0,32250
+ruff-patr-long,reuse,1,2,single,g2r0,g2r0,1527,1527,300,675,g3r0,g3r1,g3r0 g3r1,300,0,288,12,300,0,288,0,0,0,0
+ruff-patr-long,reuse,1,2,overlap,g2r0,g2r0,50453,50453,49276,49276,g4r3,g4r3,g5r0 g5r1,49276,0,47329,1225,18214,0,17708,0,1,0,31061
+ruff-patr-long,reuse,1,2,single,g2r0,g2r0,1527,1527,675,675,g4r3,g4r3,g5r0 g5r1,675,0,650,25,674,0,650,0,0,0,1
+ruff-patr-long,reuse,1,3,overlap,g3r1,g3r1,64,64,59,59,g4r3,g4r3,g5r0 g5r1,59,0,0,0,0,0,0,0,0,0,59

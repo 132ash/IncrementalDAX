@@ -1,0 +1,149 @@
+--- a/src/vmm/src/devices/prefault.rs
++++ b/src/vmm/src/devices/prefault.rs
+@@ -16,6 +16,7 @@
+     Full,
+     FastLookup,
+     FastStream,
++    Ahead,
+ }
+ 
+ impl PrefaultMode {
+@@ -31,6 +32,7 @@
+             (false, Some("stream")) => Ok(Self::Stream),
+             (false, Some("full")) => Ok(Self::Full),
+             (false, Some("fastlookup")) => Ok(Self::FastLookup),
++            (false, Some("ahead")) => Ok(Self::Ahead),
+             (false, Some("faststream")) => Ok(Self::FastStream),
+             _ => Err(invalid(
+                 "expected explicit standard prefault mode and host source off",
+@@ -44,7 +46,7 @@
+             Self::Read => " native_cache.standard_prefault=1",
+             Self::Mmap => " native_cache.standard_prefault=2",
+             Self::Both | Self::Restore => " native_cache.standard_prefault=3",
+-            Self::Lookup | Self::FastLookup => {
++            Self::Lookup | Self::FastLookup | Self::Ahead => {
+                 " native_cache.standard_prefault=3 native_cache.standard_read_opt=1"
+             }
+             Self::Stream | Self::FastStream => {
+@@ -55,7 +57,16 @@
+     }
+ 
+     fn fast_order(self) -> bool {
+-        matches!(self, Self::Restore | Self::Full | Self::FastLookup | Self::FastStream)
++        matches!(self, Self::Restore | Self::Full | Self::FastLookup | Self::FastStream | Self::Ahead)
++    }
++
++    // Only the prefix already accepted for synchronous KVM prefault.
++    // No expansion to file or slot boundaries, no action on legacy hints.
++    fn file_prefix(self, op: u64, submitted: u64) -> u64 {
++        match (self, op) {
++            (Self::Ahead, 5 | 6) if (4 * PAGE..=512 * PAGE).contains(&submitted) => submitted,
++            _ => 0,
++        }
+     }
+ 
+     fn accepts(self, op: u64) -> bool {
+@@ -66,7 +77,7 @@
+                 Self::Read => op == 5,
+                 Self::Mmap => op == 6,
+                 Self::Both | Self::Restore | Self::Lookup | Self::Stream
+-                | Self::Full | Self::FastLookup | Self::FastStream => true,
++                | Self::Full | Self::FastLookup | Self::FastStream | Self::Ahead => true,
+             },
+             _ => false,
+         }
+@@ -75,6 +86,10 @@
+ 
+ #[derive(Debug, Default, Serialize)]
+ struct AdviceTotals {
++    file_calls: u64,
++    file_failed: u64,
++    file_bytes: u64,
++    file_ns: u64,
+     requests: u64,
+     requested: u64,
+     skipped: u64,
+@@ -99,6 +114,9 @@
+ 
+ #[derive(Debug, Serialize)]
+ struct AdviceEvent {
++    file_bytes: u64,
++    file_ns: u64,
++    file_failed: bool,
+     op: u64,
+     index: u64,
+     generation: u64,
+@@ -186,6 +204,17 @@
+         let offset = r[2] + skip;
+         let limit = if legacy { 16 } else { 512 };
+         let submitted = (r[3] - skip).min(limit * PAGE);
++        let file_bytes = self.mode.file_prefix(r[5], submitted);
++        let (file_failed, file_ns) = if file_bytes != 0 {
++            let address = (self.base + offset as usize) as *mut libc::c_void;
++            let start = Instant::now();
++            // SAFETY: binding and direct_advice verified the mapped immutable
++            // interval and generation. The device lock excludes remapping.
++            let rc = unsafe { libc::madvise(address, file_bytes as usize, libc::MADV_WILLNEED) };
++            (rc != 0, start.elapsed().as_nanos() as u64)
++        } else {
++            (false, 0)
++        };
+         let before = self.host_stats.get();
+         let start = Instant::now();
+         let failed = self.prefault_limited(offset, submitted, 8).is_err();
+@@ -209,6 +238,10 @@
+             6 => &mut self.advice.stats.mmap,
+             _ => &mut self.advice.stats.hints,
+         };
++        s.file_calls += u64::from(file_bytes != 0);
++        s.file_failed += u64::from(file_failed);
++        s.file_bytes += file_bytes;
++        s.file_ns += file_ns;
+         s.requests += 1;
+         s.requested += r[3];
+         s.skipped += skip;
+@@ -225,6 +258,9 @@
+         if let Some(trace) = &mut self.advice.trace {
+             if trace.events.len() < 4096 {
+                 trace.events.push(AdviceEvent {
++                    file_bytes,
++                    file_ns,
++                    file_failed,
+                     op: r[5],
+                     index: r[0],
+                     generation: r[1],
+@@ -241,7 +277,7 @@
+                 trace.lost += 1;
+             }
+         }
+-        // Only the optional KVM operation can fail softly. Binding errors
++        // Only optional advice can fail softly. Binding errors
+         // were already returned to the guest. No residency is promised.
+         Ok(())
+     }
+@@ -410,3 +446,25 @@
+         );
+     }
+ }
++
++#[cfg(test)]
++mod standard_ahead {
++    use super::*;
++
++    #[test]
++    fn file_io_cannot_expand_or_change_legacy_or_short_calls() {
++        let mode = PrefaultMode::parse(false, Some("ahead")).unwrap();
++        assert!(PrefaultMode::parse(true, Some("ahead")).is_err());
++        assert_eq!(mode.boot_arg(), PrefaultMode::FastLookup.boot_arg());
++        assert!(mode.fast_order());
++        for op in 0..=7 {
++            for len in [0, 2, 3, 4, 16, 64, 512, 513] {
++                let n = len * PAGE;
++                assert_eq!(mode.accepts(op), PrefaultMode::FastLookup.accepts(op));
++                assert_eq!(PrefaultMode::FastLookup.file_prefix(op, n), 0);
++                let allowed = matches!(op, 5 | 6) && (4..=512).contains(&len);
++                assert_eq!(mode.file_prefix(op, n), if allowed { n } else { 0 });
++            }
++        }
++    }
++}

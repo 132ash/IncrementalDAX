@@ -1,0 +1,182 @@
+--- a/src/vmm/src/vstate/vm.rs
++++ b/src/vmm/src/vstate/vm.rs
+@@ -48,6 +48,14 @@
+     masked: bool,
+ }
+ 
++// The last page of the locked 8 GiB layout has its own KVM slot.
++// GuestMemory keeps the original geometry for virtio, RAM and restore.
++pub(crate) const LATE_GPA: u64 = (9 << 30) - 4096;
++
++fn late_region(base: u64, bytes: u64) -> bool {
++    base == 4 << 30 && bytes == 5 << 30
++}
++
+ /// Architecture independent parts of a VM.
+ #[derive(Debug)]
+ pub struct VmCommon {
+@@ -57,6 +65,7 @@
+     /// The guest memory of this Vm.
+     pub guest_memory: GuestMemoryMmap,
+     next_kvm_slot: AtomicU32,
++    pub(crate) late_slot: Option<u32>,
+     /// Interrupts used by Vm's devices
+     pub interrupts: Mutex<HashMap<u32, RoutingEntry>>,
+     /// Allocator for VM resources
+@@ -139,6 +148,7 @@
+             max_memslots: kvm.max_nr_memslots(),
+             guest_memory: GuestMemoryMmap::default(),
+             next_kvm_slot: AtomicU32::new(0),
++            late_slot: None,
+             interrupts: Mutex::new(HashMap::with_capacity(GSI_MSI_END as usize + 1)),
+             resource_allocator: Mutex::new(ResourceAllocator::new()),
+             mmio_bus: Arc::new(Bus::new()),
+@@ -200,7 +210,22 @@
+             .slots()
+             .try_for_each(|(ref slot, plugged)| match plugged {
+                 // if the slot is plugged, add it to kvm user memory regions
+-                true => self.set_user_memory_region(slot.into()),
++                true => {
++                    let mut r = kvm_userspace_memory_region::from(slot);
++                    if late_region(r.guest_phys_addr, r.memory_size) {
++                        let id = self.next_kvm_slot(1)
++                            .ok_or(VmError::NotEnoughMemorySlots(self.common.max_memslots))?;
++                        r.memory_size -= 4096;
++                        self.set_user_memory_region(r)?;
++                        r.slot = id;
++                        r.flags = 0;
++                        r.userspace_addr += r.memory_size;
++                        r.guest_phys_addr = LATE_GPA;
++                        r.memory_size = 4096;
++                        self.common.late_slot = Some(id);
++                    }
++                    self.set_user_memory_region(r)
++                },
+                 // if the slot is not plugged, protect accesses to it
+                 false => slot.protect(true).map_err(VmError::MemoryError),
+             })?;
+@@ -321,6 +346,12 @@
+                         mem_slot.slice.len(),
+                     )?,
+                 };
++                // One fewer page leaves the same number of dirty bitmap
++                // words. Always include the separate slot, also after reuse.
++                let mut bitmap = bitmap;
++                if late_region(mem_slot.guest_addr.0, mem_slot.slice.len() as u64) {
++                    *bitmap.last_mut().unwrap() |= 1 << 63;
++                }
+                 Ok((mem_slot.slot, bitmap))
+             })
+             .collect()
+--- a/src/vmm/src/vstate/memory.rs
++++ b/src/vmm/src/vstate/memory.rs
+@@ -516,7 +516,11 @@
+         let result = match (self.inner.file_offset(), self.inner.flags()) {
+             // If and only if we are resuming from a snapshot file, we have a file and it's mapped
+             // private
+-            (Some(_), flags) if flags & libc::MAP_PRIVATE != 0 => {
++            // The cold last page may have acquired a private file
++            // mapping too. MADV_DONTNEED would expose old file data.
++            (file, flags) if flags & libc::MAP_PRIVATE != 0 && (file.is_some() ||
++                self.start_addr().0 + caddr.raw_value() + len as u64
++                    == crate::vstate::vm::LATE_GPA + 4096) => {
+                 // Mmap a new anonymous region over the present one in order to create a hole
+                 // with zero pages.
+                 // This workaround is (only) needed after resuming from a snapshot file because the
+--- a/src/vmm/src/devices/idax.rs
++++ b/src/vmm/src/devices/idax.rs
+@@ -176,6 +176,8 @@
+     completion_writes: u64,
+     source_only_bytes: u64,
+     prefault_failures: u64,
++    late: Late,
++    late_cold: bool,
+ }
+ 
+ impl Drop for Idax {
+@@ -297,6 +299,8 @@
+             completion_writes: 0,
+             source_only_bytes: 0,
+             prefault_failures: 0,
++            late: Late::default(),
++            late_cold: saved.is_none(),
+         };
+         let slot = vm
+             .next_kvm_slot(1)
+@@ -350,6 +354,7 @@
+     }
+ 
+     pub fn pause(&mut self) {
++        assert!(self.late.lease.is_none(), "cannot snapshot an outstanding lease");
+         self.quiesced = true;
+     }
+     pub fn resume(&mut self) -> io::Result<()> {
+@@ -787,6 +792,12 @@
+ 
+     fn command(&mut self, r: Value, mut fds: Vec<File>) -> io::Result<Value> {
+         let op = r["op"].as_str().ok_or_else(|| invalid("operation"))?;
++        if op == "late-status" && fds.is_empty() {
++            let s = &self.late;
++            return Ok(json!({"armed":s.lease.is_some(), "reply":s.finished,
++                "logical":s.logical, "op":s.op, "copy_bytes":s.fallback_copy,
++                "pte_before_discard":s.old_pte, "rejected":s.rejected}));
++        }
+         if op == "query" {
+             if r["bindings_only"].as_bool() == Some(true) {
+                 return Ok(json!({"bindings":self.state.bindings}));
+@@ -800,6 +811,9 @@
+         }
+         if self.quiesced && !self.restoring {
+             return Err(io::Error::from_raw_os_error(libc::EBUSY));
++        }
++        if op == "late-arm" {
++            return self.late_arm(&r, fds);
+         }
+         if op == "bind" {
+             if fds.len() != 1 {
+@@ -909,6 +923,7 @@
+ }
+ 
+ include!("next_discard.rs");
++include!("late.rs");
+ 
+ impl BusDevice for Idax {
+     fn read(&mut self, _: u64, offset: u64, data: &mut [u8]) {
+@@ -921,6 +936,7 @@
+             8 => self.state.capacity,
+             40 => self.state.result,
+             56 => self.state.completed,
++            80 => self.late.response.take().unwrap_or(2),
+             4096..=69624 => {
+                 let n = ((offset - 4096) / 64) as usize;
+                 let field = (offset - 4096) % 64;
+@@ -979,6 +995,10 @@
+                 Ok(())
+             }
+             64 => self.window_command(value),
++            80 => {
++                self.late.response = Some(self.late_submit(value).expect("late writeback"));
++                return None;
++            }
+             // Completion is the synchronous DMA reply. Do not change
+             // the shared status register used by unrelated MMIO commands.
+             72 => {
+@@ -1043,7 +1063,7 @@
+                 header = libc::CMSG_NXTHDR(&message, header);
+             }
+         }
+-        if message.msg_flags & libc::MSG_CTRUNC != 0 || self.files.len() > 1 {
++        if message.msg_flags & libc::MSG_CTRUNC != 0 || self.files.len() > 3 {
+             return Err(invalid("ancillary truncation/excess FDs"));
+         }
+         if count == 0 {
+--- a/src/vmm/src/devices/next_discard.rs
++++ b/src/vmm/src/devices/next_discard.rs
+@@ -52,6 +52,7 @@
+                 break;
+             }
+             let addr = GuestAddress(gpa);
++            self.late_before_discard(gpa, len);
+             if self.mem.discard_range(addr, len).is_err() {
+                 // A failed MAP_FIXED replacement can leave a hole under
+                 // memory pressure. Only return to the guest if the entire

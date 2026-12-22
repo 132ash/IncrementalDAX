@@ -1,0 +1,276 @@
+--- a/drivers/block/idax/native_catalog.inc
++++ b/drivers/block/idax/native_catalog.inc
+@@ -63,7 +63,47 @@
+ #include "native_handoff.inc"
+ 
+ static void block_root_free(struct native_block_root *);
+-static int block_resolve(struct address_space *, pgoff_t, pgoff_t);
++/* Per-call storage only. A 4 KiB page has at most eight sector runs.
++ * The published catalog and every native entry retain their normal lifetime. */
++struct standard_scratch {
++    struct catalog_extent runs[PAGE_SIZE >> 9];
++    struct native_source *plan;
++};
++
++static int block_resolve_range(struct address_space *, pgoff_t, pgoff_t,
++                               struct standard_scratch *);
++
++static int block_resolve(struct address_space *mapping, pgoff_t first, pgoff_t last)
++{
++    return block_resolve_range(mapping, first, last, NULL);
++}
++
++static unsigned int standard_read_opt;
++static int standard_read_set(const char *value, const struct kernel_param *kp)
++{
++    return param_set_uint_minmax(value, kp, 0, 3);
++}
++
++static const struct kernel_param_ops standard_read_ops = {
++    .set = standard_read_set,
++    .get = param_get_uint,
++};
++module_param_cb(standard_read_opt, &standard_read_ops, &standard_read_opt, 0444);
++
++static atomic64_t standard_installed_hits, standard_single_hits, standard_short_skips;
++
++static int standard_read_counts_get(char *buf, const struct kernel_param *kp)
++{
++    return sysfs_emit(buf, "%llu %llu %llu\n",
++                      (unsigned long long)atomic64_read(&standard_installed_hits),
++                      (unsigned long long)atomic64_read(&standard_single_hits),
++                      (unsigned long long)atomic64_read(&standard_short_skips));
++}
++
++static const struct kernel_param_ops standard_read_counts_ops = {
++    .get = standard_read_counts_get,
++};
++module_param_cb(standard_read_counts, &standard_read_counts_ops, NULL, 0444);
+ 
+ /* Existing xarray marks index the two dynamic subsets without per-entry
+  * allocation. The catalog lock serializes flags, marks and publication. */
+@@ -413,7 +453,8 @@
+ #include "native_tail.inc"
+ 
+ static int catalog_activate_range(struct address_space *mapping, pgoff_t first,
+-                                  pgoff_t last, pgoff_t requested_last)
++                                  pgoff_t last, pgoff_t requested_last,
++                                  struct standard_scratch *scratch)
+ {
+     struct inode *inode = mapping->host;
+     struct native_catalog *c = inode->i_sb->s_idax_catalog;
+@@ -424,7 +465,7 @@
+     bool dirty = false;
+     int ret = 0;
+     if (!c) return 0;
+-    ret = block_resolve(mapping, first, requested_last > last ? requested_last : last);
++    ret = block_resolve_range(mapping, first, max(requested_last, last), scratch);
+     if (ret) return ret;
+     if (mapping_idax_native(mapping) && catalog_absent(c, mapping)) return 0;
+     last = min_t(pgoff_t, last, i_size_read(inode) >> PAGE_SHIFT);
+@@ -449,7 +490,10 @@
+     xa_lock_irq(&mapping->i_pages);
+     sequence = mapping->idax_catalog_seq;
+     xa_unlock_irq(&mapping->i_pages);
+-    plans = kvcalloc(ci->count, sizeof(*plans), GFP_NOFS);
++    if (scratch && ci->count == 1)
++        plans = &scratch->plan;
++    else
++        plans = kvcalloc(ci->count, sizeof(*plans), GFP_NOFS);
+     if (ci->count && !plans) { ret = -ENOMEM; goto unlock; }
+     for (n = 0; n < ci->count; n++) {
+         struct catalog_extent *s = &ci->extents[n];
+@@ -558,7 +602,10 @@
+     memalloc_nofs_restore(nofs);
+ release:
+     for (n = 0; n < count; n++) source_put(plans[n]);
+-    kvfree(plans); plans = NULL; count = 0;
++    if (!scratch || plans != &scratch->plan)
++        kvfree(plans);
++    plans = NULL;
++    count = 0;
+     if (ret == -EAGAIN) {
+         ret = 0;
+         if (++retries < 4) goto retry;
+@@ -570,7 +617,7 @@
+ int idax_catalog_activate(struct address_space *mapping, pgoff_t first,
+                           pgoff_t last)
+ {
+-    return catalog_activate_range(mapping, first, last, last);
++    return catalog_activate_range(mapping, first, last, last, NULL);
+ }
+ 
+ static bool catalog_mmap_tail(struct address_space *mapping, pgoff_t first,
+@@ -613,7 +660,7 @@
+      * folios perform real I/O. Read-only tail mode leaves mmap's ordinary
+      * EOF fault and file readahead together; other modes clip to fault-around. */
+     return catalog_activate_range(mapping, first, last,
+-        catalog_mmap_tail(mapping, first, fault_last) ? fault_last : 0);
++        catalog_mmap_tail(mapping, first, fault_last) ? fault_last : 0, NULL);
+ }
+ 
+ /* One device reference and MMIO validation per immutable binding, shared by
+--- a/drivers/block/idax/native_block.inc
++++ b/drivers/block/idax/native_block.inc
+@@ -101,7 +101,8 @@
+     return 0;
+ }
+ 
+-static int block_resolve(struct address_space *mapping, pgoff_t first, pgoff_t last)
++static int block_resolve_range(struct address_space *mapping, pgoff_t first,
++                               pgoff_t last, struct standard_scratch *scratch)
+ {
+     struct inode *inode = mapping->host;
+     struct native_catalog *c = READ_ONCE(inode->i_sb->s_idax_catalog);
+@@ -140,8 +141,15 @@
+         catalog_remember_absent(c, mapping);
+         goto out;
+     }
+-    extents = kvcalloc(capacity, sizeof(*extents), GFP_NOFS);
+-    if (!extents) { ret = -ENOMEM; goto out; }
++    /* Small-file resolution can expand to the whole file. Use the local
++     * array only after the actual lookup interval has been established. */
++    if (scratch && end - begin == PAGE_SIZE) {
++        extents = scratch->runs;
++        capacity = ARRAY_SIZE(scratch->runs);
++    } else {
++        extents = kvcalloc(capacity, sizeof(*extents), GFP_NOFS);
++        if (!extents) { ret = -ENOMEM; goto out; }
++    }
+     for (pos = begin; pos < end;) {
+         u64 physical = 0, mapped = 0, done = 0;
+         ret = inode->i_op->idax_map(inode, pos, end - pos, &physical, &mapped);
+@@ -165,7 +173,13 @@
+                     if (count == 4096) { end = pos + done; goto collected; }
+                     if (count == capacity) {
+                         struct catalog_extent *expanded;
+-                        expanded = kvrealloc(extents, capacity * 2 * sizeof(*extents), GFP_NOFS);
++                        if (scratch && extents == scratch->runs) {
++                            expanded = kvcalloc(capacity * 2, sizeof(*extents), GFP_NOFS);
++                            if (expanded)
++                                memcpy(expanded, extents, count * sizeof(*extents));
++                        } else {
++                            expanded = kvrealloc(extents, capacity * 2 * sizeof(*extents), GFP_NOFS);
++                        }
+                         if (!expanded) { ret = -ENOMEM; goto out; }
+                         extents = expanded; capacity *= 2;
+                     }
+@@ -215,7 +229,8 @@
+     fresh = NULL;
+ out:
+     catalog_inode_free(fresh);
+-    kvfree(extents);
++    if (!scratch || extents != scratch->runs)
++        kvfree(extents);
+     mutex_unlock(&c->lock);
+     filemap_invalidate_unlock(mapping);
+     memalloc_nofs_restore(nofs);
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -1,4 +1,54 @@
+ // SPDX-License-Identifier: GPL-2.0-only
++/* An installed native entry owns its binding. Check it under i_pages,
++ * carrying no coordinates or references into filemap_read. The ordinary
++ * copy path acquires its own reference and checks the slot again. */
++static bool standard_installed(struct address_space *mapping, pgoff_t index)
++{
++    void *value;
++    bool ok = false;
++
++    if (!mapping_idax_native(mapping))
++        return false;
++    /* Only test the tag here. A miss need not contend on the xa_lock. */
++    value = xa_load(&mapping->i_pages, index);
++    if (!value || !xa_is_value(value))
++        return false;
++    xa_lock_irq(&mapping->i_pages);
++    if (xa_load(&mapping->i_pages, index) == value) {
++        struct native_entry *e = value_entry(value);
++        struct native_source *s = e->source;
++        struct native_binding *b = s->binding;
++
++        ok = b && !s->window_token && b->extent.binding == s->extent.binding &&
++             b->extent.generation == s->extent.generation &&
++             index >= e->index && index - e->index < (1UL << e->order) &&
++             index < (i_size_read(mapping->host) >> PAGE_SHIFT);
++    }
++    xa_unlock_irq(&mapping->i_pages);
++    return ok;
++}
++
++/* Use the same one-page activation as ext4_file_read_iter, resolving the
++ * block catalog once inside it. -ENODATA selects ext4's normal filemap
++ * read, never a synthetic result. Retry through ext4 on sentinel errors. */
++static noinline int standard_single(struct address_space *mapping, pgoff_t index)
++{
++    struct standard_scratch scratch;
++    int ret;
++
++    if (standard_installed(mapping, index)) {
++        if (READ_ONCE(count_writes))
++            atomic64_inc(&standard_installed_hits);
++        return -ENODATA;
++    }
++    ret = catalog_activate_range(mapping, index, index + 1, index + 1, &scratch);
++    if (!ret && READ_ONCE(count_writes))
++        atomic64_inc(&standard_single_hits);
++    if (ret == -ENODATA)
++        return -EOPNOTSUPP;
++    return ret ?: -ENODATA;
++}
++
+ /* Only the metadata lookup may look ahead. Neither the caller's activation
+  * interval nor the number of bytes copied changes. If the larger lookup
+  * fails, resolve just the original request and propagate its actual result. */
+@@ -15,10 +65,18 @@
+         pgoff_t limit = min_t(pgoff_t, size >> PAGE_SHIFT, end + step.request);
+ 
+         if (limit > end + 1 && PAGE_ALIGNED(iocb->ki_pos) &&
+-            iov_iter_count(to) == PAGE_SIZE &&
+-            !block_resolve(mapping, index, limit))
+-            return 0;
+-    }
++            iov_iter_count(to) == PAGE_SIZE) {
++            if (!block_resolve(mapping, index, limit))
++                return 0;
++            return block_resolve(mapping, index, end);
++        }
++    }
++    /* The caller already excludes direct, NOWAIT, NOIO and negative
++     * offsets. Leave partial pages and the optional short-read path alone. */
++    if ((standard_read_opt & 1) && standard_enabled(STANDARD_READ) && !short_read &&
++        PAGE_ALIGNED(iocb->ki_pos) && iov_iter_count(to) == PAGE_SIZE &&
++        index < ((u64)size >> PAGE_SHIFT) && end == index + 1)
++        return standard_single(mapping, index);
+     return block_resolve(mapping, index, end);
+ }
+ 
+@@ -125,6 +183,7 @@
+     pgoff_t first = index + !vma;
+     struct standard_step step;
+     unsigned int pages = 0;
++    bool dropped = false;
+     u64 epoch, next;
+ 
+     if (!c || e->source->window_token) {
+@@ -142,11 +201,20 @@
+         if (end > first + 1)
+             pages = end - first;
+     }
++    /* Skip tiny op 5 runs. Keep their remaining distance only as the
++     * next check point, without claiming any submitted or prefaulted page. */
++    if (!vma && (standard_read_opt & 2) && pages && pages < 4) {
++        step.ahead = pages;
++        dropped = true;
++        pages = 0;
++    }
+     next = standard_commit(step, epoch, index + stride, vma ? stride : 0, pages);
+     if (cmpxchg(word, old, next) != old) {
+         WRITE_ONCE(*word, 0);
+         return;
+     }
++    if (dropped && READ_ONCE(count_writes) && epoch == READ_ONCE(c->epoch))
++        atomic64_inc(&standard_short_skips);
+     /* Keep the same stream progression for filemap fault-around. Only
+      * send op 6 for a shared read-only data mapping. MAP_SHARED on an
+      * O_RDONLY file retains VM_MAYSHARE even when VM_SHARED is cleared. */

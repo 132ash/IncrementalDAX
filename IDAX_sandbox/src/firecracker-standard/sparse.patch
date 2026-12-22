@@ -1,0 +1,230 @@
+--- a/src/vmm/src/vstate/memory.rs
++++ b/src/vmm/src/vstate/memory.rs
+@@ -168,6 +168,66 @@
+     }
+ }
+ 
++// Slot-relative ranges. Only bytes returned by successful, complete reads
++// are eligible for a ZERO decision. No PTE buffer is needed for empty slots.
++const PTE_BLOCK: usize = 512;
++
++struct PagemapRun {
++    pages: std::ops::Range<usize>,
++    bytes: Vec<u8>,
++}
++
++fn candidate_ptes(
++    bits: &bitvec::slice::BitSlice,
++    mut read: impl FnMut(usize, &mut [u8]) -> std::io::Result<()>,
++) -> Vec<PagemapRun> {
++    if !bits.any() {
++        return Vec::new();
++    }
++    let mut runs: Vec<PagemapRun> = Vec::new();
++    let mut covered = 0;
++    for (block, chunk) in bits.chunks(PTE_BLOCK).enumerate() {
++        if !chunk.any() {
++            continue;
++        }
++        let first = block * PTE_BLOCK;
++        let end = first + chunk.len();
++        covered += chunk.len();
++        if let Some(last) = runs.last_mut().filter(|r| r.pages.end == first) {
++            last.pages.end = end;
++        } else {
++            runs.push(PagemapRun {
++                pages: first..end,
++                bytes: Vec::new(),
++            });
++        }
++        // A single read bounds syscall overhead on dense or scattered slots.
++        if covered >= bits.len().div_ceil(2) || runs.len() > 64 {
++            runs.truncate(1);
++            runs[0].pages = 0..bits.len();
++            break;
++        }
++    }
++    for run in &mut runs {
++        run.bytes = vec![0; run.pages.len() * 8];
++        if read(run.pages.start, &mut run.bytes).is_err() {
++            // Even previously successful ranges fall back to DATA.
++            return Vec::new();
++        }
++    }
++    runs
++}
++
++fn candidate_pte(runs: &[PagemapRun], page: usize) -> Option<u64> {
++    let run = match runs {
++        [only] => only,
++        _ => runs.get(runs.partition_point(|r| r.pages.end <= page))?,
++    };
++    let start = page.checked_sub(run.pages.start)? * 8;
++    let bytes = run.bytes.get(start..start + 8)?;
++    Some(u64::from_ne_bytes(bytes.try_into().unwrap()))
++}
++
+ impl<'a> GuestMemorySlot<'a> {
+     /// Export on the paused device-event-loop barrier only. Discard history is
+     /// a candidate set. Never elide resident or swapped candidates, including
+@@ -197,16 +257,25 @@
+         // Reading pagemap does not populate the PTE (unlike reading memory).
+         // In particular, !mincore is insufficient: a swapped private page may
+         // contain nonzero data. Any pagemap error disables the zero shortcut.
+-        let mut ptes = vec![0u8; pages * 8];
+-        let have_ptes = page_size == 4096 && File::open("/proc/self/pagemap")
+-            .and_then(|f| f.read_exact_at(&mut ptes, base / page_size as u64 * 8)).is_ok();
++        let runs = if page_size == 4096 {
++            let bits = &candidates[self.region_page_offset..][..pages];
++            let mut pagemap = None;
++            candidate_ptes(bits, |first, bytes| {
++                let file: &File = match &pagemap {
++                    Some(file) => file,
++                    None => pagemap.insert(File::open("/proc/self/pagemap")?),
++                };
++                file.read_exact_at(bytes, (base / 4096 + first as u64) * 8)
++            })
++        } else {
++            Vec::new()
++        };
+         for page in 0..pages {
+             let offset = page * page_size;
+             let candidate = page_size == 4096 && candidates[self.region_page_offset + page];
+             let dirty = kvm_bitmap[page / 64] & (1 << (page % 64)) != 0
+                 || self.slice.bitmap().dirty_at(offset);
+-            let pte = u64::from_ne_bytes(ptes[page * 8..page * 8 + 8].try_into().unwrap());
+-            let absent = have_ptes && pte & (3u64 << 62) == 0;
++            if !candidate && !dirty { continue; } // HOLE: inherit the parent.
+             // Dirty logs span the generation, including writes before discard.
+             // For a private file slot, discard_range can only set the candidate
+             // after MAP_FIXED replaced the file with fresh anonymous memory.
+@@ -214,11 +283,13 @@
+             // only the VMA soft-dirty bit and leave both dirty logs intact.
+             // A completed held discard also proves replacement for private
+             // anonymous DRAM. An ordinary anonymous discard has no such proof.
+-            let held_page = candidate && held[self.region_page_offset + page];
+-            let replaced_empty = (self.private_file || held_page) && pte & !(1u64 << 55) == 0;
+-            let zeroed = candidate && absent && (!dirty || replaced_empty);
++            let zeroed = candidate && candidate_pte(&runs, page).is_some_and(|pte| {
++                let absent = pte & (3u64 << 62) == 0;
++                let held_page = held[self.region_page_offset + page];
++                let replaced_empty = (self.private_file || held_page) && pte & !(1u64 << 55) == 0;
++                absent && (!dirty || replaced_empty)
++            });
+             if candidate && !zeroed { *skipped_zero_pages += 1; }
+-            if !candidate && !dirty { continue; } // HOLE: inherit the parent.
+             let hva = base + offset as u64;
+             let destination = image_offset + offset as u64;
+             if let Some(last) = ranges.last_mut() {
+@@ -1608,6 +1679,111 @@
+     }
+ 
+     #[test]
++    fn standard_sparse_blocks_and_partial_read() {
++        let n = 6 * PTE_BLOCK + 3;
++        let mut bits: BitVec = BitVec::repeat(false, n);
++        assert!(candidate_ptes(&bits, |_, _| panic!("empty slot read")).is_empty());
++        bits.set(PTE_BLOCK - 1, true);
++        bits.set(PTE_BLOCK, true);
++        bits.set(n - 1, true);
++        let mut reads = Vec::new();
++        let runs = candidate_ptes(&bits, |first, data| {
++            reads.push((first, data.len()));
++            for (i, dst) in data.chunks_exact_mut(8).enumerate() {
++                dst.copy_from_slice(&((first + i) as u64).to_ne_bytes());
++            }
++            Ok(())
++        });
++        assert_eq!(reads, [(0, 2 * PTE_BLOCK * 8), (n - 3, 24)]);
++        for i in [PTE_BLOCK - 1, PTE_BLOCK, n - 1] {
++            assert_eq!(candidate_pte(&runs, i), Some(i as u64));
++        }
++        assert_eq!(candidate_pte(&runs, 2 * PTE_BLOCK), None);
++        assert_eq!(candidate_pte(&runs, n), None);
++
++        // A partial final read cannot make even the first run eligible.
++        let incomplete = candidate_ptes(&bits, |first, data| {
++            if first != 0 {
++                data[0] = 0;
++                return Err(std::io::ErrorKind::UnexpectedEof.into());
++            }
++            Ok(())
++        });
++        assert!(incomplete.is_empty());
++        assert_eq!(candidate_pte(&incomplete, PTE_BLOCK), None);
++
++        bits.fill(true);
++        reads.clear();
++        let dense = candidate_ptes(&bits, |first, data| {
++            reads.push((first, data.len()));
++            Ok(())
++        });
++        assert_eq!(reads, [(0, n * 8)]);
++        assert_eq!(candidate_pte(&dense, n - 1), Some(0));
++
++        // Many isolated candidates cap the number of separate preads.
++        let mut scattered: BitVec = BitVec::repeat(false, 195 * PTE_BLOCK);
++        for first in (0..scattered.len()).step_by(3 * PTE_BLOCK) {
++            scattered.set(first, true);
++        }
++        reads.clear();
++        candidate_ptes(&scattered, |first, data| {
++            reads.push((first, data.len()));
++            Ok(())
++        });
++        assert_eq!(reads, [(0, scattered.len() * 8)]);
++    }
++
++    #[test]
++    fn standard_sparse_slot_offset_dirty_and_reuse() {
++        let size = get_page_size().unwrap();
++        let pages = 6 * PTE_BLOCK + 3;
++        let bytes = pages * size;
++        let mut regions = anonymous(
++            [(GuestAddress(0), 2 * bytes)].into_iter(), true, HugePageConfig::None,
++        ).unwrap();
++        let region = GuestRegionMmapExt::hotpluggable_from_mmap_region(
++            regions.pop().unwrap(), 4, bytes,
++        );
++        let slot = region.mem_slot(5);
++        let mut kvm = vec![0u64; pages.div_ceil(64)];
++        let mut ranges = Vec::new();
++        let mut skipped = 0;
++        let addr = |i: usize| MemoryRegionAddress((bytes + i * size) as u64);
++        // A candidate in slot 4 must not turn an unchanged page in slot 5
++        // into an explicit override. Both local dirty sources still matter.
++        region.discard_range(MemoryRegionAddress(0), size).unwrap();
++        region.write_slice(&[17], addr(2)).unwrap();
++        kvm[0] = 1 << 4;
++        slot.append_dirty_ranges(&mut ranges, &kvm, size, bytes as u64, &mut skipped).unwrap();
++        assert_eq!(skipped, 0);
++        assert_eq!(ranges.len(), 2);
++        for (r, i) in ranges.iter().zip([2, 4]) {
++            assert_eq!(r.image_offset, (bytes + i * size) as u64);
++            assert_eq!(r.length, size as u64);
++            assert!(!r.discarded && !r.zeroed);
++        }
++
++        // Cross a PTE block and touch the short final block. A raw write
++        // after discard must survive even without a dirty mark.
++        region.discard_range(addr(PTE_BLOCK - 1), size * 2).unwrap();
++        region.discard_range(addr(pages - 1), size).unwrap();
++        let ptr = region.get_host_address(addr(PTE_BLOCK)).unwrap();
++        // SAFETY: the mapping is live and there is no concurrent guest.
++        unsafe { std::ptr::write_volatile(ptr, 91); }
++        ranges.clear();
++        slot.append_dirty_ranges(&mut ranges, &kvm, size, bytes as u64, &mut skipped).unwrap();
++        assert_eq!(skipped, 1);
++        assert_eq!(ranges.len(), 5);
++        for (r, i) in ranges[2..].iter().zip([PTE_BLOCK - 1, PTE_BLOCK, pages - 1]) {
++            assert_eq!(r.image_offset, (bytes + i * size) as u64);
++            assert_eq!(r.length, size as u64);
++            assert!(r.discarded);
++            assert_eq!(r.zeroed, i != PTE_BLOCK);
++        }
++    }
++
++    #[test]
+     fn held_discard_reuse_and_timeout() {
+         let size = get_page_size().unwrap();
+         let mem = into_region_ext(anonymous([(GuestAddress(0), size * 4)].into_iter(),

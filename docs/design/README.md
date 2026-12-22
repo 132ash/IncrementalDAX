@@ -1,6 +1,8 @@
 # 第一部分：系统设计（System Design）
 
-> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
+**论文讨论**可先读[文件先写成，盘块后分配，数据能否留在原处？](09-late-block-binding.md) 这一候选设计仍需实现。已有的 ext4、OverlayBD 和只读增量 DAX 机制与实测边界见[从块快照重建跨虚机的文件页共享](08-paper-narrative.md)。
+
+> 实验数据见[整图对照](../../improvements/evidence/README.md)和[阶段验收](../../improvements/README.md)。第 0 至 7 章沿用各自的历史构建和实验条件。
 
 本部分参考 **FAST / OSDI / SOSP** 等顶级系统会议论文的组织方式，系统性地阐述 **IncrementalDAX（IDAX）** 从问题提出、架构设计、关键机制、设计取舍、两阶段工程实现到实验评估的完整脉络。
 
@@ -8,7 +10,7 @@
 
 ---
 
-## 论文式逻辑主线
+## 已有系统的设计与评测脉络
 
 ```mermaid
 flowchart LR
@@ -26,7 +28,7 @@ flowchart LR
 
 | 章节 | 文件 | 核心回答的问题 |
 | :--- | :--- | :--- |
-| **★ 核心导读** | [00-story-and-key-ideas.md](00-story-and-key-ideas.md) | **一文读懂（参考 RASK 论文写法）**：从实证观察到核心思想，聚焦三大机制挑战与对应解法、核心权衡与边界，以及最新端到端实验结果。 |
+| **早期设计导读** | [00-story-and-key-ideas.md](00-story-and-key-ideas.md) | 从实证观察到设计取舍，介绍早期系统实现与端到端实验结果。 |
 | **第 1 章** | [01-motivation.md](01-motivation.md) | 有状态 Agent 沙箱的内存瓶颈究竟在哪里？为什么 `O_DIRECT`、drop cache、ballooning 和静态 DAX 都无法彻底解决？Exp1–Exp3 动机实验揭示了什么？ |
 | **第 2 章** | [02-challenges-and-architecture.md](02-challenges-and-architecture.md) | 在独立 VM 强隔离下实现增量文件缓存共享面临哪五大核心挑战？IDAX 如何通过六层组件和三级地址映射化解它们？架构是如何从 A1 演进到最新 Firecracker 移植版的？ |
 | **第 3 章** | [03-core-mechanisms.md](03-core-mechanisms.md) | 四大核心机制如何协同工作（按需 Radix 块索引、混合页缓存与双窗口、`ext4` 写时私有化、原生 Checkpoint/交接/恢复）？Round 1–3 与 M1.5 如何通过根因剖面逐层击破瓶颈（包括哪些被否决的方案）？ |
@@ -34,6 +36,9 @@ flowchart LR
 | **第 5 章** | [05-implementation-overview.md](05-implementation-overview.md) | 独立文件系统 `idaxfs/` 如何在 Linux 6.19.9 + QEMU + KVM 上落地？移植到 `IDAX_sandbox/`（AgentENV + Firecracker）时又攻克了哪些特有难题（Platform-MMIO、ACPI GSI、Linux 6.19 MSR、无竞态显式 ZERO RAM、同盘 hardlink Repository、VSOCK 重连）？ |
 | **第 6 章** | [06-evaluation-methodology.md](06-evaluation-methodology.md) | 如何科学、公平地评估有状态 Agent 沙箱文件系统？EQ1–EQ4 如何设计？三个真实仓库和 GRPO/BPO/TVCache 策略如何回放？宿主 PFN 并集与 `cgroup` 指标如何定义？ |
 | **第 7 章** | [07-evaluation-results.md](07-evaluation-results.md) | Firecracker 论文评估（E1–E4，40 组有效实验）与独立 `idaxfs`（Round 3 + 18 场景矩阵 + K1–K3 微基准）的完整数据、核心结论与诚实边界是什么？ |
+| **第 8 章** | [08-paper-narrative.md](08-paper-narrative.md) | ext4、OverlayBD 和增量 DAX 怎样让本代的私有写入成为后继可重建的共享读来源？ |
+| **第 9 章 · 候选主张** | [09-late-block-binding.md](09-late-block-binding.md) | 能否等 ext4 分配盘块后，让 OverlayBD 直接引用最初接收写入的后备？ |
+| **版本回收专题** | [试验前推导](version-reclamation-analysis.md) · [验收](../../improvements/version-reclamation/results/ACCEPTANCE.md) | 多个检查点如何在释放旧版本时减少重复搬迁？ |
 
 ---
 

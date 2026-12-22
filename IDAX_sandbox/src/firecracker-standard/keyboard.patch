@@ -1,0 +1,117 @@
+--- a/src/vmm/src/builder.rs
++++ b/src/vmm/src/builder.rs
+@@ -208,6 +208,14 @@
+         device_manager.idax = crate::devices::idax::Idax::attach(&vm, event_manager, &fds, None)?;
+         if let Some(device) = &device_manager.idax {
+             boot_cmdline.insert_str(&device.lock().unwrap().boot_args())?;
++            // Restores rebuild legacy devices without their in-flight command state.
++            // Only the cold boot path can assume a fresh PS/2 command boundary.
++            device_manager
++                .legacy_devices
++                .i8042
++                .lock()
++                .unwrap()
++                .enable_boot_identification();
+         }
+     }
+ 
+--- a/src/vmm/src/devices/legacy/i8042.rs
++++ b/src/vmm/src/devices/legacy/i8042.rs
+@@ -112,6 +112,8 @@
+     /// The last command sent to port 0x64.
+     cmd: u8,
+ 
++    identify_first_command: bool,
++
+     /// The internal i8042 data buffer.
+     buf: [u8; BUF_SIZE],
+     bhead: Wrapping<usize>,
+@@ -126,12 +128,18 @@
+             kbd_interrupt_evt: EventFd::new(libc::EFD_NONBLOCK)?,
+             control: CB_POST_OK | CB_KBD_INT,
+             cmd: 0,
++            identify_first_command: false,
+             outp: 0,
+             status: SB_KBD_ENABLED,
+             buf: [0; BUF_SIZE],
+             bhead: Wrapping(0),
+             btail: Wrapping(0),
+         })
++    }
++
++    /// Allow the booting guest's AT keyboard driver to identify this set 2 keyboard.
++    pub(crate) fn enable_boot_identification(&mut self) {
++        self.identify_first_command = true;
+     }
+ 
+     /// Signal a ctrl-alt-del (reset) event.
+@@ -315,13 +323,16 @@
+                 self.status &= !SB_I8042_CMD_DATA;
+             }
+             OFS_DATA => {
+-                // The guest is sending a command straight to the keyboard (so this byte is not
+-                // addressed to the 8042, but to the keyboard). Since we're emulating a pretty
+-                // dumb keyboard, we can get away with blindly ack-in anything (byte 0xFA).
+-                // Something along the lines of "Yeah, uhm-uhm, yeah, okay, honey, that's great."
++                // The initial atkbd GETID needs two bytes after the ACK. Later 0xf2
++                // bytes may be parameters. Preserve ACK-only behavior for those
++                // and for all restores. Controller payloads are handled above.
++                let first = std::mem::take(&mut self.identify_first_command);
+                 self.flush_buf();
+-                // Buffer is empty, push() will always succeed.
+                 self.push_byte(0xFA).unwrap();
++                if first && data[0] == 0xF2 {
++                    self.push_byte(0xAB).unwrap();
++                    self.push_byte(0x83).unwrap();
++                }
+                 if let Err(I8042Error::KbdInterruptFailure(err)) = self.trigger_kbd_interrupt() {
+                     warn!("Failed to trigger i8042 kbd interrupt {:?}", err);
+                 }
+@@ -427,6 +438,47 @@
+     }
+ 
+     #[test]
++    fn test_i8042_boot_identification() {
++        let mut dev = I8042Device::new(EventFd::new(libc::EFD_NONBLOCK).unwrap()).unwrap();
++        dev.enable_boot_identification();
++        dev.write(0, OFS_STATUS, &[CMD_WRITE_OUTP]);
++        dev.write(0, OFS_DATA, &[0xF2]);
++        assert_eq!(dev.outp, 0xF2);
++        assert_eq!(dev.buf_len(), 0);
++
++        dev.write(0, OFS_DATA, &[0xF2]);
++        for byte in [0xFA, 0xAB, 0x83] {
++            assert_eq!(dev.kbd_interrupt_evt.read().unwrap(), 1);
++            assert_ne!(dev.status & SB_OUT_DATA_AVAIL, 0);
++            let mut data = [0];
++            dev.read(0, OFS_DATA, &mut data);
++            assert_eq!(data[0], byte);
++        }
++        assert_eq!(dev.status & SB_OUT_DATA_AVAIL, 0);
++        assert!(dev.kbd_interrupt_evt.read().is_err());
++        dev.write(0, OFS_DATA, &[0xF2]);
++        assert_eq!(dev.pop_byte(), Some(0xFA));
++        assert_eq!(dev.pop_byte(), None);
++    }
++
++    #[test]
++    fn test_i8042_ack_only() {
++        for cold in [false, true] {
++            let mut dev = I8042Device::new(EventFd::new(libc::EFD_NONBLOCK).unwrap()).unwrap();
++            if cold {
++                dev.enable_boot_identification();
++                dev.write(0, OFS_DATA, &[0xED]);
++                assert_eq!(dev.pop_byte(), Some(0xFA));
++                assert_eq!(dev.pop_byte(), None);
++            }
++            // A parameter after Set LEDs or an unknown byte after restore.
++            dev.write(0, OFS_DATA, &[0xF2]);
++            assert_eq!(dev.pop_byte(), Some(0xFA));
++            assert_eq!(dev.pop_byte(), None);
++        }
++    }
++
++    #[test]
+     fn test_i8042_buffer() {
+         let mut i8042 = I8042Device::new(EventFd::new(libc::EFD_NONBLOCK).unwrap()).unwrap();
+ 

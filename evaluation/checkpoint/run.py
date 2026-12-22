@@ -10,7 +10,8 @@ import shutil
 from evaluation.workloads.runner.engine import Engine, graph_id, validate
 from evaluation.workloads.runner.host import ready
 from evaluation.workloads.runner.metrics import verify_events
-from evaluation.workloads.runner.audit import check_policy, retire
+from evaluation.workloads.runner.audit import check_policy, retire, check_version
+from evaluation.workloads.runner.backends import HOST_BUILD, LATE_BUILD, VERSION_BUILD
 from evaluation.workloads.runner.policy import CAPS, COMPACT, GRAPHS
 from evaluation.workloads.runner.events import canonical, check
 from evaluation.workloads.runner.runtime import load_asb_runtime
@@ -100,6 +101,10 @@ async def check_children(p, pages):
     # address or a digest search across all of guest memory.
     sectors = {str(x["ino"]): x["sector"] for x in pages
                if x["installed"] and x["index"] == 0 and x["sector"] is not None}
+    return await check_versions(p, pages, sectors)
+
+
+async def check_versions(p, pages, sectors):
     data = await python(p, f'''import hashlib, json, mmap, os, glob, fcntl, struct
 os.chdir("/testbed")
 sectors={sectors!r}
@@ -190,7 +195,7 @@ print(json.dumps({{k:int((vm/k).read_text()) for k in ("dirty_background_bytes",
             if self.app == "ruff":
                 await io_probe.load(p, blocks=True)
             else:
-                await io_probe.load(p)
+                await io_probe.load(p, module=getattr(self, 'io_module', io_probe.MODULE))
             return
         if p.name in ("g1r2", "g2r0", "trunk2") or p.name == "audit" and self.app == "ruff":
             parent = p.parent
@@ -230,12 +235,19 @@ print(subprocess.check_output(["/testbed/target/debug/ruff","--version"], text=T
 
 class Trial(Engine):
     async def close_wave(self, paths, saves=(), release=()):
-        if self.probe.diagnostic and {p.name for p in paths} == {"g2r0", "g2r1"}:
+        if {p.name for p in paths} == {"g2r0", "g2r1"} and (self.probe.diagnostic or self.source_trace):
+            if self.source_trace:
+                await self.probe.siblings(paths)
             left, right = paths
             for p in paths:
                 self.probe.views[p.name] = json.loads(await python(p, VERSIONS))
-                self.probe.views[p.name + "_pages"] = await check_children(
-                    p, self.probe.samples["g1r2"]["pages"])
+                pages = self.probe.samples["g1r2"]["pages"]
+                if self.source_trace:
+                    found = await check_versions(p, pages, {str(x["ino"]): x["sector"] for x in pages})
+                    check(len(found) == len(pages), "missing restored version")
+                else:
+                    found = await check_children(p, pages)
+                self.probe.views[p.name + "_pages"] = found
             check(self.probe.views["g2r0"] == self.probe.views["g2r1"], "different child versions")
             self.probe.views["local"] = json.loads(await python(left, '''
 import os
@@ -258,23 +270,46 @@ os.close(fd)
         for e in result["events"]:
             if e["kind"] == "RETIRE":
                 e["root_end"] = p.roots[e["sandbox_id"]]
-        if p.diagnostic:
-            check(set(p.samples) == set(p.io) == set(self.saves), "missing frozen diagnostics")
+        if p.diagnostic or self.source_trace:
             if p.app == "django":
                 check(p.views["audit"] == ORIGINAL != p.views["g2r0"], "old root changed")
-            result.update(next_io=p.io, next_samples=p.samples, versions=p.views)
+            result.update(versions=p.views)
+        if p.diagnostic:
+            check(set(p.samples) == set(p.io) == set(self.saves), "missing frozen diagnostics")
+            result.update(next_io=p.io, next_samples=p.samples)
+        if hasattr(p, "late"):
+            result["late"] = p.late
         return result
 
 
 async def run(root, phase, app, arm):
-    diagnostic = phase == "diagnostic"
+    diagnostic = phase in ("diagnostic", "ownership", "lifecycle", "late")
     graph = fragment(app, diagnostic)
-    observe = Observe(app, arm, diagnostic)
+    build = json.loads((root / "target.json").read_bytes())["optimization_build"]
+    check(build != HOST_BUILD or phase == "lifecycle", "host source experiment uses C lifecycle")
+    version = build == VERSION_BUILD
+    check((phase == "late") == (build == LATE_BUILD), "late binding needs its own installation")
+    check(not version or phase == "lifecycle", "use lifecycle or replay for version experiments")
+    if phase == "late":
+        from .late import LateBinding
+        check(app == "django", "one-slot diagnosis uses Django")
+        observe = LateBinding(arm)
+    elif phase == "ownership":
+        from .ownership import Ownership
+        check(arm == "W", "ownership diagnostics require W")
+        observe = Ownership(app)
+    elif phase == "lifecycle":
+        from .lifecycle import Lifecycle, FileTrace
+        check(arm == "C", "file diagnostics require C")
+        from evaluation.setup.version_build import BUILD
+        observe = Lifecycle(app, probe_dir=BUILD / "probes" if version else None)
+    else:
+        observe = Observe(app, arm, diagnostic)
     variant = arm if arm in ("A", "M") else "C"
     for path in (root, Path.cwd()):
         check(shutil.disk_usage(path).free >= 20 * 2**30, "disk reserve")
-    work, target, case = await ready(root / "target.json", app, variant)
-    check(target["optimization_build"] == "opt19-next" and graph["input"] == work, "release or image")
+    work, target, case = await ready(root / "target.json", app, variant, version_trace=version)
+    check(target["optimization_build"] in ("opt19-next", VERSION_BUILD, LATE_BUILD, HOST_BUILD) and graph["input"] == work, "release or image")
     compact = arm not in ("A", "M", "C")
     if compact:
         target["capture_options"] = case["env"] = COMPACT
@@ -283,7 +318,8 @@ async def run(root, phase, app, arm):
     (out / "graph.json").write_bytes(canonical(graph) + b"\n")
 
     def factory(backend, _):
-        trial = Trial(backend, out, graph, wait="recorded", probe=observe)
+        trace = FileTrace(out / "source-trace") if phase == "lifecycle" else None
+        trial = Trial(backend, out, graph, wait="recorded", probe=observe, source_trace=trace)
         if app == "ruff" and not diagnostic:
             trial.terminal_branch = "trunk2"
         return trial
@@ -296,7 +332,10 @@ async def run(root, phase, app, arm):
         print(str(result.get("failure_diagnostics"))[-2000:])
         raise SystemExit(1)
     verify_events(graph, result)
-    check_policy(result, "C-compact" if compact else variant)
+    if version:
+        check_version(result, target["version_mode"], True, root)
+    else:
+        check_policy(result, "C-compact" if compact else variant)
     check(result["service_cleanup"]["verified"], "service cleanup failed")
     if variant != "A":
         from evaluation.workloads.runner.ram_verify import verify_run
@@ -307,8 +346,14 @@ async def run(root, phase, app, arm):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
-    parser.add_argument("phase", choices=("diagnostic", "cost"))
+    parser.add_argument("phase", choices=("diagnostic", "cost", "ownership", "lifecycle", "late"))
     parser.add_argument("app", choices=LABELS)
-    parser.add_argument("arm", choices=ARMS)
+    parser.add_argument("arm")
     args = parser.parse_args()
+    choices = ARMS
+    if args.phase == "late":
+        from .late import MODES
+        choices = MODES
+    if args.arm not in choices:
+        parser.error("invalid arm for this phase")
     asyncio.run(run(args.root.resolve(), args.phase, args.app, args.arm))

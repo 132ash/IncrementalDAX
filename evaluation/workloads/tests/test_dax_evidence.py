@@ -253,3 +253,27 @@ def test_incremental_mapping_without_active_install(tmp_path):
             capture['handoff_min_bytes'] = 1
         with pytest.raises(ValueError):
             validate_dax(altered, backend, fair=True)
+
+
+def test_metadata_aliases(tmp_path):
+    """A leaf symlink may not move a sealed source to another directory."""
+    from evaluation.workloads.runner.vm.dax_evidence import _file, _sources
+    src = tmp_path / "src"
+    src.mkdir()
+    body = src / "data"
+    body.write_bytes(b"sample")
+    body.chmod(0o444)
+    alias = src / "alias"
+    alias.symlink_to(body)
+    root = {"sources": [{"path": str(alias), "bytes": 6}], "source_sectors": [1]}
+    assert _sources(root)[0]["identity"] == identity(body)
+    with pytest.raises(ValueError, match="location or permissions"):
+        _file(alias, src, True)
+    outside = tmp_path / "other"
+    body.rename(outside)
+    alias.unlink()
+    alias.symlink_to(outside)
+    with pytest.raises(ValueError, match="location or permissions"):
+        _sources(root)
+    with pytest.raises(FileNotFoundError):
+        _file(body, src, False)

@@ -102,3 +102,66 @@ def get_profile(name, *, a_direct_io=None, a_damon=True, fair=False):
                 lower_direct_io=native or direct or fair, upper_direct_io=native or fair,
                 body_direct_io=native or fair, durable_flush=True if native else 'unknown',
                 free_page_reporting=True if fair else 'unknown', **({'fair': True} if fair else {}))
+
+
+HOST_BUILD = 'unpatched-host'
+STANDARD_VMM = 'standard-kvm-vmm'
+STANDARD_BUILD = 'standard-kvm'
+RESTORE_BUILD = 'standard-kvm-restore'
+COLD_BUILD = 'standard-kvm-cold'
+COLD_MODES = ('file', 'near')
+FAST_BUILD = 'standard-kvm-fast'
+SEQUENTIAL_BUILD = 'standard-kvm-sequential'
+SPARSE_BUILD = 'standard-kvm-sparse'
+AHEAD_BUILD = 'standard-kvm-ahead'
+REPORT_BUILD = 'standard-kvm-report'
+COMBINED_BUILD = 'standard-kvm-combined'
+# Each derivative locks its guest, advice and longest-first budget.
+TUNING = {
+    "local": ("local",),
+    "keyboard": ("keyboard",),
+    "publish": ("publish",),
+    "base": ("keyboard", "base"),
+    "window": ("window",),
+    "tuned": ("local", "keyboard", "publish"),
+    "lean": ("local", "keyboard", "publish", "lean"),
+    "quick": ("local", "keyboard", "publish", "quick"),
+    "swift": ("local", "keyboard", "publish", "lean", "quick"),
+    "slim": ("local", "keyboard", "publish", "lean", "quick", "slim"),
+    "handoff": ("local", "keyboard", "publish", "lean", "quick", "slim", "handoff"),
+    "wake": ("local", "keyboard", "publish", "lean", "quick", "slim", "handoff", "wake"),
+    "handoff-placement": ("local", "keyboard", "publish", "lean", "quick", "slim", "placement", "handoff"),
+    "placement": ("local", "keyboard", "publish", "lean", "quick", "slim", "placement"),
+    "holes": ("local", "keyboard", "publish", "lean", "quick", "holes"),
+}
+TUNING_COMPONENTS = {"local": "aenv", "keyboard": "firecracker", "publish": "server",
+                     "window": "kernel", "base": "firecracker", "lean": "kernel", "quick": "server",
+                     "wake": "server", "slim": "kernel", "holes": "firecracker", "handoff": "firecracker", "placement": "idax-native"}
+DERIVATIVES = {"standard-kvm-" + name: features for name, features in TUNING.items()}
+PUBLISH_BUILDS = tuple(k for k, v in DERIVATIVES.items() if "publish" in v)
+COMBINED_BUILDS = (COMBINED_BUILD, *DERIVATIVES)
+RAM_BUILDS = (SPARSE_BUILD, AHEAD_BUILD, REPORT_BUILD, *COMBINED_BUILDS)
+# Read policy bits and whether a normalized snapshot may skip re-sorting.
+FAST_MODES = {'lookup': ('1', False), 'stream': ('2', False), 'restore': ('0', True),
+              'fastlookup': ('1', True), 'faststream': ('2', True), 'full': ('3', True)}
+READ_MODES = {**FAST_MODES, 'ahead': ('1', True)}
+STANDARD_BUILDS = (STANDARD_VMM, STANDARD_BUILD, RESTORE_BUILD, COLD_BUILD, FAST_BUILD, SEQUENTIAL_BUILD, *RAM_BUILDS)
+STANDARD_GUEST = {'off': '0', 'read': '1', 'mmap': '2', 'both': '3', 'file': '3', 'near': '3'}
+STANDARD_GUEST.update(dict.fromkeys(READ_MODES, '3'))
+HOST_PARENT = 'ceba57acf8a5394f6e56077ef3985dcc4ea0dcda84a759743d4a1f60b7a972c5'
+LATE_BUILD = 'late-block-binding'
+VERSION_BUILD = 'version-reclamation'
+VERSION_MODES = ('off', 'discard', 'defer', 'reuse')
+
+
+def version_options(mode, *, trace, root):
+    """Only on the version build. The base converter never runs a guest discard."""
+    if mode not in VERSION_MODES or type(trace) is not bool:
+        raise ValueError('unknown version reclamation policy')
+    env = dict(IDAX_BLOCK_DISCARD='off' if mode == 'off' else 'on',
+               IDAX_DISCARD_TRACE='on' if trace else 'off',
+               IDAX_COMPACT_DEFER='on' if mode == 'defer' else 'off',
+               IDAX_NATIVE_GC='on', IDAX_NATIVE_GC_BUDGET='64', IDAX_NATIVE_GC_INTERVAL_MS='1000')
+    if mode == 'reuse':
+        env['IDAX_COMPACT_REUSE_DIR'] = str(root / 'relocations')
+    return env

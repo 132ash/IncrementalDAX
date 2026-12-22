@@ -13,12 +13,12 @@ use overlaybd::{
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
-    os::{fd::AsRawFd, unix::net::UnixListener},
+    io::{BufRead, BufReader, BufWriter, Write},
+    os::{fd::AsRawFd, unix::fs::OpenOptionsExt, unix::net::UnixListener},
     path::Path,
     sync::{
-        atomic::{AtomicU64, Ordering::Relaxed},
-        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        Arc, Mutex,
     },
     time::Instant,
 };
@@ -26,12 +26,50 @@ use storage_util::io_ring::{spawn_io_ring_worker, AsyncIoRing};
 use tokio::sync::RwLock;
 use uvm_ublk::{IOBuffer, UVMUblkCtrlBuilder, UVMUblkDevBuilder, UVMUblkTarget};
 
+// Diagnostic only. Keep successful mutations in admission-barrier order. Two
+// ordinary writes may finish in either order, but no write can straddle a
+// DISCARD, FUA, FLUSH or snapshot. Never replay this stream against a disk.
+#[derive(Default)]
+struct MutationTrace {
+    rows: Mutex<Vec<(u64, u32, char)>>,
+    errors: AtomicU64,
+}
+impl MutationTrace {
+    fn record(&self, operation: char, offset: u64, len: usize) {
+        let mut rows = self.rows.lock().unwrap();
+        if rows.len() == 1 << 20 || rows.try_reserve(1).is_err() {
+            self.errors.fetch_add(1, Relaxed);
+            return;
+        }
+        rows.push((offset / 512, (len / 512) as u32, operation));
+    }
+
+    fn save(&self, directory: &Path, generation: usize) -> std::io::Result<()> {
+        let file = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(directory.join(format!("discard-{generation}.csv")))?;
+        let mut writer = BufWriter::new(file);
+        for &(sector, sectors, op) in self.rows.lock().unwrap().iter() {
+            writeln!(writer, "{op},{sector},{sectors}")?;
+        }
+        writer.flush()
+    }
+}
+
 #[derive(Default)]
 struct Counters {
     reads: AtomicU64,
     writes: AtomicU64,
     flushes: AtomicU64,
     fuas: AtomicU64,
+    discards: AtomicU64,
+    discard_bytes: AtomicU64,
+    discard_ns: AtomicU64,
+    discard_errors: AtomicU64,
+    discard_failed: AtomicBool,
+    trace: Option<MutationTrace>,
     read_bytes: AtomicU64,
     write_bytes: AtomicU64,
     read_ns: AtomicU64,
@@ -43,9 +81,27 @@ impl Counters {
     fn value(&self) -> Value {
         json!({"reads":self.reads.load(Relaxed), "writes":self.writes.load(Relaxed),
             "flushes":self.flushes.load(Relaxed), "fuas":self.fuas.load(Relaxed),
+            "discards":self.discards.load(Relaxed), "discard_bytes":self.discard_bytes.load(Relaxed),
+            "discard_ns":self.discard_ns.load(Relaxed), "discard_errors":self.discard_errors.load(Relaxed),
             "read_bytes":self.read_bytes.load(Relaxed), "write_bytes":self.write_bytes.load(Relaxed),
             "read_ns":self.read_ns.load(Relaxed), "write_ns":self.write_ns.load(Relaxed),
             "sync_ns":self.sync_ns.load(Relaxed), "barrier_ns":self.barrier_ns.load(Relaxed)})
+    }
+
+    fn at_checkpoint(&self, directory: &Path, generation: usize) -> Value {
+        let mut stats = self.value();
+        stats["discard_trace"] = json!(self.trace.is_some());
+        if let Some(trace) = &self.trace {
+            // Losing diagnostics must invalidate the trace, never make a
+            // completed checkpoint appear to have failed publication.
+            if let Err(error) = trace.save(directory, generation) {
+                eprintln!("native discard trace: {error}");
+                trace.errors.fetch_add(1, Relaxed);
+            }
+            stats["trace_rows"] = json!(trace.rows.lock().unwrap().len());
+            stats["trace_errors"] = json!(trace.errors.load(Relaxed));
+        }
+        stats
     }
 }
 #[derive(Clone)]
@@ -74,6 +130,7 @@ fn request_range(desc: ublk_sys::ublksrv_io_desc, bytes: u64) -> Result<(u32, u6
         .checked_mul(512)
         .context("block offset overflow")?;
     let len = desc.nr_sectors as u64 * 512;
+    ensure!(len != 0, "empty block request");
     ensure!(
         offset <= bytes && len <= bytes - offset,
         "block request exceeds image"
@@ -81,6 +138,31 @@ fn request_range(desc: ublk_sys::ublksrv_io_desc, bytes: u64) -> Result<(u32, u6
     Ok((op, offset, usize::try_from(len)?))
 }
 impl Target {
+    async fn writable(image: Arc<ImageFile>, trace: bool) -> Result<Self> {
+        ensure!(
+            !image.is_read_only().await,
+            "native service requires a writable upper"
+        );
+        Ok(Self {
+            image,
+            barrier: Arc::new(RwLock::new(())),
+            stats: Arc::new(Counters {
+                trace: trace.then(MutationTrace::default),
+                ..Default::default()
+            }),
+        })
+    }
+
+    fn check_upper(&self) -> Result<()> {
+        // The locked Hybrid backend inserts ZERO in its mutable index before
+        // appending the disk record. Don't serve or seal a partly failed update.
+        ensure!(
+            !self.stats.discard_failed.load(Relaxed),
+            "failed discard requires native recovery"
+        );
+        Ok(())
+    }
+
     async fn sync(&self) -> Result<()> {
         let start = Instant::now();
         let result = self.image.sync().await;
@@ -127,10 +209,6 @@ impl Target {
                     .fetch_add(start.elapsed().as_nanos() as u64, Relaxed);
                 n
             }
-            ublk_sys::UBLK_IO_OP_DISCARD => {
-                self.image.discard(offset, len as u64).await?;
-                return Ok(0);
-            }
             _ => bail!("unsupported data operation"),
         };
         ensure!(done == len, "short native IO: {done}/{len}");
@@ -145,11 +223,35 @@ impl Target {
         let (op, offset, len) = request_range(desc, self.image.size_bytes())?;
         let fua = desc.op_flags & ublk_sys::UBLK_IO_F_FUA != 0;
         let start = Instant::now();
-        if op == ublk_sys::UBLK_IO_OP_FLUSH || fua {
+        let discard = op == ublk_sys::UBLK_IO_OP_DISCARD;
+        if op == ublk_sys::UBLK_IO_OP_FLUSH || fua || discard {
             let _guard = self.barrier.write().await;
+            self.check_upper()?;
             self.stats
                 .barrier_ns
                 .fetch_add(start.elapsed().as_nanos() as u64, Relaxed);
+            if discard {
+                ensure!(!fua, "DISCARD cannot carry FUA");
+                // No data payload. Enforce the same range limit advertised in
+                // ublk_dev_params and finish the ZERO mapping before admitting
+                // a later write. Durability is still provided by FLUSH/FUA.
+                ensure!(len <= MAX_IO_BYTES as usize, "oversized discard");
+                let started = Instant::now();
+                let result = self.image.discard(offset, len as u64).await;
+                self.stats
+                    .discard_ns
+                    .fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+                if let Err(error) = result {
+                    self.stats.discard_failed.store(true, Relaxed);
+                    return Err(error);
+                }
+                self.stats.discards.fetch_add(1, Relaxed);
+                self.stats.discard_bytes.fetch_add(len as u64, Relaxed);
+                if let Some(trace) = &self.stats.trace {
+                    trace.record('D', offset, len);
+                }
+                return Ok(0);
+            }
             let n = if op == ublk_sys::UBLK_IO_OP_FLUSH {
                 self.stats.flushes.fetch_add(1, Relaxed);
                 0
@@ -159,16 +261,27 @@ impl Target {
                 self.data(op, offset, len, buf, ring).await?
             };
             self.sync().await?;
+            if let Some(trace) = &self.stats.trace {
+                trace.record(if op == ublk_sys::UBLK_IO_OP_FLUSH { 'F' } else { 'A' }, offset, len);
+            }
             Ok(n)
         } else {
             let _guard = self.barrier.read().await;
+            self.check_upper()?;
             self.stats
                 .barrier_ns
                 .fetch_add(start.elapsed().as_nanos() as u64, Relaxed);
-            self.data(op, offset, len, buf, ring).await
+            let n = self.data(op, offset, len, buf, ring).await?;
+            if op == ublk_sys::UBLK_IO_OP_WRITE {
+                if let Some(trace) = &self.stats.trace {
+                    trace.record('W', offset, len);
+                }
+            }
+            Ok(n)
         }
     }
 }
+const MAX_IO_BYTES: u32 = 256 << 10;
 #[async_trait(?Send)]
 impl UVMUblkTarget for Target {
     const DEV_NAME: &'static str = "idax-native";
@@ -197,7 +310,7 @@ impl UVMUblkTarget for Target {
             discard: ublk_sys::ublk_param_discard {
                 discard_alignment: 512,
                 discard_granularity: 512,
-                max_discard_sectors: info.max_io_buf_bytes >> 9,
+                max_discard_sectors: info.max_io_buf_bytes.min(MAX_IO_BYTES) >> 9,
                 max_discard_segments: 1,
                 ..Default::default()
             },
@@ -217,6 +330,12 @@ impl UVMUblkTarget for Target {
             Ok(n) => n,
             Err(error) => {
                 eprintln!("native block request: {error:#}");
+                if desc.op_flags & 0xff == ublk_sys::UBLK_IO_OP_DISCARD {
+                    // BLKDISCARD converts a submitted -EOPNOTSUPP to success.
+                    // Every failed request here must instead reach the caller.
+                    self.stats.discard_errors.fetch_add(1, Relaxed);
+                    return -libc::EIO;
+                }
                 -error
                     .downcast_ref::<std::io::Error>()
                     .and_then(|e| e.raw_os_error())
@@ -350,11 +469,12 @@ pub fn main(args: &[String]) -> Result<()> {
             ensure!(args.len() <= 3, "native-serve accepts a queue count");
             let queues: u16 = args.get(2).map(|s| s.parse()).transpose()?.unwrap_or(1);
             ensure!(matches!(queues, 1 | 2 | 4), "queue count must be 1, 2 or 4");
-            let target = Arc::new(Target {
-                image,
-                barrier: Arc::new(RwLock::new(())),
-                stats: Arc::new(Counters::default()),
-            });
+            let trace = match std::env::var("IDAX_DISCARD_TRACE").as_deref() {
+                Ok("on") => true,
+                Ok("off") | Err(std::env::VarError::NotPresent) => false,
+                _ => bail!("IDAX_DISCARD_TRACE must be on or off"),
+            };
+            let target = Arc::new(runtime.block_on(Target::writable(image, trace))?);
             let socket = directory.join("control.sock");
             if socket.exists() {
                 fs::remove_file(&socket)?;
@@ -366,7 +486,7 @@ pub fn main(args: &[String]) -> Result<()> {
                     .name("idax-native")
                     .nr_queues(queues)
                     .depth(16 / queues)
-                    .max_io_buf_bytes(256 << 10)
+                    .max_io_buf_bytes(MAX_IO_BYTES)
                     .build(ring.clone())?;
                 UVMUblkDevBuilder::new(ctrl)
                     .set_target((*target).clone())
@@ -380,7 +500,7 @@ pub fn main(args: &[String]) -> Result<()> {
                     &directory.join("ublk.json"),
                     &json!({"device":device.device_path(),
                     "id":device.dev_id(), "queues":queues, "depth":16 / queues,
-                    "max_io_buf_bytes":256 << 10, "registered_buffer_bytes":4 << 20}),
+                    "max_io_buf_bytes":MAX_IO_BYTES, "registered_buffer_bytes":4 << 20}),
                 )?;
                 for stream in listener.incoming() {
                     let mut stream = stream?;
@@ -407,25 +527,31 @@ pub fn main(args: &[String]) -> Result<()> {
                             Some("shutdown") => Ok(json!({"shutdown":true}).into()),
                             Some("sources") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
+                                target.check_upper()?;
                                 sources::resolve(&target.image, &request).await
                             }),
                             Some("compile-block-index") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
+                                target.check_upper()?;
                                 let path = Path::new(request["path"].as_str().context("index output path")?);
                                 let index = target.image.compile_native_index(path).await?;
                                 Ok(json!({"path":index.path,"root":index.root}).into())
                             }),
                             Some("block-root") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
+                                target.check_upper()?;
                                 sources::block_root(&target.image, &request).await
                             }),
                             Some("checkpoint") => runtime.block_on(async {
                                 let _guard = target.barrier.write().await;
+                                target.check_upper()?;
                                 let snapshot = target
                                     .image
                                     .native_snapshot(&directory.join("image.json"))
                                     .await?;
-                                Ok(serde_json::to_value(snapshot)?.into())
+                                let mut reply = serde_json::to_value(&snapshot)?;
+                                reply["native_io"] = target.stats.at_checkpoint(directory, snapshot.generation);
+                                Ok(reply.into())
                             }),
                             _ => bail!("unknown native control operation"),
                         }
@@ -787,11 +913,7 @@ mod tests {
             .build()?
             .block_on(async {
                 let image = open(tmp.path()).await?;
-                let target = Arc::new(Target {
-                    image: image.clone(),
-                    barrier: Arc::new(RwLock::new(())),
-                    stats: Arc::new(Counters::default()),
-                });
+                let target = Arc::new(Target::writable(image.clone(), false).await?);
                 let ring = AsyncIoRingBuilder::new()
                     .nr_sparse_buffer(4)
                     .nr_sparse_file(4)
@@ -1053,6 +1175,161 @@ mod tests {
                 file.read_exact_at(&mut bytes, physical)?;
                 assert_eq!(bytes, [0x31; 4096]);
                 Ok::<_, anyhow::Error>(())
+            })
+    }
+
+    #[test]
+    fn hybrid_discard_barrier_trace_and_failures() -> Result<()> {
+        use std::{future::Future, task::Waker};
+        use storage_util::io_ring::AsyncIoRingBuilder;
+        use ublk_sys::*;
+
+        let tmp = tempfile::tempdir()?;
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(async {
+                initialize_mode(tmp.path(), 1 << 20, &[], UpperMode::HybridLogStructured)?;
+                let image = open(tmp.path()).await?;
+                let target = Arc::new(Target::writable(image.clone(), true).await?);
+                let params = target.ublk_dev_params(&ublksrv_ctrl_dev_info {
+                    max_io_buf_bytes: MAX_IO_BYTES,
+                    ..Default::default()
+                });
+                assert_eq!(params.discard.max_discard_sectors, 512);
+                assert_eq!(params.discard.max_discard_segments, 1);
+                assert_eq!(params.discard.discard_granularity, 512);
+                let desc = |op_flags, start_sector, nr_sectors| ublksrv_io_desc {
+                    op_flags,
+                    start_sector,
+                    nr_sectors,
+                    ..Default::default()
+                };
+                let ring = AsyncIoRingBuilder::new()
+                    .nr_sparse_buffer(4)
+                    .nr_sparse_file(4)
+                    .sqe_entries(8)
+                    .cqe_entries(16)
+                    .build()?;
+                let mut control =
+                    IOBuffer::User(uvm_ublk::UserBuffer::new(ring.clone(), 4096, 512).await?);
+                let data = uvm_ublk::UserBuffer::new(ring.clone(), 4096, 512).await?;
+                data.subslice_mut(0, 4096).fill(0x7d);
+                let mut page = IOBuffer::User(data);
+                for bad in [
+                    desc(UBLK_IO_OP_DISCARD, u64::MAX, 1),
+                    desc(UBLK_IO_OP_DISCARD, 2047, 2),
+                    desc(UBLK_IO_OP_DISCARD, 0, 513),
+                    desc(UBLK_IO_OP_DISCARD, 0, 0),
+                    desc(UBLK_IO_OP_DISCARD | UBLK_IO_F_FUA, 0, 8),
+                ] {
+                    assert_eq!(
+                        target.handle_io_request(0, 0, bad, &mut control, None, &ring).await,
+                        -libc::EIO
+                    );
+                }
+                // A prior admission finishes before DISCARD. A conflicting
+                // later write must queue behind the pending exclusive barrier.
+                let earlier = target.barrier.read().await;
+                let discard = desc(UBLK_IO_OP_DISCARD, 7, 10);
+                let mut release = Box::pin(target.request(discard, &mut control, &ring));
+                let mut later = Box::pin(target.request(desc(UBLK_IO_OP_WRITE, 8, 8), &mut page, &ring));
+                let mut cx = std::task::Context::from_waker(Waker::noop());
+                assert!(release.as_mut().poll(&mut cx).is_pending());
+                assert!(later.as_mut().poll(&mut cx).is_pending());
+                image.write_at(0, &[0x41; 12288]).await?;
+                drop(earlier);
+                assert_eq!(release.await?, 0);
+                assert_eq!(later.await?, 4096);
+                let flush = desc(UBLK_IO_OP_FLUSH, u64::MAX, 0);
+                target.request(flush, &mut control, &ring).await?;
+                let mut expected = vec![0x41; 12288];
+                expected[3584..8704].fill(0);
+                expected[4096..8192].fill(0x7d);
+                assert_eq!(open(tmp.path()).await?.read_at(0, 12288).await?.as_ref(), expected);
+                let fua = desc(UBLK_IO_OP_WRITE | UBLK_IO_F_FUA, 16, 8);
+                target.request(fua, &mut page, &ring).await?;
+                let stats = target.stats.at_checkpoint(tmp.path(), 1);
+                assert_eq!(stats["discards"], 1);
+                assert_eq!(stats["discard_bytes"], 5120);
+                assert_eq!(stats["discard_errors"], 5);
+                assert_eq!(stats["trace_rows"], 4);
+                assert_eq!(stats["trace_errors"], 0);
+                assert_eq!(
+                    fs::read_to_string(tmp.path().join("discard-1.csv"))?,
+                    "D,7,10\nW,8,8\nF,0,0\nA,16,8\n"
+                );
+                // Refuse to overwrite a diagnostic file or silently trust a failed trace.
+                assert_eq!(target.stats.at_checkpoint(tmp.path(), 1)["trace_errors"], 1);
+                image.close_seal(&tmp.path().join("upper.data")).await?;
+                assert_eq!(
+                    target.handle_io_request(0, 0, discard, &mut control, None, &ring).await,
+                    -libc::EIO
+                );
+                assert!(target.check_upper().is_err());
+                assert!(target.request(flush, &mut control, &ring).await.is_err());
+                assert_eq!(target.stats.discards.load(Relaxed), 1);
+                Ok(())
+            })
+    }
+
+    #[test]
+    fn hybrid_discard_masks_sealed_data_until_the_next_write() -> Result<()> {
+        use overlaybd::index_file::PageSource;
+        use storage_util::io_ring::AsyncIoRingBuilder;
+
+        let tmp = tempfile::tempdir()?;
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(async {
+                let config = tmp.path().join("image.json");
+                let image =
+                    initialize_block_index(tmp.path(), 1 << 20, UpperMode::HybridLogStructured)
+                        .await?;
+                image.write_at(0, &[0x51; 12288]).await?;
+                let old = image.native_snapshot(&config).await?;
+                let target = Target::writable(image.clone(), false).await?;
+                let ring = AsyncIoRingBuilder::new()
+                    .nr_sparse_buffer(4)
+                    .nr_sparse_file(4)
+                    .sqe_entries(8)
+                    .cqe_entries(16)
+                    .build()?;
+                let mut buffer =
+                    IOBuffer::User(uvm_ublk::UserBuffer::new(ring.clone(), 4096, 512).await?);
+                let discard = ublk_sys::ublksrv_io_desc {
+                    op_flags: ublk_sys::UBLK_IO_OP_DISCARD,
+                    start_sector: 8,
+                    nr_sectors: 8,
+                    ..Default::default()
+                };
+                assert_eq!(target.request(discard, &mut buffer, &ring).await?, 0);
+                let cleared = image.native_snapshot(&config).await?;
+                let stats = target.stats.at_checkpoint(tmp.path(), cleared.generation);
+                assert_eq!(stats["discard_trace"], false);
+                assert!(!tmp.path().join(format!("discard-{}.csv", cleared.generation)).exists());
+                assert!(matches!(image.page_source(4096).await?, PageSource::Zero));
+                image.write_at(4608, &[0x72; 512]).await?;
+                image.native_snapshot(&config).await?;
+                drop(target);
+                drop(image);
+                let service =
+                    ImageService::from_config_path(tmp.path().join("global.json")).await?;
+                let ancestor = service.create_image_file(old.snapshot_config).await?;
+                let zero = service.create_image_file(cleared.snapshot_config).await?;
+                let mut expected = vec![0x51; 12288];
+                assert_eq!(ancestor.read_at(0, 12288).await?.as_ref(), expected);
+                expected[4096..8192].fill(0);
+                assert_eq!(zero.read_at(0, 12288).await?.as_ref(), expected);
+                drop(ancestor);
+                assert!(Target::writable(Arc::new(zero), false).await.is_err());
+                expected[4608..5120].fill(0x72);
+                assert_eq!(
+                    open(tmp.path()).await?.read_at(0, 12288).await?.as_ref(),
+                    expected
+                );
+                Ok(())
             })
     }
 

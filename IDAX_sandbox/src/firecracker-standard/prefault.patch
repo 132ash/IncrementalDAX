@@ -1,0 +1,144 @@
+--- a/src/vmm/src/devices/idax.rs
++++ b/src/vmm/src/devices/idax.rs
+@@ -196,8 +196,12 @@
+     }
+ }
+ 
++include!("prefault.rs");
++
+ #[derive(Debug)]
+ pub struct Idax {
++    mode: PrefaultMode,
++    advice: Advice,
+     host_stats: std::cell::Cell<HostStats>,
+     pub state: State,
+     base: usize,
+@@ -240,6 +244,9 @@
+         let enabled = enable_source(
+             std::env::var("IDAX_HOST_SOURCE").ok().as_deref(),
+             std::env::var_os("IDAX_REQUIRE_KVM_SOURCE").as_ref().map(|s| s.to_str().unwrap_or("")),
++        )?;
++        let mode = PrefaultMode::parse(
++            enabled, std::env::var("IDAX_STANDARD_PREFAULT").ok().as_deref(),
+         )?;
+         let state = if let Some(saved) = saved {
+             if saved.capacity != CAPACITY
+@@ -323,7 +330,9 @@
+                 return Err(result.err().unwrap_or_else(|| invalid("no vCPUs")));
+             }
+         };
+-        let mut device = Self {
++        let device = Self {
++            mode,
++            advice: Advice::default(),
+             state,
+             base: address as usize,
+             files: (0..MAX_BINDINGS).map(|_| None).collect(),
+@@ -353,10 +362,6 @@
+                 })
+         }
+         .map_err(io::Error::other)?;
+-        if enabled {
+-            device.source_call(vm.fd().as_raw_fd(), [0, 0, 0, 0, 5])?;
+-            device.source_hints = true;
+-        }
+         vm.register_irq(&device.irq, device.state.irq)
+             .map_err(io::Error::other)?;
+         let control = device.state.control;
+@@ -378,13 +383,14 @@
+ 
+     pub fn boot_args(&self) -> String {
+         format!(
+-            "idax_mmio={:x},{:x},{:x},{} memmap={}K${:#x} idax.lazy_memmap=1",
++            "idax_mmio={:x},{:x},{:x},{} memmap={}K${:#x} idax.lazy_memmap=1{}",
+             self.state.control,
+             self.state.aperture,
+             self.state.capacity,
+             self.state.irq,
+             self.state.capacity >> 10,
+-            self.state.aperture
++            self.state.aperture,
++            self.mode.boot_arg()
+         )
+     }
+ 
+@@ -570,6 +576,10 @@
+     }
+ 
+     fn prefault(&self, offset: u64, length: u64) -> io::Result<()> {
++        self.prefault_limited(offset, length, u64::MAX)
++    }
++
++    fn prefault_limited(&self, offset: u64, length: u64, attempts: u64) -> io::Result<()> {
+         if length > BUDGET {
+             return Err(invalid("prefault budget exceeded"));
+         }
+@@ -590,34 +600,13 @@
+             .prefault_vcpus
+             .get(index)
+             .ok_or_else(|| invalid("vCPU index"))?;
+-        let mut args = [self.state.aperture + offset, length, 0, 0, 0, 0, 0, 0];
+-        while args[1] > 0 {
+-            let remaining = args[1];
+-            let mut stats = self.host_stats.get();
+-            stats.standard += 1;
+-            let rc =
+-                unsafe { libc::ioctl(vcpu.as_raw_fd(), PREFAULT_IOCTL as _, args.as_mut_ptr()) };
+-            if rc < 0 {
+-                let err = io::Error::last_os_error();
+-                if err.raw_os_error() == Some(libc::EINTR) {
+-                    stats.interrupted += 1;
+-                    self.host_stats.set(stats);
+-                    continue;
+-                }
+-                stats.failed += 1;
+-                self.host_stats.set(stats);
+-                return Err(err);
+-            }
+-            if args[1] >= remaining {
+-                stats.stalled += 1;
+-                self.host_stats.set(stats);
+-                return Err(invalid("KVM prefault made no progress"));
+-            }
+-            stats.bytes += remaining - args[1];
+-            stats.partial += u64::from(args[1] != 0);
+-            self.host_stats.set(stats);
+-        }
+-        Ok(())
++        let mut stats = self.host_stats.get();
++        let result = prefault_loop(&mut stats, self.state.aperture + offset, length, attempts, |args| {
++            // SAFETY: live calling/paused vCPU fd and complete read/write ioctl payload.
++            syscall(unsafe { libc::ioctl(vcpu.as_raw_fd(), PREFAULT_IOCTL as _, args.as_mut_ptr()) })
++        });
++        self.host_stats.set(stats);
++        result
+     }
+ 
+     fn window_map(&mut self, w: Window, restore: bool) -> io::Result<()> {
+@@ -743,10 +732,12 @@
+         let valid = r[6] != 0
+             && r[3] <= BUDGET
+             && (r[2] | r[3]) % PAGE == 0
+-            && r[5] <= 4
++            && self.mode.accepts(r[5])
+             && self.range_valid(r[0], r[1], r[2], r[3]);
+         let result = if !valid {
+             Err(io::Error::from_raw_os_error(libc::ESTALE))
++        } else if self.mode != PrefaultMode::Off && r[5] >= 3 {
++            self.advise(&r)
+         } else {
+             let op = if r[2] >= self.state.capacity - WINDOW {
+                 6
+@@ -850,8 +841,12 @@
+     fn command(&mut self, r: Value, mut fds: Vec<File>) -> io::Result<Value> {
+         let op = r["op"].as_str().ok_or_else(|| invalid("operation"))?;
+         if op == "query" {
++            if let Some(action) = r["advice_trace"].as_str() {
++                return self.advice.trace_control(action);
++            }
+             if r["host_stats"].as_bool() == Some(true) {
+                 return Ok(json!({"source_hints": self.source_hints, "stats": self.host_stats.get(),
++                    "standard_prefault": self.mode, "advice": self.advice.stats,
+                     "bound": self.files.iter().flatten().count(), "hints": self.state.hints.len(),
+                     "restoring": self.restoring, "memslots": 1}));
+             }

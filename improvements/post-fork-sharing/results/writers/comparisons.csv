@@ -1,0 +1,4 @@
+wave,kind,branches,paths,saved,nonzero,local,old,earlier_only,novel,whole,partial,different_lba,cross,keep
+1,siblings,g1r0 g1r1,4,2,463395,3031,79596,0,380768,49592,96111,74228,145703,235065
+2,siblings,g2r0 g2r1,4,2,366377,5120,150768,6,210489,2736,11489,3189,14225,196264
+3,siblings,g3r0 g3r1,4,2,375085,5599,122394,58,247092,2913,22388,22340,25301,221791

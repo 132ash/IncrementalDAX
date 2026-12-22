@@ -24,15 +24,55 @@ def kernel():
     build.kernel()
 
 
-def probes():
+def probes(ownership=False):
     dest = BUILD / "probe"
     dest.mkdir(exist_ok=True)
     shutil.copy2(HERE / "next_io.c", dest)
-    (dest / "Makefile").write_text("obj-m := next_io.o\n")
+    rules = "obj-m := next_io.o\n"
+    if ownership:
+        source = HERE.parent / "checkpoint/probes"
+        for name in ("probe.c", "ownership.h", "writeback.h"):
+            shutil.copy2(source / name, dest)
+        rules += "obj-m += ownership.o\nownership-y := probe.o\nCFLAGS_probe.o += -DIDAX_OWNERSHIP\n"
+    (dest / "Makefile").write_text(rules)
     shutil.copy2(GUEST / "vmlinux.symvers", GUEST / "Module.symvers")
     cmd = ["make", "-s", "-j4", "-C", BUILD / "vendor/linux", f"O={GUEST}"]
     subprocess.run([*cmd, "modules_prepare"], check=True)
     subprocess.run([*cmd, f"M={dest}", "modules"], check=True)
+
+
+def ownership():
+    probes(ownership=True)
+
+
+def large_probe(name, flags=""):
+    """Keep different guest event formats in separate build directories."""
+    dest = BUILD / name
+    dest.mkdir(exist_ok=True)
+    for source in ("probe.c", "ownership.h", "writeback.h"):
+        shutil.copy2(HERE.parent / "checkpoint/probes" / source, dest)
+    if name == "branches":
+        shutil.copy2(HERE.parent / "checkpoint/probes/branches.h", dest)
+    (dest / "Makefile").write_text(f"obj-m := {name}.o\n{name}-y := probe.o\n"
+                                   f"CFLAGS_probe.o += -DIDAX_OWNERSHIP -DIDAX_LARGE_RING{flags}\n")
+    subprocess.run(["make", "-s", "-j4", "-C", BUILD / "vendor/linux", f"O={GUEST}",
+                    f"M={dest}", "modules"], check=True)
+
+
+def lifecycle():
+    large_probe("lifecycle")
+
+
+def file_rq():
+    large_probe("file_rq", " -DIDAX_FILE_RQ")
+
+
+def writers():
+    large_probe("writers", " -DIDAX_WRITERS")
+
+
+def branches():
+    large_probe("branches", " -DIDAX_WRITERS -DIDAX_BRANCHES")
 
 
 def vmm_inputs():
@@ -102,5 +142,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("parts", nargs="*")
     BUILD.mkdir(exist_ok=True)
-    for part in parser.parse_args().parts or steps:
+    parts = parser.parse_args().parts or tuple(steps)
+    steps["ownership"] = ownership
+    steps["lifecycle"] = lifecycle
+    steps["file_rq"] = file_rq
+    steps["writers"] = writers
+    steps["branches"] = branches
+    for part in parts:
         steps[part]()

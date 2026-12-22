@@ -1,0 +1,177 @@
+--- a/src/vmm/src/devices/idax.rs
++++ b/src/vmm/src/devices/idax.rs
+@@ -197,6 +197,62 @@
+ }
+ 
+ include!("prefault.rs");
++
++// Validate the entire saved list before merging or starting any I/O. Keep
++// snapshot order as the tie-breaker. Canonicalization may split a very long
++// interval at 16 MiB; synthetic boundaries then retain physical order.
++fn restore_order(
++    hints: &[Hint],
++    mut validate: impl FnMut(&Hint) -> io::Result<()>,
++) -> io::Result<Vec<Hint>> {
++    let key = |h: &Hint| (h.index, h.generation, h.offset);
++    let mut rank = HashMap::with_capacity(hints.len());
++    for (i, h) in hints.iter().enumerate() {
++        validate(h)?;
++        rank.entry(key(h)).or_insert(i);
++    }
++    let mut ordered = merge_hints(hints.to_vec());
++    ordered.sort_by_key(|h| {
++        (std::cmp::Reverse(h.length), rank.get(&key(h)).copied().unwrap_or(usize::MAX))
++    });
++    Ok(ordered)
++}
++
++#[cfg(test)]
++mod standard_restore {
++    use super::*;
++
++    fn run(index: u64, generation: u64, offset: u64, pages: u64) -> Hint {
++        Hint { index, generation, offset: offset * PAGE, length: pages * PAGE }
++    }
++
++    #[test]
++    fn longest_contiguous_first_and_stable_ties() {
++        let input = [
++            run(4, 3, 40, 4), run(0, 3, 0, 4), run(0, 3, 8, 16),
++            run(0, 3, 12, 8), run(0, 3, 24, 32), run(0, 4, 56, 4),
++        ];
++        let ordered = restore_order(&input, |_| Ok(())).unwrap();
++        assert_eq!(ordered.len(), 4);
++        assert_eq!((ordered[0].offset, ordered[0].length), (8 * PAGE, 48 * PAGE));
++        assert_eq!(ordered[0].length.min(128 << 10), 32 * PAGE);
++        assert_eq!((ordered[1].index, ordered[2].index, ordered[3].generation), (4, 0, 4));
++        assert_eq!(input[0].index, 4);
++    }
++
++    #[test]
++    fn reject_invalid_tail_even_when_budget_already_covered() {
++        let hints = [run(1, 3, 0, 64), run(1, 2, 4, 1)];
++        let result = restore_order(&hints, |h| {
++            if h.generation != 3 {
++                return Err(io::Error::from_raw_os_error(libc::ESTALE));
++            }
++            Ok(())
++        });
++        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::ESTALE));
++        assert!(restore_order(&[], |_| Ok(())).unwrap().is_empty());
++    }
++}
+ 
+ #[derive(Debug)]
+ pub struct Idax {
+@@ -609,14 +665,20 @@
+         result
+     }
+ 
+-    fn window_map(&mut self, w: Window, restore: bool) -> io::Result<()> {
+-        let b = self.binding(w.index, w.generation)?.clone();
++    fn validate_window(&self, w: &Window) -> io::Result<&Binding> {
++        let b = self.binding(w.index, w.generation)?;
+         if w.token == 0
++            || (w.source | w.offset | w.length) % PAGE != 0
+             || !inside(w.source, w.length, b.offset, b.length)
+             || !inside(w.offset, w.length, self.state.capacity - WINDOW, WINDOW)
+         {
+             return Err(invalid("invalid window coordinates"));
+         }
++        Ok(b)
++    }
++
++    fn window_map(&mut self, w: Window, restore: bool) -> io::Result<()> {
++        let b = self.validate_window(&w)?.clone();
+         if let Some(existing) = self.state.windows.get(&w.offset) {
+             if existing == &w && !restore {
+                 return Ok(());
+@@ -847,6 +909,7 @@
+             if r["host_stats"].as_bool() == Some(true) {
+                 return Ok(json!({"source_hints": self.source_hints, "stats": self.host_stats.get(),
+                     "standard_prefault": self.mode, "advice": self.advice.stats,
++                    "restore_order": "longest",
+                     "bound": self.files.iter().flatten().count(), "hints": self.state.hints.len(),
+                     "restoring": self.restoring, "memslots": 1}));
+             }
+@@ -906,33 +969,32 @@
+                     return Err(invalid("not restoring"));
+                 }
+                 let restore_started = std::time::Instant::now();
+-                let budget = if r.get("prefault_budget_bytes").is_some() {
+-                    number(&r, "prefault_budget_bytes")?
+-                } else {
+-                    BUDGET
+-                };
+-                if budget > BUDGET || budget % PAGE != 0 {
+-                    return Err(invalid(
+-                        "restore prefault budget must be page aligned and <= 16 MiB",
+-                    ));
+-                }
+-                let mut hint_ns = 0u64;
+-                let mut window_map_ns = 0u64;
+-                let mut prefault_ns = 0u64;
++                let budget = number(&r, "prefault_budget_bytes")?;
++                if budget != 128 << 10 {
++                    return Err(invalid("expected 128 KiB restore budget"));
++                }
+                 for b in self.state.bindings.iter().flatten() {
+                     self.binding(b.index, b.generation)?;
+                 }
++                let window_started = Instant::now();
++                let mut previous_end = self.state.capacity - WINDOW;
++                for (&offset, w) in &self.state.windows {
++                    self.validate_window(w)?;
++                    if w.offset != offset || offset < previous_end {
++                        return Err(invalid("overlapping or misplaced saved window"));
++                    }
++                    previous_end = offset + w.length;
++                }
+                 let windows: Vec<_> = self.state.windows.values().cloned().collect();
++                let mut window_map_ns = window_started.elapsed().as_nanos() as u64;
++                let ordered_at = Instant::now();
++                let hints = restore_order(&self.state.hints, |h| self.validate_hint(h))?;
++                let mut hint_ns = ordered_at.elapsed().as_nanos() as u64;
+                 let mut remaining = budget;
+-                for h in self.state.hints.clone() {
+-                    let hint_started = std::time::Instant::now();
+-                    let b = self.binding(h.index, h.generation)?;
+-                    if !inside(h.offset, h.length, b.offset, b.length)
+-                        || h.length > BUDGET
+-                        || (h.offset | h.length) % PAGE != 0
+-                    {
+-                        return Err(invalid("restored hint coordinates"));
+-                    }
++                let mut prefault_ns = 0u64;
++                let mut prefault_runs = Vec::new();
++                for h in hints {
++                    let hint_started = Instant::now();
+                     self.hint(h.index, h.generation, h.offset, h.length, 4)?;
+                     hint_ns += hint_started.elapsed().as_nanos() as u64;
+                     let bytes = remaining.min(h.length).min(128 << 10);
+@@ -940,6 +1002,7 @@
+                         let prefault_started = std::time::Instant::now();
+                         self.prefault(h.offset, bytes)?;
+                         prefault_ns += prefault_started.elapsed().as_nanos() as u64;
++                        prefault_runs.push(Hint { length: bytes, ..h });
+                         remaining -= bytes;
+                     }
+                 }
+@@ -952,6 +1015,9 @@
+                         let prefault_started = std::time::Instant::now();
+                         self.prefault(w.offset, bytes)?;
+                         prefault_ns += prefault_started.elapsed().as_nanos() as u64;
++                        prefault_runs.push(Hint {
++                            index: w.index, generation: w.generation, offset: w.offset, length: bytes,
++                        });
+                         remaining -= bytes;
+                     }
+                 }
+@@ -963,6 +1029,7 @@
+                 return Ok(
+                     json!({"prefault_bytes":budget-remaining,"budget_bytes":budget,
+                     "hint_count":self.state.hints.len(),"window_count":self.state.windows.len(),
++                    "restore_order":"longest","prefault_runs":prefault_runs,
+                     "hint_ns":hint_ns,"window_map_ns":window_map_ns,"prefault_ns":prefault_ns,
+                     "restore_ns":restore_started.elapsed().as_nanos() as u64}),
+                 );

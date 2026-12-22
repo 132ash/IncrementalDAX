@@ -1,0 +1,228 @@
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -159,6 +159,10 @@
+     u64 predict_start, predict_end;
+     u64 mapped_offset, window_token;
+     bool hot, pages_held, wide_policy;
++    /* Demand-only prefix of an immutable single-subsection read window.
++     * Updated under the catalog lock, retired after the last source_put. */
++    u8 window_used;
++    u16 window_epoch;
+ };
+ #include "native_window.inc"
+ struct native_entry {
+@@ -237,9 +241,10 @@
+ static void native_source_release(struct work_struct *work)
+ {
+     struct native_source *s = container_of(to_delayed_work(work), struct native_source, release);
++    u64 busy_bytes = s->window_epoch ? (u64)s->window_used << PAGE_SHIFT : s->extent.length;
+     /* PTEs have already been revoked. Short-term GUP may still own device
+      * pages; keep the backing binding until those references also leave. */
+-    if (s->pages_held && idax_pages_busy(s->dev, s->mapped_offset, s->extent.length)) {
++    if (s->pages_held && busy_bytes && idax_pages_busy(s->dev, s->mapped_offset, busy_bytes)) {
+         queue_delayed_work(s->dev->native_retire_queue, &s->release, msecs_to_jiffies(20));
+         return;
+     }
+--- a/drivers/block/idax/native_catalog.inc
++++ b/drivers/block/idax/native_catalog.inc
+@@ -68,6 +68,7 @@
+ struct standard_scratch {
+     struct catalog_extent runs[PAGE_SIZE >> 9];
+     struct native_source *plan;
++    u64 *stream, state;
+ };
+ 
+ static int block_resolve_range(struct address_space *, pgoff_t, pgoff_t,
+@@ -452,6 +453,79 @@
+ 
+ #include "native_tail.inc"
+ 
++static atomic64_t standard_window_hits;
++
++static int standard_window_get(char *buf, const struct kernel_param *kp)
++{
++    return sysfs_emit(buf, "%lld\n", atomic64_read(&standard_window_hits));
++}
++
++static const struct kernel_param_ops standard_window_ops = { .get = standard_window_get };
++module_param_cb(standard_window_hits, &standard_window_ops, NULL, 0444);
++
++/* The stream conveys no authority. Use only the already resolved extent
++ * covering the demand, in the same descriptor subsection and clean epoch.
++ * There is no extra page-map registration, file I/O, or XArray activation. */
++static unsigned int standard_window_span(struct standard_scratch *scratch,
++        struct catalog_inode *ci, struct catalog_extent *run,
++        u64 epoch, u64 begin, u64 size)
++{
++    struct native_binding *b = run->binding;
++    struct standard_step step;
++    u64 offset = run->offset + (begin - run->logical);
++    u64 bytes;
++
++    if (!epoch || ci->dirty || ci->resolved_epoch != epoch || !b ||
++        begin < run->logical || begin - run->logical >= run->length ||
++        !PAGE_ALIGNED(begin | offset) || begin >= size ||
++        offset < b->base || offset - b->base >= b->length ||
++        READ_ONCE(*scratch->stream) != scratch->state)
++        return 0;
++    step = standard_next(scratch->state, epoch, begin >> PAGE_SHIFT, 1, false);
++    if (!step.ahead)
++        return 0;
++    bytes = min_t(u64, size - begin, run->length - (begin - run->logical));
++    bytes = min_t(u64, bytes, b->length - (offset - b->base));
++    bytes = min_t(u64, bytes, SZ_2M - (offset & (SZ_2M - 1)));
++    return min_t(u64, bytes >> PAGE_SHIFT, min(16U, step.ahead + 1));
++}
++
++/* Called with invalidate_lock and catalog lock held. Pin the previous
++ * entry's source under i_pages and only append the exact next page. The
++ * source holds the original page-map reference until all entries and
++ * transient users leave. A miss takes the ordinary single-page path. */
++static struct native_source *standard_window_previous(struct address_space *mapping,
++        struct catalog_extent *run, u64 epoch, u64 begin, u64 sequence)
++{
++    struct native_source *p = NULL;
++    pgoff_t index = begin >> PAGE_SHIFT;
++    u64 offset = run->offset + (begin - run->logical);
++    void *value;
++
++    if (!index)
++        return NULL;
++    xa_lock_irq(&mapping->i_pages);
++    value = xa_load(&mapping->i_pages, index - 1);
++    if (value && xa_is_value(value) && sequence == mapping->idax_catalog_seq &&
++        !xa_load(&mapping->i_pages, index)) {
++        struct native_entry *e = value_entry(value);
++        struct native_source *s = e->source;
++        u64 delta = (u64)s->window_used << PAGE_SHIFT;
++
++        if (s->window_epoch == epoch && delta && delta < s->extent.length &&
++            !s->window_token && s->pages_held && s->binding == run->binding &&
++            s->extent.binding == run->binding->extent.binding &&
++            s->extent.generation == run->binding->extent.generation &&
++            s->extent.logical + delta == begin && s->mapped_offset + delta == offset &&
++            e->index == index - 1 && !e->order) {
++            refcount_inc(&s->refs);
++            p = s;
++        }
++    }
++    xa_unlock_irq(&mapping->i_pages);
++    return p;
++}
++
+ static int catalog_activate_range(struct address_space *mapping, pgoff_t first,
+                                   pgoff_t last, pgoff_t requested_last,
+                                   struct standard_scratch *scratch)
+@@ -498,6 +572,7 @@
+     for (n = 0; n < ci->count; n++) {
+         struct catalog_extent *s = &ci->extents[n];
+         struct native_source *p;
++        unsigned int span = 0;
+         u64 begin = max_t(u64, (u64)first << PAGE_SHIFT, s->logical);
+         u64 end = min_t(u64, (u64)last << PAGE_SHIFT, s->logical + s->length);
+         if (begin >= end) continue;
+@@ -508,6 +583,18 @@
+                     (begin >> PAGE_SHIFT) - base) == limit) continue;
+         }
+         if (catalog_range_present(mapping, begin >> PAGE_SHIFT, end >> PAGE_SHIFT)) continue;
++        if (scratch && !count && !retries && first + 1 == last && end - begin == PAGE_SIZE &&
++            !compact_windows && standard_read_opt == 1) {
++            span = standard_window_span(scratch, ci, s, epoch, begin, i_size_read(inode));
++            if (span) {
++                p = standard_window_previous(mapping, s, epoch, begin, sequence);
++                if (p) {
++                    plans[count++] = p;
++                    /* No locks dropped or registration needed. */
++                    goto publish;
++                }
++            }
++        }
+         p = kzalloc(sizeof(*p), GFP_NOFS);
+         if (!p) { ret = -ENOMEM; break; }
+         p->dev = s->binding->dev; p->binding = s->binding;
+@@ -516,6 +603,10 @@
+             .offset = s->offset + begin - s->logical, .length = end - begin,
+             .binding = s->binding->extent.binding,
+             .generation = s->binding->extent.generation };
++        if (span > 1) {
++            p->window_epoch = epoch; /* standard_next rejects epochs >= 4096 */
++            p->extent.length = (u64)span << PAGE_SHIFT;
++        }
+         p->predict_start = s->offset;
+         p->predict_end = s->logical + s->length;
+         /* Preserve established large-file boundary policy. Newly shared
+@@ -534,6 +625,11 @@
+     for (n = 0; n < count; n++) {
+         struct native_source *p = plans[n];
+         ret = source_get_pages(p);
++        if (ret && p->window_epoch) {
++            p->window_epoch = 0;
++            p->extent.length = PAGE_SIZE;
++            ret = source_get_pages(p);
++        }
+         if (ret) goto release;
+     }
+     nofs = memalloc_nofs_save();
+@@ -547,11 +643,16 @@
+         catalog_dirty_first(ci) != dirty_first || catalog_dirty_last(ci) != dirty_last) ret = -EAGAIN;
+     xa_unlock_irq(&mapping->i_pages);
+     if (ret) goto unlock;
++publish:
+     for (n = 0; n < count; n++) {
+         struct native_source *s = plans[n];
+         pgoff_t pos = s->extent.logical >> PAGE_SHIFT;
+         pgoff_t limit = min_t(u64, (s->extent.logical + s->extent.length) >> PAGE_SHIFT,
+                              i_size_read(inode) >> PAGE_SHIFT);
++        if (s->window_epoch) {
++            pos = first;
++            limit = min(limit, last);
++        }
+         while (pos < limit) {
+             unsigned long next = pos;
+             pgoff_t stop = limit;
+@@ -584,6 +685,15 @@
+             xa_unlock_irq(&mapping->i_pages);
+             if (value) stop = next;
+             ret = entry_install_run(mapping, s, pos, stop - pos, &installed);
++            if (s->window_epoch) {
++                if (ret && s->window_used)
++                    ret = -EAGAIN; /* Retry without a window. */
++                if (!ret && installed > prior) {
++                    if (s->window_used && READ_ONCE(count_writes))
++                        atomic64_inc(&standard_window_hits);
++                    s->window_used++;
++                }
++            }
+             /* The first and last touched pages are set bits. A run
+              * starting inside the envelope cannot extend past its end. */
+             if (map_version && installed > prior &&
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -31,7 +31,8 @@
+ /* Use the same one-page activation as ext4_file_read_iter, resolving the
+  * block catalog once inside it. -ENODATA selects ext4's normal filemap
+  * read, never a synthetic result. Retry through ext4 on sentinel errors. */
+-static noinline int standard_single(struct address_space *mapping, pgoff_t index)
++static noinline int standard_single(struct address_space *mapping, pgoff_t index,
++                                    u64 *stream, u64 state)
+ {
+     struct standard_scratch scratch;
+     int ret;
+@@ -41,6 +42,8 @@
+             atomic64_inc(&standard_installed_hits);
+         return -ENODATA;
+     }
++    scratch.stream = stream;
++    scratch.state = state;
+     ret = catalog_activate_range(mapping, index, index + 1, index + 1, &scratch);
+     if (!ret && READ_ONCE(count_writes))
+         atomic64_inc(&standard_single_hits);
+@@ -79,7 +82,7 @@
+             index < ((u64)size >> PAGE_SHIFT) && end == index + 1 &&
+             READ_ONCE(iocb->ki_filp->f_ra.idax_stream) == state &&
+             READ_ONCE(c->epoch) == epoch)
+-            return standard_single(mapping, index);
++            return standard_single(mapping, index, &iocb->ki_filp->f_ra.idax_stream, state);
+     }
+     return block_resolve(mapping, index, end);
+ }

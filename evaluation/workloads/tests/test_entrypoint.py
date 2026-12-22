@@ -24,7 +24,14 @@ def cli(cwd, *args):
 def test_frozen_inputs_match_image_preflight_and_published_digest():
     with (ROOT / "improvements/evidence/graphs.csv").open() as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == len(CAPS) == 3
+    assert len(rows) == 3
+    with (ROOT / "improvements/file-lifecycle/results/graph.csv").open() as stream:
+        rows.extend(csv.DictReader(stream))
+    assert len(rows) == 4
+    rows.append(dict(task="xarray", strategy="bpo",
+                     digest="017ea2f0ffa6b51c3a0aaef7281dd92485ba78c600e150e7e5929b5e2543aaee"))
+    assert len(rows) == len(CAPS) == 5
+    assert {row["task"] + "-" + row["strategy"] for row in rows} == set(CAPS)
     for row in rows:
         label = row["task"] + "-" + row["strategy"]
         graph = read_graph(GRAPHS / (label + ".json"))
@@ -47,8 +54,61 @@ def test_cli_outside_checkout_needs_no_key_for_check_or_init(tmp_path):
     assert not config["drop_host_caches"] and config["require_prepared"]
     assert cli(tmp_path, "init", batch).returncode != 0
     assert cli(tmp_path, "sample", batch, "django", "patr", "4").returncode == 2
+    assert cli(tmp_path, "sample", batch, "ruff", "patr-long", "4").returncode == 2
     assert cli(tmp_path, "diagnose", batch, "ruff", "fault").returncode == 2
     assert target.read_bytes() == original
+
+
+def test_expedited_rcu_requires_an_explicit_buffered_guest(tmp_path):
+    from evaluation.workloads.runner.backends import IDAX, UPSTREAM
+    from evaluation.workloads.runner.vm.host_source import policy
+
+    batch = tmp_path / "rcu"
+    for args in ((), ("--standard-handoff",), ("--standard-slim", "buffered"),
+                 ("--standard-handoff-placement", "buffered")):
+        assert cli(tmp_path, "init", batch, *args, "--guest-expedited").returncode == 2
+    assert cli(tmp_path, "init", batch, "--standard-handoff", "buffered", "--guest-expedited").returncode == 0
+    target = json.loads((batch / "target.json").read_bytes())
+    assert target["guest_expedited"] is True and policy(target, IDAX) == "off"
+    with pytest.raises(ValueError):
+        policy(target, UPSTREAM)
+    for update in (dict(guest_expedited=1), dict(guest_expedited="on"), dict(guest_expedited=False),
+                   dict(optimization_build="standard-kvm-handoff-placement")):
+        with pytest.raises(ValueError):
+            policy(target | update, IDAX)
+    del target["ram_lower"]
+    with pytest.raises(ValueError):
+        policy(target, IDAX)
+
+
+def test_expedited_rcu_requires_unambiguous_guest_readback():
+    from evaluation.workloads.runner.vm.damon import boot_args, check_rcu
+
+    base = boot_args(8192)
+    arg = " rcupdate.rcu_expedited=1"
+    assert "rcupdate." not in base and boot_args(8192, expedited=True) == base + arg
+    control = dict(cmdline=base, rcu_expedited=0, rcu_normal=0, rcu_normal_after_boot=0)
+    enabled = dict(control, cmdline=base + arg, rcu_expedited=1)
+    check_rcu(control, False)
+    check_rcu(enabled, True)
+    for update in (dict(cmdline=base), dict(cmdline=base + arg * 2), dict(rcu_expedited=0),
+                   dict(rcu_normal=1), dict(rcu_normal_after_boot=1), dict(rcu_expedited=None)):
+        with pytest.raises(ValueError):
+            check_rcu(enabled | update, True)
+
+
+@pytest.mark.parametrize("option", ["--trace-layout", "--trace-content", "--trace-writers", "--trace-branches"])
+def test_layout_trace_rejects_sampling_cache_advice_and_other_arms(tmp_path, option):
+    # Exercise the actual parser without reaching a privileged runner.
+    run = ["/usr/bin/python3", "-B", "-m", "evaluation.workloads.runner.run",
+           str(tmp_path / "target.json"), "ruff", str(tmp_path / "out"), option]
+    for flags in (["--replay", "x", "--arm", "M"],
+                  ["--replay", "x", "--arm", "C", "--reclaim"],
+                  ["--sample", "patr-long", "--arm", "A"],
+                  ["--replay", "x", "--arm", "C", "--trace-sources"]):
+        result = subprocess.run(run + flags, cwd=ROOT, capture_output=True, text=True)
+        assert result.returncode == 2
+    assert not (tmp_path / "out").exists()
 
 
 def test_offline_export_does_not_replace_an_existing_graph(tmp_path):
@@ -80,3 +140,25 @@ def test_offline_export_does_not_replace_an_existing_graph(tmp_path):
     with pytest.raises(FileExistsError):
         export(raw, tmp_path / "frozen")
     assert published.read_bytes() == original
+
+
+def test_xarray_replays_the_two_frozen_cuts_and_only_the_original_tools():
+    from evaluation.workloads.xarray import expand, first_wave
+    from evaluation.workloads.runner.engine import validate, graph_id
+    from evaluation.workloads.runner.metrics import quality
+    graph = read_graph(GRAPHS / "xarray-bpo.json")
+    m = quality(graph)
+    assert (m["calls"], m["saves"], m["forks"], m["model_turns"]) == (104, 2, 8, 0)
+    assert m["frontier"] == "1 4 4" and m["depth"] == 2
+    ops = [op for wave in expand(graph)["waves"] for p in wave["paths"] for op in p["ops"]]
+    assert all("timeout --signal=TERM --kill-after=10s 300s bash -o pipefail -c" in op["command"]
+               for op in ops if op["kind"] == "TOOL")
+    assert sum(op["kind"] == "ARTIFACT" for op in ops) == 7
+    assert [op["action"] for op in ops if op["status"] == 127] == ["read_repo/003"]
+    assert [op["action"] for op in ops if op["status"] == 141] == ["early_1_inspect/004"]
+    prefix = first_wave(graph)
+    assert quality(prefix)["calls"] == 17 and validate(prefix) == 1
+    graph["waves"][1]["paths"].reverse()
+    graph["digest"] = graph_id(graph)
+    with pytest.raises(ValueError, match="topology"):
+        validate(graph)

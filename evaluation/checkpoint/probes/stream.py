@@ -1,4 +1,5 @@
 """Read only the owned diagnostic VM's ring and pagemap. No task payload access."""
+from contextlib import ExitStack
 from pathlib import Path
 import json
 import os
@@ -25,11 +26,13 @@ print(open("/proc/idax_observe").read())
 '''
 
 
-async def install(backend, sid):
-    await backend.command('upload', sid, MODULE, '/opt/asb-input/probe.ko')
+async def install(backend, sid, *, module=MODULE, rows=ROWS):
+    await backend.command('upload', sid, module, '/opt/asb-input/probe.ko')
     value = await backend.command('exec', sid, '--', 'python3', '-IBS', '-c', INSTALL)
+    if value.get('exit_code') or value.get('stdout_truncated'):
+        raise ValueError('diagnostic module installation failed: ' + value.get('stderr', '')[-240:])
     missed, *gpfn = map(int, value['stdout'].split())
-    if missed or len(set(gpfn)) != len(gpfn) or len(gpfn) != 1 + ROWS * RECORD.size // PAGE:
+    if missed or len(set(gpfn)) != len(gpfn) or len(gpfn) != 1 + rows * RECORD.size // PAGE:
         raise ValueError('diagnostic ring registration failed')
     return gpfn
 
@@ -97,11 +100,13 @@ def project(pm, spans, pfns):
 class Stream:
     def __init__(self, proc, pages, spans, cursor, output):
         self.pages, self.spans, self.cursor = pages, spans, cursor
+        self.rows = (len(pages) - 1) * PAGE // RECORD.size
         self.addr = [translate(self.spans, p) for p in pages]
-        self.mem = (proc / 'mem').open('rb', buffering=0)
-        self.pm = (proc / 'pagemap').open('rb', buffering=0)
-        self.file = output.open('xb')
-        self.head()
+        with ExitStack() as opened:
+            self.mem = opened.enter_context((proc / 'mem').open('rb', buffering=0))
+            self.pm = opened.enter_context((proc / 'pagemap').open('rb', buffering=0))
+            self.file = opened.enter_context(output.open('xb'))
+            opened.pop_all()
 
     def head(self):
         magic, pos = struct.unpack('<8sQ', read_at(self.mem.fileno(), self.addr[0], 16))
@@ -111,18 +116,18 @@ class Stream:
 
     def drain(self):
         stop = self.head()
-        if not self.cursor <= stop <= self.cursor + ROWS:
+        if not self.cursor <= stop <= self.cursor + self.rows:
             raise ValueError('guest ring overflow or crossed parent cursor')
         if self.cursor == stop:
             return b''
         raw = bytearray()
         before = self.cursor
         while self.cursor < stop:
-            page, inner = divmod(self.cursor % ROWS * RECORD.size, PAGE)
+            page, inner = divmod(self.cursor % self.rows * RECORD.size, PAGE)
             length = min((stop-self.cursor) * RECORD.size, PAGE-inner)
             raw += read_at(self.mem.fileno(), self.addr[1+page]+inner, length)
             self.cursor += length // RECORD.size
-        if self.head() > before + ROWS:
+        if self.head() > before + self.rows:
             raise ValueError('ring overwritten during collection')
         self.file.write(raw)
         return raw

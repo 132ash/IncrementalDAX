@@ -5,8 +5,9 @@ import re
 import tomllib
 import uuid
 
-from ..backends import GUEST_LIMITS
+from ..backends import COMBINED_BUILDS, DERIVATIVES, READ_MODES, REPORT_BUILD, GUEST_LIMITS, HOST_BUILD, LATE_BUILD, STANDARD_BUILDS, STANDARD_GUEST, VERSION_BUILD
 from ..events import check, identity
+from .host_source import EXPEDITED_BUILDS
 
 # Extracted from config/default.toml at AgentENV 69097cfab4318594ef783d17b7b235553b149d20.
 BASE = 'console=ttyS0 reboot=k panic=1 pci=off mitigations=off init=/init'
@@ -18,6 +19,8 @@ STATIC_ARGS = ('page_reporting.page_reporting_order=6 damon_reclaim.enabled=Y '
                'damon_reclaim.wmarks_interval=1000000')
 UPSTREAM_KERNEL = '6.18.0-agentenv-nestedvirt'
 ARP_NOTIFY = 'sysctl.net.ipv4.conf.all.arp_notify=1'
+EXPEDITED_ARG = 'rcupdate.rcu_expedited=1'
+RCU_PARAMS = ('rcu_expedited', 'rcu_normal', 'rcu_normal_after_boot')
 PREFIXES = ('damon_reclaim.', 'page_reporting.')
 COUNTERS = ('nr_reclaim_tried_regions', 'bytes_reclaim_tried_regions', 'nr_reclaimed_regions',
             'bytes_reclaimed_regions', 'nr_quota_exceeds')
@@ -41,12 +44,12 @@ def check_upstream(path):
     return actual
 
 
-def boot_args(memory_mib):
+def boot_args(memory_mib, *, expedited=False):
     # Firecracker x86_64 leaves a 1 GiB MMIO hole above 3 GiB. Restrict to this plan.
     check(memory_mib in (2048, 8192, 16384), 'unexpected fair guest RAM size')
     end = (memory_mib + (1024 if memory_mib > 3072 else 0)) << 20
     return (f'{BASE} {STATIC_ARGS} damon_reclaim.monitor_region_start=4096 '
-            f'damon_reclaim.monitor_region_end={end}')
+            f'damon_reclaim.monitor_region_end={end}' + (' ' + EXPEDITED_ARG if expedited else ''))
 
 
 def configure_damon(config, memory_mib, upstream=False):
@@ -80,10 +83,22 @@ actual = {k: parameter(k) for k in %r}
 counters = {k: number(Path('/sys/module/damon_reclaim/parameters')/k) for k in %r}
 limits = {k: number(Path(v)) for k, v in %r.items()}
 cache_fields = %r
+if %r:
+    limits['checkpoint_counts'] = list(map(int, parameter('page_reporting.checkpoint_counts').split()))
 if cache_fields:
     # Add aggregate readback to the existing isolation check only. Counts
     # after fork include the common prefix and must not be summed across VMs.
     limits['native_cache'] = {k: parameter('native_cache.' + k) for k in cache_fields}
+if %r:
+    disk = Path('/sys/block/vdb')
+    dev = read(disk/'dev')
+    opts = {row[-1] for line in open('/proc/self/mountinfo')
+            if (row := line.split())[2] == dev and row[-3] == 'ext4'}
+    vm = Path('/proc/sys/vm')
+    limits['version_disk'] = dict(device=dev, mounts=sorted(opts),
+        limit=number(disk/'queue/discard_max_bytes'), stats=list(map(int, read(disk/'stat').split())),
+        dirty={k:number(vm/k) for k in ('dirty_background_bytes','dirty_background_ratio',
+            'dirty_ratio','dirty_bytes','dirty_writeback_centisecs','dirty_expire_centisecs')})
 root, token, cold = %r
 path = '/.ablation-cow-' + root
 flags = os.O_RDWR | os.O_NOFOLLOW | (os.O_CREAT | os.O_EXCL if cold else 0)
@@ -112,6 +127,15 @@ def _delta(first, last):
             for k in COUNTERS}
 
 
+def check_rcu(data, expedited):
+    # rcu_normal overrides the expedited boot setting, including after boot.
+    args = [word for word in data['cmdline'].split() if word.startswith('rcupdate.')]
+    expected = (int(expedited), 0, 0)
+    check(args == ([EXPEDITED_ARG] if expedited else [])
+          and all(type(data.get(k)) is int and data[k] == v for k, v in zip(RCU_PARAMS, expected)),
+          'unexpected guest RCU settings')
+
+
 async def sample_guest(backend, sid, memory_mib, root=None):
     """Check the guest at boot, after verification, or when retiring a search node."""
     expected = _params(boot_args(memory_mib))
@@ -119,20 +143,60 @@ async def sample_guest(backend, sid, memory_mib, root=None):
     original = root['isolation']['token'] if root else token
     target = getattr(getattr(backend, 'session', None), 'target', {})
     observe = ()
-    if target.get('build_flavor') == 'integrated' and target.get('optimization_build') == 'opt19-next':
+    if target.get('build_flavor') == 'integrated' and target.get('optimization_build') in (
+            'opt19-next', VERSION_BUILD, LATE_BUILD, HOST_BUILD, *STANDARD_BUILDS):
         observe = ('dirty_gaps', 'gap_counts', 'full_overwrite', 'demand_batch',
                    'handoff_mode', 'handoff_counts', 'handoff_cost', 'count_writes',
                    'discard_handoff', 'discard_sample', 'discard_timeout', 'discard_reuse', 'discard_counts')
-    probe = PROBE % (tuple(expected), COUNTERS, {k: v[0] for k, v in GUEST_LIMITS.items()}, observe,
-                     (original, token, root is None))
+    if target.get('standard_prefault') in STANDARD_GUEST:
+        observe += ('standard_prefault',)
+    if target.get('standard_prefault') in READ_MODES:
+        observe += ('standard_read_opt',)
+    if "window" in DERIVATIVES.get(target.get("optimization_build"), ()):
+        observe += ("standard_window_hits",)
+    limits = {k: v[0] for k, v in GUEST_LIMITS.items()}
+    observe_rcu = target.get('optimization_build') in EXPEDITED_BUILDS
+    if observe_rcu:
+        limits.update({k: '/sys/module/rcupdate/parameters/' + k for k in RCU_PARAMS})
+    probe = PROBE % (tuple(expected), COUNTERS, limits, observe,
+                     target.get('optimization_build') in (REPORT_BUILD, *COMBINED_BUILDS),
+                     target.get('optimization_build') == VERSION_BUILD, (original, token, root is None))
     result = await backend.command('exec', sid, '--', 'python3', '-I', '-B', '-S', '-c', probe)
     data = json.loads(result['stdout'])
+    if observe_rcu:
+        check_rcu(data, target.get('guest_expedited', False))
+    if target.get('optimization_build') in (REPORT_BUILD, *COMBINED_BUILDS):
+        counts = data['checkpoint_counts']
+        check(len(counts) == 4 and min(counts) >= 0 and counts[-1] == 0, 'guest report accounting drift')
+    if 'standard_prefault' in target:
+        standard_guest(target['standard_prefault'], data)
+    if 'version_disk' in data:
+        disk = data['version_disk']
+        expected_discard = target['version_mode'] != 'off'
+        check(disk['limit'] == (262144 if expected_discard else 0) and disk['mounts']
+              and all(('discard' in m.split(',')) == expected_discard for m in disk['mounts']),
+              'unexpected guest DISCARD feature or mount')
     data.update(sandbox_id=backend.sandbox_ids[sid], damon_expected=expected)
     data['isolation']['token'] = token
     if root:
         # This includes the shared prefix. Never sum across sibling branches.
         data['damon_delta_from_cold'] = _delta(root['damon_counters'], data['damon_counters'])
     return data
+
+
+def standard_guest(mode, data):
+    value = STANDARD_GUEST.get(mode)
+    args = [word for word in data['cmdline'].split() if word.startswith('native_cache.standard_prefault=')]
+    cache = data['native_cache']
+    features = READ_MODES[mode][0] if mode in READ_MODES else None
+    flags = [word for word in data['cmdline'].split() if word.startswith('native_cache.standard_read_opt=')]
+    check(cache.get('standard_read_opt') == features and
+          flags == ([] if features in (None, '0') else ['native_cache.standard_read_opt=' + features]),
+          'unexpected single-page read policy')
+    check((mode == 'hints' or value is not None) and cache.get('standard_prefault') == value
+          and cache['demand_batch'] == 'Y'
+          and args == ([] if value in (None, '0') else ['native_cache.standard_prefault=' + value]),
+          'unexpected standard KVM guest mode or demand batching')
 
 
 def _validate_guest(guest, vm, release, root=None):
@@ -163,13 +227,14 @@ def _validate_guest(guest, vm, release, root=None):
 
 class GuestChecks:
     """Link cold receipts to snapshots by ID, even when a child saves again."""
-    def __init__(self, vms, capabilities, memory_mib, upstream, *, check_exits=False):
+    def __init__(self, vms, capabilities, memory_mib, upstream, *, check_exits=False, expedited=False):
         self.vms, self.capabilities = vms, capabilities
         self.memory_mib, self.upstream = memory_mib, upstream
         self.release = UPSTREAM_KERNEL if upstream else '6.19.9-idax-asb-guest'
         self.branches, self.snapshots, self.verified = {}, {}, set()
         self.tokens = set()
         self.check_exits = check_exits
+        self.expedited = expedited
         self.checked = set()
 
     def root(self, row):
@@ -195,7 +260,7 @@ class GuestChecks:
         if kind in ('START', 'FORK'):
             sid = row['sandbox_id']
             vm, = [v for v in self.vms if v['sandbox_id'] == sid]
-            boot = boot_args(self.memory_mib)
+            boot = boot_args(self.memory_mib, expedited=self.expedited)
             suffix = vm['boot_args'][len(boot):].split()
             check(vm['free_page_reporting'] is True and vm['cold'] is (kind == 'START')
                   and vm['memory_mib'] == self.memory_mib and vm['boot_args'].startswith(boot + ' ip=')

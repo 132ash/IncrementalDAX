@@ -1,0 +1,7 @@
+app,mode,diagnostic,left,right,readers,eligible,one_retained,full_file_pages,tail_pages,same_pfn,different_pfn,file_same_pfn,file_different_pfn,left_only,right_only,neither
+ruff-patr-long,discard,1,g2r0,g2r1,g2r0 g2r1,50460,0,48438,1235,0,0,0,0,0,0,50460
+ruff-patr-long,discard,1,g3r0,g3r1,g3r0 g3r1,60,0,0,0,0,0,0,0,0,0,60
+ruff-patr-long,discard,1,g4r3,g4r3,g5r0 g5r1,5666,0,5506,137,5583,0,5504,0,0,0,83
+ruff-patr-long,reuse,1,g2r0,g2r1,g2r0 g2r1,50453,0,48438,1235,0,0,0,0,0,0,50453
+ruff-patr-long,reuse,1,g3r0,g3r1,g3r0 g3r1,64,0,0,0,0,0,0,0,0,0,64
+ruff-patr-long,reuse,1,g4r3,g4r3,g5r0 g5r1,5669,0,5506,137,5576,0,5504,0,0,0,93

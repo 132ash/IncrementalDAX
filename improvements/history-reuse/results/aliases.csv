@@ -1,0 +1,5 @@
+batch,parent,branch,anywhere,unique_anywhere,offsets,retained,all_retained_hits,min_new_offsets,max_new_offsets,min_aliases
+writers,g1r0,g2r0,107625,105071,105412,98271,100226,6967,7141,100484
+writers,g1r0,g2r1,48213,45659,45975,40316,42296,5487,5659,42554
+writers,g2r0,g3r0,63578,60787,63375,46922,46719,15053,16453,47125
+writers,g2r0,g3r1,63412,60625,63210,52275,51399,9756,10935,52477

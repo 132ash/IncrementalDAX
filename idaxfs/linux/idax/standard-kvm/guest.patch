@@ -1,0 +1,216 @@
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -33,6 +33,15 @@
+ 
+ static bool demand_batch = true;
+ module_param(demand_batch, bool, 0644);
++#include "standard_stream.h"
++static unsigned int standard_prefault;
++module_param(standard_prefault, uint, 0444);
++
++static bool standard_enabled(unsigned int feature)
++{
++    return standard_prefault <= 3 && (standard_prefault & feature) && READ_ONCE(demand_batch);
++}
++
+ static bool exec_bounded_hints;
+ module_param(exec_bounded_hints, bool, 0444);
+ static bool profile;
+@@ -579,7 +588,7 @@
+ }
+ 
+ static void request_submit(struct idax_device *d, struct native_source *s,
+-        unsigned int slot, u64 offset, unsigned int pages, bool hint, bool request_bounds)
++        unsigned int slot, u64 offset, unsigned int pages, bool hint, unsigned int request_bounds)
+ {
+     __le64 *r = d->native_requests + slot * IDAX_MAP_WORDS;
+     u64 inflight;
+@@ -600,7 +609,8 @@
+             ((s->predict_end ?: s->extent.logical + s->extent.length) - s->extent.logical);
+         /* Unpacked bounds use the requested interval, including apertures
+          * larger than the compact page-offset representation. */
+-        r[5] = cpu_to_le64(IDAX_MAP_HINT_BOUNDED_SYNC);
++        r[5] = cpu_to_le64(request_bounds >= STANDARD_HINT_READ ?
++                           request_bounds : IDAX_MAP_HINT_BOUNDED_SYNC);
+         if ((end >> PAGE_SHIFT) <= U32_MAX)
+             r[4] = cpu_to_le64((begin >> PAGE_SHIFT) | ((end >> PAGE_SHIFT) << 32));
+     }
+@@ -688,13 +698,14 @@
+ /* Submit known read coverage or a confirmed sequential window. The host
+  * density policy selects large-page faults or bounded small-page preparation. */
+ static void entry_predict(struct native_source *s, u64 offset, unsigned int pages,
+-                          bool request_bounds)
++                          unsigned int request_bounds)
+ {
+     struct idax_device *d = s->dev;
+     __le64 *r;
+     if (pages < 2) return;
+     mutex_lock(&d->native_map_lock);
+-    if (source_policy_known(s->binding, offset, (u64)pages << PAGE_SHIFT)) goto out;
++    if (request_bounds < STANDARD_HINT_READ &&
++        source_policy_known(s->binding, offset, (u64)pages << PAGE_SHIFT)) goto out;
+     if (!d->native_requests) {
+         d->native_requests = dmam_alloc_coherent(d->dev, 2 * IDAX_MAP_BYTES,
+             &d->native_requests_dma, GFP_KERNEL);
+@@ -703,7 +714,9 @@
+     }
+     request_reap(d);
+     r = d->native_requests + IDAX_MAP_WORDS;
+-    if (le64_to_cpu(r[0]) == s->extent.binding && le64_to_cpu(r[1]) == s->extent.generation &&
++    /* A completed policy hint is not evidence of current EPT coverage. */
++    if (request_bounds < STANDARD_HINT_READ &&
++        le64_to_cpu(r[0]) == s->extent.binding && le64_to_cpu(r[1]) == s->extent.generation &&
+         offset >= le64_to_cpu(r[2]) && offset + ((u64)pages << PAGE_SHIFT) <= le64_to_cpu(r[2]) + le64_to_cpu(r[3])) goto out;
+     if (!d->native_request_users[1] && !d->native_request_sources[1]) {
+         request_submit(d, s, 1, offset, pages, true, request_bounds);
+@@ -728,6 +741,9 @@
+     mutex_unlock(&d->native_map_lock);
+ }
+ 
++static unsigned int standard_legacy_pages(struct address_space *, struct native_entry *,
++                                           pgoff_t, unsigned int, unsigned int);
++
+ /* Device descriptors and source references already make bound immutable
+  * bytes accessible. A lone demand accesses them through normal KVM faults;
+  * confirmed streams only change host policy before their demand faults. */
+@@ -754,6 +770,8 @@
+     if (demand_batch) {
+         unsigned int chosen;
+         pages = min(maximum, reading ? 512U : 16U);
++        if (!reading && standard_enabled(STANDARD_MMAP))
++            goto direct;
+         if (!reading) {
+             /* Guest fault-around does not fetch host body pages. Keep it at
+              * 16 pages on a jump as well, like ordinary filemap fault-around. */
+@@ -773,9 +791,12 @@
+              * Repeated mappings reuse the installed window; only confirmed
+              * sequential streams grow beyond the normal fault-around span. */
+             else if (chosen < 64) predicted = min(predicted, pages);
++            if (standard_prefault)
++                predicted = standard_legacy_pages(mapping, e, index, predicted, pages);
+             entry_predict(s, offset, predicted,
+                 exec_bounded_hints && !reading && executable && chosen < 64);
+         }
++direct:
+         bitmap_set(entry_accessed(e), relative, pages);
+         atomic64_add(pages, &d->native_direct_pages);
+         return pages;
+@@ -1081,6 +1102,9 @@
+     return true;
+ }
+ 
++static void standard_advance(struct address_space *, struct native_entry *, u64 *,
++                             u64, pgoff_t, struct vm_area_struct *);
++
+ ssize_t idax_cache_read(struct kiocb *iocb, struct iov_iter *iter)
+ {
+     struct address_space *mapping = iocb->ki_filp->f_mapping;
+@@ -1091,6 +1115,13 @@
+     unsigned int relative, pages;
+     bool record_read;
+     ssize_t ret = 0;
++    u64 *word = &iocb->ki_filp->f_ra.idax_stream;
++    bool track = standard_enabled(STANDARD_READ) && e && PAGE_ALIGNED(iocb->ki_pos) &&
++                 iov_iter_count(iter) == PAGE_SIZE && !(iocb->ki_flags & IOCB_DIRECT);
++    u64 old = track ? READ_ONCE(*word) : 0;
++
++    if (!track && standard_enabled(STANDARD_READ))
++        WRITE_ONCE(*word, 0);
+     if (!e)
+         return 0;
+     if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_NOIO)) { entry_put(e); return -EAGAIN; }
+@@ -1144,9 +1175,18 @@
+         }
+         observe_access(e, 1, index, pages);
+     }
++    /* Hot and cold copies converge here. Advance only on real consumption. */
++    if (track) {
++        if (copied == PAGE_SIZE)
++            standard_advance(mapping, e, word, old, index, NULL);
++        else
++            WRITE_ONCE(*word, 0);
++    }
+     entry_put(e);
+     return copied ?: -EFAULT;
+ out:
++    if (track)
++        WRITE_ONCE(*word, 0);
+     mutex_unlock(&e->lock);
+     entry_put(e);
+     return ret;
+@@ -1203,8 +1243,10 @@
+     /* A short header read can split this fault-around window into several
+      * XArray entries. Prepare each contiguous source run once, just as the
+      * single-entry path does before publishing its PTEs. */
+-    if (cold) {
++    if (cold && !standard_enabled(STANDARD_MMAP)) {
+         struct native_source *source = NULL;
++        struct native_entry *anchor = NULL;
++        pgoff_t start = 0;
+         u64 begin = 0, end = 0;
+         pos = first;
+         for (n = 0; n <= count; n++) {
+@@ -1215,12 +1257,21 @@
+                              e->source->dev->physical : 0;
+             if (source && (!e || e->source->binding != source->binding ||
+                            offset != end || e->source->window_token)) {
+-                entry_predict(source, begin, (end - begin) >> PAGE_SHIFT,
++                unsigned int span = (end - begin) >> PAGE_SHIFT;
++
++                if (standard_prefault)
++                    span = standard_legacy_pages(mapping, anchor, start, span, last - start);
++                entry_predict(source, begin, span,
+                     exec_bounded_hints && (vmf->vma->vm_flags & VM_EXEC));
+                 source = NULL;
+             }
+             if (e && !e->source->hot && !e->source->window_token) {
+-                if (!source) { source = e->source; begin = offset; }
++                if (!source) {
++                    source = e->source;
++                    anchor = e;
++                    start = pos;
++                    begin = offset;
++                }
+                 end = offset + ((u64)(stop - pos) << PAGE_SHIFT);
+             }
+             pos = stop;
+@@ -1268,6 +1319,10 @@
+     }
+     e = entry_get(mapping, vmf->pgoff);
+     if (!e) goto out;
++    if (standard_enabled(STANDARD_MMAP) && !vmf->cow_page &&
++        !(vmf->flags & FAULT_FLAG_WRITE))
++        standard_advance(mapping, e, &vmf->vma->vm_idax_stream,
++                         READ_ONCE(vmf->vma->vm_idax_stream), vmf->pgoff, vmf->vma);
+     if (demand_batch && !vmf->cow_page && e->order < 4 && !e->source->hot) {
+         entry_put(e);
+         ret = native_fault_window(vmf, mapping);
+@@ -1704,6 +1759,7 @@
+ #include "native_ranges.inc"
+ #include "native_drain.inc"
+ 
++#include "standard_stream.inc"
+ #include "native_short_read.inc"
+ 
+ long idax_tail_stats_ioctl(void __user *arg)
+--- a/drivers/block/idax/native_short_read.inc
++++ b/drivers/block/idax/native_short_read.inc
+@@ -13,12 +13,17 @@
+     u64 offset = 0, cached;
+     ssize_t ret = -EOPNOTSUPP;
+     unsigned int n;
++    if (standard_enabled(STANDARD_READ) &&
++        (iov_iter_count(to) != PAGE_SIZE || !PAGE_ALIGNED(position) ||
++         position < 0 || size - position < (loff_t)PAGE_SIZE ||
++         (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_NOIO))))
++        WRITE_ONCE(iocb->ki_filp->f_ra.idax_stream, 0);
+     /* No source bytes are requested. Preserve generic EOF/atime handling
+      * without activating the partial final page after a short source read. */
+     if (!iov_iter_count(to) || position >= size) return -ENODATA;
+     if (c && READ_ONCE(c->block) && position >= 0 &&
+         !(iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_NOIO))) {
+-        ret = block_resolve(mapping, position >> PAGE_SHIFT,
++        ret = standard_resolve(iocb, to, c, size,
+             DIV_ROUND_UP_ULL(min_t(u64, size, position + iov_iter_count(to)), PAGE_SIZE));
+         if (ret) return ret;
+         ret = -EOPNOTSUPP;

@@ -9,7 +9,12 @@
 #include <linux/tracepoint.h>
 #include <linux/vmalloc.h>
 
+#ifdef IDAX_LARGE_RING
+/* Full handoff can evict more than 2^18 folios between freeze and restore. */
+#define COUNT (1U << 19)
+#else
 #define COUNT (1U << 18)
+#endif
 struct record {
 	u64 offset, length;
 	u32 inode, generation;
@@ -45,10 +50,51 @@ static void append(struct record r)
 	raw_spin_unlock_irqrestore(&lock, flags);
 }
 
+#ifdef IDAX_WRITERS
+/* Private metadata only. Publish both rows under one cursor, even on wrap.
+ * A basename suffix is a hint about the write target, never a file identity. */
+static void append_write(struct record row, struct file *file)
+{
+	struct dentry *d = file->f_path.dentry;
+	struct {
+		char comm[TASK_COMM_LEN];
+		u32 tgid;
+		char suffix[8];
+		u32 kind;
+	} who = { .tgid = current->tgid, .kind = '@' };
+	unsigned long flags;
+	u64 pos;
+
+	BUILD_BUG_ON(sizeof(who) != sizeof(row));
+	get_task_comm(who.comm, current->group_leader);
+	if (spin_trylock(&d->d_lock)) {
+		unsigned int len = d->d_name.len;
+		size_t n = min_t(size_t, len, sizeof(who.suffix));
+
+		memcpy(who.suffix, d->d_name.name + len - n, n);
+		spin_unlock(&d->d_lock);
+	}
+	raw_spin_lock_irqsave(&lock, flags);
+	pos = ring->head;
+	memcpy(&ring->rows[pos % COUNT], &who, sizeof(who));
+	ring->rows[(pos + 1) % COUNT] = row;
+	smp_store_release(&ring->head, pos + 2);
+	raw_spin_unlock_irqrestore(&lock, flags);
+}
+#endif
+
 static struct record event(struct inode *inode, char kind, u64 off, u64 len, u32 extra)
 {
 	return (struct record) {off, len, inode->i_ino, inode->i_generation, extra, kind};
 }
+
+#ifdef IDAX_OWNERSHIP
+#include "ownership.h"
+#ifdef IDAX_BRANCHES
+#include "branches.h"
+#endif
+#include "writeback.h"
+#endif
 
 static void cache(void *tag, struct folio *f)
 {
@@ -84,6 +130,12 @@ static struct {
 	{"ext4_free_inode", truncate_file, (void *)'X'},
 	{"ext4_allocate_inode", new_inode_event},
 	{"idax_native_access", dax},
+#ifdef IDAX_OWNERSHIP
+	{"ext4_ext_map_blocks_exit", extent_result},
+	{"block_rq_issue", root_issue},
+	{"block_rq_complete", root_complete},
+	{"block_rq_requeue", root_requeue},
+#endif
 };
 
 static void find_hook(struct tracepoint *tp, void *data)
@@ -97,6 +149,9 @@ static void find_hook(struct tracepoint *tp, void *data)
 struct operation {
 	struct record row;
 	struct kiocb *iocb;
+#ifdef IDAX_BRANCHES
+	struct fingerprint fp;
+#endif
 };
 struct probe {
 	struct kretprobe rp;
@@ -114,6 +169,46 @@ static int enter(struct kretprobe_instance *ri, struct pt_regs *regs)
 	struct dentry *dentry;
 
 	switch (kind) {
+#ifdef IDAX_OWNERSHIP
+	case 'w': {
+		struct address_space *m = (void *)regs_get_kernel_argument(regs, 1);
+		struct folio *folio = (void *)regs_get_kernel_argument(regs, 5);
+		if (!relevant(m->host))
+			return 1;
+		remember_file(m->host);
+		/* Snapshot scalar identity under the lock. Only count a positive
+		 * write_end result, never dereference the folio at return. */
+		op->row = event(m->host, kind, regs_get_kernel_argument(regs, 2),
+				0, folio_pfn(folio));
+#ifdef IDAX_BRANCHES
+		write_fingerprint(&op->fp, m, folio, op->row.offset,
+				  regs_get_kernel_argument(regs, 4));
+#endif
+		return 0;
+	}
+	case 'V':
+		if (relevant(arg))
+			append(event(arg, kind, 0, 0, 0));
+		return 1;
+	case 'b':
+		observe_submit(arg, (void *)regs_get_kernel_argument(regs, 1),
+			       regs_get_kernel_argument(regs, 2));
+		return 1;
+	case 'S':
+	case 'Z': {
+		struct super_block *sb = arg;
+		if (sb->s_dev != MKDEV(major_id, minor_id) ||
+		    strcmp(sb->s_type->name, "ext4"))
+			return 1;
+		op->row = marker(sb, kind);
+		if (kind == 'Z')
+			return 0;
+		append(op->row);
+		census(sb);
+		append(marker(sb, 'E'));
+		return 1;
+	}
+#endif
 	case 'R':
 	case 'W':
 		op->iocb = arg;
@@ -169,11 +264,27 @@ static int leave(struct kretprobe_instance *ri, struct pt_regs *regs)
 	struct operation *op = (void *)ri->data;
 	long rc = regs_return_value(regs);
 
-	if (op->row.kind == 'R' || op->row.kind == 'W') {
+	if (op->row.kind == 'w') {
+		if ((int)rc <= 0)
+			return 0;
+		op->row.length = (int)rc;
+#ifdef IDAX_BRANCHES
+		if (op->fp.copied != (int)rc)
+			op->fp.valid = 0;
+		append_fingerprint(&op->fp, op->row);
+		return 0;
+#endif
+	} else if (op->row.kind == 'R' || op->row.kind == 'W') {
 		if (rc <= 0)
 			return 0;
 		op->row.offset = op->iocb->ki_pos - rc; /* includes append and short writes */
 		op->row.length = rc;
+#ifdef IDAX_WRITERS
+		if (op->row.kind == 'W') {
+			append_write(op->row, op->iocb->ki_filp);
+			return 0;
+		}
+#endif
 	} else if (op->row.kind == 'F' || op->row.kind == 'P') {
 		if (rc & (VM_FAULT_RETRY | VM_FAULT_ERROR))
 			return 0;
@@ -194,6 +305,11 @@ static struct probe probes[] = {
 	PROBE("ext4_file_mmap_prepare", 'A'), PROBE("ext4_page_mkwrite", 'P'),
 	PROBE("idax_cache_mkwrite", 'P'), PROBE("ext4_fallocate", 'H'),
 	PROBE("ext4_rename2", 'L'), PROBE("__folio_migrate_mapping", 'U'),
+#ifdef IDAX_OWNERSHIP
+	PROBE("idax_cache_write_end", 'w'), PROBE("handoff_invalidate", 'V'),
+	PROBE("ext4_bio_write_folio", 'b'), PROBE("idax_handoff_presync", 'S'),
+	PROBE("freeze_super", 'Z'), PROBE("freeze_super_memory", 'Z'),
+#endif
 };
 
 static int show(struct seq_file *file, void *v)

@@ -6,7 +6,9 @@ import subprocess
 import tempfile
 import unittest
 
-from evaluation.workloads.runner.vm.upstream_io import install_launcher, verify_daemon
+from evaluation.workloads.runner.backends import AHEAD_BUILD, IDAX, SPARSE_BUILD, UPSTREAM
+from evaluation.workloads.runner.vm.host_source import ram_policy
+from evaluation.workloads.runner.vm.upstream_io import install_launcher, verify_daemon, verify_ram_daemon
 
 
 class UpstreamIOTests(unittest.TestCase):
@@ -92,3 +94,76 @@ class UpstreamIOTests(unittest.TestCase):
         self.root.symlink_to(self.others[0])
         self.assertNotEqual(self.launch(self.args).returncode, 0)
         self.assertEqual(json.loads(self.others[0].read_text()), self.config)
+
+    def prepare_ram(self):
+        home = Path(self.args[4]).parents[1]
+        (self.output / 'service.toml').write_text(
+            f'home_path = {json.dumps(str(home))}\n[ublk.overlaybd]\nbody_direct_io = true\n[memory_snapshot]\n')
+        self.root.write_text(json.dumps(dict(self.config, ioEngine=2)))
+        self.memory = self.others[1]
+        self.ram_config = dict(ioEngine=2, cacheConfig=dict(cacheDir=str(self.output / 'service/image-cache/memory-blocks')),
+                               credentialFilePath='private-string')
+        self.memory.write_text(json.dumps(self.ram_config))
+        config = {'ublk': {'daemon_binary_path': str(self.binary)}}
+        install_launcher(config, self.output, ram=True)
+        self.launcher = Path(config['ublk']['daemon_binary_path'])
+
+    def test_only_ram_lowers_change_for_integrated_daemon(self):
+        self.prepare_ram()
+        self.assertEqual(verify_ram_daemon(self.args, self.output, 'direct'),
+                         dict(root_io_engine=2, ram_io_engine=2, ram_lower='direct'))
+        saved = {p: (p.stat().st_ino, p.read_bytes()) for p in (self.root, *self.others) if p != self.memory}
+        original = self.memory.stat().st_ino
+        result = self.launch(self.args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), self.args)
+        self.assertNotEqual(self.memory.stat().st_ino, original)
+        self.assertEqual(stat.S_IMODE(self.memory.stat().st_mode), 0o600)
+        self.assertEqual(json.loads(self.memory.read_bytes()), dict(self.ram_config, ioEngine=0))
+        self.assertEqual(saved, {p: (p.stat().st_ino, p.read_bytes()) for p in saved})
+        self.assertEqual(verify_ram_daemon(self.args, self.output, 'buffered'),
+                         dict(root_io_engine=2, ram_io_engine=0, ram_lower='buffered'))
+        with self.assertRaises(ValueError):
+            verify_ram_daemon(self.args, self.output, 'direct')
+        self.assertNotEqual(self.launch(self.args).returncode, 0)
+
+    def test_rejects_unsafe_ram_config_or_wrong_root_without_publishing(self):
+        self.prepare_ram()
+        initial = self.memory.read_bytes()
+        self.root.write_text(json.dumps(self.config))
+        self.assertNotEqual(self.launch(self.args).returncode, 0)
+        self.assertEqual(self.memory.read_bytes(), initial)
+        self.root.write_text(json.dumps(dict(self.config, ioEngine=2)))
+        self.memory.chmod(0o644)
+        self.assertNotEqual(self.launch(self.args).returncode, 0)
+        self.memory.chmod(0o600)
+        self.memory.unlink()
+        self.memory.symlink_to(self.root)
+        with self.assertRaises(ValueError):
+            verify_ram_daemon(self.args, self.output, 'direct')
+        self.memory.unlink()
+        self.memory.write_bytes(initial)
+        self.memory.chmod(0o600)
+        with (self.output / 'service.toml').open('a') as stream:
+            stream.write('overlaybd_global_config_path = "private-string"\n')
+        result = self.launch(self.args)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+        self.assertNotIn('private-string', result.stderr)
+        self.assertEqual(self.memory.read_bytes(), initial)
+
+    def test_ram_switch_requires_explicit_integrated_candidate(self):
+        profile = dict(name=IDAX, build_flavor='integrated')
+        target = dict(fair=True, branching_zero=True, host_source='off')
+        self.assertIsNone(ram_policy(target, profile))
+        for build in (SPARSE_BUILD, AHEAD_BUILD):
+            control = dict(target, optimization_build=build)
+            candidate = dict(control, ram_lower='buffered')
+            self.assertEqual(ram_policy(control, profile), 'direct')
+            self.assertEqual(ram_policy(candidate, profile), 'buffered')
+            with self.assertRaises(ValueError):
+                ram_policy(candidate, dict(name=UPSTREAM, build_flavor='upstream'))
+            for bad in (dict(target, ram_lower='buffered'), dict(candidate, ram_lower='direct'),
+                        dict(candidate, ram_lower=None), dict(candidate, branching_zero=False)):
+                with self.assertRaises(ValueError):
+                    ram_policy(bad, profile)

@@ -187,7 +187,7 @@ def preserve_mounts(root):
 
 def validate_cell(folder, tables):
     phase, app, arm = folder.parts[-3:]
-    diagnostic = phase == "diagnostic"
+    diagnostic = phase in ("diagnostic", "ownership")
     raw = (folder / "result.json").read_bytes()
     r = json.loads(raw)
     graph = fragment(app, diagnostic)

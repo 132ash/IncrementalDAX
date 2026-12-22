@@ -1,0 +1,224 @@
+--- a/src/vmm/src/vstate/memory.rs
++++ b/src/vmm/src/vstate/memory.rs
+@@ -139,6 +139,8 @@
+ /// A guest memory slot, which is a slice of a guest memory region
+ #[derive(Debug)]
+ pub struct GuestMemorySlot<'a> {
++    // The same live bitmap as slice.bitmap(), only for whole DRAM slots.
++    dram_bitmap: Option<&'a AtomicBitmap>,
+     discarded: &'a Mutex<BitVec>,
+     held_discard: &'a Mutex<BitVec>,
+     private_file: bool,
+@@ -228,7 +230,55 @@
+     Some(u64::from_ne_bytes(bytes.try_into().unwrap()))
+ }
+ 
++// Only whole DRAM slots have software words, so their candidate offsets
++// are slot-relative. Every candidate still needs PTE validation, even
++// when neither dirty log records a write.
++fn pages_in_word(
++    i: usize,
++    hardware: u64,
++    software: Option<&[u64]>,
++    candidates: &bitvec::slice::BitSlice,
++    pages: usize,
++) -> std::ops::Range<usize> {
++    let start = i * 64;
++    let end = (start + 64).min(pages);
++    if hardware == 0
++        && software.is_some_and(|words| words[i] == 0)
++        && !candidates[start..end].any()
++    {
++        end..end
++    } else {
++        start..end
++    }
++}
++
+ impl<'a> GuestMemorySlot<'a> {
++    // KVM logging is enabled exactly for slots with a software bitmap. This
++    // is only a hint for skipping clean words on the paused export barrier.
++    fn software_words(&self, page_size: usize, image_offset: u64) -> Option<Vec<u64>> {
++        let bitmap = self.dram_bitmap?;
++        let bytes = self.slice.len();
++        // AtomicBitmap has no page-size getter. For N >= 4097 and an exact
++        // 4096*N bytes, ceil(bytes / granularity) == N proves 4 KiB bits:
++        // even a granularity of 4097 would already give at most N-1 bits.
++        if page_size != 4096
++            || bytes % 4096 != 0
++            || bytes / 4096 < 4097
++            || image_offset % 4096 != 0
++            || self.guest_addr.raw_value() % 4096 != 0
++            || self.slice.ptr_guard().as_ptr() as usize % 4096 != 0
++            || bitmap.byte_size() != bytes
++            || bitmap.len() != bytes / 4096
++        {
++            return None;
++        }
++        // vm-memory exposes words only via get_and_reset. Reset a deep copy,
++        // never the live log, which must include KVM bits on a retry.
++        let copy = AtomicBitmap::clone(bitmap);
++        let words = copy.get_and_reset();
++        (words.len() == bitmap.len().div_ceil(64)).then_some(words)
++    }
++
+     /// Export on the paused device-event-loop barrier only. Discard history is
+     /// a candidate set. Never elide resident or swapped candidates, including
+     /// pages reused without a software dirty mark.
+@@ -270,7 +320,20 @@
+         } else {
+             Vec::new()
+         };
+-        for page in 0..pages {
++        // An empty run list with candidates means a pagemap read failed.
++        // Keep the original scan for errors and dense slots. The KVM word
++        // count and final padding bits were checked before reading pagemap.
++        let software = if (runs.is_empty() && candidates.any())
++            || matches!(runs.as_slice(), [r] if r.pages.len() == pages)
++        {
++            None
++        } else {
++            self.software_words(page_size, image_offset)
++        };
++        let selected = kvm_bitmap.iter().enumerate().flat_map(|(i, &hardware)| {
++            pages_in_word(i, hardware, software.as_deref(), &candidates, pages)
++        });
++        for page in selected {
+             let offset = page * page_size;
+             let candidate = page_size == 4096 && candidates[self.region_page_offset + page];
+             let dirty = kvm_bitmap[page / 64] & (1 << (page % 64)) != 0
+@@ -483,6 +546,13 @@
+         let offset = ((slot - self.slot_from) as u64) * (self.slot_size as u64);
+ 
+         GuestMemorySlot {
++            dram_bitmap: if self.region_type == GuestRegionType::Dram
++                && offset == 0 && self.slot_size as u64 == self.inner.len()
++            {
++                (**self).bitmap().as_ref()
++            } else {
++                None
++            },
+             discarded: &self.discarded,
+             held_discard: &self.held_discard,
+             private_file: self.inner.file_offset().is_some() && self.inner.flags() & libc::MAP_PRIVATE != 0,
+@@ -994,15 +1064,13 @@
+                 let kvm_bitmap = dirty_bitmap.get(&mem_slot.slot).unwrap();
+                 let firecracker_bitmap = mem_slot.slice.bitmap();
+ 
+-                for (i, v) in kvm_bitmap.iter().enumerate() {
+-                    for j in 0..64 {
+-                        let is_kvm_page_dirty = ((v >> j) & 1u64) != 0u64;
+-
+-                        if is_kvm_page_dirty {
+-                            let page_offset = ((i * 64) + j) * page_size;
+-
+-                            firecracker_bitmap.mark_dirty(page_offset, 1)
+-                        }
++                // Preserve every set bit before export, including on retries.
++                for (i, &word) in kvm_bitmap.iter().enumerate() {
++                    let mut bits = word;
++                    while bits != 0 {
++                        let page = i * 64 + bits.trailing_zeros() as usize;
++                        firecracker_bitmap.mark_dirty(page * page_size, 1);
++                        bits &= bits - 1;
+                     }
+                 }
+             });
+@@ -1679,6 +1747,97 @@
+     }
+ 
+     #[test]
++    fn standard_words_export_and_retry() {
++        let size = get_page_size().unwrap();
++        let pages = 4096usize + 3;
++        let mem = into_region_ext(anonymous(
++            [(GuestAddress(0), pages * size)].into_iter(), true, HugePageConfig::None,
++        ).unwrap());
++        let addr = |i: usize| GuestAddress((i * size) as u64);
++        // Two software-only words and two KVM-only words. Check a merged
++        // run across bit 63/64, clean gaps and a three-bit final word.
++        mem.write_slice(&[7], addr(63)).unwrap();
++        mem.write_slice(&[8], addr(195)).unwrap();
++        let mut hw = vec![0u64; pages.div_ceil(64)];
++        hw[1] = 1;
++        hw[pages / 64] = 4;
++        let kvm = HashMap::from([(0, hw)]);
++        let clean = HashMap::from([(0, vec![0u64; pages.div_ceil(64)])]);
++        let region = mem.iter().next().unwrap();
++        let slot = region.mem_slot(0);
++        let words = slot.software_words(size, 0).unwrap();
++        assert_eq!(words[0], 1 << 63);
++        assert_eq!(words[1], 0);
++        assert_eq!(words[3], 8);
++        assert_eq!(words[pages / 64], 0);
++        {
++            let bits = region.discarded.lock().unwrap();
++            let scan = |i| pages_in_word(i, kvm[&0][i], Some(&words), &bits, pages);
++            assert_eq!(scan(0), 0..64);
++            assert_eq!(scan(1), 64..128);
++            assert!(scan(2).is_empty());
++            assert_eq!(scan(3), 192..256);
++            assert_eq!(scan(pages / 64), 4096..pages);
++            assert_eq!(pages_in_word(2, 0, None, &bits, pages), 128..192);
++        }
++
++        // A candidate-only word: one absent page, one raw writer with
++        // neither dirty mark. Neither can be inherited from the parent.
++        mem.discard_range(addr(512), 2 * size).unwrap();
++        let ptr = mem.get_host_address(addr(513)).unwrap();
++        // SAFETY: the mapping is live and no guest runs in this test.
++        unsafe { std::ptr::write_volatile(ptr, 91); }
++        let out = mem.dirty_memory_ranges(&kvm, size).unwrap();
++        assert_eq!(out.skipped_zero_pages, 1);
++        assert_eq!(out.ranges.len(), 5);
++        for (range, (page, len, candidate, zero)) in out.ranges.iter().zip([
++            (63, 2, false, false), (195, 1, false, false), (512, 1, true, true),
++            (513, 1, true, false), (pages - 1, 1, false, false),
++        ]) {
++            assert_eq!(range.image_offset, (page * size) as u64);
++            assert_eq!(range.length, (len * size) as u64);
++            assert_eq!((range.discarded, range.zeroed), (candidate, zero));
++        }
++
++        // get_dirty_memory_ranges_preserve stores the KVM log before it
++        // exports. A second request can see an all-zero KVM bitmap.
++        mem.store_dirty_bitmap(&kvm, size);
++        assert_eq!(mem.dirty_memory_ranges(&kvm, size).unwrap(), out);
++        for _ in 0..2 {
++            assert_eq!(mem.dirty_memory_ranges(&clean, size).unwrap(), out);
++        }
++        mem.write_slice(&[9], addr(1000)).unwrap();
++        let retry = mem.dirty_memory_ranges(&clean, size).unwrap();
++        assert_eq!(retry.ranges.len(), 6);
++        assert_eq!(retry.ranges[4].image_offset, (1000 * size) as u64);
++    }
++
++    #[test]
++    fn standard_words_guards() {
++        let size = get_page_size().unwrap();
++        let pages = 4161usize;
++        let region = |track| anonymous(
++            [(GuestAddress(0), pages * size)].into_iter(), track, HugePageConfig::None,
++        ).unwrap().pop().unwrap();
++        let untracked = GuestRegionMmapExt::dram_from_mmap_region(region(false), 0);
++        assert!(untracked.mem_slot(0).software_words(size, 0).is_none());
++        let hot = GuestRegionMmapExt::hotpluggable_from_mmap_region(region(true), 1, pages * size);
++        assert!(hot.mem_slot(1).software_words(size, 0).is_none());
++        let tracked = GuestRegionMmapExt::dram_from_mmap_region(region(true), 2);
++        let slot = tracked.mem_slot(2);
++        assert!(slot.software_words(size, 0).is_some());
++        assert!(slot.software_words(size, 1).is_none());
++        assert!(slot.software_words(size * 2, 0).is_none());
++        let mut words = vec![0; pages.div_ceil(64)];
++        let export = |bits: &[u64]| slot.append_dirty_ranges(
++            &mut Vec::new(), bits, size, 0, &mut 0,
++        );
++        assert!(matches!(export(&words[1..]), Err(MemoryError::DirtyBitmapTooSmall)));
++        *words.last_mut().unwrap() = 2;
++        assert!(matches!(export(&words), Err(MemoryError::DirtyBitmapTooLarge)));
++    }
++
++    #[test]
+     fn standard_sparse_blocks_and_partial_read() {
+         let n = 6 * PTE_BLOCK + 3;
+         let mut bits: BitVec = BitVec::repeat(false, n);

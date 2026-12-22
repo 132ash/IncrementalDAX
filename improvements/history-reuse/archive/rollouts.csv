@@ -1,0 +1,55 @@
+task,strategy,origin,role,files,writes,read_then_one_write,inherited_full,subpage_bytes,tail_bytes,zero,nonzero,unique,whole,same,other_aligned,shifted,absent,shift_bytes
+prettier-6604,grpo,base,early_1,1,1,1,0,0,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,grpo,base,early_2,1,1,1,0,0,1228,0,6,6,6,6,0,0,0,
+prettier-6604,grpo,base,early_3,1,1,1,0,0,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,grpo,base,late_1,1,1,1,0,2070,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,grpo,base,late_2,1,1,1,0,1690,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,grpo,base,late_3,1,1,1,0,1918,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,bpo,S1,early_1,1,1,1,0,0,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,bpo,S1,early_2,1,1,1,0,0,1228,0,6,6,6,6,0,0,0,
+prettier-6604,bpo,S1,early_3,1,1,1,0,0,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,bpo,S2,late_1,0,0,0,6,2070,0,0,0,0,0,0,0,0,0,
+prettier-6604,bpo,S2,late_2,0,0,0,6,1690,0,0,0,0,0,0,0,0,0,
+prettier-6604,bpo,S2,late_3,0,0,0,6,1918,0,0,0,0,0,0,0,0,0,
+prettier-6604,tvcache-parallel,S1+inspect,early_1,1,1,1,0,0,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,tvcache-parallel,S1+inspect,early_2,1,1,1,0,0,1228,0,6,6,6,6,0,0,0,
+prettier-6604,tvcache-parallel,S1+inspect,early_3,1,1,1,0,0,1277,0,6,6,0,2,0,3,1,49
+prettier-6604,tvcache-parallel,S2+inspect,late_1,0,0,0,6,2070,0,0,0,0,0,0,0,0,0,
+prettier-6604,tvcache-parallel,S2+inspect,late_2,0,0,0,6,1690,0,0,0,0,0,0,0,0,0,
+prettier-6604,tvcache-parallel,S2+inspect,late_3,0,0,0,6,1918,0,0,0,0,0,0,0,0,0,
+sphinx-7590,grpo,base,early_1,1,2,0,0,0,3466,0,70,70,0,0,0,67,3,118 369 746
+sphinx-7590,grpo,base,early_2,1,3,0,0,0,428,0,71,71,0,3,0,63,5,127 1037 1804
+sphinx-7590,grpo,base,early_3,1,1,1,0,0,3421,0,70,70,0,7,0,62,1,701
+sphinx-7590,grpo,base,late_1,1,4,0,0,0,107,0,71,71,0,0,0,67,4,56 755 1483
+sphinx-7590,grpo,base,late_2,1,4,0,0,0,107,0,71,71,0,0,0,67,4,57 756 1483
+sphinx-7590,grpo,base,late_3,1,4,0,0,0,90,0,71,71,0,0,0,67,4,56 755 1466
+sphinx-7590,bpo,S1,early_1,1,2,0,0,0,3466,0,70,70,0,0,0,67,3,118 369 746
+sphinx-7590,bpo,S1,early_2,1,3,0,0,0,428,0,71,71,0,3,0,63,5,127 1037 1804
+sphinx-7590,bpo,S1,early_3,1,1,1,0,0,3421,0,70,70,0,7,0,62,1,701
+sphinx-7590,bpo,S2,late_1,1,1,1,0,0,107,0,71,71,0,0,0,68,3,56 90
+sphinx-7590,bpo,S2,late_2,1,1,1,0,0,107,0,71,71,0,0,0,68,3,57 90
+sphinx-7590,bpo,S2,late_3,1,1,1,0,0,90,0,71,71,0,0,0,68,3,56 73
+sphinx-7590,tvcache-parallel,S1,early_1,1,2,0,0,0,3466,0,70,70,0,0,0,67,3,118 369 746
+sphinx-7590,tvcache-parallel,S1,early_2,1,3,0,0,0,428,0,71,71,0,3,0,63,5,127 1037 1804
+sphinx-7590,tvcache-parallel,S1,early_3,1,1,1,0,0,3421,0,70,70,0,7,0,62,1,701
+sphinx-7590,tvcache-parallel,S2,late_1,1,1,1,0,0,107,0,71,71,0,0,0,68,3,56 90
+sphinx-7590,tvcache-parallel,S2,late_2,1,1,1,0,0,107,0,71,71,0,0,0,68,3,57 90
+sphinx-7590,tvcache-parallel,S2,late_3,1,1,1,0,0,90,0,71,71,0,0,0,68,3,56 73
+xarray-6992,grpo,base,early_1,1,1,1,0,0,1390,0,83,83,0,38,0,44,1,245
+xarray-6992,grpo,base,early_2,1,1,1,0,0,1234,0,83,83,0,38,0,44,1,89
+xarray-6992,grpo,base,early_3,1,1,1,0,0,1209,0,83,83,0,38,0,44,1,64
+xarray-6992,grpo,base,late_1,2,3,1,0,0,2283,0,143,143,0,67,0,73,3,40 1457
+xarray-6992,grpo,base,late_2,2,4,0,0,0,2260,0,143,143,0,67,0,73,3,76 1398
+xarray-6992,grpo,base,late_3,2,4,0,0,0,2152,0,143,143,0,67,0,73,3,76 1290
+xarray-6992,bpo,S1,early_1,1,1,1,0,0,1390,0,83,83,0,38,0,44,1,245
+xarray-6992,bpo,S1,early_2,1,1,1,0,0,1234,0,83,83,0,38,0,44,1,89
+xarray-6992,bpo,S1,early_3,1,1,1,0,0,1209,0,83,83,0,38,0,44,1,64
+xarray-6992,bpo,S2,late_1,1,1,1,83,0,1098,0,60,60,0,30,0,29,1,218
+xarray-6992,bpo,S2,late_2,2,2,2,0,0,2260,0,143,143,0,67,0,73,3,36 159
+xarray-6992,bpo,S2,late_3,2,2,2,0,0,2152,0,143,143,0,67,0,73,3,36 51
+xarray-6992,tvcache-parallel,S1,early_1,1,1,1,0,0,1390,0,83,83,0,38,0,44,1,245
+xarray-6992,tvcache-parallel,S1,early_2,1,1,1,0,0,1234,0,83,83,0,38,0,44,1,89
+xarray-6992,tvcache-parallel,S1,early_3,1,1,1,0,0,1209,0,83,83,0,38,0,44,1,64
+xarray-6992,tvcache-parallel,S2,late_1,1,1,1,83,0,1098,0,60,60,0,30,0,29,1,218
+xarray-6992,tvcache-parallel,S2,late_2,2,2,2,0,0,2260,0,143,143,0,67,0,73,3,36 159
+xarray-6992,tvcache-parallel,S2,late_3,2,2,2,0,0,2152,0,143,143,0,67,0,73,3,36 51

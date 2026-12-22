@@ -50,8 +50,16 @@ def ram_backing(backend, sid):
           and path != vm['device'] and binding.resolve(sid)['pid'] == pid, 'RAM device changed')
     sequence = backend.remember_vm_device(path)
     check(sequence is not None, 'missing RAM disk generation')
-    return dict(path=path, device=device, inode=inode, rdev=info.st_rdev, diskseq=sequence,
+    data = dict(path=path, device=device, inode=inode, rdev=info.st_rdev, diskseq=sequence,
                 mapped_bytes=size, pid=pid)
+    if 'IDAX_FORK_TIMELINE' in backend.session.profile['env']:
+        # Cumulative per disk generation, potentially shared with a live sibling.
+        disk = Path('/sys/dev/block', f'{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}')
+        stats = [int(s) for s in (disk / 'stat').read_text().split()]
+        data['restore_io'] = dict(reads=stats[0], read_B=stats[2]*512, read_ms=stats[3],
+                                  inflight=stats[8], read_ahead_kib=int((disk / 'queue/read_ahead_kb').read_text()))
+        check(int((disk / 'diskseq').read_text()) == sequence, 'RAM disk changed while sampling')
+    return data
 
 
 def audit_ram(events, vms, *, bpo=False, waves=False, terminal_branch=None):

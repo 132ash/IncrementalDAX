@@ -10,14 +10,17 @@ TASKS = HERE / "tasks"
 PLATFORM = {
     "django": "63e2e4d9ac42c73b2504606f895d6030d735885e9c0bacc8a2add11c86166771",
     "ruff": "c3fe344b76ff043245121819e0fc7d0c5594a6c382eafa6ecc8ab7a864a75a67",
+    "xarray": "b2c1df8ab4a1a4396a27e6123a7d746bd37c592f85d2642e67a0dde1f2adde8b",
 }
 NAMES = {
     "django": "django__django-16819",
     "ruff": "astral-sh__ruff-7882",
+    "xarray": "pydata__xarray-6992",
 }
 # SWE-bench replaces history with a synthetic commit. Pin the original Git tree.
 TREES = {
     "django": "89076756b666cc024ec22d81f299400cdf52aaad",
+    "xarray": "7ac08be3eedce4cec37be5e6bec7835654ec3815",
 }
 RUST_REV = "b243840e4b4980fed84f75bcddf3e5c68e00378a"
 
@@ -38,7 +41,16 @@ def workload(name):
         GIT_PAGER="cat",
     )
     path = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-    if name == "ruff":
+    repository = "opt17/" + name
+    if name == "xarray":
+        repository = "idax/xarray-6992"
+        version = "45c0a114e2b7b27b83c9618bc05b36afac82183c"
+        env = dict(PATH="/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                   HOME="/root", LANG="C.UTF-8", LC_ALL="C.UTF-8", TZ="Etc/UTC", TERM="dumb",
+                   PIP_NO_CACHE_DIR="0", PYTHONHASHSEED="0", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
+        bootstrap = ['cd /testbed && test "$(git rev-parse HEAD)" = ' + version +
+                     ' && test "$(git rev-parse HEAD^{tree})" = ' + TREES[name]]
+    elif name == "ruff":
         env.update(
             PATH="/opt/rust/bin:" + path,
             CARGO_NET_OFFLINE="true",
@@ -58,7 +70,7 @@ def workload(name):
         bootstrap = ['test "$(git -C /testbed rev-parse HEAD^{tree})" = ' + TREES[name]]
     digest = "sha256:" + PLATFORM[name]
     image = dict(
-        reference="localhost:15000/opt17/" + name + "@" + digest, digest=digest, digest_type="manifest"
+        reference="localhost:15000/" + repository + "@" + digest, digest=digest, digest_type="manifest"
     )
     spec = dict(task_id=task, image=image, memory_mib=8192, vcpu=2, base_commit=version)
     work = dict(spec=spec, env=env, cwd="/testbed", bootstrap=bootstrap)

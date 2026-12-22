@@ -25,19 +25,20 @@ A 使用 6.18.0-agentenv-nestedvirt，VMM 缓存为 Unsafe，刷盘持久性未�
 - 暂停复核（[实测版本与现行补丁的区别](../../../evaluation/setup/README.md)）沿用普通空闲页报告，额外记录已成功处理的私有范围。仅这些范围在旧脏位仍存在但 PTE 已空时可以写显式 ZERO，允许 VMA 的 soft-dirty 标记。已驻留、交换或无法读 pagemap 时保留正文。未标记且无变化的洞继承父层。该路径适用于当前私有 DRAM 后端。
 - [逐页关联](../../../evaluation/checkpoint/pages.py)按每代摘除序号从 0 开始，Django 全取，Ruff 每 128 页取 1 页。保留所有摘除及安装计数，不把样本外推为全量命中数。独立解析封存 ext4 inode、代次、逻辑页、块树和绑定，将来源摘要与旧页相对照。再按原 GPA 核对暂停清单、RAM 层索引、正文与父层。只有当前层导出非零原正文且未见地址重复或哨兵混淆才计 4,096 B。同值全零正文等无法区分的情形单列。其他地址的应用副本不计。普通和定向报告共享 discarded 标志，不能由它反推本次摘页后普通报告的准确次数。
 - [targets.csv](targets.csv) 中安装、通知、确认、超时、等待等取恢复后第一份累计读数的代间差值。samples、held 取即时值，peak_held 是截至该切点的高水位。host_ns 嵌在 wait_ns 内。成本组 [guest.csv](guest.csv) 的每个后继都带父前缀，chain_end 指第二个保存者，只有该行用于两次保存的累计计数。未启用的计数器为零不代表没有活动。
-- [请求探针](../../../evaluation/setup/next_io.c)只观测真实根盘。before 从加载或上次解冻开始，drain 从冻结入口到 sync_filesystem，sync 为文件系统同步，finish 到冻结返回。frozen 跨越暂停、封层及恢复，只有 thaw 明确发生在封层后。各函数计时可以嵌套。并行请求服务时间相加不等于阻塞时间。busy 为至少一个在途请求的区间并集。块请求按 issue 阶段归类，重排后重试会多次计入 issued 和 bytes，最终成功请求才计入 successful 和 completed_bytes。Ruff 的额外块图按成功完成阶段标记 4 KiB 盘块，统计同块重复写，含日志和元数据，不能精确等同于同一文件页再脏。详见[宿主路径](host-path.md)。
-- [时间线](timeline.csv)按相对启动时刻记录。create_ns 从发出保存调用到拿到句柄，exit_ns 仅 VM 删除。first_ms 自 FORK 开始到首个符合录制反馈的工具完成，包含录制等待。tools_s 累计所有非等待命令，两子分支可重叠。内存用整组监测的 current 梯形积分与 peak 高水位，按原测量框架用积分除以应用墙钟求平均。每秒保留最高 current 的一项。宿主 I/O 来自组计数，guest I/O 按每代根盘独立 diskseq 的末值合计，包含启动、工具及保存，不含独立 RAM 盘。缺测留空。
+- [请求探针](../../../evaluation/setup/next_io.c)只观测真实根盘。before 从加载或上次解冻开始，drain 从冻结入口到 sync_filesystem，sync 为文件系统同步，finish 到冻结返回。frozen 跨越暂停、封层及恢复，只有 thaw 明确发生在封层后。各函数计时可以嵌套。并行请求服务时间相加不等于阻塞时间。busy 为至少一个在途请求的区间并集。块请求按 issue 阶段归类，重排后重试会多次计入 issued 和 bytes，最终成功请求才计入 successful 和 completed_bytes。Ruff 的额外块图按成功完成阶段标记 4 KiB 盘块，统计同块重复写，含日志和元数据，不能精确等同于同一文件页再脏。历史宿主路径分析可用 `git show 522a9b64:improvements/handoff/results/host-path.md` 查阅。
+- 按需导出的 `timeline.csv` 按相对启动时刻记录。create_ns 从发出保存调用到拿到句柄，exit_ns 仅 VM 删除。first_ms 自 FORK 开始到首个符合录制反馈的工具完成，包含录制等待。tools_s 累计所有非等待命令，两子分支可重叠。内存用整组监测的 current 梯形积分与 peak 高水位，按原测量框架用积分除以应用墙钟求平均。每秒保留最高 current 的一项。宿主 I/O 来自组计数，guest I/O 按每代根盘独立 diskseq 的末值合计，包含启动、工具及保存，不含独立 RAM 盘。缺测留空。
 
 ## 复算和重放
 
-以下命令只读已结束的原批次。整理后 `pages.csv.gz` 与原始 `pages.csv` 解压后逐字节比较。旧配置记录使用原始路径，迁移后新批次会产生新的脚本清单。公开表不含地址，原始二进制和私有回执按实验权限保管。
+以下命令只读已结束的原批次。整组回执、关键对照、逐页核账与回归输入保留在本目录。时间线、内存曲线、逐点差值和四张 I/O 明细按需导出，逐份比对[原摘要](derived.sha256)。整理后 `pages.csv.gz` 与原始 `pages.csv` 解压后逐字节比较。旧配置记录使用原始路径，迁移后新批次会产生新的脚本清单。公开表不含地址，原始二进制和私有回执按实验权限保管。
 
 ~~~bash
 set -euo pipefail
 out=$(mktemp -d)
 evaluation/run.sh report /data/idax-opt19-next "$out"
 evaluation/run.sh behavior /data/idax-opt17 "$out"
-dest=improvements/handoff/results
+dest="$PWD/improvements/handoff/results"
+(cd "$out" && sha256sum -c "$dest/derived.sha256")
 for file in "$dest"/*.csv "$dest"/behavior_ranges.csv.gz; do
     cmp "$file" "$out/$(basename "$file")"
 done

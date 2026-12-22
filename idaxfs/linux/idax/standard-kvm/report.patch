@@ -1,0 +1,234 @@
+--- a/mm/page_reporting.h
++++ b/mm/page_reporting.h
+@@ -14,6 +14,8 @@
+ DECLARE_STATIC_KEY_FALSE(page_reporting_enabled);
+ extern unsigned int page_reporting_order;
+ void __page_reporting_notify(void);
++void page_reporting_zone_init(struct zone *zone);
++void page_reporting_remove(struct zone *zone, unsigned int order);
+ 
+ static inline bool page_reported(struct page *page)
+ {
+@@ -46,6 +48,9 @@
+ #else /* CONFIG_PAGE_REPORTING */
+ #define page_reported(_page)	false
+ 
++static inline void page_reporting_zone_init(struct zone *zone) {}
++static inline void page_reporting_remove(struct zone *zone, unsigned int order) {}
++
+ static inline void page_reporting_notify_free(unsigned int order)
+ {
+ }
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -35,6 +35,7 @@
+ #include "internal.h"
+ #include "slab.h"
+ #include "shuffle.h"
++#include "page_reporting.h"
+ 
+ #include <asm/setup.h>
+ 
+@@ -1436,6 +1437,8 @@
+ static void __meminit zone_init_free_lists(struct zone *zone)
+ {
+ 	unsigned int order, t;
++
++	page_reporting_zone_init(zone);
+ 	for_each_migratetype_order(order, t) {
+ 		INIT_LIST_HEAD(&zone->free_area[order].free_list[t]);
+ 		zone->free_area[order].nr_free = 0;
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -890,8 +890,10 @@
+ 		     get_pageblock_migratetype(page), migratetype, nr_pages);
+ 
+ 	/* clear reported state and update reported page count */
+-	if (page_reported(page))
++	if (page_reported(page)) {
++		page_reporting_remove(zone, order);
+ 		__ClearPageReported(page);
++	}
+ 
+ 	list_del(&page->buddy_list);
+ 	__ClearPageBuddy(page);
+--- a/mm/page_reporting.c
++++ b/mm/page_reporting.c
+@@ -7,6 +7,7 @@
+ #include <linux/module.h>
+ #include <linux/delay.h>
+ #include <linux/scatterlist.h>
++#include <linux/sysfs.h>
+ 
+ #include "page_reporting.h"
+ #include "internal.h"
+@@ -101,11 +102,96 @@
+ 	rcu_read_unlock();
+ }
+ 
++/*
++ * Count reported buddy heads in the same units as free_area.nr_free.
++ * A move between migratetypes does not change either total. The zone
++ * lock covers both totals and every transition of PageReported. Like
++ * the flags themselves, this table belongs to the guest RAM snapshot.
++ */
++static unsigned long reported_heads[MAX_NUMNODES][MAX_NR_ZONES][NR_PAGE_ORDERS];
++static atomic64_t report_skips, report_visits, report_marks, report_fallbacks;
++
++static unsigned long *reported_by_order(struct zone *zone)
++{
++	return reported_heads[zone_to_nid(zone)][zone_idx(zone)];
++}
++
++void page_reporting_zone_init(struct zone *zone)
++{
++	/* Only at empty-zone initialization, including memory hotplug. */
++	memset(reported_by_order(zone), 0, sizeof(reported_heads[0][0]));
++}
++
++static void report_disable_order(unsigned long *count)
++{
++	/* Never infer completeness again for this zone/order after drift. */
++	*count = ULONG_MAX;
++	atomic64_inc(&report_fallbacks);
++}
++
++void page_reporting_remove(struct zone *zone, unsigned int order)
++{
++	unsigned long *count = &reported_by_order(zone)[order];
++
++	lockdep_assert_held(&zone->lock);
++	/* Called for a reported head before nr_free is decremented. */
++	if (*count == ULONG_MAX)
++		return;
++	if (unlikely(!*count || *count > zone->free_area[order].nr_free))
++		report_disable_order(count);
++	else
++		--*count;
++}
++
++static void report_add_head(struct zone *zone, unsigned int order)
++{
++	unsigned long *count = &reported_by_order(zone)[order];
++
++	lockdep_assert_held(&zone->lock);
++	/* Putback has already incremented nr_free for this exact order. */
++	if (*count == ULONG_MAX)
++		return;
++	if (unlikely(*count >= zone->free_area[order].nr_free))
++		report_disable_order(count);
++	else
++		++*count;
++}
++
++static bool report_all_done(struct zone *zone, unsigned int order)
++{
++	unsigned long *count = &reported_by_order(zone)[order];
++	unsigned long nr = zone->free_area[order].nr_free;
++
++	lockdep_assert_held(&zone->lock);
++	if (unlikely(*count == ULONG_MAX))
++		return false;
++	if (unlikely(*count > nr)) {
++		report_disable_order(count);
++		return false;
++	}
++	return nr && *count == nr;
++}
++
++/* Cumulative skipped nonempty lists or suffixes, examined buddy heads,
++ * newly marked heads and disabled orders, including background passes. */
++static int checkpoint_counts_get(char *buf, const struct kernel_param *kp)
++{
++	return sysfs_emit(buf, "%lld %lld %lld %lld\n",
++			  atomic64_read(&report_skips), atomic64_read(&report_visits),
++			  atomic64_read(&report_marks), atomic64_read(&report_fallbacks));
++}
++
++static const struct kernel_param_ops checkpoint_counts_ops = {
++	.get = checkpoint_counts_get,
++};
++module_param_cb(checkpoint_counts, &checkpoint_counts_ops, NULL, 0444);
++
+ static void
+ page_reporting_drain(struct page_reporting_dev_info *prdev,
+ 		     struct scatterlist *sgl, unsigned int nents, bool reported)
+ {
+ 	struct scatterlist *sg = sgl;
++	unsigned int marked = 0;
+ 
+ 	/*
+ 	 * Drain the now reported pages back into their respective
+@@ -129,9 +215,14 @@
+ 		 * report on the new larger page when we make our way
+ 		 * up to that higher order.
+ 		 */
+-		if (PageBuddy(page) && buddy_order(page) == order)
++		if (PageBuddy(page) && buddy_order(page) == order && !PageReported(page)) {
+ 			__SetPageReported(page);
++			report_add_head(page_zone(page), order);
++			marked++;
++		}
+ 	} while ((sg = sg_next(sg)));
++	if (marked)
++		atomic64_add(marked, &report_marks);
+ 
+ 	/* reinitialize scatterlist now that it is empty */
+ 	sg_init_table(sgl, nents);
+@@ -151,6 +242,8 @@
+ 	struct list_head *list = &area->free_list[mt];
+ 	unsigned int page_len = PAGE_SIZE << order;
+ 	struct page *page, *next;
++	unsigned long visited = 0;
++	bool skipped = false;
+ 	long budget;
+ 	int err = 0;
+ 
+@@ -162,6 +255,10 @@
+ 		return err;
+ 
+ 	spin_lock_irq(&zone->lock);
++	if (!list_empty(list) && report_all_done(zone, order)) {
++		skipped = true;
++		goto unlock;
++	}
+ 
+ 	/*
+ 	 * Limit how many calls we will be making to the page reporting
+@@ -181,6 +278,7 @@
+ 
+ 	/* loop through free list adding unreported pages to sg list */
+ 	list_for_each_entry_safe(page, next, list, lru) {
++		visited++;
+ 		/* We are going to skip over the reported pages. */
+ 		if (PageReported(page))
+ 			continue;
+@@ -207,6 +305,15 @@
+ 			--(*offset);
+ 			sg_set_page(&sgl[*offset], page, page_len, 0);
+ 
++			/* Isolating the last unreported head can leave a long
++			 * reported suffix. Keep the pending scatterlist unchanged.
++			 * A full walk of this suffix would not rotate the list. */
++			if (!list_entry_is_head(next, list, lru) &&
++			    report_all_done(zone, order)) {
++				skipped = true;
++				goto unlock;
++			}
++
+ 			continue;
+ 		}
+ 
+@@ -251,7 +358,12 @@
+ 	if (!list_entry_is_head(next, list, lru) && !list_is_first(&next->lru, list))
+ 		list_rotate_to_front(&next->lru, list);
+ 
++unlock:
+ 	spin_unlock_irq(&zone->lock);
++	if (visited)
++		atomic64_add(visited, &report_visits);
++	if (skipped)
++		atomic64_inc(&report_skips);
+ 
+ 	return err;
+ }

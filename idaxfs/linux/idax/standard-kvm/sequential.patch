@@ -1,0 +1,38 @@
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -60,8 +60,8 @@
+     u64 state = READ_ONCE(iocb->ki_filp->f_ra.idax_stream);
+ 
+     if (state && standard_enabled(STANDARD_READ)) {
+-        struct standard_step step = standard_next(state, READ_ONCE(c->epoch),
+-                                                   index, 1, false);
++        u64 epoch = READ_ONCE(c->epoch);
++        struct standard_step step = standard_next(state, epoch, index, 1, false);
+         pgoff_t limit = min_t(pgoff_t, size >> PAGE_SHIFT, end + step.request);
+ 
+         if (limit > end + 1 && PAGE_ALIGNED(iocb->ki_pos) &&
+@@ -70,13 +70,17 @@
+                 return 0;
+             return block_resolve(mapping, index, end);
+         }
+-    }
+-    /* The caller already excludes direct, NOWAIT, NOIO and negative
+-     * offsets. Leave partial pages and the optional short-read path alone. */
+-    if ((standard_read_opt & 1) && standard_enabled(STANDARD_READ) && !short_read &&
+-        PAGE_ALIGNED(iocb->ki_pos) && iov_iter_count(to) == PAGE_SIZE &&
+-        index < ((u64)size >> PAGE_SHIFT) && end == index + 1)
+-        return standard_single(mapping, index);
++        /* A nonzero remainder requires the expected page and epoch,
++         * inside a window established by two consecutive full copies.
++         * First reads, jumps and window renewals keep the original path.
++         * The caller already excludes direct, NOWAIT and NOIO reads. */
++        if (step.ahead && (standard_read_opt & 1) && !short_read &&
++            PAGE_ALIGNED(iocb->ki_pos) && iov_iter_count(to) == PAGE_SIZE &&
++            index < ((u64)size >> PAGE_SHIFT) && end == index + 1 &&
++            READ_ONCE(iocb->ki_filp->f_ra.idax_stream) == state &&
++            READ_ONCE(c->epoch) == epoch)
++            return standard_single(mapping, index);
++    }
+     return block_resolve(mapping, index, end);
+ }
+ 

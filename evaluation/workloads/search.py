@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from evaluation.workloads.runner.events import canonical, feedback, identity
 
 from . import checks
+from evaluation.workloads.runner.decisions import LONG_LIMIT, long_selection, select_long
 from evaluation.workloads.runner.engine import LIMIT
 from evaluation.workloads.inputs import NAMES, TASKS
 
@@ -47,7 +48,7 @@ class Route:
 class Search:
     def __init__(self, api, task, strategy, size):
         self.api, self.task, self.strategy, self.size = api, task, strategy, size
-        self.limit = dict(pilot=9, bpo=10, patr=13, tvcache=10)[strategy]
+        self.limit = {"pilot": 9, "bpo": 10, "patr": 13, "patr-long": LONG_LIMIT, "tvcache": 10}[strategy]
 
     def fresh(self):
         from evaluation.workloads.model_client import initial_messages
@@ -70,6 +71,12 @@ class Search:
         )
         if self.task == "ruff":
             guidance += "Use cargo with -q --locked --offline and -p ruff_linter --lib for relevant tests. No rustfmt. "
+        if self.strategy == "patr-long":
+            guidance += (
+                "Include regression coverage in the checkout for the false positive and real E251 "
+                "violations. Check the project's existing fixtures and snapshot conventions. "
+                "Keep the change focused. Finish as soon as the fix and tests are ready. "
+            )
         if self.task == "django":
             guidance += "Use python tests/runtests.py migrations.test_optimizer --parallel 1. "
         return Route(initial_messages(prompt, guidance, prefix(self.task)))
@@ -189,16 +196,32 @@ class Search:
         e.graph.update(provider=self.api.cfg, turn_limit=self.limit, opening=prefix(self.task))
         if self.strategy in ("pilot", "bpo"):
             await self.bpo(e)
-        elif self.strategy == "patr":
+        elif self.strategy in ("patr", "patr-long"):
             await self.patr(e)
         else:
             await self.tvcache(e)
         e.graph.update(tokens=self.api.tokens, estimated_usd=self.api.cost)
 
     async def patr(self, e):
-        e.graph["selection"] = dict(rounds=[4, 7, 10], minimum=1, expand=2, tie="path index")
-        todo = [(None, self.fresh()) for _ in range(4)]
-        for level, stop in enumerate([4, 7, 10, self.limit]):
+        long = self.strategy == "patr-long"
+        if long:
+            rule = long_selection()
+            trunk = self.fresh()
+
+            async def opening(p):
+                await self.advance(p, trunk, rule["prefix"])
+
+            e.graph["selection"] = rule
+            paths = await e.wave([("g0r0", None, opening)])
+            await e.close_wave(paths, [] if trunk.done else ["g0r0"])
+            if trunk.done:
+                return
+            todo = [("g0r0", copy.deepcopy(trunk)) for _ in range(4)]
+        else:
+            rule = dict(rounds=[4, 7, 10], minimum=1, expand=2, tie="path index")
+            e.graph["selection"] = rule
+            todo = [(None, self.fresh()) for _ in range(4)]
+        for level, stop in enumerate([*rule["rounds"], self.limit], start=int(long)):
             if not todo:
                 break
 
@@ -212,7 +235,8 @@ class Search:
             parents = list(dict.fromkeys(k for k, _ in todo if k))
             paths = await e.wave([(key, item[0], run) for key, item in zip(routes, todo)])
             active = [p for p in paths if not routes[p.name].done]
-            choices = select([sum(p.path["score"]) for p in active], self.size)
+            scores = [sum(p.path["score"]) for p in active]
+            choices = select_long(scores) if long else select(scores, self.size)
             todo, save = [], []
             for p, n in zip(active, choices):
                 p.path["decision"] = ["prune", "continue", "expand"][n]

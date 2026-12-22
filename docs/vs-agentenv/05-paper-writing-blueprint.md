@@ -1,6 +1,6 @@
-# 05. 论文写作映射蓝图与全量实验证据索引
+# 05. 早期 AgentENV 对照与论文实验证据索引
 
-> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/handoff/results/ACCEPTANCE.md)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。
+> 当前[论文主线](../design/08-paper-narrative.md)讨论 ext4 缓冲写、OverlayBD 封层与只读增量 DAX。下文保留早期 AgentENV 对照的写作提纲和历史实验条件。与 Shale 的比较和现阶段的证据范围以主线为准。
 
 > **本章定位**：把前面 4 章的技术对比直接“翻译”成一份**顶会系统论文（FAST / OSDI / SOSP）的逐节写作提纲**，附带**审稿人高频灵魂拷问应答库**与**全量实验证据一查即用总表**，让每一段论点都有精确源码和实测数字支撑。
 

@@ -4,13 +4,15 @@ import os
 from pathlib import Path
 import re
 
-from .upstream_io import verify_daemon
+from .host_source import ram_policy
+from .upstream_io import verify_daemon, verify_ram_daemon
 
 
 def observe_service(session):
     """Record only known binary names and arguments, excluding credentials."""
     seen = {}
     files = session.target['artifacts']
+    ram = ram_policy(session.target, session.profile)
     for pid in (session.cgroup/'cgroup.procs').read_text().split():
         proc = Path('/proc', pid)
         try:
@@ -30,6 +32,8 @@ def observe_service(session):
             seen[name] = dict(executable=files[name], pid=int(pid), config=args[args.index('--config')+1])
             if name == 'server':
                 seen[name]['env'] = flags
+            if name == 'uvm-ublk-daemon' and ram:
+                seen[name].update(verify_ram_daemon(args, session.output, ram))
             if name == 'uvm-ublk-daemon' and session.profile['build_flavor'] == 'upstream':
                 seen[name]['root_io_engine'] = verify_daemon(args, session.output, session.profile['lower_direct_io'])
                 if session.profile.get('fair'):

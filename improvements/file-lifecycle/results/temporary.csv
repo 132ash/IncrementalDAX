@@ -1,0 +1,9 @@
+app,branch,state,files,versions,unique_bytes
+django,g0r2,no_submit_observed,2,2,8
+django,g1r2,no_submit_observed,2,2,8
+ruff,trunk1,free_indexed,19,32,70572
+ruff,trunk1,no_submit_observed,1617,104389,423413184
+ruff,trunk1,reallocated_or_rewritten,110,979,3720620
+ruff,trunk2,free_indexed,2,486,1990656
+ruff,trunk2,no_submit_observed,157,22967,93758106
+ruff,trunk2,unknown,2,2,8192
