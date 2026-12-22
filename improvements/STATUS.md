@@ -11,7 +11,7 @@
 | 上游对照 A | 普通 `init`，`replay … A`，`build/fair/upstream` | AgentENV 原安装，Unsafe，持久刷盘保证未知 |
 | 本次 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [已验证的小图组合](standard-kvm/results/CURRENT.md)，待测真实任务 |
 | 标准宿主回退 B | 新批次 `init BATCH --host-source off`，`build/unpatched-host/integrated` | 强制关闭私有调用，保留标准预填、共享和版本重绑 |
-| 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)，不与上游 A 混算 |
+| 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)与[三轮验收](standard-kvm/results/ACCEPTANCE.md#第三步验收)，不与上游 A 混算 |
 | 常规集成 C | [常规配置](../IDAX_sandbox/docs/runbook.md)，评测普通 `init` 选 `opt19-next/integrated` 的 C | 仍要求宿主扩展。标准宿主不能直接套用该配置 |
 
 ### 标准 KVM 上的有效组合

@@ -1,2 +1,0 @@
-group,task,round,wall_ns,fork_median_ns,fork_count,first_wave_ms,first_p95_ms,shell_median_ns,save_median_ns,saves,calls,wait,wait_events,wait_event_ns,cpu_us,read_B,write_B,peak_B,gib_s,installed,zero_B
-R,ruff-bpo,1,411706004482,803261522.0,16,391.154085,21442.694361,753516486.0,2239224965.5,4,90,zero,91,800503,1362212978.0,21287768064,20247727616,29997133824,4709.925801,487707,6761332736

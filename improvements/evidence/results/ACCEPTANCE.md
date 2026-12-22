@@ -164,3 +164,24 @@ dest="$PWD/improvements/page-cache-ownership/results"
     --ignore=evaluation/workloads/tests/test_entrypoint.py \
     --ignore=evaluation/checkpoint/tests/test_checkpoint_run.py
 ~~~
+
+## 历史明细与换核记录精简
+
+2026-12-22 · Codex · 以 `b6b229e6` 为整理前对照。**数据清理与离线复核通过。** 不改变运行策略、构建、回放输入和[真实任务方案](../../agent-rollout/PLAN.md)。本次没有性能测量。
+
+### 范围和取舍
+
+目标是让当前验收、关键对照和失败原因能直接查到，避免过期计时与交付清单混入新结论。四个阶段共移除 43 张历史明细表、4 份过期校验清单、4 份一次性报告。`improvements/` 的受版本管理文件由 362 份减至 311 份。原路径可在[历史提交](../../REFERENCES.md)核查。原计划文件保留，现行索引优先指向结果。
+
+| 阶段 | 直接保留 | 离线复核 |
+| --- | --- | --- |
+| [标准 KVM](../../standard-kvm/results/ACCEPTANCE.md) | K 基线、三组比较、候选退化与未过项、父 VM 和恢复冻结证据 | 从换核前冻结副本核对 K 的 8 张表，从同机两批回执重建换核后 15 张表，当前恢复与冻结重建 7 张表 |
+| [宿主接口](../../unpatched-host/results/MEASUREMENTS.md#从私有回执复算) | 构建摘要、宿主能力、24 个正式单元与成对统计 | 16 张表与 `9838113c` 逐字节相同 |
+| [文件生命周期](../../file-lifecycle/results/MEASUREMENTS.md) | 图、布局、设备、跨阶段用到的写入与共享输入 | 首轮 2 张和第二阶段 11 张表与原交付相同 |
+| [版本回收](../../version-reclamation/results/MEASUREMENTS.md#完整复算) | 正反序原值、配对差值、释放与迁移核对 | 14 张表逐字节相同，另 2 张表通过既有 SHA-256 核验 |
+
+### 验证与边界
+
+- `evaluation/run.sh test` 通过 17 项，`evaluation/run.sh check` 核对五图和四片段。按上节命令另验 387 项离线回归。检查阶段入口、计划与关联文件摘要、文档链接及命令语法。
+- 按[公开复算命令](../../standard-kvm/results/CURRENT.md#复算)核对两批五图的时间、峰值与内存积分。结果与整理前一致。尚无当前组合的真实任务计时，冷启动慢样本保持原值。
+- 只在仓外专用目录还原和比对，检查后清除临时副本。未启动 VM、请求模型、创建快照或更改挂载。保留私有回执、原始输入和现行回归夹具。其余旧数据涉及跨阶段引用或回归分母，待调用方退役后再复查。

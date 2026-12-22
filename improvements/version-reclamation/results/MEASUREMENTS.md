@@ -13,19 +13,19 @@
 
 锁定的 Linux 源树 `fs/ext4/mballoc.c:6623–6660` 中，挂载启用 discard 且不走事务延期时，`ext4_mb_clear_bb` 同步调用 `ext4_issue_discard`，随后才将范围归还分配器。本批冻结超级块均无日志。日志路径的提交和异步工作另见同文件 3638、4014、6899 行，未实测。ext4 可忽略不支持或记录其他错误，统计只接受已成功的设备操作。释放的授权来自本代工作盘请求。位图、文件删除和 T 的旧 RAM 页通知均不授予块写权限。
 
-[短片段设备表](devices.csv)保留操作窗口。保存点按事件的分支、快照、冻结事务和 generation 对齐。用[原生请求顺序](../scripts/first_write.py)校验请求数、字节和摘要，按 8 扇区一页更新已释放集合，后写覆盖，重新释放再纳入。范围越界、非整页或缺失记录拒绝复算。无跨代请求队列。按冻结索引逐扇区验证所有最后释放均有显式 ZERO，并与同根分配位相交。文件失效另用 inode、文件代次和页号关联，未将块请求强行归给单一文件。
+短片段设备表保留操作窗口。保存点按事件的分支、快照、冻结事务和 generation 对齐。用[原生请求顺序](../scripts/first_write.py)校验请求数、字节和摘要，按 8 扇区一页更新已释放集合，后写覆盖，重新释放再纳入。范围越界、非整页或缺失记录拒绝复算。无跨代请求队列。按冻结索引逐扇区验证所有最后释放均有显式 ZERO，并与同根分配位相交。文件失效另用 inode、文件代次和页号关联，未将块请求强行归给单一文件。
 
 - [release.csv](release.csv) 的 unique 是至少释放过一次的不同页，overwritten 是最后被写覆盖的页，final_zero 是封层零页。prior_incremental 和 prior_rewritten 分别取两类与父代增量索引的交集。free_indexed 统计仍索引且位图空闲的增量页。[truncate.csv](truncate.csv)仅列能对上父代文件页的截断，不能把两表相加。
-- [decisions.csv](decisions.csv) 在搬迁前按来源检查活扇区。needed 以本次活页加上父来源最后被撤销的页为基数，减去严格低于 30% 所允许的最大完整页数。它固定同批写入，描述比例门槛，另查低存活来源失效合计至少 32 MiB。实际选择与自动策略须一致。正文和节点各维持 24 槽。
+- `decisions.csv` 在搬迁前按来源检查活扇区。needed 以本次活页加上父来源最后被撤销的页为基数，减去严格低于 30% 所允许的最大完整页数。它固定同批写入，描述比例门槛，另查低存活来源失效合计至少 32 MiB。实际选择与自动策略须一致。正文和节点各维持 24 槽。
 - [迁移审计](../scripts/migration.py)从父索引扣去当代写与释放，按旧来源身份、代次、物理偏移和扇区掩码核验新索引、跳零和复制。见[逐根](migrations.csv)与[同波交集](relocation_pairs.csv)。[双读者](relocation_pfn.csv)只统计同时可见且稳定的宿主页。一次可见、未驻留、普通 RAM 和尾页均不能证明 DAX 共享。没有为命中插入读取。
 
 ## 按期退出与成本
 
-[每波收支](waves.csv)和[来源去向](cohorts.csv)取各根的封存来源及发布时实际分配 `st_blocks × 512`，不包含固定镜像。设备、inode 和不可变代次三者标识一个对象，硬链接去重。按波列出在该波退出旧根前后的总量。body_added 分为当代业务上层 business 和压实输出 moved，index_added 是新增的全体节点文件。以迁移输入追溯原始分支，混合输出合列分支名，禁止向多个来源重复收费。old 是原上层，moved 是其仍被保留的搬迁后备。没有继续保存的 VM 已在屏障前退出，它们的临时 I/O 进入整图成本。
+每波收支和来源去向取各根的封存来源及发布时实际分配 `st_blocks × 512`，不包含固定镜像。设备、inode 和不可变代次三者标识一个对象，硬链接去重。按波列出在该波退出旧根前后的总量。body_added 分为当代业务上层 business 和压实输出 moved，index_added 是新增的全体节点文件。以迁移输入追溯原始分支，混合输出合列分支名，禁止向多个来源重复收费。old 是原上层，moved 是其仍被保留的搬迁后备。没有继续保存的 VM 已在屏障前退出，它们的临时 I/O 进入整图成本。
 
 按需导出的 `footprint.csv`另计 RAM 和复用清单。诊断扫描服务目录、所属进程的 FD 和映射，逐项查链接数。若已经见到名字和引用全消失，稍后同一编号又被其他名字占用，列入 unidentified，不追认旧版本复活。本次曾出现 12 KiB 的这种重用。outside_roots 包含验核用的托管 RAM 与未归属字节。seen_after 和 seen_next 分别统计退出后仍见及连续留到下一自然波末的原正文。deadline_ms 是两次释放后采样的间隔。正式组只 stat 已发布名字，other_links 记录额外链接数，hints 是清单占用。按本机 ext4 独立文件和硬链接计，不据此推算硬件回收量、整机可用空间或目录项成本。
 
-- [保存点](cuts.csv)记录一代内成功请求和 VMM、native 累积时间。VMM 含下游和在途排空。freeze、seal、compact、handoff、rehash 是创建过程的不同观测，可能重叠。wait_ms 是搬迁锁等候，含调度。deferred 和 reused 按字节计。正式组 [runs.csv](runs.csv) 中 all_* 还计入未保存路径。first_p50_ms 和 first_p95_ms 对恢复到首条正确工具反馈取分位数。exit_ms 为各 VM 删除时间之和，release_ms 是各根释放调用总时长，verify_ms 为计时后 RAM 内容核验。并行活动耗时不相加计算墙钟。
+- 保存点记录一代内成功请求和 VMM、native 累积时间。VMM 含下游和在途排空。freeze、seal、compact、handoff、rehash 是创建过程的不同观测，可能重叠。wait_ms 是搬迁锁等候，含调度。deferred 和 reused 按字节计。正式组 [runs.csv](runs.csv) 中 all_* 还计入未保存路径。first_p50_ms 和 first_p95_ms 对恢复到首条正确工具反馈取分位数。exit_ms 为各 VM 删除时间之和，release_ms 是各根释放调用总时长，verify_ms 为计时后 RAM 内容核验。并行活动耗时不相加计算墙钟。
 - [配对差值](comparisons.csv)按候选减对照，百分数除以对照，分母为零留空。w2、w3、w4 各取该波释放后的存量。disk 为增量正文、索引与清单，with_ram 另含托管 RAM。核对第 2 波时看第 3 波末的期限值，另查原始来源是否仍在。末波清空不计探索收益。诊断数据不加入配对。
 
 ## 边界和失败记录
@@ -79,7 +79,7 @@ PY
 
 ## 完整复算
 
-在仓库根使用保留了私有回执的本机执行。其他机器将各批目录换成自己的结果，去掉 `--reverse` 可只核算首组。下面的比对适用于原完整输入，两个明细文件核对[全量摘要](derived.sha256)。输出目录须不存在。按需导出的 `candidates.csv`给出每份非基底来源的选中状态、原始分支和压实前实际长度、存活扇区及槽位。选中后继承自多个来源时按来源集合标记。正式组还核对每次复用对应同一旧来源、同一波另一根已发布的新物理文件及活字节。诊断再查逐扇区对应。反序复核只重复可能改变取舍的两组，按 series 分开，未替换首份结果。
+在仓库根使用保留了私有回执的本机执行。其他机器将各批目录换成自己的结果，去掉 `--reverse` 可只核算首组。下面的比对适用于原完整输入，`candidates.csv` 和 `footprint.csv` 核对[全量摘要](derived.sha256)。已移出的保存点、来源、决策、设备和分波明细与 `9838113c` 对应表比较。输出目录须不存在。按需导出的 `candidates.csv`给出每份非基底来源的选中状态、原始分支和压实前实际长度、存活扇区及槽位。选中后继承自多个来源时按来源集合标记。正式组还核对每次复用对应同一旧来源、同一波另一根已发布的新物理文件及活字节。诊断再查逐扇区对应。反序复核只重复可能改变取舍的两组，按 series 分开，未替换首份结果。
 
 ~~~bash
 set -euo pipefail
@@ -93,9 +93,12 @@ sudo -n /usr/bin/python3 -EB -m improvements.version-reclamation.scripts.account
   --reverse "$prefix-reuse2-20261218-123229-3312982" "$prefix-standard2-20261218-124149-3333259"
 dest="$PWD/improvements/version-reclamation/results"
 (cd "$work/out" && sha256sum -c "$dest/derived.sha256")
+test "$(find "$work/out" -name '*.csv' | wc -l)" -eq 16
 for file in "$work/out"/*.csv; do
     case "${file##*/}" in
         candidates.csv|footprint.csv) ;;
+        cohorts.csv|waves.csv|cuts.csv|decisions.csv|devices.csv)
+            git show "9838113c:improvements/version-reclamation/results/${file##*/}" | cmp "$file" - ;;
         *) cmp "$file" "$dest/${file##*/}" ;;
     esac
     sudo -n unlink "$file"

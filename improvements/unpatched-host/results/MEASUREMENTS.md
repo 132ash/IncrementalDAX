@@ -12,26 +12,31 @@
 
 ## 从私有回执复算
 
-在原测量机的仓库根运行。该命令不启动 VM。原始日志、反馈、页框和地址只留在权限受限的私有批次。导出目录必须不存在。
+现行目录保留制品摘要、宿主身份、24 个正式单元及配对统计。逐请求、逐页与恢复明细随 16 张表一起在 `9838113c` 回查。在原测量机的仓库根运行下列命令，无需启动 VM。原始日志、反馈、页框和地址只留在权限受限的私有批次。导出目录必须不存在。
 
 ~~~bash
+set -euo pipefail
 D=/data/idax-h0-BRypIcW5
 out=$(mktemp -d)
 sudo -n /usr/bin/python3 -B -m improvements.unpatched-host.scripts.report "$D" "$out/tables"
+test "$(find "$out/tables" -name '*.csv' | wc -l)" -eq 16
 for file in "$out"/tables/*.csv; do
     git show "9838113c:improvements/unpatched-host/results/${file##*/}" | cmp "$file" -
 done
+sudo -n rm "$out"/tables/*.csv
+sudo -n rmdir "$out/tables"
+rmdir "$out"
 ~~~
 
 [诊断复算](../scripts/diagnostics.py)和[配对复算](../scripts/report.py)校验原始回执后再导出。只需复核阈值时，按 [cells.csv](cells.csv) 的 graph、pair、mode 取同对 off/on。先逐对求比再取中位数。原值与绝对差保留单位，零分母不填比值。CSV 最多保留六位小数，判定使用原始精度。
 
 | 表 | 口径 |
 | --- | --- |
-| [ioctls](ioctls.csv)、vms（历史表 `vms.csv`） | 诊断从进程出生开始的独立计数及每个成功 VMM 的退出读回。准备和回放分开，vm 为各阶段内的序号。私有 `0x4028aee1` 与标准 `0xc040aed5` 分列。拒绝启动没有 ready 或 exit 读回，外部总数仍包括它。恢复预算和完成量来自 ready，退出时须相同。 |
-| [sharing](sharing.csv) | 复用[版本关联](../../file-lifecycle/scripts/edges.py)，只计算存活且未被覆盖的祖先或新增版本。先按 ext4 文件代次与偏移匹配两路成功读取，再按来源、代次、偏移交集核对需求和三轮交替 PFN。每个来源的继承、双读、双路 DAX、稳定相同、不同和缺失分列。首读时 inherited 和 added 分别为沿冻结前缀继承和子路新加入的普通页，absent 为未见普通页。它们来自 guest 页缓存事件，不代表宿主物理内存节省。 |
-| [gate](gate.csv) | 4 MiB 文件，校验两路修改前、左改及右路再次读、两个旧根重开与孙代共七次三段摘要，另查权限、大小、RAM 标记和冻结链。共享分母只取第一次双路读。 |
-| [refault](refault.csv)、[reads](reads.csv) | 4 KiB 一页。pread 顺序读，mmap 只读逐页复制，shuffle 用种子 19 打乱同一组页。先左后右，再只对本诊断服务回收文件页并对本文件建议驱逐，核实 mincore 和 PFN 后由仍存活的两路重读。guest 重新打开文件，保留 VMM 绑定。changed 为前后均稳定配对且换帧的偏移数。 |
-| forks（历史表 `forks.csv`）、saves（历史表 `saves.csv`）、waves（历史表 `waves.csv`） | 逐分支恢复、首工具和保存原值。first_ms 含恢复和录制等待，first_event_ms 为工具事件，first_tool_ms 取实际 tool_wall_ns。无首工具留空。P95 用向上取整的最近秩。波内 span_ms 为首事件至最后退役，排除 RELEASE。各项累计耗时可重叠。 |
+| ioctls、vms | 诊断从进程出生开始的独立计数及每个成功 VMM 的退出读回。准备和回放分开，vm 为各阶段内的序号。私有 `0x4028aee1` 与标准 `0xc040aed5` 分列。拒绝启动没有 ready 或 exit 读回，外部总数仍包括它。恢复预算和完成量来自 ready，退出时须相同。 |
+| sharing | 复用[版本关联](../../file-lifecycle/scripts/edges.py)，只计算存活且未被覆盖的祖先或新增版本。先按 ext4 文件代次与偏移匹配两路成功读取，再按来源、代次、偏移交集核对需求和三轮交替 PFN。每个来源的继承、双读、双路 DAX、稳定相同、不同和缺失分列。首读时 inherited 和 added 分别为沿冻结前缀继承和子路新加入的普通页，absent 为未见普通页。它们来自 guest 页缓存事件，不代表宿主物理内存节省。 |
+| gate | 4 MiB 文件，校验两路修改前、左改及右路再次读、两个旧根重开与孙代共七次三段摘要，另查权限、大小、RAM 标记和冻结链。共享分母只取第一次双路读。 |
+| refault、reads | 4 KiB 一页。pread 顺序读，mmap 只读逐页复制，shuffle 用种子 19 打乱同一组页。先左后右，再只对本诊断服务回收文件页并对本文件建议驱逐，核实 mincore 和 PFN 后由仍存活的两路重读。guest 重新打开文件，保留 VMM 绑定。changed 为前后均稳定配对且换帧的偏移数。 |
+| forks、saves、waves | 逐分支恢复、首工具和保存原值。first_ms 含恢复和录制等待，first_event_ms 为工具事件，first_tool_ms 取实际 tool_wall_ns。无首工具留空。P95 用向上取整的最近秩。波内 span_ms 为首事件至最后退役，排除 RELEASE。各项累计耗时可重叠。 |
 | [cells](cells.csv)、[pairs](pairs.csv)、[summary](summary.csv) | 每次回放、每对及按图分组。elapsed_ns 含录制等待、校验动作与句柄释放。prepare_s 含初始化与镜像准备。close_ms 为服务关闭，drain_ms 为图结束至服务关闭完成，released_ms 再含离线 RAM 检查、验证和运行目录释放。后两项嵌套，未测物理盘全部写回。load1 为全机一分钟负载，不能剥离本批自身。 |
 
 `reads` 的 first_ns 与 elapsed_ns 只计 guest 取数据，不含启动 Python、打开、映射建立调用和计算摘要。demand_B 是匹配到成功需求读或文件缺页的不同目标页字节数，不含投机 fault-around。file_read_B 为重合 LBA 的 guest 块读完成量。read_bytes 是整条命令窗口 VMM 进程的读量，含其他文件。pf_taken、pf_fixed 和 mmio_exits 为 KVM 每 VM 的整窗增量。不能把这些数都归给目标文件。首次左读前实际仍有 1 页驻留，右读前全部驻留。回收请求还可能驱逐同一诊断服务的其他文件，重读时不能用进程读量推算单一来源读放大。
@@ -175,6 +180,6 @@ idax_restore_diagnostic on2 on
 idax_restore_diagnostic off2 off
 ~~~
 
-[逐路恢复诊断](restore.csv)按工作目录对应的根盘来源匹配具体 VMM，再核对沙箱、分支、单调时钟区间、标准预填上限及完成量。prefault_ms 是 restore_windows_ms 的子项。第一组诊断先关后开，第二组先开后关。正式逐路数据（历史表 `forks.csv`）中的 request_ms 只到服务返回，reconnect_ms 包含持久 shell 重连，remaining_ms 是整个 FORK 中剩余的运行与证据采集。不能把三者各自的中位数相加。波次表以首个 FORK 开始、最后一个 FORK 结束计算 fork_span_ms。sampled 列使用包含该窗口的最近两侧 cgroup 采样点，约 100 ms 一次。它还包含并发分支已开始的活动，主缺页计数不等同于 EPT 违规。
+逐路恢复诊断按工作目录对应的根盘来源匹配具体 VMM，再核对沙箱、分支、单调时钟区间、标准预填上限及完成量。prefault_ms 是 restore_windows_ms 的子项。第一组诊断先关后开，第二组先开后关。正式逐路数据（历史表 `forks.csv`）中的 request_ms 只到服务返回，reconnect_ms 包含持久 shell 重连，remaining_ms 是整个 FORK 中剩余的运行与证据采集。不能把三者各自的中位数相加。波次表以首个 FORK 开始、最后一个 FORK 结束计算 fork_span_ms。sampled 列使用包含该窗口的最近两侧 cgroup 采样点，约 100 ms 一次。它还包含并发分支已开始的活动，主缺页计数不等同于 EPT 违规。
 
-[目标页 EPT](ept.csv)只计私有 tracefs 实例中当前 VMM 线程的 `kvm_page_fault`。由只读槽内本轮有效绑定重新计算 1,024 个页坐标，先按范围过滤，再按精确集合统计。ept 为事件次数，ept_pages 为去重页数。同步预填主动建立映射本身不算访问触发的 EPT 违规。N 同时改变 guest 的批量和等待，不能按预填增量反推目标页命中。表内的标准预填量、MMIO 和进程读量仍是整条命令窗口，时间只作诊断。
+目标页 EPT 只计私有 tracefs 实例中当前 VMM 线程的 `kvm_page_fault`。由只读槽内本轮有效绑定重新计算 1,024 个页坐标，先按范围过滤，再按精确集合统计。ept 为事件次数，ept_pages 为去重页数。同步预填主动建立映射本身不算访问触发的 EPT 违规。N 同时改变 guest 的批量和等待，不能按预填增量反推目标页命中。表内的标准预填量、MMIO 和进程读量仍是整条命令窗口，时间只作诊断。

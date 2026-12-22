@@ -9,15 +9,15 @@
 | [评测入口](../evaluation/README.md) · [任务清单](../evaluation/workloads/README.md) · [构建](../evaluation/setup/README.md#冷启动和冻结) | 如何固定图、安装和预算，分开做诊断与计时 |
 | [父 VM 等待](standard-kvm/results/PARENT.md) · [恢复与冻结](standard-kvm/results/LIFECYCLE.md) | 当前保留的机制及其各自对照，含回退和未测项 |
 
-## 需要回查时
+## 历史验收与复算
 
-| 主题 | 计划与证据 |
+| 主题 | 回查入口 |
 | --- | --- |
-| 标准 KVM | [基线](standard-kvm/PLAN.md) → [换核](standard-kvm/BOOT.md) → [优化](standard-kvm/OPTIMIZATION.md) · [三轮对照](standard-kvm/results/RESULTS.md) · [验收和筛选历史](standard-kvm/results/ACCEPTANCE.md)。原目标为定制内核 K，与当前上游 A 对照分开 |
-| 宿主扩展与 Shale | [禁用私有接口](unpatched-host/PLAN.md) · [兼容性](unpatched-host/results/ACCEPTANCE.md) · [Shale 对照](shale-comparison/PLAN.md) · [机制验收](shale-comparison/results/ACCEPTANCE.md) |
-| 保存与交接 | [写回计划](handoff/README.md) · [验收](handoff/results/ACCEPTANCE.md) · [原页所有权](page-cache-ownership/README.md) · [延迟块绑定](late-block-binding/PLAN.md) · [普通写回验证](late-block-binding/results/BASELINE.md) |
-| 文件布局与释放 | [生命周期](file-lifecycle/PLAN.md) · [布局结论](file-lifecycle/results/ACCEPTANCE.md) · [回收计划](version-reclamation/PLAN.md) · [压实验收](version-reclamation/results/ACCEPTANCE.md) |
-| 分叉后复用 | [分叉计划](post-fork-sharing/PLAN.md) · [诊断](post-fork-sharing/results/ACCEPTANCE.md) · [封层匹配](history-reuse/PLAN.md) · [写回前检索](history-reuse/EXPLORATION.md) · [离线验收](history-reuse/results/ACCEPTANCE.md) |
-| 历史选型 | [工作集](performance/README.md) · [关键对照](evidence/README.md) · [整理记录](evidence/results/ACCEPTANCE.md) · [原计划引用位置](REFERENCES.md) |
+| 标准 KVM | [K 的零等待基线](standard-kvm/results/BASELINE.md) · [K、B、O 三轮对照](standard-kvm/results/ACCEPTANCE.md#第三步验收) · [原始回执复算](standard-kvm/results/MEASUREMENTS.md)。K 是定制宿主，A 是上游 AgentENV |
+| 宿主扩展与 Shale | [禁用私有接口](unpatched-host/results/ACCEPTANCE.md) · [Shale 机制对照](shale-comparison/results/ACCEPTANCE.md) |
+| 保存与交接 | [写回验收](handoff/results/ACCEPTANCE.md) · [原页所有权](page-cache-ownership/README.md) · [普通写回基线](late-block-binding/results/BASELINE.md) |
+| 文件布局与释放 | [生命周期](file-lifecycle/results/ACCEPTANCE.md) · [版本回收与压实](version-reclamation/results/ACCEPTANCE.md) |
+| 分叉后复用 | [同父分支与写者](post-fork-sharing/results/ACCEPTANCE.md) · [封层匹配](history-reuse/archive/ACCEPTANCE.md) · [首次写回前检索](history-reuse/results/ACCEPTANCE.md) |
+| 历史选型 | [关键对照](evidence/README.md) · [整理记录](evidence/results/ACCEPTANCE.md) · [原文和数据回查](REFERENCES.md) |
 
 [协作约束](../AGENTS.md) · [验收模板](ACCEPTANCE_TEMPLATE.md)

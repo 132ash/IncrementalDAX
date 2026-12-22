@@ -1,8 +1,20 @@
-# 只读计划的引用位置
+# 原文和数据回查
+
+当前选择见[开关清单](STATUS.md)，新实验从[真实任务方案](agent-rollout/PLAN.md)进入。已完成批次的原始回执留在各自私有目录。按原相对路径在 `b6b229e6` 查看本次整理前的文件。需要同时查看更早移出的图表、分段计时和交付清单时，使用完整快照 `9838113c`。
+
+~~~bash
+git ls-tree -r --name-only 9838113c -- improvements/standard-kvm/results/
+git show 9838113c:improvements/standard-kvm/results/sprint/measurements.csv
+git show 9838113c:improvements/unpatched-host/results/ept.csv
+~~~
+
+## 只读计划的引用位置
 
 计划保留制定当时的文本。两份以 README 承载的计划移到仓库根 `improvements/` 后，部分原始相对链接从当前位置直接点击会失效。阅读计划时请用下表定位对应材料。
 
-## 当前原页交接计划
+已结束的阶段从[验收索引](README.md#历史验收与复算)查结论。还原当时的试验顺序可核对[文件生命周期](file-lifecycle/PLAN.md)、[版本回收](version-reclamation/PLAN.md)、[分叉后共享](post-fork-sharing/PLAN.md)、[历史检索](history-reuse/PLAN.md)、[Shale 对照](shale-comparison/PLAN.md)、[宿主兼容](unpatched-host/PLAN.md)和[换核基线](standard-kvm/PLAN.md)。[延迟块绑定](late-block-binding/PLAN.md)尚未纳入当前组合。
+
+### 原页交接计划
 
 | 原文中的引用 | 当前文件 |
 | --- | --- |
