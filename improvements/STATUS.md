@@ -14,6 +14,14 @@
 | 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)与[三轮验收](standard-kvm/results/ACCEPTANCE.md#第三步验收)，不与上游 A 混算 |
 | 常规集成 C | [常规配置](../IDAX_sandbox/docs/runbook.md)，评测普通 `init` 选 `opt19-next/integrated` 的 C | 仍要求宿主扩展。标准宿主不能直接套用该配置 |
 
+### 真实任务初测范围
+
+本次只执行[测试方案](agent-rollout/PLAN.md#未来执行顺序)列出的首轮，观察整图时延、内存峰值和 GiB·s。
+
+- **零模型等待。** A 和 C 每次回放都显式传 `--wait zero`。不调用模型，跳过录制的 `WAIT` 和 TVCache 缓存轮次的等待。保留原图事件、工具执行、保存恢复和同步屏障。逐臂核对 `result.json` 的 `wait` 为 `zero`，缺失或不符的配对不计入比较。
+- **五张图，每图每臂一次，最多 10 次整图回放。** 先核对 Xarray 的一对结果，这一对计入总数。通过后再按原顺序逐对执行 Django 和 Ruff。本轮不做反序复测、失败补跑或额外诊断回放。
+- 保留慢样本，报告失败、缺失原因和有效对数。只有五对均有效时才汇总五图成本。单次差异只作初步观察，不能推断稳定收益。
+
 ### 标准 KVM 上的有效组合
 
 核对 [构建清单与目标](../evaluation/workloads/runner/vm/target.py)、[运行策略](../evaluation/workloads/runner/vm/host_source.py)和 [guest 读回](../evaluation/workloads/runner/vm/damon.py)。安装目录均位于 `IDAX_sandbox/build/`。`wake` 是构建简称，历史文件图称为 W。后面的写回片段也有一组名为 W，两者参数不同。

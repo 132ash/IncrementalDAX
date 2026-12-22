@@ -1,6 +1,6 @@
 # 应用采样与回放
 
-[真实 Agent rollout 方案](../improvements/agent-rollout/PLAN.md)将对照上游 A 和标准 KVM 上显式选择的 IDAX C。三种任务、五张图均用零录制等待，内存上限按图设置。当前仅有[文件小图复核](../improvements/standard-kvm/results/CURRENT.md)。
+[真实 Agent rollout 方案](../improvements/agent-rollout/PLAN.md)将对照上游 A 和标准 KVM 上显式选择的 IDAX C。[本次初测](../improvements/STATUS.md#真实任务初测范围)只跑一轮，五张图每臂各一次，均显式传 `--wait zero`，内存上限按图设置。当前仅有[文件小图复核](../improvements/standard-kvm/results/CURRENT.md)。
 
 统一入口是 [run.sh](run.sh)。[当前任务与图](workloads/README.md) · [构建与前提](setup/README.md) · [开关](../improvements/STATUS.md) · [文件生命周期验收](../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期) · [写回与交接验收](../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)
 

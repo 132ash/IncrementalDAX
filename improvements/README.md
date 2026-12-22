@@ -5,7 +5,7 @@
 | 阶段 | 范围 | 进度 |
 | --- | --- | --- |
 | [standard-kvm](standard-kvm/results/CURRENT.md) | 已完成的 IDAX 优化、标准 KVM 验证、历史对照和回归工具 | 两批文件小图总用时接近 AgentENV。写入、首次启动和双路恢复仍有波动 |
-| [agent-rollout](agent-rollout/PLAN.md) | 单独评测 Xarray、Django 和 Ruff 的五张真实任务图，比较时延、内存峰值和内存时间积分 | 仅制定方案，尚未测量 |
+| [agent-rollout](agent-rollout/PLAN.md) | 对照 Xarray、Django 和 Ruff 五张图的时延、内存峰值和内存时间积分 | [单轮初测](STATUS.md#真实任务初测范围)，无模型等待，每图每臂一次，尚未测量 |
 
 ## 已完成的优化
 
