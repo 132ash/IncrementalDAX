@@ -101,7 +101,7 @@ after final restore-both long1
 
 本机私有原始批次为 `/data/idax-standard-after-FmJcydC0`。initial.json 和 final.json 的 SHA-256 分别为 `c945072112c688921cd89b3c3817bf83f258d08e2e0eb56bcf35c7905bde7c30` 和 `a2860346167cc60fdda9ab838ec9fa7ba0459f584eb74acb5a00db7a6a37567d`。meta/receipts.sha256 本身的 SHA-256 为 `cb1f3a5717a39d6cd7dd59be5a22128dca7a07247e051d2a15a7baed6b7debbd`。lock 下保存初测和定版相对 K 的变更输入、旧筛选制品清单和差异内核。以仓库根作为工作目录。
 
-定版 188 项输入在计时结束后仍逐项匹配，可从本批 lock/final 和 K 的 locked-inputs 还原。原脚本先导出 15 张表。随后接入[独立冷读试验](COLD.md)，修正首轮驱逐成功时的复算分支和 B-first 的历史兼容逻辑，补列诊断读窗时间。复算的 14 张表逐字节相同，diagnostics.csv 的全部原列逐值相同。交付版本的文件和结果见[第三步摘要](AFTER.sha256)。
+定版 188 项输入在计时结束后仍逐项匹配，可从本批 lock/final 和 K 的 locked-inputs 还原。原脚本先导出 15 张表。随后接入[独立冷读试验](ACCEPTANCE.md#历史筛选资料)，修正首轮驱逐成功时的复算分支和 B-first 的历史兼容逻辑，补列诊断读窗时间。复算的 14 张表逐字节相同，diagnostics.csv 的全部原列逐值相同。交付版本的文件和结果见[第三步摘要](AFTER.sha256)。
 
 ~~~bash
 set -euo pipefail

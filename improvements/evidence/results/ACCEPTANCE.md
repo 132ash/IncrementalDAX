@@ -127,3 +127,40 @@ dest="$PWD/improvements/page-cache-ownership/results"
 - 逐份对照合并前工作树，除章节标题、层级和链接外，六份并入材料的正文完整。原维护记录前缀逐字节一致。25 份既有计划及关联只读文档、[路径清单](../../plan_paths.json)与本轮开始时的 SHA-256 一致。`improvements/` 下原有 204 个非 Markdown 文件均未变。保留受保护计划的目录与仍被计划、回归或复算引用的脚本和证据。
 - `evaluation/run.sh test` 通过 14 项，`evaluation/run.sh check` 核对四张图和两条应用片段。`/usr/bin/python3 -B -m pytest -q -p no:cacheprovider improvements/*/tests` 通过 160 项。Xarray 的[输入检查](../../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/plan.py)通过，另核对七条路径、17 段及 104 条实际工具动作。新计划的六段 Bash 只做语法检查。核对改动文档的本地锚点、`idaxfs/scripts/check_layout.py` 和 `git diff --check`。
 - 本机只读检查确认两套启动文件和菜单仍在。原 `6.19.9+` 的纯上游来源未确认。Xarray 统一入口、自制计时模式与候选优化均留待新阶段。此次没有复跑旧实验或重新生成历史表。合并后只清理原维护记录的空目录，无本批遗留实例、挂载、快照、构建或私有导出。
+
+## 标准 KVM 资料整理
+
+2026-12-22 · **文档与离线核验通过，真实任务待执行。** 在提交 `9838113c49093d404f0b5776590e2a89e3d270f8` 固定前期 IDAX 代码、安装适配、冻结图及结果。这次整理没有启动 VM、重建镜像、采样或运行性能实验。
+
+### 范围与判断
+
+目的是确认现有小图是否支持进入真实 Agent 对照、整理仍然生效的优化，并让执行者能够找到对应证据。要求同构建、同输入、完整原始分母、可复算、无活动资源依赖，保留只读计划与仍使用的回归。
+
+- [当前组合](../../standard-kvm/results/CURRENT.md)汇总 guest、Firecracker、存储和服务端实际生效的改动，区分常规 C、显式 wake 组合、回退与已撤回路径。保留历史 K 对照及原判据。按用户本轮要求以整体量级为主，双路恢复慢约 10% 可接受，不再用统一 5% 单项门槛判断是否制定下一阶段方案。
+- 两批各五图、每图两臂，共 20 份回执全部核对构建、图摘要、镜像复用、零驻留、时间、读回、恢复和清理。IDAX 与上游合计用时为 19.889 / 20.307 秒、21.439 / 21.466 秒。仅支持小图整体耗时接近。左路顺读和连续覆盖较慢，随机写方向不一致，保留长尾与调查边界。上游断电语义未知。
+- [下一阶段](../../agent-rollout/PLAN.md)只写测试文档，明确三题五图的命令、内存预算、时间边界、反馈与清理。真实图的墙钟、峰值和积分均未测量。若执行时构建或输入改变，先验证新条件再对照，不与旧批混算。
+
+### 保留与清除
+
+[阶段索引](../../README.md)按当前工作和回查用途分开。含只读计划的目录原位保留。共从活动树移出 68 份文件，合计 872,648 字节。删除前逐份比对 `9838113c`，该提交保留完整原件及复现上下文。
+
+| 位置 | 移出内容 | 保留依据 |
+| --- | --- | --- |
+| [标准 KVM](../../standard-kvm/results/ACCEPTANCE.md#历史筛选资料) | 7 份已结束的筛选报告、5 份旧摘要清单、48 份中间或派生表 | 验收、代表原值、三轮基线、现行组合、回退与独立验证。保留复算器之间的依赖和回归 |
+| [宿主接口历史对照](../../unpatched-host/results/MEASUREMENTS.md) | 逐 VMM、分波、保存和恢复 4 份展开表 | 组间配对、诊断、原值和复算方法。展开表可用 `git show 9838113c:improvements/unpatched-host/results/waves.csv` 等命令回查 |
+| [Shale 机制](../../shale-comparison/results/MEASUREMENTS.md)和[历史检索](../../history-reuse/archive/SEAL.md) | 3 张 PNG 和 1 张 SVG | 来源表、算法和结论。重建图表的旧版对照也在首笔提交 |
+
+本机另清理 `standard-kvm-{cold,window,base,holes,placement,handoff-placement}` 六份已淘汰候选安装。清理前逐个核验构建清单、制品哈希、目录所有者、引用、硬链接、挂载、活动文件及映射。按已分配文件块合计约 2.13 GiB。保留 wake 依赖链、上游、宿主回退、固定镜像及私有复算输入。历史报告中的「保留安装」反映当时状态，复查上述分支需按[构建说明](../../../evaluation/setup/README.md)重建。核对已知标准 KVM 批次没有遗留运行层、准备缓存或打开映射。未触碰全局缓存和无关任务。
+
+### 离线验证
+
+- `evaluation/run.sh test` 通过 17 项，`evaluation/run.sh check` 核对五图和四片段。执行下列离线回归，排除已在统一入口运行的两份测试，387 项通过。
+- 从上一批私有回执用[原复算器](../../standard-kvm/results/lifecycle/recompute.py)重建七张表并逐字节核对。另按原结果摘要关联分开制备批的十项内存记录。公开表复算见[离线命令](../../standard-kvm/results/CURRENT.md#复算)。只读取历史回执，不调用真实回放。
+- 核对已有 33 份计划及关联只读文件、新方案摘要、内容发布检查、布局、链接和文档命令语法。历史补丁的上下文空格和四份已锁定 Python 输入的文件末空行沿用原字节，整理提交单独检查空白。仓外临时检查副本在核对后释放。
+
+~~~bash
+/usr/bin/python3 -B -m pytest -q -p no:cacheprovider \
+    improvements/*/tests evaluation/workloads/tests evaluation/checkpoint/tests \
+    --ignore=evaluation/workloads/tests/test_entrypoint.py \
+    --ignore=evaluation/checkpoint/tests/test_checkpoint_run.py
+~~~

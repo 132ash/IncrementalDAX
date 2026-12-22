@@ -1,5 +1,7 @@
 # 当前工作负载与采样方法
 
+[下一阶段整图测试](../../improvements/agent-rollout/PLAN.md)使用下表全部五张图和原预算，统一 `--wait zero`，按臂提前制备镜像。保留录制等待字段以核对输入。当前仅制定方案，过往带录制等待的数据不得并入。
+
 历史对照使用两道软件工程题、[三张冻结图](graphs/)和两条从中裁出的真实应用片段。日常开发先用 Django 检查交接和恢复。Ruff 用于写回积压、候选覆盖率和多代编译产物回收。
 
 [标准 KVM 基线计划](../../improvements/standard-kvm/PLAN.md)单独选用 Xarray #6992 和 Ruff #7882。[Xarray 原轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/README.md)由统一入口无等待回放，保留 7 个终态。本阶段按用户要求，两图都用 `--wait zero --cap 30.5`。Ruff 保留原 BPO 图、工具动作和等待记录，执行时不休眠。原有四图及历史成本矩阵不变。
@@ -8,7 +10,7 @@
 
 另有[合成普通文件诊断](../file_io/README.md)。`file-io` 只复用执行器和镜像准备，采用固定输入、2 vCPU、8 GiB、整组 30.5 GiB，无模型命令和录制等待。`file-pmem` 单独运行标准 virtio-pmem。真实四图的[连续写统计](../../improvements/shale-comparison/results/real.csv)复用原录制等待回执。
 
-[本地命令与等待优化](../../improvements/standard-kvm/results/TUNING.md)沿用上述 4 MiB 文件和零等待，未改录制图。以独立批次运行普通 A、`--standard-combined buffered` 和 `--standard-tuned buffered`，分开记录首路与右路、内层读窗与打开关闭、写调用与 fsync、可执行与完整恢复。window 和 base 仅用于筛选。详见[构建与适用范围](../setup/README.md#同机读写与保存恢复)。
+[本地命令与等待优化](../../improvements/standard-kvm/results/ACCEPTANCE.md#本地命令与保存等待)沿用上述 4 MiB 文件和零等待，未改录制图。以独立批次运行普通 A、`--standard-combined buffered` 和 `--standard-tuned buffered`，分开记录首路与右路、内层读窗与打开关闭、写调用与 fsync、可执行与完整恢复。window 和 base 仅用于筛选。详见[构建与适用范围](../setup/README.md#同机读写与保存恢复)。
 
 | 完整图 | 搜索和验收 | 冻结图规模 | 等额预算 |
 | --- | --- | --- | ---: |
@@ -114,11 +116,11 @@ Ruff 长图换用 `"$batch/frozen/ruff-patr-long.json"` 与 `--cap 30.5`。先�
 
 ## 真实回放前的读写与保存恢复检查
 
-[同机对照](../../improvements/standard-kvm/results/PARITY.md)复用 django 镜像的[五种文件小样](../file_io/README.md#同机读写对照)。显式安装选项见[构建说明](../setup/README.md#同机读写与保存恢复)。核算每个读者、写入含同步、首次与增量保存及恢复到可执行和完整 FORK，读窗与诊断分开。此路径不更改冻结的 agent 轨迹、录制等待或内存限制，不自动启动 rollout。
+[同机对照](../../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)复用 django 镜像的[五种文件小样](../file_io/README.md#同机读写对照)。显式安装选项见[构建说明](../setup/README.md#同机读写与保存恢复)。核算每个读者、写入含同步、首次与增量保存及恢复到可执行和完整 FORK，读窗与诊断分开。此路径不更改冻结的 agent 轨迹、录制等待或内存限制，不自动启动 rollout。
 
 ### 标准宿主的补充测试
 
-[冷启动和写入布局](../../improvements/standard-kvm/results/SPRINT.md)沿用 4 MiB 文件测试和五个零等待输入。选择 `--standard-lean`、`--standard-quick`、`--standard-swift`、`--standard-slim`、`--standard-holes` 或 `--standard-placement` 后加 `buffered` 复现本轮 RAM 策略。
+[冷启动和写入布局](../../improvements/standard-kvm/results/ACCEPTANCE.md#冷启动与写入布局)沿用 4 MiB 文件测试和五个零等待输入。选择 `--standard-lean`、`--standard-quick`、`--standard-swift`、`--standard-slim`、`--standard-holes` 或 `--standard-placement` 后加 `buffered` 复现本轮 RAM 策略。
 
 [首保存后父机等待](../../improvements/standard-kvm/results/PARENT.md)沿用相同的五个零等待输入、核验与资源限制。用 `--standard-handoff buffered` 对照 `--standard-slim buffered`。独立的 `--standard-handoff-placement buffered` 对照 `--standard-placement buffered` 只复查顺序和打乱读，未运行整图。
 

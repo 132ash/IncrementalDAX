@@ -1,51 +1,40 @@
 # IDAX 优化生效清单
 
-2026-12-22 · [候选论文主线](../docs/design/09-late-block-binding.md) · [现有架构](../docs/design/08-paper-narrative.md) · [版本回收计划](version-reclamation/PLAN.md) · [文件生命周期验收](file-lifecycle/results/ACCEPTANCE.md) · [写回与交接验收](handoff/results/ACCEPTANCE.md) · [实验开关读回](handoff/results/receipts.csv) · [历史关键对照](evidence/README.md)
+2026-12-22 · [阶段索引](README.md) · [当前对照与复算](standard-kvm/results/CURRENT.md) · [真实任务测试方案](agent-rollout/PLAN.md)
 
-**常规集成的默认路径是 C。** 基底和合格增量内容可读共享，修改使用私有 ext4/blk 路径，冻结写回、增量封层，再主动安装 DAX。常规入口没有自动切换为 TB。执行实验时还要核对构建、后端、环境和 guest 的实际开关。
+## 当前选择
 
-**[标准 KVM 裸机阶段](standard-kvm/results/ACCEPTANCE.md)功能通过，性能未达标。** 重启后核实原宿主 `6.19.9+`。此机使用 `evaluation/run.sh init BATCH --host-source off`，对应 B 的 `unpatched-host/integrated`。定制宿主 K 用同一构建显式 on。Xarray、Ruff 均为零录制等待。O 通过映射读、Xarray 整图和 FORK，未通过顺序读、打乱读和 Ruff 两项。[三轮对照](standard-kvm/results/RESULTS.md) · [运行与复算](standard-kvm/results/AFTER.md)
+**常规集成默认 C 未改变。** 旧层按需 DAX 只读共享，新写走私有 ext4 缓存和块写层。保存时冻结、写回、封层，确认根后主动交接，后继按代次重绑。标准 KVM 的新组合需要显式选择，在普通回放里仍使用臂 C。
 
-**[标准 KVM 候选](../evaluation/setup/README.md#标准-kvm-候选)均须显式选择。** O 用 `--standard-restore both` 和 `standard-kvm-restore/integrated`，每 VM 仍为 128 KiB 恢复预算。`--standard-kvm` 仅供[拆分验证](standard-kvm/results/SCREENING.md)，其中早期 hints 不建议部署。`--standard-cold file` 与 `near` 只做[冷映射小样](standard-kvm/results/COLD.md)，不进入正式三轮。未改变常规 C、启动项或全局缓存策略。
-
-**[追加候选 N](standard-kvm/results/NEXT.md)只用于筛选。** `--standard-fast fastlookup` 选择 `standard-kvm-fast/integrated`，合并 guest 单页解析，在恢复范围已合并且最长段足够时简化选页。单项开关 `lookup`、`stream`、`restore` 用于拆分，`faststream`、`full` 为未上机组合。短段过滤不进入 N。回退仍用 B。
-**[AgentENV 同机对照](standard-kvm/results/PARITY.md)尚未通过全部性能指标。** `--standard-sequential` 限制单页解析，`--standard-sparse` 缩小页表读取范围，`--standard-ahead` 对已接纳的范围预读，`--standard-report` 跳过完整已报告链表。`--standard-combined buffered` 合并上述策略并按字扫描脏图，只有显式 buffered 改用 RAM 快照下层缓冲读取。均为[独立实验安装](../evaluation/setup/README.md#同机读写与保存恢复)，不替换常规 C 或原宿主回退 B，不自动启动整图。
-
-**[等待优化](standard-kvm/results/TUNING.md)仅用于显式实验。** `--standard-tuned buffered` 使用 `standard-kvm-tuned/integrated`，保留 combined 的 guest，组合 local、keyboard、publish。后两种独立试验 window 与 base 因回退风险未纳入。单项入口和构建见[清单](../evaluation/setup/README.md#同机读写与保存恢复)。仅 publish 与 tuned 给 server 开启 RAM 文件并行回读，常规运行不变。DAX 核验统一使用固定文件描述符复核身份。同机默认回退仍用 B。
-
-[分段定位](standard-kvm/results/SPLIT.md)之后的[新筛选](standard-kvm/results/SPRINT.md)使用 `--standard-{lean,quick,swift,slim,holes,placement} buffered`。六份安装均在 `standard-kvm-名称/integrated`。slim 两轮冷启动与 AgentENV 相近，连续写和增量保存超限。holes 只覆盖显式 ZERO，placement 减少来源碎片但有启动长尾。均为显式实验，未晋级或改默认。
-
-[父 VM 等待](standard-kvm/results/PARENT.md)的 `--standard-handoff buffered` 和 `--standard-handoff-placement buffered` 对应`standard-kvm-handoff/integrated` 和 `standard-kvm-handoff-placement/integrated` 两份[独立安装](../evaluation/setup/README.md#父机首次交接)。只对已有只读基底提示，前者相对 slim 消除了本批半秒以上长尾。读写和 C/R 保护项未全部通过，仍为显式实验。上次单槽按需后备和原位提交已撤销。
-
-[冷启动与冻结](standard-kvm/results/LIFECYCLE.md)在 handoff 上显式追加 `--guest-expedited` 测试 guest RCU。独立服务 `--standard-wake buffered` 使用 `standard-kvm-wake/integrated`，把不可变镜像层的写回提交移到首次原生转换前，缓冲 broker 的 JSON 读写。测量组合为 `--standard-wake buffered --guest-expedited`。未改常规集成配置或宿主内核。[构建与开关](../evaluation/setup/README.md#冷启动和冻结)
-[制备与启动分开测量](standard-kvm/results/ACCEPTANCE.md#已制备镜像的冷启动复核)后仍见长尾。未启用新增写回策略，未运行真实图。
-
-**[宿主 KVM 扩展验证](unpatched-host/results/ACCEPTANCE.md)通过功能验收，保留常规 C 的 `KVM_IDAX_SOURCE` 要求。** 独立构建 `unpatched-host/integrated` 只在 `evaluation/run.sh init BATCH --host-source on` 或 `off` 时选用。off 从准备开始跳过全部私有调用，保留只读绑定、版本检查、交接和标准预填。原版 6.19.9 嵌套宿主可恢复并共享。同机关闭的整图配对比值中位数为 Django 1.040、Ruff 1.004，恢复为 1.135、0.852。Django 未满足逐对门槛。全部宿主补丁的同层性能差距未测。已有 `--allow-unpatched-host` 仍只允许接口缺失。[构建](../evaluation/setup/README.md#宿主-kvm-接口实验) · [原计划](unpatched-host/PLAN.md) · [缺页与恢复复核](unpatched-host/results/REVIEW.md)
-
-**[Shale 对照实验](shale-comparison/results/ACCEPTANCE.md)只通过部分机制核验。** 常规 C 和构建不变。[显式文件诊断](../evaluation/file_io/README.md)用 `opt19-next/integrated` 加独立 `file_rq.ko` 与 `count_writes=Y`，仅先读后改的一路关闭 `full_overwrite`。M、S 只用于 64 MiB 单页对照。标准 virtio-pmem 与 guest OverlayFS 单独运行。未新增回放后端。[仓内稀疏文件原型](../evaluation/shale/README.md)限机制核对，完整 Shale 与 Shale-blk 的同机性能仍待验证。[原计划](shale-comparison/PLAN.md)
-
-**[首次写回前引用历史正文](history-reuse/results/ACCEPTANCE.md)仅通过离线候选验证。** `opt19-next/integrated` 的 C 保持普通缓存与正常写回。Ruff 同图 `--trace-writers` 和 `--trace-branches` 两批独立核账，后者可在分配前用[已见摘要定位候选](history-reuse/results/SEARCH.md)。[扩大已取清单的查询范围](history-reuse/results/FOLLOWUP.md)后，文件分组未显示稳定的覆盖优势。尚无[历史引用提交](history-reuse/results/PROTOCOL.md)、少传、少写、少占或加速证据。无新增构建或开关，`--late-binding` 仍是独立实验。[本轮探索原文](history-reuse/EXPLORATION.md)
-
-**[历史版本复用第一轮](history-reuse/archive/README.md)已归档。** [离线验收](history-reuse/archive/ACCEPTANCE.md)使用 `opt19-next/integrated` 常规 C 的历史回执。Ruff 的封层匹配主要来自评分，尚未验证按引用发布、实际回收或加速。[原计划](history-reuse/PLAN.md) · [原方案](history-reuse/OPTIMIZATION.md) · [历史子阶段精简](evidence/results/ACCEPTANCE.md#历史子阶段精简)
-
-**[分叉后重新共享](post-fork-sharing/PLAN.md)只开放[显式诊断](../evaluation/README.md#分叉后的内容重叠)。** 常规 `opt19-next/integrated` 的 C 整图回放可用 `--trace-content` 查封存正文，用 `--trace-writers` 和同内核 `writers.ko` 关联写入、评分后页表与后继读，或用 [`--trace-branches`](../evaluation/README.md#未保存的同父分支) 和 `branches.ko` 查未保存分支的写入和写回摘要。三者互斥，默认关闭，均会扰动缓存和时间。Ruff BPO 在终验前已有 293.16 MiB 仅页匹配的写回候选，尚无相应的物理节省证据。未启用去重、提前发布或新的 KVM 接口。[多图判断](post-fork-sharing/results/BRANCHES.md) · [写入者与窗口](post-fork-sharing/results/WRITERS.md) · [诊断验收](post-fork-sharing/results/ACCEPTANCE.md)
-
-**[延迟块绑定与按引用写回](late-block-binding/PLAN.md)未完成机制验收。工作树有独立实验入口 `--late-binding`，不属于常规 C。** [历史 W 的起点复算](late-block-binding/results/BASELINE.md)确认 Django 首个保存点有 1,001 个写满的延迟分配页被直接后继重读。现有 `ownership` 只诊断普通写回。新阶段允许预先提供宿主文件支撑的私有页池，需另证原后备连续性和整图净收益。
-
-**[版本回收](version-reclamation/results/ACCEPTANCE.md)只在独立构建开放。** [实验入口](../evaluation/README.md#版本回收)使用 `version-reclamation/integrated`（`5068bcf03335…`）和 C。普通批次保持既有路径。实验 T 的 `discard_handoff` 只处理旧 RAM 页。
-
-| init 参数 | 实际策略 | 范围 |
+| 场景 | 批次选择和安装 | 结论 |
 | --- | --- | --- |
-| `--versions off` | 工作盘不公布释放能力，保留 auto | 同构建关闭组 |
-| `--versions discard` | `IDAX_BLOCK_DISCARD=on`，工具盘按能力挂载，逐根压实 | 可单测授权和压实代价 |
-| `--versions defer` | 增加 `IDAX_COMPACT_DEFER=on` | 仅对照，推迟一代仍重复搬迁 |
-| `--versions reuse` | 在释放上设置本批独占 `IDAX_COMPACT_REUSE_DIR`，关闭推迟 | Ruff 两轮相对逐根少读 46.43% 和 46.44%。单来源整页复用，失配走原压实。未确认到期总量和内存稳定改善 |
+| 上游对照 A | 普通 `init`，`replay … A`，`build/fair/upstream` | AgentENV 原安装，Unsafe，持久刷盘保证未知 |
+| 本次 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [已验证的小图组合](standard-kvm/results/CURRENT.md)，待测真实任务 |
+| 标准宿主回退 B | 新批次 `init BATCH --host-source off`，`build/unpatched-host/integrated` | 强制关闭私有调用，保留标准预填、共享和版本重绑 |
+| 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)，不与上游 A 混算 |
+| 常规集成 C | [常规配置](../IDAX_sandbox/docs/runbook.md)，评测普通 `init` 选 `opt19-next/integrated` 的 C | 仍要求宿主扩展。标准宿主不能直接套用该配置 |
 
-**文件生命周期验证部分通过，保留 C 和 Native GC 默认配置。** [Ruff 多代回放](file-lifecycle/results/ACCEPTANCE.md)覆盖 5 代、8 次保存，未达到 8 代门槛。C 无压实或封层正文复制。[短片段](file-lifecycle/results/devices.csv)中 guest 的 DISCARD 上限为 0，不能因 ext4 标记空闲就删除映射。[同预算离线分组](file-lifecycle/results/groups.csv)中，按块与按文件都没有增加整组退出。未上线文件分组、跨根推迟搬迁或新的覆盖写策略。
+### 标准 KVM 上的有效组合
 
-[显式诊断](../evaluation/README.md#文件生命周期)适用于 opt19-next 和版本回收实验构建的 C。后者还记录原生写与释放顺序。整图 `--trace-sources` 保存索引和发布链接信息，`--trace-layout` 还读取冻结 ext4 元数据并核对本批后备。两者默认关闭，均与 `--reclaim` 互斥。短片段 `lifecycle` 开启逐页探针和写计数，保留正常缓冲写、写回与主动安装。它不启用 W 或 T。构建方法见[探针说明](../evaluation/setup/README.md)，历史 Django PATR 和 Ruff BPO 结果见[整图复核](file-lifecycle/results/BASELINE.md)。
+核对 [构建清单与目标](../evaluation/workloads/runner/vm/target.py)、[运行策略](../evaluation/workloads/runner/vm/host_source.py)和 [guest 读回](../evaluation/workloads/runner/vm/damon.py)。安装目录均位于 `IDAX_sandbox/build/`。`wake` 是构建简称，历史文件图称为 W。后面的写回片段也有一组名为 W，两者参数不同。
 
-## 哪些配置仍使用
+- **读与恢复**　`host_source=off`、`standard_prefault=ahead`、`restore_order=longest`。顺序窗口内合并单页解析，通过验证的连续段给出读取建议。每 VM 最多预填 128 KiB，RAM 快照下层 buffered，根盘继续 Direct I/O。详见[构建链](../evaluation/setup/README.md#同机读写与保存恢复)。
+- **保存**　按候选稀疏读取页表、按字扫描，跳过已全部报告的空闲页链表。独占 RAM 临时文件可并行回读，失败走完整重算。启用 `IDAX_RAM_STREAM_HASH=on`，保留发布、同步及父退出核验。
+- **交接与控制**　[冷父首次交接](standard-kvm/results/PARENT.md)对确认的基底最多提示 64 段、4 MiB。保留本地 HTTP、envd 和 guest 引导优化。服务端缓冲元数据读写，原生基底未命中时提交不可变层写回。guest 启动读回 `rcupdate.rcu_expedited=1` 和两个 normal 选项为零。见[恢复和冻结证据](standard-kvm/results/LIFECYCLE.md)。
+- **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。启动长尾暂不优化，保留全部慢样本。
+
+### 其他独立实验
+
+| 入口 | 适用范围与边界 |
+| --- | --- |
+| [版本回收](version-reclamation/results/ACCEPTANCE.md) | `version-reclamation/integrated` 的 `--versions off/discard/defer/reuse` 分别对照关释放、逐根释放、推迟和本批范围复用。Ruff 两轮少读约 46%，尚无稳定内存收益证明 |
+| [文件生命周期](file-lifecycle/results/ACCEPTANCE.md) | `lifecycle`、`--trace-sources` 和 `--trace-layout` 只做诊断。标准路径保留 Native GC 与选择性压实 |
+| [写回前检索](history-reuse/results/ACCEPTANCE.md) · [分叉后共享](post-fork-sharing/results/ACCEPTANCE.md) | `--trace-content`、`--trace-writers`、`--trace-branches` 分批使用，不能把匹配量视为实际节省。`--late-binding` 为独立原型，未完成机制验收 |
+| [Shale 机制实验](shale-comparison/results/ACCEPTANCE.md) | 普通文件、pmem 与 OverlayFS 机制核验，缺少完整 Shale 整图可比测量 |
+
+## 历史写回与交接配置
+
+以下组名只用于 [opt19-next 诊断和片段](handoff/results/ACCEPTANCE.md)。标准 KVM 当前组合请用上方表格。
 
 | 组 | 生效范围 | 目的与结论 |
 | --- | --- | --- |
@@ -61,9 +50,9 @@
 
 每个正式组仅一份有效记录。上述大图、受控图、诊断和真实片段分开解释。TB 采用了不同的写回时机与安装页集合，整体差值不能按单项拆分。详见[逐切点结果](handoff/results/cuts.csv)与[未覆盖项](handoff/results/ACCEPTANCE.md)。
 
-## 如何确认生效
+### 如何确认历史片段的配置
 
-1. [构建选择](../evaluation/workloads/runner/vm/target.py)区分常规安装和实验安装。当前实验目标设置 `fair=true`、`branching_zero=true`、`optimization_build="opt19-next"`。A 用 `build/fair/upstream`，其余组用同一实验集成构建。`opt19-next` 的 VMM 含额外 MMIO 和位图，关 T 后仍有这部分代码。
+1. [构建选择](../evaluation/workloads/runner/vm/target.py)区分常规安装和实验安装。历史片段目标设置 `fair=true`、`branching_zero=true`、`optimization_build="opt19-next"`。A 用 `build/fair/upstream`，其余组用同一实验集成构建。`opt19-next` 的 VMM 含额外 MMIO 和位图，关 T 后仍有这部分代码。
 2. [后端](../evaluation/workloads/runner/backends.py)决定 S / M / C，实验中 W / T / B / TB 均由 C 加[显式选项](../evaluation/checkpoint/run.py)构成。统一入口 `suite` 的第五组是 TB。全图 `replay` 只接受 A、S、M、C。早期 A-drop、P、Z、Q 和只换内核的后端已退出注册表。
 3. 核对 [receipts](handoff/results/receipts.csv) 的构建摘要、镜像、反馈、compact 和 dirty 参数，再看 [guest](handoff/results/guest.csv) 的开关及链末计数。`reuse` 表示实际复用，`missed` 表示未登记尝试次数。能力可用或设置开关均不能直接当作命中。
 4. [实测取舍](evidence/README.md)中仍属可选的策略包括空闲回收、脏区间细分、紧凑传输、交接时间预算、流式 RAM 摘要、额外零值打包与预同步。空闲回收在早期 Ruff 降低平均内存 11.98%，首工具 P95 增加 1.59 s。整页覆盖保留原默认，受控试验少复制 83.34 MiB，含同步的总时间未见改善。试过的尾页过滤、变更 inode 提示和连续区间门槛缺少稳定整体收益，已移除对应试验脚本。

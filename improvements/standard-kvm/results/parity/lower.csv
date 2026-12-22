@@ -1,5 +1,0 @@
-cell,buffered_ro_fds,catalog_layers,direct_ro_fds,open_layers,other_fds,ram_io_engine,root_io_engine,status
-observe-A,1,1,0,1,0,0,2,MATCH
-observe-C,0,1,1,1,0,2,2,MATCH
-sparse-buffered,1,1,0,1,0,0,2,MATCH
-combined-buffered,1,1,0,1,0,0,2,MATCH

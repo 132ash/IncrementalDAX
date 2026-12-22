@@ -13,7 +13,7 @@ cmd=improvements.shale-comparison.scripts
 out=$(mktemp -d /data/idax-file-report-XXXXXXXX)
 export MPLCONFIGDIR="$out/mpl"
 /usr/bin/python3 -B -m "$cmd.plots" "$stage" "$out/fig"
-for f in "$out"/fig/*.png; do cmp "$f" "$stage/$(basename "$f")"; done
+for f in "$out"/fig/*.png; do git show "9838113c:$stage/${f##*/}" | cmp "$f" -; done
 ~~~
 
 ~~~bash
@@ -95,7 +95,7 @@ rmdir "$out"
 | 整组峰值，积分，CPU | 2,526,711,808 B，27.086 GiB·s，12.261 CPU 秒 |
 | 整组宿主读和写 | 1,913,480,192 B，2,286,319,104 B |
 
-子阶段有嵌套，不能加总。整组含初始文件准备、旧根重读、隔离检查和最后释放，按 0.25 GiB 归一化为 49.044 CPU 秒/GiB。未隔离纯写者 CPU、所有后台排空、页表和 KVM 元数据或所有后备按物理页去重后的保留量。封层长度和 RAM 层大小均不能解释为净实占。图上的 `both_return_ns` 是两个成功摘要返回时刻的最大值，早于宿主完成最后一次摘要比较。没有把诊断近似边界写入[正式配对表](pairs.csv)。
+子阶段有嵌套，不能加总。整组含初始文件准备、旧根重读、隔离检查和最后释放，按 0.25 GiB 归一化为 49.044 CPU 秒/GiB。未隔离纯写者 CPU、所有后台排空、页表和 KVM 元数据或所有后备按物理页去重后的保留量。封层长度和 RAM 层大小均不能解释为净实占。`both_return_ns` 是两个成功摘要返回时刻的最大值，早于宿主完成最后一次摘要比较。没有把诊断近似边界写入[正式配对表](pairs.csv)。
 
 ## 次要场景
 

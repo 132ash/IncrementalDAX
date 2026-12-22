@@ -114,4 +114,4 @@ sudo -n "$run" file-build "$diag"
 | `time-write` | 中间 2 MiB 连续 512 次 4 KiB pwrite | 顺序 pread 校验 |
 | `time-random` | 相同范围固定乱序 512 次 4 KiB pwrite | 顺序 pread 校验 |
 
-都含一次 fsync，分列写入、同步和总耗时。A 没有 IDAX 来源坐标，不能据此宣称命中相同的宿主页缓存。C 右路开始前必须全部驻留。计时不加载诊断模块，归属和重读仍由独立 gate 与 ept-held 核验。参数、轮次与复算见[同机对照](../../improvements/standard-kvm/results/PARITY.md)。
+都含一次 fsync，分列写入、同步和总耗时。A 没有 IDAX 来源坐标，不能据此宣称命中相同的宿主页缓存。C 右路开始前必须全部驻留。计时不加载诊断模块，归属和重读仍由独立 gate 与 ept-held 核验。参数、轮次见[同机对照](../../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)。

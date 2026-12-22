@@ -1,5 +1,7 @@
 # 评测构建与已验证安装
 
+[本轮标准 KVM 组合](../../improvements/standard-kvm/results/CURRENT.md)在独立 wake 构建上显式选择 `buffered --guest-expedited`。上游 A 沿用 `fair/upstream`。优先核对已有安装，重建时见[冷启动和冻结](#冷启动和冻结)。
+
 常规环境见[构建手册](../../IDAX_sandbox/docs/runbook.md)。当前实验机保留上游 `IDAX_sandbox/build/fair/upstream` 与实验 `IDAX_sandbox/build/opt19-next/integrated`。构建名、镜像名和回执中的旧标识属于数据身份，迁移后仍按原值读取。
 
 ## 已有构建时
@@ -166,22 +168,24 @@ source IDAX_sandbox/scripts/env.sh
 | `/usr/bin/python3 -EB -m evaluation.setup.window_build` | `--standard-window [buffered]` | 基于 combined 的顺序来源复用实验，替换 guest，重建配套模块 |
 | `/usr/bin/python3 -EB -m evaluation.setup.base_build` | `--standard-base [buffered]` | 基于 keyboard 的只读根盘基底按需预读实验，整轮读量增加 |
 
-每个构建放在 `IDAX_sandbox/build/standard-kvm-名称/integrated`。方括号表示可选，省略走 RAM 层直接 I/O。显式 `buffered` 只改变当前服务的 RAM 快照下层读法，保留根盘直接 I/O、同机恢复承诺、128 KiB 恢复预填和私有接口关闭。普通批次、旧构建和上游 A 不接受这个开关。安装摘要和适用范围见[本批验收](../../improvements/standard-kvm/results/PARITY.md)。
+每个构建放在 `IDAX_sandbox/build/standard-kvm-名称/integrated`。方括号表示可选，省略走 RAM 层直接 I/O。显式 `buffered` 只改变当前服务的 RAM 快照下层读法，保留根盘直接 I/O、同机恢复承诺、128 KiB 恢复预填和私有接口关闭。普通批次、旧构建和上游 A 不接受这个开关。小样数据和适用范围见[本批验收](../../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)。
 
-[等待优化小样](../../improvements/standard-kvm/results/TUNING.md)只测新版本的 buffered 组合。仅 publish 和 tuned 给服务设置 `IDAX_RAM_STREAM_HASH=on`，按实际运行的 server 路径及环境复核。window 和 base 各自筛选，未组合。所有新安装均须显式选择。回退使用新目录与 `--host-source off`。
+[等待优化小样](../../improvements/standard-kvm/results/ACCEPTANCE.md#本地命令与保存等待)只测新版本的 buffered 组合。在这批候选中仅 publish 和 tuned 给服务设置 `IDAX_RAM_STREAM_HASH=on`，按实际运行的 server 路径及环境复核。window 和 base 各自筛选，未组合。所有新安装均须显式选择。回退使用新目录与 `--host-source off`。
 
 ### 冷启动和写入布局
 
 从已核验的 tuned 开始，在仓库根加载 `source IDAX_sandbox/scripts/env.sh`，按依赖顺序在空的候选构建目录安装。脚本拒绝覆盖已有安装。候选均使用 `IDAX_sandbox/build/standard-kvm-名称/integrated`。原版函数图观察仍用原 guest。
 
 ```bash
-for step in lean_build quick_build swift_build slim_build holes_build holes_server holes_install placement_native placement_build; do
+for step in lean_build quick_build swift_build slim_build; do
     /usr/bin/python3 -EB -m "evaluation.setup.$step" || break
 done
 ```
 
+到这里已具备 handoff 所需的 slim。当前 wake 无需构建下列历史分支。仅为复核旧对照，holes 依次用 `holes_build`、`holes_server`、`holes_install`，placement 依次用 `placement_native`、`placement_build`，调用方式与上方相同。
+
 - `--standard-lean` 和 `--standard-quick` 分别替换 guest 和服务端，`--standard-swift` 组合两者。slim 在 swift 上换用延迟初始化的 guest。holes 在 swift 上替换 VMM 和服务端，仅处理顶层显式 ZERO。placement 在 slim 上只替换写入服务。均用 `evaluation/run.sh init "$batch" --standard-slim buffered` 的形式显式选择，省略 buffered 时沿用原直接 I/O。成本结果仅覆盖 buffered。
-- 机制验证、真实后备和开关读取以及不同构建的 SHA256 见[冷启动和写路径验收](../../improvements/standard-kvm/results/SPRINT.md)。原有 C 和标准宿主回退路径保持原样。
+- 机制验证、真实后备和开关读取见[冷启动和写路径验收](../../improvements/standard-kvm/results/ACCEPTANCE.md#冷启动与写入布局)。原有 C 和标准宿主回退路径保持原样。
 
 ### 父机首次交接
 

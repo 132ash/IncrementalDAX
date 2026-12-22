@@ -2,10 +2,10 @@
 
 IncrementalDAX 让独立虚机共享 Agent 运行中生成的依赖、构建产物和其他文件数据。**ext4 负责缓冲写，OverlayBD 在检查点封存私有增量，增量 DAX 让后继按需映射其中的只读文件页。** 同一份块版本既能恢复磁盘，也能在文件缓存被淘汰后重新建立共享。进程和设备状态随 VM 快照恢复。
 
-**[候选论文主线](docs/design/09-late-block-binding.md)** 追问，ext4 写入一页数据后，能否等到分配盘块时才让 OverlayBD 绑定这份数据，后继再从原处直接读取？该方案尚未实现。[现有架构与实测证据](docs/design/08-paper-narrative.md)支持从块快照重建共享，尚未证明相对 Shale 的端到端优势。
+**当前工作是[真实 Agent rollout 对照方案](improvements/agent-rollout/PLAN.md)。** 标准 KVM 上，显式选择的 IDAX 组合在两批文件小图中与 AgentENV 总耗时接近。五张真实图的时延与内存尚未测量，详见[已验证的优化、原值和限制](improvements/standard-kvm/results/CURRENT.md)。
 
-- [整图对照与共享证据](improvements/evidence/README.md) · [默认路径与实验开关](improvements/STATUS.md) · [Django 和 Ruff 的选择依据](evaluation/workloads/README.md) · [采样和运行](evaluation/README.md)
-- [阶段计划与验收](improvements/README.md) · [写回与交接](improvements/handoff/results/ACCEPTANCE.md) · [文件生命周期](improvements/file-lifecycle/results/ACCEPTANCE.md) · [版本回收](improvements/version-reclamation/results/ACCEPTANCE.md) · [计划引用的现行位置](improvements/REFERENCES.md)
+- [构建与开关](improvements/STATUS.md) · [工作负载](evaluation/workloads/README.md) · [评测入口](evaluation/README.md) · [历次验收](improvements/README.md)
+- [现有架构](docs/design/08-paper-narrative.md) · [延迟块绑定设想](docs/design/09-late-block-binding.md) · [关键证据](improvements/evidence/README.md) · [旧计划引用](improvements/REFERENCES.md)
 
 ## 从哪里开始
 

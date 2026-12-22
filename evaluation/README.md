@@ -1,5 +1,7 @@
 # 应用采样与回放
 
+[真实 Agent rollout 方案](../improvements/agent-rollout/PLAN.md)将对照上游 A 和标准 KVM 上显式选择的 IDAX C。三种任务、五张图均用零录制等待，内存上限按图设置。当前仅有[文件小图复核](../improvements/standard-kvm/results/CURRENT.md)。
+
 统一入口是 [run.sh](run.sh)。[当前任务与图](workloads/README.md) · [构建与前提](setup/README.md) · [开关](../improvements/STATUS.md) · [文件生命周期验收](../improvements/file-lifecycle/results/ACCEPTANCE.md) · [写回与交接验收](../improvements/handoff/results/ACCEPTANCE.md)
 
 [标准 KVM 裸机实验](../improvements/standard-kvm/results/ACCEPTANCE.md)使用同机两次启动的 K 与 B/O。[Xarray 和 Ruff 回放](workloads/README.md#xarray-6992)都使用 `--wait zero --cap 30.5`，[4 MiB 计时](file_io/README.md#4-mib-计时)和缺页诊断分开。
@@ -13,9 +15,9 @@
 | 验证 C 对宿主私有 KVM 接口的依赖 | `init BATCH --host-source on` 或 `off` | [独立构建](setup/README.md#宿主-kvm-接口实验)只允许 C。用不同批次运行 prepare、lifecycle、file-io 和 replay。[环境、命令与复算](../improvements/unpatched-host/results/MEASUREMENTS.md) |
 | 标准预填与恢复顺序 | `init BATCH --standard-kvm both` 或 `--standard-restore both` | [独立候选](setup/README.md#标准-kvm-候选)强制关闭私有接口。回退 B 用新批次 `--host-source off`。常规 C 不受影响 |
 | 单页读取、短提示与恢复排序 | `init BATCH --standard-fast MODE` | [六种模式](setup/README.md#标准-kvm-读与恢复优化)共用独立构建。先做[文件诊断](file_io/README.md#4-mib-计时)和[首波诊断](workloads/README.md#xarray-6992)，正式计时另开批次 |
-| 同机 AgentENV 对照 | `file-io BATCH time-pread A pread` 等五种读写 | A 使用普通 init，C 选择[独立构建](setup/README.md#同机读写与保存恢复)。先过[小样对照](../improvements/standard-kvm/results/PARITY.md)，不自动接入整图 |
-| 核对冷启动和保存等待 | `init BATCH --standard-tuned buffered` | [单项与组合](setup/README.md#同机读写与保存恢复)均为实验安装。[同图小样和复算](../improvements/standard-kvm/results/TUNING.md)保留完整核验，未扩大 rollout |
-| 查写布局和冷启动 | `init BATCH --standard-slim buffered` 或 `--standard-placement buffered` | [候选构建](setup/README.md#冷启动和写入布局)与[同机结果](../improvements/standard-kvm/results/SPRINT.md) |
+| 同机 AgentENV 对照 | `file-io BATCH time-pread A pread` 等五种读写 | A 使用普通 init，C 选择[独立构建](setup/README.md#同机读写与保存恢复)。先过[小样对照](../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)，不自动接入整图 |
+| 核对冷启动和保存等待 | `init BATCH --standard-tuned buffered` | [单项与组合](setup/README.md#同机读写与保存恢复)均为实验安装。[历史小样](../improvements/standard-kvm/results/ACCEPTANCE.md#本地命令与保存等待)保留完整核验，未扩大 rollout |
+| 查写布局和冷启动 | `init BATCH --standard-slim buffered` 或 `--standard-placement buffered` | [候选构建](setup/README.md#冷启动和写入布局)与[同机结果](../improvements/standard-kvm/results/ACCEPTANCE.md#冷启动与写入布局) |
 | 查首保存后父 VM 等待 | `init BATCH --standard-handoff buffered` | [显式构建](setup/README.md#父机首次交接)及[两轮对照](../improvements/standard-kvm/results/PARENT.md)，布局复查用 `--standard-handoff-placement buffered` |
 | 复查冷启动、恢复与冻结 | `init BATCH --standard-wake buffered --guest-expedited` | [独立安装与两组对照](setup/README.md#冷启动和冻结)及[分阶段回执](../improvements/standard-kvm/results/LIFECYCLE.md) |
 | 冷映射小样 | `init BATCH --standard-cold file` 或 `--standard-cold near` | 仅用于[独立文件实验](file_io/README.md#4-mib-计时)，使用恢复版 guest，单列预读与标准预填 |
