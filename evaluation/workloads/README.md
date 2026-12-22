@@ -4,7 +4,7 @@
 
 历史对照使用两道软件工程题、[三张冻结图](graphs/)和两条从中裁出的真实应用片段。日常开发先用 Django 检查交接和恢复。Ruff 用于写回积压、候选覆盖率和多代编译产物回收。
 
-[标准 KVM 基线计划](../../improvements/standard-kvm/PLAN.md)单独选用 Xarray #6992 和 Ruff #7882。[Xarray 原轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/README.md)由统一入口无等待回放，保留 7 个终态。本阶段按用户要求，两图都用 `--wait zero --cap 30.5`。Ruff 保留原 BPO 图、工具动作和等待记录，执行时不休眠。原有四图及历史成本矩阵不变。
+[标准 KVM 历史基线](../../improvements/standard-kvm/results/BASELINE.md)选用 Xarray #6992 和 Ruff #7882。[Xarray 原轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/README.md)由统一入口无等待回放，保留 7 个终态。该批次两图都用 `--wait zero --cap 30.5`。Ruff 保留原 BPO 图、工具动作和等待记录，执行时不休眠。原有四图及历史成本矩阵不变。
 
 [宿主 KVM 接口实验](../../improvements/unpatched-host/results/MEASUREMENTS.md)只改变 C 的宿主私有调用策略。用 `init BATCH --host-source on` 或 `off` 分批准备。原图 django-patr 和 ruff-bpo 分别沿用 `--wait recorded --cap 4` 和 `--wait recorded --cap 30.5`。另用 Django 生命周期和 4 MiB 封存文件核对物理共享、错误代次与回收重读。
 
@@ -60,7 +60,7 @@ sudo -n "$run" init "$batch" --host-source off
 
 ### 文件生命周期的长图
 
-[Ruff PATR 长图](../../improvements/file-lifecycle/PLAN.md)沿用 #7882、原评分和终验，额外要求补正反例回归测试。策略名为 `patr-long`，只接受 Ruff、宽度 4。首轮共享一次开场，再从四条路径中按三项检查的总分选择。第 4 轮起每 3 轮取分数至少 1 的前两条，各派生两路。同分按路径序号。第 31 轮为最后一次选择，第 34 轮结束。已结束者直接终验，无合格路径即停止。每波在本波保存、父退出后释放上一波根。[策略审计](runner/decisions.py)检查等待轮次、评分、排序、派生和释放。实际保存代数以冻结图为准。
+[Ruff PATR 长图](../../improvements/file-lifecycle/results/MEASUREMENTS.md#固定输入与检查)沿用 #7882、原评分和终验，额外要求补正反例回归测试。策略名为 `patr-long`，只接受 Ruff、宽度 4。首轮共享一次开场，再从四条路径中按三项检查的总分选择。第 4 轮起每 3 轮取分数至少 1 的前两条，各派生两路。同分按路径序号。第 31 轮为最后一次选择，第 34 轮结束。已结束者直接终验，无合格路径即停止。每波在本波保存、父退出后释放上一波根。[策略审计](runner/decisions.py)检查等待轮次、评分、排序、派生和释放。实际保存代数以冻结图为准。
 
 ## 采样与回放如何共用执行器
 

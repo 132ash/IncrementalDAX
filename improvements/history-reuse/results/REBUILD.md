@@ -1,6 +1,6 @@
 # Ruff 没改源码，为什么评分还会重建
 
-2026-12-19 · [第二轮探索](../EXPLORATION.md) · [原图](../../../evaluation/workloads/graphs/ruff-patr-long.json) · [写入者回执](../../post-fork-sharing/results/writers/streams.csv)
+2026-12-19 · [原图](../../../evaluation/workloads/graphs/ruff-patr-long.json) · [写入者回执](../../post-fork-sharing/results/writers/streams.csv)
 
 **这份镜像存在一个足以反复触发 Cargo 重建的缺失输入。** `unicode_names2` 的构建脚本要求跟踪本包内的 `generator/`，镜像把生成器放在另一个包里。同一 VM 中前后两项评分都重写了三份生成物，编译器和链接器也再次写入。即使两次评分之间没有修改源码或恢复 VM，仍具备重建条件。原批未记录 Cargo 判脏日志，不能断言这是唯一原因，或修复后能消除全部写入。
 

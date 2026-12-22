@@ -19,6 +19,8 @@
 - `diag` 是 K 的 gate 与 ept-held，`diag0` 是 K0 的 ept。`K0-页序-1`、`K-页序-轮次` 分别保存独立微测。正式图按 K-xarray-1、K-ruff-1、K-ruff-2、K-xarray-2、K-xarray-3、K-ruff-3 串行运行。`first` 只保留 S1 前缀和四路首工具。每个成功单元保留准备、服务清理、VMM 读回、原始时间点、结果和 RAM 复核。
 - 两个 K0 微测完成后，调度器在第二个单元释放完毕时停止，原退出码 143。`lock.json`、`meta/pre-zero/` 保存切换前的锁和脚本。复核锁差异仅为两份执行与核验脚本及显式等待选项。无在途单元或被丢弃的慢样本。原目录继续按 `lock-zero.json` 运行。
 
+[标准宿主输入核验](../scripts/after.py)先检查 `lock-zero.json` 自身的固定摘要。只有[三份已结束的计划](../../REFERENCES.md#已结束的计划)在工作树缺失时，才使用 K 批次 `locked-inputs/improvements/standard-kvm/` 下的同名文件。每份仍按原锁逐字节计算并比对 SHA-256。工作树中同名文件发生变化、冻结副本缺失或摘要不符都会导致核验失败。当前图、夹具和脚本仍从原路径读取。
+
 ## 复算命令
 
 在原测量机的仓库根执行。使用同一份 K 锁和[换核复算器](../scripts/compare.py)，核对原始回执、顺序、构建和功能，重算七项主指标与十九项成本。K 的[逐次计时](baseline.csv)及[三组比较](after/comparison.csv)保留在当前目录。其余按当时提交逐表比较，含筛选失败和末轮慢样本。

@@ -1,6 +1,6 @@
 # 代码修复中的整写与字节位移
 
-2026-12-19 · [探索计划](../PLAN.md) · [逐路结果](rollouts.csv) · [原始调度](../../../idaxfs/performance/WORKLOADS.md) · [旧批回执](../../post-fork-sharing/results/trajectories/receipts.csv)
+2026-12-19 · [逐路结果](rollouts.csv) · [原始调度](../../../idaxfs/performance/WORKLOADS.md) · [旧批回执](../../post-fork-sharing/results/trajectories/receipts.csv)
 
 **Sphinx 的三个晚分支都先读后写整份源码，重写的 213 页没有一页能直接引用重建父版的对齐页。** 其中 204 页的完整 4 KiB 字节串仍在父文件中，只是相对旧位置后移了 56、57、73 或 90 字节。扩大对齐页指纹索引也找不回这部分。上一阶段在[同批兄弟间](../../post-fork-sharing/results/TRAJECTORIES.md)找到的 68 份额外副本，不能拿来充当写前已发布的来源。
 

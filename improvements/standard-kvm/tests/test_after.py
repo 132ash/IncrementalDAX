@@ -6,6 +6,38 @@ import pytest
 from evaluation.file_io import refault
 
 
+def test_stock_rechecks_only_archived_plans_against_original_lock(tmp_path, monkeypatch):
+    after = import_module("improvements.standard-kvm.scripts.after")
+    repo = tmp_path / "repo"
+    monkeypatch.setattr(after.paired, "REPO", repo)
+    archive = tmp_path / "locked-inputs"
+    plan = "improvements/standard-kvm/PLAN.md"
+    backup = archive / plan
+    backup.parent.mkdir(parents=True)
+    backup.write_text("original")
+    expected = {plan: after.sha(backup)}
+    assert after.stock_inputs(tmp_path, {plan}, expected) == expected
+
+    current = repo / plan
+    current.parent.mkdir(parents=True)
+    current.write_text("changed")
+    with pytest.raises(ValueError, match="input drift"):
+        after.stock_inputs(tmp_path, {plan}, expected)
+    current.unlink()
+    backup.write_text("changed")
+    with pytest.raises(ValueError, match="input drift"):
+        after.stock_inputs(tmp_path, {plan}, expected)
+    backup.unlink()
+    with pytest.raises(FileNotFoundError):
+        after.stock_inputs(tmp_path, {plan}, expected)
+
+    graph = "evaluation/workloads/graphs/xarray-bpo.json"
+    (archive / graph).parent.mkdir(parents=True)
+    (archive / graph).write_text("{}")
+    with pytest.raises(FileNotFoundError):
+        after.stock_inputs(tmp_path, {graph}, {graph: after.sha(archive / graph)})
+
+
 def test_reclaim_rechecks_only_this_cgroup(tmp_path, monkeypatch):
     group = tmp_path / "asb-eval-disposable"
     group.mkdir()

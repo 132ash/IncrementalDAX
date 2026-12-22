@@ -18,6 +18,6 @@
 | 保存与交接 | [写回验收](handoff/results/ACCEPTANCE.md) · [原页所有权](page-cache-ownership/README.md) · [普通写回基线](late-block-binding/results/BASELINE.md) |
 | 文件布局与释放 | [生命周期](file-lifecycle/results/ACCEPTANCE.md) · [版本回收与压实](version-reclamation/results/ACCEPTANCE.md) |
 | 分叉后复用 | [同父分支与写者](post-fork-sharing/results/ACCEPTANCE.md) · [封层匹配](history-reuse/archive/ACCEPTANCE.md) · [首次写回前检索](history-reuse/results/ACCEPTANCE.md) |
-| 历史选型 | [关键对照](evidence/README.md) · [整理记录](evidence/results/ACCEPTANCE.md) · [原文和数据回查](REFERENCES.md) |
+| 历史选型 | [关键对照](evidence/README.md) · [整理记录](evidence/results/ACCEPTANCE.md) · [旧计划](REFERENCES.md#已结束的计划) · [历史数据回查](REFERENCES.md) |
 
 [协作约束](../AGENTS.md) · [验收模板](ACCEPTANCE_TEMPLATE.md)

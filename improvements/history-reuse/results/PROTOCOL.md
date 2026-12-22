@@ -1,6 +1,6 @@
 # 从首次写回到父根退出
 
-2026-12-19 · [本轮问题](../EXPLORATION.md) · [原批回执](../../post-fork-sharing/results/writers/receipts.csv) · [复算与验收](ACCEPTANCE.md)
+2026-12-19 · [原批回执](../../post-fork-sharing/results/writers/receipts.csv) · [复算与验收](ACCEPTANCE.md)
 
 **在宿主收到完整写请求后、调用 Hybrid 之前，纯块方案已有比较新旧字节的入口。当前 C 没有提交历史引用的接口。** 文件提示若只在这里参与，仍须证明少查了清单或少读了旧正文。若要少传正文，必须另证宿主能独立取得并固定 guest 实际提交的字节。
 

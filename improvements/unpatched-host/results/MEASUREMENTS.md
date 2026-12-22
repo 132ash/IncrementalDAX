@@ -1,6 +1,6 @@
 # 实验环境与复算
 
-2026-12-21 · [验收](ACCEPTANCE.md) · [原计划](../PLAN.md) · [构建与探针](../../../evaluation/setup/README.md)
+2026-12-21 · [验收](ACCEPTANCE.md) · [构建与探针](../../../evaluation/setup/README.md)
 
 ## 实际构建与能力
 

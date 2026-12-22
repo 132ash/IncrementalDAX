@@ -1,6 +1,6 @@
 # 跨根压实和设备释放的独立验证
 
-2026-12-18 · [执行计划](../PLAN.md) · [机会复算](BASELINE.md) · [设备验证](#设备释放与顺序验证) · [选择与迁移](../../../IDAX_sandbox/src/storage/shared_compact.rs) · [失效回退](../../../IDAX_sandbox/src/storage/relocation.rs) · [回归用例](../../../IDAX_sandbox/src/storage/relocation_tests.rs)
+2026-12-18 · [机会复算](BASELINE.md) · [设备验证](#设备释放与顺序验证) · [选择与迁移](../../../IDAX_sandbox/src/storage/shared_compact.rs) · [失效回退](../../../IDAX_sandbox/src/storage/relocation.rs) · [回归用例](../../../IDAX_sandbox/src/storage/relocation_tests.rs)
 
 **独立双根回归中，两个根复用了 3,168 个整页，少读、少写各 12,976,128 B。** 本例采用与 Ruff 第 2 波相近的重叠比例，专门构造低存活来源。此处只验证存储路径，应用成本和按期净回收须另按自然保存核算。
 
@@ -81,7 +81,7 @@ sudo -n /usr/bin/python3 -B -m improvements.version-reclamation.scripts.account 
 
 ## 设备释放与顺序验证
 
-2026-12-18 · [执行计划](../PLAN.md) · [设备补丁](../../../IDAX_sandbox/src/firecracker-discard/block.patch) · [实现与回归](../../../IDAX_sandbox/src/firecracker-discard/discard.rs) · [原生处理](../../../idaxfs/src/bin/support/native.rs)
+2026-12-18 · [设备补丁](../../../IDAX_sandbox/src/firecracker-discard/block.patch) · [实现与回归](../../../IDAX_sandbox/src/firecracker-discard/discard.rs) · [原生处理](../../../idaxfs/src/bin/support/native.rs)
 
 **已打通独立设备路径。** 在 16 MiB 可丢弃 Hybrid 盘上，Firecracker 单队列发出一条 256 KiB DISCARD，VMM 与 ublk 各成功一次、错误为零。前后两页未变，中间 64 页读零。重开设备后提供和协商的特性位均保留。该检查未运行应用，不能据此推断自然释放量、净回收或加速。
 

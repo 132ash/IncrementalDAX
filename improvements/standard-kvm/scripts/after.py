@@ -10,6 +10,12 @@ from . import report, run
 from .run import canonical, check, host_build, load, paired, sha
 from .verify import GRAPHS_K, ORDERS, PREFIX, location
 
+ARCHIVED_PLANS = {
+    "improvements/standard-kvm/PLAN.md",
+    "improvements/standard-kvm/BOOT.md",
+    "improvements/standard-kvm/OPTIMIZATION.md",
+}
+
 
 def schedule(stage):
     check(stage in ("initial", "final"), "unknown schedule")
@@ -18,6 +24,20 @@ def schedule(stage):
         for label in (*ORDERS, *GRAPHS_K[::1 if n % 2 else -1]):
             for group in groups:
                 yield [f"{stage}-{group}-{label.split('-')[0]}-{n}", group, label, n]
+
+
+def stock_inputs(baseline, paths, original):
+    """Only the retired plans may come from K's frozen input tree."""
+    digests = {}
+    for name in sorted(paths):
+        path = paired.REPO / name
+        if name in ARCHIVED_PLANS and not path.exists() and not path.is_symlink():
+            path = baseline / "locked-inputs" / name
+        digests[name] = sha(path)
+    for name, digest in original.items():
+        if name.startswith(("evaluation/workloads/graphs/", "moti/")) or name.endswith((".md", "fixture.c")):
+            check(digests[name] == digest, "input drift: " + name)
+    return digests
 
 
 def stock(root, baseline):
@@ -37,10 +57,7 @@ def stock(root, baseline):
     for folder in ("file_io", "setup"):
         paths.update(str(p.relative_to(paired.REPO)) for p in (paired.RUN.parent / folder).glob("*.py"))
     paths.update(str(p.relative_to(paired.REPO)) for p in Path(__file__).parent.glob("*.py"))
-    lock["scripts"] = {p: sha(paired.REPO / p) for p in sorted(paths)}
-    for p, digest in old["scripts"].items():
-        if p.startswith(("evaluation/workloads/graphs/", "moti/")) or p.endswith((".md", "fixture.c")):
-            check(lock["scripts"][p] == digest, "input drift: " + p)
+    lock["scripts"] = stock_inputs(baseline, paths, old["scripts"])
     lock.update(fixture=sha(root / "lock/fixture"), wait="zero", module=sha(root / "lock/file_rq.ko"))
     check(lock["fixture"] == old["fixture"] and lock["module"] == sha(baseline / "lock/file_rq.ko"),
           "different file fixture")

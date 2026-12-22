@@ -1,6 +1,6 @@
 # 文件对照的测量边界与复算
 
-2026-12-19 · [验收与反例](ACCEPTANCE.md) · [原计划](../PLAN.md) · [新批次命令](../../../evaluation/file_io/README.md)
+2026-12-19 · [验收与反例](ACCEPTANCE.md) · [新批次命令](../../../evaluation/file_io/README.md)
 
 ## 原回执复算
 

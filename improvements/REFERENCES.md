@@ -8,11 +8,27 @@ git show 9838113c:improvements/standard-kvm/results/sprint/measurements.csv
 git show 9838113c:improvements/unpatched-host/results/ept.csv
 ~~~
 
+## 已结束的计划
+
+[阶段索引](README.md#历史验收与复算)保留各轮结果、失败原因和复算入口。以下七个阶段的旧计划可按原路径从 `08c506f9` 读取。
+
+| 阶段 | 原文件 |
+| --- | --- |
+| `file-lifecycle`、`version-reclamation`、`shale-comparison`、`unpatched-host` | 各自的 `PLAN.md` |
+| `post-fork-sharing` | `PLAN.md`、`EXPLORATION.md` |
+| `history-reuse` | `PLAN.md`、`EXPLORATION.md`、`OPTIMIZATION.md` |
+| `standard-kvm` | `PLAN.md`、`BOOT.md`、`OPTIMIZATION.md` |
+
+~~~bash
+git show 08c506f9:improvements/standard-kvm/OPTIMIZATION.md
+git show 08c506f9:improvements/history-reuse/EXPLORATION.md
+~~~
+
 ## 只读计划的引用位置
 
 计划保留制定当时的文本。两份以 README 承载的计划移到仓库根 `improvements/` 后，部分原始相对链接从当前位置直接点击会失效。阅读计划时请用下表定位对应材料。
 
-已结束的阶段从[验收索引](README.md#历史验收与复算)查结论。还原当时的试验顺序可核对[文件生命周期](file-lifecycle/PLAN.md)、[版本回收](version-reclamation/PLAN.md)、[分叉后共享](post-fork-sharing/PLAN.md)、[历史检索](history-reuse/PLAN.md)、[Shale 对照](shale-comparison/PLAN.md)、[宿主兼容](unpatched-host/PLAN.md)和[换核基线](standard-kvm/PLAN.md)。[延迟块绑定](late-block-binding/PLAN.md)尚未纳入当前组合。
+[延迟块绑定](late-block-binding/PLAN.md)仍是待验证的设想，未纳入当前组合。保留[原页交接](page-cache-ownership/README.md)与[历史工作集](performance/README.md)的只读原文。
 
 ### 原页交接计划
 

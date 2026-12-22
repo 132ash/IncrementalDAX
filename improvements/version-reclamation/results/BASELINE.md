@@ -1,6 +1,6 @@
 # Ruff 第 2 波的压实与跨根复用机会
 
-2026-12-18 · [优化与测试计划](../PLAN.md) · [上一阶段测量口径](../../file-lifecycle/results/MEASUREMENTS.md#布局和回收期限) · [布局回执摘要](../../file-lifecycle/results/layout_run.csv)
+2026-12-18 · [上一阶段测量口径](../../file-lifecycle/results/MEASUREMENTS.md#布局和回收期限) · [布局回执摘要](../../file-lifecycle/results/layout_run.csv)
 
 **同一来源有 198.15 MiB 可能被两个兄弟根重复读取。** 这是在释放得到授权并触发压实的假设下，比较逐根压实与按并集压实所得的差额。现有 C 的 8 次保存均未压实，压实读取和复制都是 0 B。
 

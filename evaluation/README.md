@@ -80,7 +80,7 @@ batch="/data/idax-$(date +%Y%m%d-%H%M%S)-$$"
 "$run" replay "$batch" django-patr C --cap 4
 ~~~
 
-对[文件生命周期](../improvements/file-lifecycle/PLAN.md)的 Ruff 长图，准备 `AC ruff`。新冻结图先以 A 验证，再以 C 观测。仓库中已核验的图可直接复用 A 回执，只准备 C 和运行最后一行。
+对[文件生命周期](../improvements/file-lifecycle/results/MEASUREMENTS.md#固定输入与检查)的 Ruff 长图，准备 `AC ruff`。新冻结图先以 A 验证，再以 C 观测。仓库中已核验的图可直接复用 A 回执，只准备 C 和运行最后一行。
 
 ~~~bash
 "$run" prepare "$batch" AC ruff
@@ -115,7 +115,7 @@ batch="/data/idax-$(date +%Y%m%d-%H%M%S)-$$"
 "$run" replay "$batch" django-patr C --wait recorded --cap 4 --trace-content
 ~~~
 
-[内容诊断](checkpoint/content.py)包含布局观测。每波 VM 退出后、释放旧根前，读取已封存的来源和文件有效尾部，页摘要只存于本批私有 `source-trace/`。它会读热后备并延长波间隔，不能用于计时、驻留或 I/O 成本对照。未保存的分支没有正文样本。见[探索与分母](../improvements/post-fork-sharing/EXPLORATION.md)和[复算与清理](../improvements/post-fork-sharing/results/ACCEPTANCE.md)。
+[内容诊断](checkpoint/content.py)包含布局观测。每波 VM 退出后、释放旧根前，读取已封存的来源和文件有效尾部，页摘要只存于本批私有 `source-trace/`。它会读热后备并延长波间隔，不能用于计时、驻留或 I/O 成本对照。未保存的分支没有正文样本。见[结果与分母](../improvements/post-fork-sharing/results/ACCEPTANCE.md#结果与边界)和[复算与清理](../improvements/post-fork-sharing/results/ACCEPTANCE.md)。
 
 需要将同一次回放的保存页与写入进程、后继读及评分后驻留对应时，先[构建 writers 模块](setup/README.md#已有构建时)，另开常规 `opt19-next` 批次。以下选项已包含内容诊断，与其他追踪、采样、驱逐和非 C 组互斥。
 

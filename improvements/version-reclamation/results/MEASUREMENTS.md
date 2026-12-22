@@ -1,6 +1,6 @@
 # 版本回收的复算口径
 
-2026-12-18 · [验收](ACCEPTANCE.md) · [原计划](../PLAN.md) · [旧布局复算](BASELINE.md) · [设备](COMPACTION.md#设备释放与顺序验证) · [压实](COMPACTION.md) · [文件写入与分组](WRITES.md)
+2026-12-18 · [验收](ACCEPTANCE.md) · [旧布局复算](BASELINE.md) · [设备](COMPACTION.md#设备释放与顺序验证) · [压实](COMPACTION.md) · [文件写入与分组](WRITES.md)
 
 ## 输入和构建
 

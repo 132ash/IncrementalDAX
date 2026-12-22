@@ -1,6 +1,6 @@
 # Ruff 多代选择的复算方法
 
-2026-12-18 · [计划](../PLAN.md) · [图与规模](graph.csv) · [执行器](../../../evaluation/workloads/runner/README.md)
+2026-12-18 · [图与规模](graph.csv) · [执行器](../../../evaluation/workloads/runner/README.md)
 
 ## 固定输入与检查
 

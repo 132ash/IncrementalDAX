@@ -4,7 +4,7 @@
 
 ## 范围与标准
 
-2026-12-22 · [原计划](../OPTIMIZATION.md) · [上一批父机等待](PARENT.md) · [逐图数据](lifecycle/measurements.csv) · [复算](lifecycle/recompute.py)
+2026-12-22 · [上一批父机等待](PARENT.md) · [逐图数据](lifecycle/measurements.csv) · [复算](lifecycle/recompute.py)
 
 目标是缩短新转换后的首次启动、降低写者恢复波动和增量保存期间的冻结开销。父 VM 仍在检查后退出。仅限本机可恢复的 C 与 AgentENV。保留旧的 20 项各自不超过对照 105% 的筛选条件，慢图不剔除。以每图 START、启动后的工作、写者完整 FORK、冻结 ioctl 及整个保存创建分开计量。五图的最大最小值用于描述样本范围，不能作为稳定的尾分位估计。
 

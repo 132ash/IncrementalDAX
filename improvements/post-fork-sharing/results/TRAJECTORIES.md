@@ -1,6 +1,6 @@
 # 七轨迹代码修复中的分叉后文件内容
 
-2026-12-19 · Codex · [目标方案](../PLAN.md) · [多负载问题](../EXPLORATION.md) · [旧实验的调度方式](../../../idaxfs/performance/WORKLOADS.md) · [分组](trajectories/groups.csv) · [回执](trajectories/receipts.csv)
+2026-12-19 · Codex · [旧实验的调度方式](../../../idaxfs/performance/WORKLOADS.md) · [分组](trajectories/groups.csv) · [回执](trajectories/receipts.csv)
 
 **离线核对部分通过。** 没有统一评分时，Sphinx 的三条晚分支仍然改出了不同文件中的相同整页。按页比按整文件多匹配 **68 页，272 KiB**。同一组角色换成并发 TVCache 后数量不变。另五组没有观察到这种额外匹配。保留这个小样例用于判断逻辑重读，不据此引入提前发布。
 

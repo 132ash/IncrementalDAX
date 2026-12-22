@@ -1,6 +1,6 @@
 # Ruff BPO 的文件首次写与块旧值
 
-[执行计划第 6 节](../PLAN.md) · [复算程序](../scripts/first_write.py) · [旧片段口径](../../file-lifecycle/results/MEASUREMENTS.md#短片段)
+[复算程序](../scripts/first_write.py) · [旧片段口径](../../file-lifecycle/results/MEASUREMENTS.md#短片段)
 
 ## 核账范围
 
