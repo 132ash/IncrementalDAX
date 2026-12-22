@@ -9,18 +9,10 @@
 | 场景 | 批次选择和安装 | 结论 |
 | --- | --- | --- |
 | 上游对照 A | 普通 `init`，`replay … A`，`build/fair/upstream` | AgentENV 原安装，Unsafe，持久刷盘保证未知 |
-| 本次 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [已验证的小图组合](standard-kvm/results/CURRENT.md)，待测真实任务 |
+| 本次 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [已验证的小图组合](standard-kvm/results/CURRENT.md)，待做[真实任务初测](agent-rollout/PLAN.md#真实任务初测范围) |
 | 标准宿主回退 B | 新批次 `init BATCH --host-source off`，`build/unpatched-host/integrated` | 强制关闭私有调用，保留标准预填、共享和版本重绑 |
 | 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)与[三轮验收](standard-kvm/results/ACCEPTANCE.md#第三步验收)，不与上游 A 混算 |
 | 常规集成 C | [常规配置](../IDAX_sandbox/docs/runbook.md)，评测普通 `init` 选 `opt19-next/integrated` 的 C | 仍要求宿主扩展。标准宿主不能直接套用该配置 |
-
-### 真实任务初测范围
-
-本次只执行[测试方案](agent-rollout/PLAN.md#未来执行顺序)列出的首轮，观察整图时延、内存峰值和 GiB·s。
-
-- **零模型等待。** A 和 C 每次回放都显式传 `--wait zero`。不调用模型，跳过录制的 `WAIT` 和 TVCache 缓存轮次的等待。保留原图事件、工具执行、保存恢复和同步屏障。逐臂核对 `result.json` 的 `wait` 为 `zero`，缺失或不符的配对不计入比较。
-- **五张图，每图每臂一次，最多 10 次整图回放。** 先核对 Xarray 的一对结果，这一对计入总数。通过后再按原顺序逐对执行 Django 和 Ruff。本轮不做反序复测、失败补跑或额外诊断回放。
-- 保留慢样本，报告失败、缺失原因和有效对数。只有五对均有效时才汇总五图成本。单次差异只作初步观察，不能推断稳定收益。
 
 ### 标准 KVM 上的有效组合
 
