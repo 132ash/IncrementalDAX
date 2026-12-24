@@ -10,8 +10,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from evaluation.checkpoint.probes.records import frozen_record
-from evaluation.file_io import guest
-from evaluation.file_io.account import (
+from evaluation.checkpoint.files import guest
+from evaluation.checkpoint.files.account import (
     classify,
     demand,
     events,
@@ -19,8 +19,8 @@ from evaluation.file_io.account import (
     pages,
     requests,
 )
-from evaluation.file_io.layout import placement
-from evaluation.file_io.pmem import parse
+from evaluation.checkpoint.files.layout import placement
+from evaluation.checkpoint.files.pmem import parse
 from evaluation.workloads.runner.audit import check_policy
 from evaluation.workloads.runner.engine import validate
 from evaluation.workloads.runner.events import check

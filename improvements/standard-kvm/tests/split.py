@@ -10,7 +10,7 @@ from uuid import uuid4
 
 p = import_module("improvements.standard-kvm.scripts.parity")
 HERE = Path(__file__).resolve().parent
-C = HERE.parents[2] / "evaluation/file_io/fixture.c"
+C = HERE.parents[2] / "evaluation/checkpoint/files/fixture.c"
 
 
 def build(work, mode="split"):

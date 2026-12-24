@@ -3,7 +3,7 @@ from importlib import import_module
 
 import pytest
 
-from evaluation.file_io import refault
+from evaluation.checkpoint.files import refault
 
 
 def test_stock_rechecks_only_archived_plans_against_original_lock(tmp_path, monkeypatch):
@@ -36,6 +36,30 @@ def test_stock_rechecks_only_archived_plans_against_original_lock(tmp_path, monk
     (archive / graph).write_text("{}")
     with pytest.raises(FileNotFoundError):
         after.stock_inputs(tmp_path, {graph}, {graph: after.sha(archive / graph)})
+
+
+def test_stock_checks_moved_fixture_and_retired_sources(tmp_path, monkeypatch):
+    after = import_module("improvements.standard-kvm.scripts.after")
+    repo = tmp_path / "repo"
+    monkeypatch.setattr(after.paired, "REPO", repo)
+    old = "evaluation/file_io/fixture.c"
+    current = "evaluation/checkpoint/files/fixture.c"
+    fixture = repo / current
+    fixture.parent.mkdir(parents=True)
+    fixture.write_text("same source")
+    retired = "evaluation/AgentSandboxBench/scripts/monitor_profiles.py"
+    archive = tmp_path / "locked-inputs" / retired
+    archive.parent.mkdir(parents=True)
+    archive.write_text("old monitor")
+    original = {old: after.sha(fixture), retired: after.sha(archive)}
+    assert after.stock_inputs(tmp_path, {current}, original) == {current: original[old]}
+    fixture.write_text("changed")
+    with pytest.raises(ValueError, match="input drift"):
+        after.stock_inputs(tmp_path, {current}, original)
+    fixture.write_text("same source")
+    archive.write_text("changed")
+    with pytest.raises(ValueError, match="archived source drift"):
+        after.stock_inputs(tmp_path, {current}, original)
 
 
 def test_reclaim_rechecks_only_this_cgroup(tmp_path, monkeypatch):

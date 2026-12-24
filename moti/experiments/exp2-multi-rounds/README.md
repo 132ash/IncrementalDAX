@@ -1,6 +1,6 @@
 # Exp2：四轮 checkpoint 与恢复
 
-以真实 Prettier #6604 修复任务为原型，整理为四轮有状态回放，每轮 8 个不同的读取、搜索、修改和 Node/Jest 验证动作。每轮末尾保存 checkpoint，再从它恢复；第四轮也执行保存与恢复，使生命周期一致。输入不是原 OpenHands 轨迹的逐字重放，详见[workload 说明](../../../docs/evaluation/workloads.md)。
+以真实 Prettier #6604 修复任务为原型，整理为四轮有状态回放，每轮 8 个不同的读取、搜索、修改和 Node/Jest 验证动作。每轮末尾保存 checkpoint，再从它恢复；第四轮也执行保存与恢复，使生命周期一致。输入不是原 OpenHands 轨迹的逐字重放，详见[四轮固定输入](workloads/prettier-6604/README.md)。
 
 ## 运行矩阵
 

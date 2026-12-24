@@ -5,6 +5,7 @@ usage() {
     cat <<'USAGE'
 evaluation/run.sh check
 evaluation/run.sh test
+evaluation/run.sh kvm-probe stock|patched
 evaluation/run.sh init BATCH [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake} [buffered]]
   --standard-{handoff,wake} buffered also accepts --guest-expedited
 evaluation/run.sh late BATCH off|copy|bind|reject|truncate
@@ -17,6 +18,12 @@ evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--r
 evaluation/run.sh diagnose BATCH TASK ARM
 evaluation/run.sh ownership BATCH TASK
 evaluation/run.sh lifecycle BATCH TASK
+evaluation/run.sh edges-report DJANGO_BATCH RUFF_BATCH OUTPUT_DIR
+evaluation/run.sh layout-report BATCH OUTPUT_DIR
+evaluation/run.sh retained-report GRAPH_JSON REPLAY_DIR OUTPUT_DIR
+evaluation/run.sh content-report BATCH OUTPUT_DIR
+evaluation/run.sh writer-report BATCH OUTPUT_DIR
+evaluation/run.sh branch-report BATCH OUTPUT_DIR GRAPH [GRAPH ...] [--workers N]
 evaluation/run.sh file-build BATCH
 evaluation/run.sh file-io BATCH PHASE ARM LABEL
 evaluation/run.sh file-pmem BATCH LABEL TEST [TEST ...]
@@ -27,7 +34,7 @@ evaluation/run.sh ownership-report BATCH OUTPUT_DIR
 evaluation/run.sh suite BATCH
 evaluation/run.sh report BATCH OUTPUT_DIR [--partial] [--preserve-mounts]
 evaluation/run.sh behavior PRIVATE_ARCHIVE OUTPUT_DIR
-BATCH, SAMPLE_GRAPH and OUTPUT_DIR are absolute paths.
+Use absolute paths for all batches, archives, graph files and directories.
 TASK: django | ruff | xarray (prepare/replay only). GRAPH: django-patr | django-tvcache | ruff-bpo | ruff-patr-long | xarray-bpo | absolute .json file.
 First restores, Xarray or Ruff: --wait zero --cap 30.5 --trace-fork --first-wave. Xarray sibling probe: --trace-readers --first-wave.
 Full replay: A S M C. Diagnostics: django W/T/fault, ruff W/B/TB.
@@ -41,6 +48,8 @@ stage=${1:-help}
 shift || :
 case "$stage" in
     help|-h|--help) usage; exit 0 ;;
+    kvm-probe) [[ $# == 1 && ( $1 == stock || $1 == patched ) ]] || invalid
+        exec "${py[@]}" -m evaluation.setup.kvm_probe "$1" ;;
     test) [[ $# == 0 ]] || invalid
         exec "${py[@]}" -m pytest -q -p no:cacheprovider \
             evaluation/workloads/tests/test_entrypoint.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
@@ -143,6 +152,22 @@ PY
         exec "${as_root[@]}" evaluation.checkpoint.run "$root" ownership "$1" W ;;
     lifecycle) [[ $# == 1 && ( $1 == django || $1 == ruff ) ]] || invalid
         exec "${as_root[@]}" evaluation.checkpoint.run "$root" lifecycle "$1" C ;;
+    edges-report|retained-report)
+        [[ $# == 2 && $1 = /* && $2 = /* ]] || invalid
+        if [[ $stage == edges-report ]]; then
+            exec "${py[@]}" -m evaluation.checkpoint.edges "$root" "$@"
+        fi
+        exec "${py[@]}" -m evaluation.workloads.runner.retained "$root" "$@" ;;
+    layout-report|content-report|writer-report|branch-report)
+        [[ ${1:-} = /* ]] || invalid
+        if [[ $stage == branch-report ]]; then
+            [[ $# -ge 2 ]] || invalid
+        else
+            [[ $# == 1 ]] || invalid
+        fi
+        module=${stage/-/_}
+        if [[ $stage == layout-report ]]; then module=layout; fi
+        exec "${py[@]}" -m "evaluation.checkpoint.$module" "$root" "$@" ;;
     file-build) [[ $# == 0 && -f $target && ! -e $root/fixture ]] || invalid
         source IDAX_sandbox/scripts/env.sh
         "${py[@]}" - "$target" <<'PY'
@@ -153,24 +178,24 @@ from evaluation.workloads.runner.vm.target import resolve_target
 from evaluation.setup.next_build import file_rq
 target = json.loads(Path(sys.argv[1]).read_bytes())
 if target.get("optimization_build") in STANDARD_BUILDS:
-    from evaluation.file_io.run import diagnostic_module
+    from evaluation.checkpoint.files.run import diagnostic_module
     diagnostic_module(resolve_target(IDAX, target))
 else:
     file_rq()
 PY
-        gcc -O2 -Wall -Werror -static -s evaluation/file_io/fixture.c -lcrypto -o "$root/fixture" ;;
+        gcc -O2 -Wall -Werror -static -s evaluation/checkpoint/files/fixture.c -lcrypto -o "$root/fixture" ;;
     file-io) [[ $# == 3 && -f $target && -x $root/fixture && $3 =~ ^[a-zA-Z0-9_-]+$ ]] || invalid
         case "$1/$2" in
             time-pread/A|time-mmap/A|time-shuffle/A|time-write/[AC]|time-random/[AC]) ;;
             gate/C|refault/C|ept/C|ept-held/C|ept-n/C|time-pread/C|time-mmap/C|time-shuffle/C|main/C|requests/C|holes/C|small/[CMS]|ranges/C|cap2/C|cap8/C|cap32/C|coverage/C) ;;
             *) invalid ;;
         esac
-        exec "${as_root[@]}" evaluation.file_io.run "$root" "$@" ;;
+        exec "${as_root[@]}" evaluation.checkpoint.files.run "$root" "$@" ;;
     file-pmem) [[ $# -ge 2 && -f $target && -x $root/fixture && $1 =~ ^[a-zA-Z0-9_-]+$ ]] || invalid
         for trial in "${@:2}"; do
             [[ $trial =~ ^((page|partial|open)-(4|64|512)|cap(2|8|32))$ ]] || invalid
         done
-        exec "${as_root[@]}" evaluation.file_io.pmem "$root" "$@" ;;
+        exec "${as_root[@]}" evaluation.checkpoint.files.pmem "$root" "$@" ;;
     ownership-report) [[ $# == 1 && $1 = /* ]] || invalid
         exec "${as_root[@]}" evaluation.checkpoint.ownership_report "$root" "$1" ;;
     suite) [[ $# == 0 ]] || invalid

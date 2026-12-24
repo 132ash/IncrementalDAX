@@ -5,6 +5,7 @@ import json
 import mmap
 import os
 from pathlib import Path
+import re
 import struct
 
 from evaluation.workloads.runner.events import canonical, check
@@ -14,6 +15,22 @@ from .ownership import FileEvents, MODULE
 from .probes.sources import SourceRoot, integer
 from .probes.stream import MASK, PAGE, PRESENT, RECORD, ROWS, read_at
 from .run import FILES, VERSIONS, python
+
+
+MAP_HEADER = re.compile(
+    r"^([0-9a-f]+)-([0-9a-f]+)\s+([rwxps-]{4})\s+([0-9a-f]+)\s+"
+    r"([0-9a-f]+):([0-9a-f]+)\s+(\d+)(?:\s+(.*))?$"
+)
+
+
+def mapping_line(line):
+    """Parse a procfs maps header without splitting a pathname containing spaces."""
+    match = MAP_HEADER.match(line)
+    if not match:
+        return None
+    start, end, perms, offset, major, minor, inode, name = match.groups()
+    return dict(start=int(start, 16), end=int(end, 16), permissions=perms, offset=int(offset, 16),
+                device=os.makedev(int(major, 16), int(minor, 16)), inode=int(inode), mapping_path=name or "")
 
 
 def allocation(root):
@@ -101,7 +118,6 @@ async def counters(p):
 def resident(p, sources):
     """Only file-backed read-only source VMAs in this owned VMM. No faulting reads."""
     from host_sandbox_monitor import identity
-    from host_special_metadata import mapping_line
     binding = p.b.session.binding
     vm = binding.resolve(p.sid)
     pid = vm["pid"]
@@ -258,7 +274,6 @@ def changed_inodes(root, blocks):
 
 def footprint(session, known):
     """Observe names and open/mapped files of the owned service without holding a lease."""
-    from host_special_metadata import mapping_line
     files = {}
     missed = 0
 

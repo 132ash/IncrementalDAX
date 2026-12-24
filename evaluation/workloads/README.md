@@ -1,16 +1,10 @@
 # 当前工作负载与采样方法
 
-[下一阶段整图测试](../../improvements/agent-rollout/PLAN.md)沿用下表五张图和原预算，按臂提前制备镜像。[本次初测](../../improvements/agent-rollout/PLAN.md#真实任务初测范围)每图每臂只跑一次，统一 `--wait zero`。录制等待字段仅用于核对输入，过往带录制等待的数据不得并入。
+[整图初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)沿用下表五张图和原预算，按臂提前制备镜像。[原计划](../../improvements/agent-rollout/PLAN.md#真实任务初测范围)每图每臂只跑一次，统一 `--wait zero`。录制等待字段仅用于核对输入，过往带录制等待的数据不得并入。见[实际动作和终验分母](../../improvements/agent-rollout/results/tables/correctness.csv)。
 
-历史对照使用两道软件工程题、[三张冻结图](graphs/)和两条从中裁出的真实应用片段。日常开发先用 Django 检查交接和恢复。Ruff 用于写回积压、候选覆盖率和多代编译产物回收。
+## 五张冻结图
 
-[标准 KVM 历史基线](../../improvements/standard-kvm/results/BASELINE.md)选用 Xarray #6992 和 Ruff #7882。[Xarray 原轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/README.md)由统一入口无等待回放，保留 7 个终态。该批次两图都用 `--wait zero --cap 30.5`。Ruff 保留原 BPO 图、工具动作和等待记录，执行时不休眠。原有四图及历史成本矩阵不变。
-
-[宿主 KVM 接口实验](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)只改变 C 的宿主私有调用策略。用 `init BATCH --host-source on` 或 `off` 分批准备。原图 django-patr 和 ruff-bpo 分别沿用 `--wait recorded --cap 4` 和 `--wait recorded --cap 30.5`。另用 Django 生命周期和 4 MiB 封存文件核对物理共享、错误代次与回收重读。
-
-另有[合成普通文件诊断](../file_io/README.md)。`file-io` 只复用执行器和镜像准备，采用固定输入、2 vCPU、8 GiB、整组 30.5 GiB，无模型命令和录制等待。`file-pmem` 单独运行标准 virtio-pmem。真实四图的[连续写统计](../../improvements/standard-kvm/results/evidence/file_real.csv)复用原录制等待回执。
-
-[本地命令与等待优化](../../improvements/standard-kvm/results/ACCEPTANCE.md#本地命令与保存等待)沿用上述 4 MiB 文件和零等待，未改录制图。以独立批次运行普通 A、`--standard-combined buffered` 和 `--standard-tuned buffered`，分开记录首路与右路、内层读窗与打开关闭、写调用与 fsync、可执行与完整恢复。window 和 base 仅用于筛选。详见[构建与适用范围](../setup/README.md#同机读写与保存恢复)。
+上游 A 和 IDAX C 各用独立批次。A 按普通 `init` 安装，C 在标准 KVM 上显式指定 `--standard-wake buffered --guest-expedited`。默认 `init` 的 C 依赖定制宿主。整图、短片段和[合成文件](../checkpoint/files/README.md)分开计量。
 
 | 完整图 | 搜索和验收 | 冻结图规模 | 等额预算 |
 | --- | --- | --- | ---: |
@@ -28,7 +22,7 @@
 
 第一波完成 trace_index_state 保存 S1。第二波派生主干和 early 三路，主干完成 core_verify 保存 S2。第三波从 S2 派生主干和 late 三路。每波父退出后才允许下一波启动，释放已用根。原采样与两组历史 BPO 回执记录了 find 和两处 head 管道的不同退出码。这三处检查预先列出的退出码和对应完整反馈摘要，其余均单值校验。保留实际返回值。详见[基线说明](../../improvements/standard-kvm/results/BASELINE.md)。
 
-使用本地 idax/xarray-6992 的固定 manifest。默认 prepare、inputs、validate 仍处理 Django 与 Ruff，Xarray 只支持显式准备与回放。以下路径须为空，父目录须允许服务访问。
+[原轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/README.md)使用本地 idax/xarray-6992 的固定 manifest。默认 prepare、inputs、validate 仍处理 Django 与 Ruff，Xarray 只支持显式准备与回放。下例复查[标准宿主历史基线](../../improvements/standard-kvm/results/BASELINE.md)中的 B。批次路径须为空，父目录须允许服务访问。
 
 ~~~bash
 run="$PWD/evaluation/run.sh"
@@ -39,7 +33,7 @@ sudo -n "$run" init "$batch" --host-source off
 "${pin[@]}" "$run" replay "$batch" xarray-bpo C --wait zero --cap 30.5
 ~~~
 
-普通 A 验证用另一批普通 init 和 A。上例使用原宿主 B。仅定制宿主 K 的基线使用 `--host-source on`。原候选 O 用 `--standard-restore both`，单页读取与恢复优化用 [`--standard-fast MODE`](../setup/README.md#标准-kvm-读与恢复优化)。比较时只替换 init 选项，均使用全新绝对批次，保持 C 与上面的零等待、预算、CPU 和 NUMA 设置。Ruff 对应 `prepare "$batch" C ruff` 和 `replay "$batch" ruff-bpo C --wait zero --cap 30.5`。
+普通 A 验证用另一批普通 init 和 A。仅定制宿主 K 的基线使用 `--host-source on`。原候选 O 用 `--standard-restore both`，单页读取与恢复优化用 [`--standard-fast MODE`](../setup/README.md#标准-kvm-读与恢复优化)。比较时只替换 init 选项，均使用全新绝对批次，保持 C 与上面的零等待、预算、CPU 和 NUMA 设置。Ruff 对应 `prepare "$batch" C ruff` 和 `replay "$batch" ruff-bpo C --wait zero --cap 30.5`。
 
 独立诊断在最后一条 replay 命令增加以下选项，每项单独准备。正式计时关闭所有追踪和回收选项。
 
@@ -49,14 +43,14 @@ sudo -n "$run" init "$batch" --host-source off
 
 ### 为什么选 Django 和 Ruff
 
-[试采](../../improvements/standard-kvm/results/evidence/opt_sampling.csv)中 Django、Matplotlib、Ruff 的动作期 guest 根盘写入约 3.48、17.96、4,242 MiB。Matplotlib 的预装扩展与新增写入没有补充独特模式。Django 有低写入、多后继和跨批次验证需求。Ruff 有大量新建文件、连续写入及冻结排脏。旧的 HF、C4、Xarray、PDF.js、Cython 批次不再进入当前成本矩阵。早期 Cython 基底的固定摘要仍用于制作 Ruff 的工具镜像。
+[试采](../../improvements/standard-kvm/results/evidence/opt_sampling.csv)中 Django、Matplotlib、Ruff 的动作期 guest 根盘写入约 3.48、17.96、4,242 MiB。Matplotlib 的预装扩展与新增写入没有补充独特模式。Django 有低写入、多后继和跨批次验证需求。Ruff 有大量新建文件、连续写入及冻结排脏。早期候选的成本矩阵与当前三题五图分开。早期 Cython 基底的固定摘要仍用于制作 Ruff 的工具镜像。
 
 ### 两条短图
 
 - Django PATR 取 `g0r2 → g1r2 → {g2r0, g2r1}`，保留旧父并核对两个后继。历史零等待记录中，`g1r2` 的 47 页里两个后继各重读 27 页，其中 25 页完整。实测时重新关联本轮文件代次和页号。
 - Ruff BPO 保留无构建产物初态，取 `trunk1` 离线 Cargo 构建后立即保存，恢复后执行 `trunk2` 检查和评分再保存。重读末层的专门检查只进诊断试验。
 
-[裁剪代码](../checkpoint/run.py)沿用原图命令、等待、工作目录、保存点和预期反馈。历史页事件来自零等待 C，当前成本回放采用录制等待。两类数据不可拼作同一页证据。
+[裁剪代码](../checkpoint/run.py)沿用原图命令、等待、工作目录、保存点和预期反馈。历史页事件来自零等待 C，短片段成本回放采用录制等待。两类数据不可拼作同一页证据。
 
 ### 文件生命周期的长图
 
@@ -64,7 +58,7 @@ sudo -n "$run" init "$batch" --host-source off
 
 ## 采样与回放如何共用执行器
 
-[runner](runner/README.md) 负责执行真实命令、保存、父退出、派生后继和回收。`sample` 由模型逐步决定动作，`freeze` 固定动作与预期反馈，`replay` 使用这份输入运行整张图。[checkpoint](../checkpoint/README.md) 只截取其中一段并附加观测。三条路径共享同一份镜像和任务定义。
+[runner](runner/README.md) 负责执行真实命令、保存、父退出、派生后继和回收。`sample` 由模型逐步决定动作，`freeze` 固定动作与预期反馈，`replay` 使用这份输入运行整张图。[短片段诊断](../checkpoint/README.md)截取其中一段并附加观测。三条路径共享同一份镜像和任务定义。
 
 ## 输入准备
 
@@ -116,7 +110,9 @@ Ruff 长图换用 `"$batch/frozen/ruff-patr-long.json"` 与 `--cap 30.5`。先�
 
 ## 真实回放前的读写与保存恢复检查
 
-[同机对照](../../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)复用 django 镜像的[五种文件小样](../file_io/README.md#同机读写对照)。显式安装选项见[构建说明](../setup/README.md#同机读写与保存恢复)。核算每个读者、写入含同步、首次与增量保存及恢复到可执行和完整 FORK，读窗与诊断分开。此路径不更改冻结的 agent 轨迹、录制等待或内存限制，不自动启动 rollout。
+[宿主接口对照](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)分批选用 `--host-source on` 和 `off`。`django-patr` 用 `--wait recorded --cap 4`，`ruff-bpo` 用 `--wait recorded --cap 30.5`。回放结束可从[离线复算入口](../checkpoint/README.md#离线复算)复核各诊断批次。
+
+[同机对照](../../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)复用 django 镜像的[五种文件小样](../checkpoint/files/README.md#同机读写对照)。显式安装选项见[构建说明](../setup/README.md#同机读写与保存恢复)。核算每个读者、写入含同步、首次与增量保存及恢复到可执行和完整 FORK，读窗与诊断分开。此路径不更改冻结的 agent 轨迹、录制等待或内存限制，不自动启动 rollout。
 
 ### 标准宿主的补充测试
 

@@ -16,7 +16,7 @@ from evaluation.checkpoint.run import fragment
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import dump
 
-from .edges import demand_offsets
+from evaluation.checkpoint.edges import demand_offsets
 
 PUBLISHED = Path(__file__).resolve().parents[1] / "results/evidence"
 DELAYED = w.DIRTY | w.BH_DIRTY | w.DELAY | w.VALID | w.EXCLUSIVE

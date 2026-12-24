@@ -1,12 +1,12 @@
-# 第 6 章：实验设计（Evaluation Methodology）
+# 历史实验方法
 
-> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 下文的主要内存指标是 PFN 并集，四路测量采用 cgroup 峰值和积分。
+> 本篇保留同栈 Firecracker 和独立文件系统的实验条件，主要内存指标是物理页并集。当前整图使用服务 cgroup 峰值和积分，见[评测证据](../evaluation/README.md)。
 
 ---
 
 ## 6.1 核心评估问题（Evaluation Questions）
 
-参照 FAST / OSDI 论文的评估结构，实验设计旨在回答五个层层递进的问题：
+下面按当时的实验编号列出五个问题。
 
 | 评估问题 | 对应实验组 | 核心验证目标 |
 | :--- | :--- | :--- |
@@ -94,4 +94,4 @@ flowchart LR
 
 ---
 
-> **上一篇**：[第 5 章：两阶段实现介绍](05-implementation-overview.md) · **下一篇**：[第 7 章：实验结果与深入分析](07-evaluation-results.md)
+[早期原型](03-core-mechanisms.md) · [历史实验结果](07-evaluation-results.md)

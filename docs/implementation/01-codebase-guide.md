@@ -1,24 +1,22 @@
-# 01. 项目代码结构详解（Codebase Guide）
+# 实现与源码地图
 
-[统一评测](../../evaluation/README.md)调用 Firecracker 沙箱，底层实现位于 `IDAX_sandbox/` 和 `idaxfs/`。`moti/` 保存动机实验。
+[文件系统](../../idaxfs/README.md)实现可独立验证的存储和 guest 内核路径。[集成目录](../../IDAX_sandbox/README.md)把它们接入 AgentENV 与 Firecracker。以下比较沿用[真实任务初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)的上游 A 与标准 KVM 组合 C。
 
----
+## 与原生 AgentENV 的差异
 
-## 1. 仓库顶层布局
+按[上游来源锁](../../IDAX_sandbox/config/agentenv-fair.lock.json)准备源码后，在 `IDAX_sandbox/vendor/agentenv-upstream/storage/overlaybd/src/image/image_file.rs` 查 `create_snapshot_and_restack`。它调用 `close_seal_and_reopen` 封存当前私有层，将封存层加入只读层，再准备新的私有层。原生系统已经能让子沙箱共用磁盘历史。缺页时，子沙箱仍可能在各自的 guest RAM 中重新缓存同一文件页。
 
-```text
-IncrementalDAX/
-├── idaxfs/                 # 独立文件系统原型（Linux 6.19.9 + QEMU 8.2.2 + Rust 1.94.0）
-├── IDAX_sandbox/           # AgentENV + Firecracker 沙箱移植版（上游与集成分开构建）
-├── moti/                   # 动机实验（Exp1 单应用 / Exp2 多轮 / Exp3 7分支 RL fork）、冻结轨迹与结果摘要
-├── evaluation/             # 统一任务库、事件读写和 AgentSandboxBench
-├── docs/                   # 本套技术文档（design/ + implementation/ + sandbox/）
-└── README.md               # 仓库入口说明
-```
+| 时机 | 上游 A | IDAX 的实现与检查点 |
+| --- | --- | --- |
+| 子沙箱读取同一历史块 | guest 通过块设备取回数据，形成自己的缓存页 | [原位封层及增量索引](../../idaxfs/dependencies/agentenv.patch#L609-L676)保留正文身份。[guest 解析](../../idaxfs/linux/idax/native_block.inc)核对版本、偏移和私有覆盖范围，再由 [VMM](../../IDAX_sandbox/src/firecracker/idax.rs)建立只读映射 |
+| 修改并保存下一代 | 私有写入进入各自的可写层，磁盘与 RAM 分别保存 | [写入路径](../../idaxfs/linux/idax/native_cache.c)按页私有化。[捕获事务](../../IDAX_sandbox/src/agentenv/broker_capture.rs)在写回、封层和确认新根后交接合格驻留页。[暂停后重验](../../IDAX_sandbox/src/firecracker/dirty_ranges.inc)决定 RAM 的正文、显式零值或继承 |
+| 剪枝和整理历史 | 保留仍可恢复的磁盘层及 RAM 依赖 | [选择性压实](../../IDAX_sandbox/src/storage/shared_compact.rs)保留未选来源的 inode 与偏移。[退役绑定](../../IDAX_sandbox/src/guest/native_drain.inc)和[文件租约](../../IDAX_sandbox/src/agentenv/native_gc.rs)分别保护映射与后备文件 |
 
-> `IDAX_sandbox/scripts/prepare.py` 按来源锁生成独立的上游与集成树。独立文件系统的 `idaxfs/vendor/agentenv` 只应用存储补丁。三份源码和构建输出分别管理。
+RAM 快照可以复用捕获时已有的内存状态。文件页被驱逐后，重读还要依靠文件偏移到封存来源的映射。按需映射与主动交接的作用可用[历史 S、M、C 对照](../design/08-paper-narrative.md#共享能否重建重建后能省下什么)区分。
 
----
+## 1. 源码与构建边界
+
+[准备脚本](../../IDAX_sandbox/scripts/prepare.py)分别生成上游和集成源码树。独立文件系统的 `idaxfs/vendor/agentenv` 只应用存储补丁。构建产物独立维护，运行前按[评测构建](../../evaluation/setup/README.md)核对实际安装。
 
 ## 2. 独立文件系统 `idaxfs/` 源码地图
 
@@ -70,17 +68,17 @@ IncrementalDAX/
 
 ## 3. AgentENV / Firecracker 移植版 `IDAX_sandbox/` 源码地图
 
-`IDAX_sandbox/src/` 存放集成代码，`scripts/` 负责准备源码、构建、配置和历史实验。[统一评测](../../evaluation/workloads/runner/README.md)在原版 AgentENV（A）上采样，默认在 A 和完整 IDAX（C）上回放。下表路径相对于 `IDAX_sandbox/`。
+`IDAX_sandbox/src/` 存放集成代码，`scripts/` 负责准备源码、构建、配置和历史实验。[统一评测](../../evaluation/workloads/runner/README.md)在原版 AgentENV（A）上采样，回放时显式选择运行臂。下表路径相对于 `IDAX_sandbox/`。
 
 ### 3.1 核心新增模块（`IDAX_sandbox/src/`）
 
 | 源文件路径 | 拷贝/注入目标 | 核心职责 |
 | :--- | :--- | :--- |
-| [src/firecracker/idax.rs](../../IDAX_sandbox/src/firecracker/idax.rs) | `vendor/firecracker/src/vmm/src/devices/idax.rs` | Platform-MMIO 设备、单只读 KVM memslot（`64 GiB`）、`SCM_RIGHTS` Unix 控制 socket（含 `prepare-source-batch` 与轻量绑定查询）、紧凑窗口、source-hints、有界 `restore-ready` 预填、退役槽位释放与设备快照序列化 |
+| [src/firecracker/idax.rs](../../IDAX_sandbox/src/firecracker/idax.rs) | `vendor/firecracker/src/vmm/src/devices/idax.rs` | Platform-MMIO 设备、只读 KVM 内存槽、`SCM_RIGHTS` Unix 控制 socket（含 `prepare-source-batch` 与轻量绑定查询）、紧凑窗口、source-hints、有界 `restore-ready` 预填、退役槽位释放与设备快照序列化 |
 | [src/firecracker/dirty_ranges.inc](../../IDAX_sandbox/src/firecracker/dirty_ranges.inc) | 注入 Firecracker `vstate/memory.rs` | 暂停静止屏障上的三条件显式 `ZERO` 判定（`discarded` 候选 + KVM/软件 dirty + `/proc/self/pagemap` `pread64`）与 `image_offset` 累计 |
 | [src/guest-platform.inc](../../IDAX_sandbox/src/guest-platform.inc) + [src/guest/native_drain.inc](../../IDAX_sandbox/src/guest/native_drain.inc) | `vendor/linux/drivers/block/idax/` | `idax_mmio=` 启动参数解析、`region_intersects` 冲突防护、`acpi_register_gsi` 翻译；以及 `native_drain.inc` 退役绑定窗口/映射安全排空（遇真实 GUP pin 保守保留） |
 | [src/guest-helper/src/main.rs](../../IDAX_sandbox/src/guest-helper/src/main.rs) | 静态 musl 二进制放在 `build/integrated/tools.ext4` 顶层 | 常驻 VSOCK（`:10555`）助手支持预打开 FD、冻结事务（禁自动解冻）、`restore-transaction`、根安装、游标枚举、交接、**有界缓冲单次 `write_all` 回复批写**、`report-free` 与诊断 `mmap`/页复用/`vmsplice` GUP pin 探针 |
-| [src/storage/main.rs](../../IDAX_sandbox/src/storage/main.rs) + [materialize.rs](../../IDAX_sandbox/src/storage/materialize.rs) + [shared_compact.rs](../../IDAX_sandbox/src/storage/shared_compact.rs) + [combined.rs](../../IDAX_sandbox/src/storage/combined.rs) + [compact_tests.rs](../../IDAX_sandbox/src/storage/compact_tests.rs) + [native_combined_tests.rs](../../IDAX_sandbox/src/storage/native_combined_tests.rs) | 编译为独立 `build/integrated/cargo/release/idax-native`（并集成至 `vendor/agentenv/storage/overlaybd`） | 复用 `idaxfs/src/bin/support/native.rs`（经 `scripts/native_runtime.py` 生成），强制 `O_DIRECT`，实现 OCI LSMT 物化、**单进程 `native-serve-hybrid --ready-fd` 合并启动**、**DAX 感知选择性/全后缀 Compaction** 及全部 37 项存储/GC/Broker 单元测试 |
+| [src/storage/main.rs](../../IDAX_sandbox/src/storage/main.rs) + [materialize.rs](../../IDAX_sandbox/src/storage/materialize.rs) + [shared_compact.rs](../../IDAX_sandbox/src/storage/shared_compact.rs) + [combined.rs](../../IDAX_sandbox/src/storage/combined.rs) + [compact_tests.rs](../../IDAX_sandbox/src/storage/compact_tests.rs) + [native_combined_tests.rs](../../IDAX_sandbox/src/storage/native_combined_tests.rs) | 编译为独立 `build/integrated/cargo/release/idax-native`（并集成至 `vendor/agentenv/storage/overlaybd`） | 复用 `idaxfs/src/bin/support/native.rs`（经 `scripts/native_runtime.py` 生成），强制 `O_DIRECT`，实现 OCI LSMT 物化、**单进程 `native-serve-hybrid --ready-fd` 合并启动**、**DAX 感知选择性/全后缀 Compaction** 及配套的存储、GC 和 Broker 单元测试 |
 | [src/agentenv/idax.rs](../../IDAX_sandbox/src/agentenv/idax.rs) + [broker.rs](../../IDAX_sandbox/src/agentenv/broker.rs) + [broker_io.rs](../../IDAX_sandbox/src/agentenv/broker_io.rs) + [broker_capture.rs](../../IDAX_sandbox/src/agentenv/broker_capture.rs) + [native_gc.rs](../../IDAX_sandbox/src/agentenv/native_gc.rs) + [fork_timing.rs](../../IDAX_sandbox/src/agentenv/fork_timing.rs) | `vendor/agentenv/src/sandbox/firecracker/` | 内部 `storage_mode` 配置校验、**默认进程内 Rust Broker（`spawn_blocking` + RAII `OwnedFd` + 轻量 `idax-broker.sock` 诊断监听 + 共享截止时间 VSOCK 重连，保留 `IDAX_BROKER_IMPL=python` 对照）**、`publish_bundle`/`validate_bundle`（同盘 hardlink）、`NATIVE_LEASES` 租约、**后台有界 `NativeBlockGC`（含 `stop` quiesce）** 与 `CLOCK_MONOTONIC` 时间线埋点 |
 | [src/measure/agent_replay.py](../../IDAX_sandbox/src/measure/agent_replay.py) + [layout.c](../../IDAX_sandbox/src/measure/layout.c) | 注入 guest `/run/` 与内核布局校验 | 冻结轨迹回放器（支持 `IDAX_REPLAY_DRAIN_HEAD=1`）与 guest `kcore`/`kpageflags` 内核结构体偏移验证 |
 

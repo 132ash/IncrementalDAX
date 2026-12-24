@@ -88,8 +88,8 @@ async def execute(args):
     def factory(backend, _):
         trace = probe = None
         if args.trace_readers:
-            from evaluation.file_io.readers import Readers
-            from evaluation.file_io.run import diagnostic_module
+            from evaluation.checkpoint.files.readers import Readers
+            from evaluation.checkpoint.files.run import diagnostic_module
             probe = Readers(args.task, diagnostic_module(target))
         if writers:
             from evaluation.checkpoint.writers import Writers

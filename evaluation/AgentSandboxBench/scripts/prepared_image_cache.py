@@ -10,7 +10,7 @@ from pathlib import Path
 import stat
 import re
 
-from host_file_pfn_query import resident_vector, PAGE
+from host_file_monitor import PAGE, resident_vector
 
 VERSION='asb-prepared-images-v2'
 IDENTITY=('device','inode','size','mtime_ns')

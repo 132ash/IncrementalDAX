@@ -1,6 +1,6 @@
 # Exp1：单任务冒烟与轨迹回放
 
-在 AgentENV 和 TrEnv-X 上执行同一份 Prettier #14400 的 26 步开源 shell 轨迹，检查任务执行、正确性 oracle 与观测链路。任务来源和固定镜像见 [workload 说明](../../../docs/evaluation/workloads.md)。
+在 AgentENV 和 TrEnv-X 上执行同一份 Prettier #14400 的 26 步开源 shell 轨迹，检查任务执行、正确性 oracle 与观测链路。任务来源和固定镜像见 [固定输入](workloads/prettier-14400/README.md)。
 
 ## 运行
 

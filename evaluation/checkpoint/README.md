@@ -1,4 +1,8 @@
-# 单独测量一次保存和后继恢复
+# 检查点诊断与复算
+
+[统一命令](../README.md) · [普通文件与 pmem](files/README.md) · [内核探针](probes/README.md) · [离线复算](#离线复算)
+
+## 单独测量一次保存和后继恢复
 
 这里从[已有应用图](../workloads/README.md)截取两个连续保存点及其后继。用较短的真实路径回答三个问题。
 
@@ -18,3 +22,18 @@
 程序只处理已有的写回后交接。D 的原页身份、撤写和跨进程持有验证应进入[原位交接阶段](../../improvements/standard-kvm/OWNERSHIP.md)。
 
 [版本回收构建](../setup/README.md#版本回收实验)也可用 `lifecycle`。从该安装自己的 `probes` 取模块，保存并核对设备协商、实际挂载、native 请求顺序与封层策略。配套的[复算入口](../../improvements/standard-kvm/results/EVIDENCE.md#版本回收)区分显式 ZERO、覆盖和搬迁。原构建的诊断继续使用原模块和原复算。
+
+## 离线复算
+
+在仓库根使用 `evaluation/run.sh` 加下表参数。命令只读回执，不启动 VM。使用绝对路径和各自的新输出目录，保留私有输入在仓库外。命令沿用调用者权限。读取原测量机受限批次时，可用 `sudo -n evaluation/run.sh`。压缩的观测包先在独立目录解包，保留 `replay/<图名>/C` 层级。
+
+| 参数 | 所需回执 | 复核内容 |
+| --- | --- | --- |
+| `edges-report DJANGO_BATCH RUFF_BATCH OUT` | 两个 `lifecycle` 批次 | [文件写入、截断、后继共享](edges.py) |
+| `layout-report BATCH OUT` | `ruff-patr-long --trace-layout` | [布局、失效与分组](layout.py) |
+| `retained-report GRAPH_JSON REPLAY_DIR OUT` | `--trace-sources` 的冻结图文件与 `BATCH/replay/图名/C` | [逐波保留根和来源并集](../workloads/runner/retained.py) |
+| `content-report BATCH OUT` | `ruff-patr-long` 和 `django-patr` 的 `--trace-content` | [同批封层内容](content_report.py) |
+| `writer-report BATCH OUT` | `ruff-patr-long --trace-writers` | [写入者、写回窗口和读取](writer_report.py) |
+| `branch-report BATCH OUT GRAPH [GRAPH ...] [--workers N]` | 指定图的 `--trace-branches` | [同父分支含未保存路径](branch_report.py)，默认串行复算 |
+
+[历史核算](../../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期)保留批次、分母和证据。时延与资源成本使用独立的无追踪回执。

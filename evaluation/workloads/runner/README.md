@@ -8,6 +8,8 @@
 2. [runtime](runtime.py) 通过 [AgentSandboxBench](../../AgentSandboxBench/README.md) 管理服务、VM 和快照句柄。[vm](vm/) 负责持久 shell、设备读回、DAX 来源和 RAM 链核验。
 3. [decisions](decisions.py) 核对分叉和前缀复用。[metrics](metrics.py) 核对完整事件并提取切点。[audit](audit.py) 在清理前检查策略和回执。计量边界见[复算说明](../../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)。
 
+[逐波统计](waves.py)对齐 VM 事件与 cgroup 监控序列，在波次边界插值并切分内存积分。[保留根分析](retained.py)按波复核索引和来源范围。命令见[离线复算](../../checkpoint/README.md#离线复算)，批次顺序与配对规则见[五图核验](../../../improvements/agent-rollout/results/REPRODUCE.md)。
+
 ## 宿主私有来源接口
 
 [专用构建](../../setup/README.md#宿主-kvm-接口实验)的 C 回放使用 [host_source](vm/host_source.py) 逐 VM 核对策略、KSM、绑定及预填进度。[`--standard-fast`](../../setup/README.md#标准-kvm-读与恢复优化) 还核对 `host-source.jsonl` 中的恢复策略与实际命中，以及 [guest 启动参数和模块读回](vm/damon.py)。

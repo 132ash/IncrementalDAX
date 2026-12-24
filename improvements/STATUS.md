@@ -1,6 +1,6 @@
 # IDAX 优化生效清单
 
-2026-12-22 · [阶段索引](README.md) · [当前对照与复算](standard-kvm/results/CURRENT.md) · [真实任务测试方案](agent-rollout/PLAN.md)
+2026-12-24 · [阶段索引](README.md) · [小图对照与复算](standard-kvm/results/CURRENT.md) · [真实任务验收](agent-rollout/results/ACCEPTANCE.md) · [原计划](agent-rollout/PLAN.md) · [论文评测口径](../docs/evaluation/README.md)
 
 ## 当前选择
 
@@ -9,7 +9,7 @@
 | 场景 | 批次选择和安装 | 结论 |
 | --- | --- | --- |
 | 上游对照 A | 普通 `init`，`replay … A`，`build/fair/upstream` | AgentENV 原安装，Unsafe，持久刷盘保证未知 |
-| 本次 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [已验证的小图组合](standard-kvm/results/CURRENT.md)，待做[真实任务初测](agent-rollout/PLAN.md#真实任务初测范围) |
+| 本次 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [五图初测](agent-rollout/results/ACCEPTANCE.md)合计用时少 17.03%，内存积分低 50.49%。制备成本较高，17/72 次恢复较慢。保留显式选择 |
 | 标准宿主回退 B | 新批次 `init BATCH --host-source off`，`build/unpatched-host/integrated` | 强制关闭私有调用，保留标准预填、共享和版本重绑 |
 | 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)与[三轮验收](standard-kvm/results/ACCEPTANCE.md#第三步验收)，不与上游 A 混算 |
 | 常规集成 C | [常规配置](../IDAX_sandbox/docs/runbook.md)，评测普通 `init` 选 `opt19-next/integrated` 的 C | 仍要求宿主扩展。标准宿主不能直接套用该配置 |
@@ -21,6 +21,7 @@
 - **读与恢复**　`host_source=off`、`standard_prefault=ahead`、`restore_order=longest`。顺序窗口内合并单页解析，通过验证的连续段给出读取建议。每 VM 最多预填 128 KiB，RAM 快照下层 buffered，根盘继续 Direct I/O。详见[构建链](../evaluation/setup/README.md#同机读写与保存恢复)。
 - **保存**　按候选稀疏读取页表、按字扫描，跳过已全部报告的空闲页链表。独占 RAM 临时文件可并行回读，失败走完整重算。启用 `IDAX_RAM_STREAM_HASH=on`，保留发布、同步及父退出核验。
 - **交接与控制**　[冷父首次交接](standard-kvm/results/PARENT.md)对确认的基底最多提示 64 段、4 MiB。保留本地 HTTP、envd 和 guest 引导优化。服务端缓冲元数据读写，原生基底未命中时提交不可变层写回。guest 启动读回 `rcupdate.rcu_expedited=1` 和两个 normal 选项为零。见[恢复和冻结证据](standard-kvm/results/LIFECYCLE.md)。
+- **历史层管理**　[五图回执复核](hpdc27/results/ACCEPTANCE.md#五图机制复核)确认 `IDAX_COMPACT_MODE=auto` 和 `IDAX_COMPACT_SELECTIVE=on`，23 次保存均未触发压实。Native GC、旧绑定退役和冻结态清退沿用开启的默认值，未量出 Native GC 净释放量。独立的 `--versions` 实验不在这一组合内。
 - **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。启动长尾暂不优化，保留全部慢样本。
 
 ### 其他独立实验
@@ -30,7 +31,11 @@
 | [版本回收](standard-kvm/results/EVIDENCE.md#版本回收) | `version-reclamation/integrated` 的 `--versions off/discard/defer/reuse` 分别对照关释放、逐根释放、推迟和本批范围复用。Ruff 两轮少读约 46%，尚无稳定内存收益证明 |
 | [文件生命周期](standard-kvm/results/EVIDENCE.md#文件生命周期) | `lifecycle`、`--trace-sources` 和 `--trace-layout` 只做诊断。标准路径保留 Native GC 与选择性压实 |
 | [写回前检索与分叉后共享](standard-kvm/results/EVIDENCE.md#分叉与历史检索) | `--trace-content`、`--trace-writers`、`--trace-branches` 分批使用，不能把匹配量视为实际节省。`--late-binding` 为独立原型，未完成机制验收 |
-| [Shale 机制实验](standard-kvm/results/EVIDENCE.md#文件与-shale-对照) | 普通文件、pmem 与 OverlayFS 机制核验，缺少完整 Shale 整图可比测量 |
+| [历史文件与 pmem 对照](standard-kvm/results/EVIDENCE.md#文件与-pmem-对照) | 保留普通文件、pmem 与 OverlayFS 的机制核验记录。Shale 属于同期工作，不纳入本次论文对照 |
+
+## 评测工具
+
+[宿主运行时](../evaluation/AgentSandboxBench/README.md)保留 `light` 和 `off`，已移除暂停式校准、旧缓存补丁和独立的 Shale 原型。普通文件和 pmem 诊断改由 [checkpoint/files](../evaluation/checkpoint/files/README.md) 维护。新增的[六个复算命令](../evaluation/checkpoint/README.md#离线复算)只处理回执，沿用原来的构建和测量边界。见[整理验收](repository-cleanup/results/ACCEPTANCE.md)。
 
 ## 历史写回与交接配置
 

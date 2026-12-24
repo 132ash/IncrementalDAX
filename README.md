@@ -1,11 +1,13 @@
 # IncrementalDAX
 
-IncrementalDAX 让独立虚机共享 Agent 运行中生成的依赖、构建产物和其他文件数据。**ext4 负责缓冲写，OverlayBD 在检查点封存私有增量，增量 DAX 让后继按需映射其中的只读文件页。** 同一份块版本既能恢复磁盘，也能在文件缓存被淘汰后重新建立共享。进程和设备状态随 VM 快照恢复。
+**IncrementalDAX 让并行探索的 Agent 分支在独立虚机中复用运行时生成的依赖和构建产物。** 分支可以从不同检查点出发，独立修改、保存和继续分叉。项目关注在固定主机资源下，完成同一张分叉图需要多少时间和内存。
 
-**当前工作是[真实 Agent rollout 对照方案](improvements/agent-rollout/PLAN.md)。** 标准 KVM 上，显式选择的 IDAX 组合在两批文件小图中与 AgentENV 总耗时接近。五张真实图的时延与内存尚未测量，详见[已验证的优化、原值和限制](improvements/standard-kvm/results/CURRENT.md)。
+**检查点把私有可写层封为不可变的历史层。** IDAX 让多个子沙箱按块版本找到同一份历史数据，通过只读 DAX 按需共享宿主文件页。修改由各自的 ext4 缓冲，下一次封层后又能被后继共享。版本淘汰时，选择性压实与垃圾回收尽量保留仍在共享的来源。见 [HPDC ’27 论文主线](docs/design/08-paper-narrative.md)和[三个设计挑战](docs/design/08-paper-narrative.md#三个挑战)。
+
+**[真实 Agent rollout 单轮初测](improvements/agent-rollout/results/ACCEPTANCE.md)已完成。** 标准 KVM 上，显式选择的 IDAX 组合相对 AgentENV 在五张冻结图中合计用时少 17.03%，内存积分低 50.49%，最大单图峰值从 30.50 降至 27.86 GiB。每图每臂仅跑一次，跳过模型等待，制备另计。两张 Ruff 图贡献了大部分差值，尚不能推断稳定收益或并发容量。见[原计划](improvements/agent-rollout/PLAN.md)和[组合与小图对照](improvements/standard-kvm/results/CURRENT.md)。
 
 - [构建与开关](improvements/STATUS.md) · [工作负载](evaluation/workloads/README.md) · [评测入口](evaluation/README.md) · [历次验收](improvements/README.md)
-- [现有架构](docs/design/08-paper-narrative.md) · [延迟块绑定设想](docs/design/09-late-block-binding.md) · [关键证据](improvements/standard-kvm/results/EVIDENCE.md#历史选型) · [旧计划引用](improvements/REFERENCES.md)
+- [系统设计](docs/design/README.md) · [论文评测与扩展性证据](docs/evaluation/README.md) · [历史机制对照](improvements/standard-kvm/results/EVIDENCE.md#历史选型) · [旧计划引用](improvements/REFERENCES.md)
 
 ## 从哪里开始
 
@@ -17,11 +19,11 @@ IncrementalDAX 让独立虚机共享 Agent 运行中生成的依赖、构建产�
 
 | 目录 | 维护内容 |
 | --- | --- |
-| [improvements](improvements/README.md) | 各阶段计划、专用验证、关键数据、验收及系统优化现状 |
-| [evaluation](evaluation/README.md) | 统一工作负载、冻结图、在线采样、离线回放、探针与审计 |
+| [improvements](improvements/README.md) | 阶段计划、特定批次的核验与结果、验收及优化现状 |
+| [evaluation](evaluation/README.md) | [任务和冻结图](evaluation/workloads/README.md)、采样与回放、[检查点诊断与复算](evaluation/checkpoint/README.md)、构建和宿主观测 |
 | [IDAX_sandbox](IDAX_sandbox/README.md) | AgentENV 与 Firecracker 集成、构建、宿主和 guest 支持 |
 | [idaxfs](idaxfs/README.md) | 文件系统、Linux / QEMU / KVM 补丁和独立机制测试 |
-| [docs](docs/README.md) | 设计、接口、构建与技术说明 |
+| [docs](docs/README.md) | 论文主线、设计、源码地图、接口与评测依据 |
 | [moti](moti/README.md) | 独立研究动机实验和固定输入，评测主线使用 evaluation 的冻结图 |
 
 仓库协作与交付约定见 [AGENTS.md](AGENTS.md)。历史论文实验与当前真实应用片段的系统配置和计量范围不同，比较时使用同一批次与同一确认语义。

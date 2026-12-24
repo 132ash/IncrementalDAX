@@ -1,11 +1,6 @@
 # 部署说明
 
-本实验复用仓库已有 AgentENV Docker 部署，不另建第二套 server。完整安装原理和安全边界
-见：
-
-- [`docs/deployment/agentenv-claude-code-deepseek.md`](../../../../../moti/experiments/environment.md)
-- [`docs/workload/workload-prettier-14400.md`](../../../../../docs/evaluation/workloads.md)
-- [当前实验的 Docker 部署](../../../../../moti/experiments/environment.md)
+本实验复用已有的 AgentENV Docker 服务，部署方式和安全边界见[实验环境](../../../environment.md)。任务和镜像见[固定输入](../../workloads/prettier-14400/README.md)。
 
 固定 action replay 本身不需要 Claude Code 或 DeepSeek key。最小部署检查为：
 

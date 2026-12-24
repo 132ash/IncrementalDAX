@@ -1,27 +1,23 @@
 # IDAX 优化与测试
 
-当前只维护两个阶段。日常构建与回放从[统一入口](../evaluation/README.md)开始，开关和回退见[生效清单](STATUS.md)。
+这里保留阶段计划、特定批次的核验逻辑、证据和验收。日常构建与回放从[统一入口](../evaluation/README.md)开始，开关和回退见[生效清单](STATUS.md)。
 
-| 阶段 | 范围 | 进度 |
+| 阶段 | 工作范围 | 证据与复算 |
 | --- | --- | --- |
-| [standard-kvm](standard-kvm/results/CURRENT.md) | 已完成的 IDAX 优化、标准 KVM 验证、历史对照和回归工具 | 两批文件小图总用时接近 AgentENV。写入、首次启动和双路恢复仍有波动 |
-| [agent-rollout](agent-rollout/PLAN.md) | 对照 Xarray、Django 和 Ruff 五张图的时延、内存峰值和内存时间积分 | [单轮初测](agent-rollout/PLAN.md#真实任务初测范围)，无模型等待，每图每臂一次，尚未测量 |
-
-## 已完成的优化
-
-- [当前构建、数据与复算](standard-kvm/results/CURRENT.md)列出上游 A 和标准 KVM 上显式选择的 IDAX 组合。普通 C 的默认策略保持不变。
-- [父 VM 等待](standard-kvm/results/PARENT.md)与[恢复和冻结](standard-kvm/results/LIFECYCLE.md)给出机制验证、退化项和测试边界。
-- [阶段验收](standard-kvm/results/ACCEPTANCE.md)区分定制宿主 K、同机换核对照和后续 AgentENV 小图。其他早期实验见[证据与复算](standard-kvm/results/EVIDENCE.md)。
+| [标准 KVM](standard-kvm/results/ACCEPTANCE.md) | 定制宿主基线、同机换核、上游对照与小图优化 | [当前组合](standard-kvm/results/CURRENT.md) · [父 VM 等待](standard-kvm/results/PARENT.md) · [恢复和冻结](standard-kvm/results/LIFECYCLE.md) · [早期实验](standard-kvm/results/EVIDENCE.md) |
+| [真实 Agent 回放](agent-rollout/results/ACCEPTANCE.md) | 按[原计划](agent-rollout/PLAN.md)完成 Xarray、Django 和 Ruff 的五对单轮初测 | [逐图数据与复算](agent-rollout/results/REPRODUCE.md) · [封层、交接与压实](hpdc27/results/ACCEPTANCE.md#五图机制复核) |
+| [HPDC ’27 论文](hpdc27/results/ACCEPTANCE.md) | 核心洞见、三个机制和适用范围 | [论文主线](../docs/design/08-paper-narrative.md) · [评测与扩展性](../docs/evaluation/README.md#并行扩展性) |
+| [目录整理](repository-cleanup/results/ACCEPTANCE.md) | 合并通用复算工具、回归与设计文档，移除退役路径 | [当前命令](../evaluation/checkpoint/README.md#离线复算) · [旧路径和原文](REFERENCES.md) |
 
 ## 历史验收与复算
 
-[脚本](standard-kvm/scripts/)用于阶段诊断和读取已有回执。[回归](standard-kvm/tests/)使用[共用校验数据](standard-kvm/results/evidence/)。通用报告已并入 [checkpoint](../evaluation/checkpoint/README.md)。在仓库根执行下列检查，无需启动 VM。
+[脚本](standard-kvm/scripts/)用于阶段诊断和读取已有回执。[回归](standard-kvm/tests/)使用[共用校验数据](standard-kvm/results/evidence/)。通用工具按[整图](../evaluation/workloads/runner/README.md)和[检查点](../evaluation/checkpoint/README.md)维护。在仓库根执行下列检查，无需启动 VM。
 
 ~~~bash
 evaluation/run.sh test
-evaluation/run.sh check
 /usr/bin/python3 -B -m pytest -q -p no:cacheprovider \
-    improvements/standard-kvm/tests evaluation/workloads/tests evaluation/checkpoint/tests \
+    evaluation/workloads/tests evaluation/checkpoint/tests evaluation/AgentSandboxBench/tests \
+    improvements/standard-kvm/tests improvements/agent-rollout/tests \
     --ignore=evaluation/workloads/tests/test_entrypoint.py \
     --ignore=evaluation/checkpoint/tests/test_checkpoint_run.py
 ~~~

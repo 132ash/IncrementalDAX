@@ -1,6 +1,6 @@
 # 04. 测试与验证体系（Testing & Verification）
 
-> **一句话理解本章**：跨越内核页缓存、虚拟化 EPT、增量 RAM 导出与持久化块存储的系统，任何微小竞态都会演变为静默数据损坏或资源泄漏。本章完整列出 `idaxfs/` 与 `IDAX_sandbox/` 的**四级验证金字塔（本地单测 → 专项正确性/竞态/故障注入 → 内核检测器 KASAN/KCSAN → 端到端里程碑铁证 P0–P4）**及每一项的精确运行命令。
+应用采样、回放和诊断的离线检查见[评测入口](../../evaluation/README.md#日常只运行一次离线检查)。以下单独说明内核、存储和集成测试。
 
 ---
 
@@ -15,10 +15,10 @@ cd idaxfs && source env.sh
 # 1. 校验补丁与源码同步状态
 /usr/bin/python3 linux/idax/prepare.py
 
-# 2. 性能脚本与控制器逻辑单测（141 项，含 Round 3 窗口策略 try/finally 恢复测试）
+# 2. 性能脚本与控制器逻辑单测（含窗口策略恢复测试）
 /usr/bin/python3 -m unittest discover -s performance/scripts/tests -v
 
-# 3. 通用控制器、索引与协议单测（68 项）
+# 3. 通用控制器、索引与协议单测
 /usr/bin/python3 -m unittest discover -s tests/unit -v
 
 # 4. Host KVM 保留提示红黑树 C 测试（ASAN + UBSAN）
@@ -76,6 +76,9 @@ cargo test --features ublk --bin idax-overlaybd
 4. **宿主资源零残留**：每组销毁后，新增的 Firecracker / `idax-native` / `broker` 进程、`/dev/ublkb*` 设备、native 来源 FD 差集均为 `0`，服务 `cgroup` 清空并删除，物理机 cpufreq 与 KSM 恢复原状；
 5. **仓库合规检查**：提交前通过 `check_layout.py` 与 `check_git_contents.py --index`。
 
----
+## 扩展实验
 
-> **上一篇**：[03. 环境准备与完整构建指南](03-build-and-environment.md) · **下一篇**：[05. 实验复现与新实验接入指南](05-extending-experiments.md)
+- 增加应用时，在[工作负载](../../evaluation/workloads/README.md)中定义镜像、固定源码树和反馈断言。使用同一执行器采样、脱敏、冻结和回放。新开关应能核对默认值、作用域和实际读回。阶段专用的验收与复算按[验收模板](../../improvements/ACCEPTANCE_TEMPLATE.md)保存。
+- 扩展独立文件系统时，按[测试手册](../../idaxfs/performance/TESTING.md)锁定内核、QEMU 和 Rust 的构建副本，在副本中设置 `lightweight-features.json`。应用矩阵复用 [core_agent_suite.py](../../idaxfs/performance/scripts/core_agent_suite.py)，微基准参考 [K1](../../idaxfs/performance/scripts/lightweight_k1.py)、[K2](../../idaxfs/performance/scripts/lightweight_k2.py)、[K3](../../idaxfs/performance/scripts/lightweight_k3.py)。
+
+[构建指南](03-build-and-environment.md) · [实现与验证](README.md)

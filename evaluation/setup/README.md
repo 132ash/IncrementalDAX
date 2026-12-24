@@ -34,7 +34,7 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -Bu -m evaluation.setup.next_build ownership lifecycle
 ~~~
 
-[合成普通文件诊断](../file_io/README.md)在同一内核准备完成后用 `evaluation/run.sh file-build "$batch"` 生成 `opt19-next/file_rq/file_rq.ko` 和批次内的静态 `fixture`。模块显式启用 `IDAX_FILE_RQ`，只增加诊断记录。需要 GCC、静态 libcrypto 与匹配的 `Module.symvers`。常规后端和已有探针构建保持原配置。
+[合成普通文件诊断](../checkpoint/files/README.md)在同一内核准备完成后用 `evaluation/run.sh file-build "$batch"` 生成 `opt19-next/file_rq/file_rq.ko` 和批次内的静态 `fixture`。模块显式启用 `IDAX_FILE_RQ`，只增加诊断记录。需要 GCC、静态 libcrypto 与匹配的 `Module.symvers`。常规后端和已有探针构建保持原配置。
 
 整图 [`--trace-writers`](../README.md#分叉后的内容重叠) 使用同一内核构建目录和独立的 `opt19-next/writers/writers.ko`。仅为写入诊断构建，不覆盖前两种模块。
 
@@ -77,6 +77,8 @@ source IDAX_sandbox/scripts/env.sh
 已在隔离副本验证补丁和定向单测。尚未从空目录重建完整安装，未用新 VMM 重测应用成本。现有[实测结果](../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)仍对应旧安装。
 
 ## 宿主 KVM 接口实验
+
+[宿主能力探测](kvm_probe.py)可通过 `evaluation/run.sh kvm-probe stock` 核对标准宿主，定制宿主用 `patched`。调用者需有 `/dev/kvm` 访问权。探测会创建一个短暂的空 VM，检查私有调用的返回值、标准预填和只读映射能力，随后关闭句柄。输出含本机标识，只保存在私有批次。正式计时和[调用追踪](../checkpoint/probes/kvm_trace.py)分开进行。
 
 已有 `opt19-next/integrated` 时，[host_build](host_build.py)从临时源码树构建同一版实验 Firecracker。验证 7 项 VMM 测试，确认其余制品的摘要不变。只在缺少 `IDAX_sandbox/build/unpatched-host/integrated` 时运行。
 

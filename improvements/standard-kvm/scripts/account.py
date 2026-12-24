@@ -17,7 +17,7 @@ from evaluation.workloads.runner.ram_verify import validate_audit
 from evaluation.workloads.runner.run import read_graph
 from evaluation.workloads.runner.source_ranges import offsets
 from evaluation.workloads.runner.vm.dax_evidence import validate_dax
-from . import edges, layout
+from evaluation.checkpoint import edges, layout
 from .first_write import mutations
 
 LONG = "ruff-patr-long"

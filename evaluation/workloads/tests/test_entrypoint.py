@@ -53,6 +53,25 @@ def test_cli_outside_checkout_needs_no_key_for_check_or_init(tmp_path):
     assert target.read_bytes() == original
 
 
+@pytest.mark.parametrize("stage", ["edges", "retained", "layout", "content", "writer", "branch"])
+def test_reports_reject_relative_output_outside_checkout(tmp_path, stage):
+    args = [tmp_path]
+    if stage in ("edges", "retained"):
+        args.append(tmp_path)
+    args.append("relative-output")
+    if stage == "branch":
+        args.append("django-patr")
+    result = cli(tmp_path, stage + "-report", *args)
+    assert result.returncode == 2 and f"evaluation/run.sh {stage}-report " in result.stderr
+    assert not list(tmp_path.iterdir())
+
+
+def test_probe_requires_explicit_host_and_rejects_extra_arguments(tmp_path):
+    for args in ([], ["unknown"], ["stock", "patched"]):
+        result = cli(tmp_path, "kvm-probe", *args)
+        assert result.returncode == 2 and "kvm-probe stock|patched" in result.stderr
+
+
 def test_expedited_rcu_requires_an_explicit_buffered_guest(tmp_path):
     from evaluation.workloads.runner.backends import IDAX, UPSTREAM
     from evaluation.workloads.runner.vm.host_source import policy

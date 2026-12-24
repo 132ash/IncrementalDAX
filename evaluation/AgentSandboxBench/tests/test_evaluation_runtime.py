@@ -33,6 +33,13 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                     await run_case(dict(backend=name, **{key: False}), {}, {}, {key: True}, None,
                                    engine_factory=object)
 
+    async def test_retired_monitors_fail_before_preparation(self):
+        from evaluation_runtime import run_case
+        for profile in ('calibrated', 'audit', 'unknown'):
+            with self.assertRaisesRegex(ValueError, 'unsupported monitor profile'):
+                await run_case(dict(backend=UPSTREAM, monitor_profile=profile), {}, {}, {}, None,
+                               engine_factory=object)
+
     async def test_upstream_damon_requires_capability_and_matching_worker(self):
         with tempfile.TemporaryDirectory() as tmp, patch('sandbox_runtime_monitor.RuntimeMonitor', Guest):
             session = SimpleNamespace(target=dict(idax_root=tmp, manifest_path='fixture'),

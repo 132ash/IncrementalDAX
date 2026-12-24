@@ -1,6 +1,6 @@
-# 第 7 章：实验结果与深入分析（Evaluation Results & Analysis）
+# 同栈 Firecracker 与独立文件系统的历史结果
 
-> 当前应用实验见[任务采样与回放](../../evaluation/README.md)和[当前应用片段验收](../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)。本篇所述同栈 Firecracker 与独立文件系统实验沿用各自的历史条件。 早期阶段的脚本与图表可按[改进记录](../../improvements/README.md)查阅。
+> 本篇数值沿用[历史实验条件](06-evaluation-methodology.md)。当前五图使用标准 KVM 上显式选择的构建，见[独立验收](../../improvements/agent-rollout/results/ACCEPTANCE.md)。
 
 ---
 
@@ -112,7 +112,7 @@
 
 ---
 
-### 7.1.5 最新闭环优化 `fork_compact` 评估结果（F1–F4，tools `0.1.0-idax.10`）
+### 7.1.5 `fork_compact` 评估结果（F1–F4，tools `0.1.0-idax.10`）
 
 针对 E1 的 `early fork` 捕获开销与 E3 的活链 native 回收/合并缺口，`fork_compact` 完成了全套实现与 **F1–F4 + 文件密度对照 + 独立 `late fork`** 验证。
 
@@ -251,4 +251,4 @@ F3 构造 2 个高存活热层（各 `32 MiB`）+ 2 个被覆写仅剩 `32 KiB` 
 
 ---
 
-> **上一篇**：[第 6 章：实验设计](06-evaluation-methodology.md) · **下一部分**：[第二部分：代码实现、接口手册与实验开发指南](../implementation/README.md)
+[历史实验方法](06-evaluation-methodology.md) · [当前评测证据](../evaluation/README.md)

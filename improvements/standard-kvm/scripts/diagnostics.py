@@ -7,8 +7,8 @@ from pathlib import Path
 from evaluation.checkpoint.probes.records import PAGE, RECORD, archive, reread
 from evaluation.checkpoint.probes.state import State
 from evaluation.checkpoint.report import check_path
-from evaluation.file_io.account import classify, demand, events, pages, requests
-from evaluation.file_io.refault import ORDERS
+from evaluation.checkpoint.files.account import classify, demand, events, pages, requests
+from evaluation.checkpoint.files.refault import ORDERS
 from evaluation.workloads.runner.audit import check_policy
 from evaluation.workloads.runner.engine import graph_id
 from evaluation.workloads.runner.events import check
@@ -16,7 +16,7 @@ from evaluation.workloads.runner.metrics import metrics, verify_events
 from evaluation.workloads.runner.ram_verify import validate_audit
 from evaluation.workloads.runner.vm.dax_evidence import validate_dax
 
-from . import edges
+from evaluation.checkpoint import edges
 from .paired import check_vms, load
 
 

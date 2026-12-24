@@ -17,6 +17,30 @@ ARCHIVED_PLANS = {
 }
 
 
+# K recorded these sources for retired host tools. Verify the originals
+# against K's immutable lock without making them part of a new run's source list.
+RETIRED_ASB = {f"evaluation/AgentSandboxBench/scripts/{name}.py" for name in (
+    "experiment_memory", "fast_cache_metadata", "host_backing_charge_scope",
+    "host_backing_evidence", "host_backing_pfn_batch", "host_backing_pfn_live",
+    "host_backing_pfn_plan", "host_backing_pfns", "host_deleted_backing",
+    "host_existing_cache_owner", "host_file_page_charge", "host_file_pfn_query",
+    "host_ram_capture", "host_rollout_shared", "host_rootfs_layers",
+    "host_schedule_cache_layers", "host_schedule_files", "host_special_metadata",
+    "isolated_storage", "kernel_cache_metadata", "monitor_profiles", "ram_page_evidence",
+    "snapshot_cache_residency", "vmm_page_evidence",
+)}
+
+
+def current_path(name):
+    if name == "improvements/unpatched-host/scripts/paired.py":
+        return str(Path(paired.__file__).relative_to(paired.REPO))
+    if name == "improvements/unpatched-host/scripts/trace.py":
+        return str(run.TRACE.relative_to(paired.REPO))
+    if name.startswith("evaluation/file_io/"):
+        return "evaluation/checkpoint/files/" + name.removeprefix("evaluation/file_io/")
+    return name
+
+
 def schedule(stage):
     check(stage in ("initial", "final"), "unknown schedule")
     for n in range(1, 2 if stage == "initial" else 4):
@@ -27,7 +51,7 @@ def schedule(stage):
 
 
 def stock_inputs(baseline, paths, original):
-    """Only the retired plans may come from K's frozen input tree."""
+    """Validate old identities against the active files, including the moved C fixture."""
     digests = {}
     for name in sorted(paths):
         path = paired.REPO / name
@@ -35,8 +59,10 @@ def stock_inputs(baseline, paths, original):
             path = baseline / "locked-inputs" / name
         digests[name] = sha(path)
     for name, digest in original.items():
-        if name.startswith(("evaluation/workloads/graphs/", "moti/")) or name.endswith((".md", "fixture.c")):
-            check(digests[name] == digest, "input drift: " + name)
+        if name in RETIRED_ASB:
+            check(sha(baseline / "locked-inputs" / name) == digest, "archived source drift: " + name)
+        elif name.startswith(("evaluation/workloads/graphs/", "moti/")) or name.endswith((".md", "fixture.c")):
+            check(digests[current_path(name)] == digest, "input drift: " + name)
     return digests
 
 
@@ -55,15 +81,10 @@ def stock(root, baseline):
     lock.pop("schedule")
     # The old runner keys are immutable receipt identifiers. Hash the
     # corresponding live modules at their published locations on new runs.
-    moved = {
-        "improvements/unpatched-host/scripts/paired.py": "paired.py",
-        "improvements/unpatched-host/scripts/trace.py": "trace.py",
-    }
-    folder = Path(__file__).parent.relative_to(paired.REPO)
-    paths = {str(folder / moved[name]) if name in moved else name for name in old["scripts"]}
+    paths = {current_path(name) for name in old["scripts"] if name not in RETIRED_ASB}
     paths.update(lock["scripts"])
-    for folder in ("file_io", "setup"):
-        paths.update(str(p.relative_to(paired.REPO)) for p in (paired.RUN.parent / folder).glob("*.py"))
+    # paired.config already tracks checkpoint/files recursively.
+    paths.update(str(p.relative_to(paired.REPO)) for p in (paired.RUN.parent / "setup").glob("*.py"))
     paths.update(str(p.relative_to(paired.REPO)) for p in Path(__file__).parent.glob("*.py"))
     lock["scripts"] = stock_inputs(baseline, paths, old["scripts"])
     lock.update(fixture=sha(root / "lock/fixture"), wait="zero", module=sha(root / "lock/file_rq.ko"))

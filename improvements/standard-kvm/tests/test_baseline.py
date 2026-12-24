@@ -4,9 +4,9 @@ import random
 import subprocess
 
 import pytest
-from evaluation.file_io import guest
-from evaluation.file_io.refault import ORDERS, page_order
-from evaluation.file_io.run import scenario
+from evaluation.checkpoint.files import guest
+from evaluation.checkpoint.files.refault import ORDERS, page_order
+from evaluation.checkpoint.files.run import scenario
 from evaluation.workloads.runner.metrics import verify_events
 from evaluation.workloads.runner.run import read_graph, GRAPHS
 

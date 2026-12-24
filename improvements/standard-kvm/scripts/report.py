@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import median
 
-from evaluation.file_io.account import demand, events, requests
+from evaluation.checkpoint.files.account import demand, events, requests
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import dump, forks, percentile, quality, verify_events
 from evaluation.workloads.xarray import PROBES, matched
@@ -290,7 +290,7 @@ def unit(root, lock, tables, job, previous, *, fork_trace=False):
             expected = (1, 2) if label == "ruff-first" else (4, 17)
             check((len(samples), m["calls"]) == expected and m["saves"] == 1, "wrong diagnostic subset")
             if label == "readers":
-                from evaluation.file_io.readers import groups
+                from evaluation.checkpoint.files.readers import groups
                 tables["readers"].extend(dict(group=group, **r) for r in groups(folder, result, lock["module"]))
             for stage, batch in (("prepare", vms[:1]), ("replay", vms[1:])):
                 trace = load(cell / (stage + "-trace.json"))

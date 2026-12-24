@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from evaluation.checkpoint.probes.stream import RECORD
-from evaluation.file_io import account, guest, layout, pmem
-from evaluation.file_io.run import scenario
+from evaluation.checkpoint.files import account, guest, layout, pmem
+from evaluation.checkpoint.files.run import scenario
 from evaluation.workloads.runner.engine import graph_id, validate
 
 analysis = import_module("improvements.standard-kvm.scripts.file_io")

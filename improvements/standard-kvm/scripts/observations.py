@@ -14,7 +14,7 @@ from evaluation.workloads.runner.policy import GRAPHS
 from evaluation.workloads.runner.run import read_graph
 from evaluation.workloads.runner.source_ranges import offsets
 
-from . import opportunity as prior
+from evaluation.checkpoint import writer_report as prior
 
 measure = prior.measure
 PROOFS = Path(__file__).resolve().parents[1] / "results/evidence"

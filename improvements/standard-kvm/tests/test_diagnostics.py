@@ -3,7 +3,7 @@ from importlib import import_module
 
 import pytest
 
-from evaluation.file_io.ept import coordinates, summarize
+from evaluation.checkpoint.files.ept import coordinates, summarize
 
 report = import_module("improvements.standard-kvm.scripts.host_report")
 diag = import_module("improvements.standard-kvm.scripts.diagnostics")

@@ -55,10 +55,22 @@ done
 
 Ruff PATR 长图只有五代。按波统计[各保留根并集](evidence/unions.csv)，混合来源中的失效量无法直接折算成宿主已释放空间。[等预算分组](evidence/groups.csv)是布局估算。正式测量不带这些诊断。复算时分别使用当时短片段和长图的批次目录。
 
-~~~bash
-sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.scripts.edges "$django" "$ruff" "$work/edges"
-sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.scripts.layout "$layout" "$work/layout"
-~~~
+在[第 3 波](evidence/unions.csv#L5)，两个根共引 765,675 页。另有 82,181 页已被所有根放弃，但所在后备仍有活引用。478,601 页虽在引用它们的根里都标为空闲，索引仍保留读承诺。共引页和空闲页可以重叠。是否能释放后备还取决于块释放授权、活动映射和租约。
+
+短片段用 `edges-report`。长图的 `--trace-layout` 和 `--trace-sources` 批次分别用 `layout-report` 和 `retained-report`。参数顺序和输入目录见[离线复算](../../../evaluation/checkpoint/README.md#离线复算)。
+
+### 父代修改页的去向
+
+在 [Ruff BPO](../../../evaluation/workloads/graphs/ruff-bpo.json) 的 `trunk1 → trunk2` 中，[重读表](evidence/behavior_rereads.csv#L7)记录了父代的 431,985 个修改页。后继成功读取 37,743 页，其中 26 页后来失效。以下分类使用同一批 opt17 的[逐页区间](evidence/behavior_ranges.csv.gz)，按 `end-first` 计页。
+
+| 观测窗口结束时的状态 | 页数 | 复核方法 |
+| --- | ---: | --- |
+| 已随截断失效 | 117,318 | 筛选 `change_kind=T`，按 `origin, file_id` 分组共 96 个文件。其中 26 页在截断前读过，8 页只有缺页记录，117,284 页两者都没有 |
+| 成功读过，未观察到失效 | 37,717 | 无变更且 `first_read` 非空 |
+| 仅记录到缺页，未观察到失效 | 1 | 无变更，只有 `first_fault` |
+| 没有读取、缺页或失效记录 | 276,949 | 三项均为空，用途未知 |
+
+同一页可以先重读再截断。计算去向时按最终状态只计一次。其他分支仍能从 `trunk1` 出发，截断页数不能换算为已释放的后备空间。
 
 ## 版本回收
 
@@ -68,11 +80,11 @@ sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.scripts.layout "$layout
 
 ## 分叉与历史检索
 
-[保存点](../scripts/measure.py)、[写入者](../scripts/opportunity.py)和[未保存分支](../scripts/branches.py)分别统计已封层内容、[写回窗口](evidence/writers_windows.csv)和[分支流](evidence/branches_streams.csv)。相同文件页可能来自同一继承版本，也可能是独立重写。仅在分支内容同时有效且后继实际访问时继续核对能否复用。
+[保存点](../../../evaluation/checkpoint/content_report.py)、[写入者](../../../evaluation/checkpoint/writer_report.py)和[未保存分支](../../../evaluation/checkpoint/branch_report.py)分别统计已封层内容、[写回窗口](evidence/writers_windows.csv)和[分支流](evidence/branches_streams.csv)。相同文件页可能来自同一继承版本，也可能是独立重写。仅在分支内容同时有效且后继实际访问时继续核对能否复用。
 
 [封层检索](../scripts/matches.py)和[写回前检索](../scripts/writeback.py)分别以封层结果和当时可见的前缀为准。保留[候选分母](evidence/history_roots.csv)、[检索预算](evidence/history_budget.csv)和[提交时序](evidence/history_timeline.csv)供回归验证。未部署在线共享策略，不能把重复量计入节省的内存。
 
-## 文件与 Shale 对照
+## 文件与 pmem 对照
 
 [文件核算](../scripts/file_io.py)按真实来源、页版本和请求对齐。256 MiB 覆盖能验证旧值搬运和隔离。[配对表](evidence/file_pairs.csv)中缺少可比 Shale 整图成本的位置留空。[标准 pmem](evidence/file_pmem.csv)与[应用写入](evidence/file_real.csv)的分母不同。复查应用分支用[分支核算器](../scripts/file_workloads.py)和原始私有回执包。
 

@@ -1,33 +1,20 @@
 # 应用采样与回放
 
-[真实 Agent rollout 方案](../improvements/agent-rollout/PLAN.md)将对照上游 A 和标准 KVM 上显式选择的 IDAX C。[本次初测](../improvements/agent-rollout/PLAN.md#真实任务初测范围)只跑一轮，五张图每臂各一次，均显式传 `--wait zero`，内存上限按图设置。当前仅有[文件小图复核](../improvements/standard-kvm/results/CURRENT.md)。
-
-统一入口是 [run.sh](run.sh)。[当前任务与图](workloads/README.md) · [构建与前提](setup/README.md) · [开关](../improvements/STATUS.md) · [文件生命周期验收](../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期) · [写回与交接验收](../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)
-
-[标准 KVM 裸机实验](../improvements/standard-kvm/results/ACCEPTANCE.md)使用同机两次启动的 K 与 B/O。[Xarray 和 Ruff 回放](workloads/README.md#xarray-6992)都使用 `--wait zero --cap 30.5`，[4 MiB 计时](file_io/README.md#4-mib-计时)和缺页诊断分开。
+[真实 Agent rollout 初测](../improvements/agent-rollout/results/ACCEPTANCE.md)对照上游 A 和标准 KVM 上显式选择的 IDAX C。[原计划](../improvements/agent-rollout/PLAN.md#真实任务初测范围)限定五张图每臂各一次，均显式传 `--wait zero`，内存上限按图设置。核对已有结果可直接[离线复算](../improvements/agent-rollout/results/REPRODUCE.md)。[文件小图](../improvements/standard-kvm/results/CURRENT.md)单独报告。
 
 ## 从问题选择入口
 
-| 要做的事 | 命令 | 代码归属 |
-| --- | --- | --- |
-| 选任务、采样和冻结 | `sample`、`freeze` | [workloads](workloads/README.md) 固定题目、镜像、操作图和预期反馈 |
-| 在不同后端重放整张图 | `replay` | [workloads/runner](workloads/runner/README.md) 执行同一组命令、分叉与等待 |
-| 验证 C 对宿主私有 KVM 接口的依赖 | `init BATCH --host-source on` 或 `off` | [独立构建](setup/README.md#宿主-kvm-接口实验)只允许 C。用不同批次运行 prepare、lifecycle、file-io 和 replay。[环境、命令与复算](../improvements/standard-kvm/results/EVIDENCE.md#宿主接口) |
-| 标准预填与恢复顺序 | `init BATCH --standard-kvm both` 或 `--standard-restore both` | [独立候选](setup/README.md#标准-kvm-候选)强制关闭私有接口。回退 B 用新批次 `--host-source off`。常规 C 不受影响 |
-| 单页读取、短提示与恢复排序 | `init BATCH --standard-fast MODE` | [六种模式](setup/README.md#标准-kvm-读与恢复优化)共用独立构建。先做[文件诊断](file_io/README.md#4-mib-计时)和[首波诊断](workloads/README.md#xarray-6992)，正式计时另开批次 |
-| 同机 AgentENV 对照 | `file-io BATCH time-pread A pread` 等五种读写 | A 使用普通 init，C 选择[独立构建](setup/README.md#同机读写与保存恢复)。先过[小样对照](../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)，不自动接入整图 |
-| 核对冷启动和保存等待 | `init BATCH --standard-tuned buffered` | [单项与组合](setup/README.md#同机读写与保存恢复)均为实验安装。[历史小样](../improvements/standard-kvm/results/ACCEPTANCE.md#本地命令与保存等待)保留完整核验，未扩大 rollout |
-| 查写布局和冷启动 | `init BATCH --standard-slim buffered` 或 `--standard-placement buffered` | [候选构建](setup/README.md#冷启动和写入布局)与[同机结果](../improvements/standard-kvm/results/ACCEPTANCE.md#冷启动与写入布局) |
-| 查首保存后父 VM 等待 | `init BATCH --standard-handoff buffered` | [显式构建](setup/README.md#父机首次交接)及[两轮对照](../improvements/standard-kvm/results/PARENT.md)，布局复查用 `--standard-handoff-placement buffered` |
-| 复查冷启动、恢复与冻结 | `init BATCH --standard-wake buffered --guest-expedited` | [独立安装与两组对照](setup/README.md#冷启动和冻结)及[分阶段回执](../improvements/standard-kvm/results/LIFECYCLE.md) |
-| 冷映射小样 | `init BATCH --standard-cold file` 或 `--standard-cold near` | 仅用于[独立文件实验](file_io/README.md#4-mib-计时)，使用恢复版 guest，单列预读与标准预填 |
-| 查保存慢在哪里、交接后 RAM 是否重复存页 | `diagnose`、`report` | [checkpoint](checkpoint/README.md) 从同一张图取短片段，复用上述执行器并增加观测 |
-| 查截断、同址重分配、封存来源及双后继共享 | `lifecycle` | [文件和块诊断](checkpoint/lifecycle.py) 使用 C 与录制等待，输出到批次内的 `lifecycle/<任务>/C` |
-| 查既有文件覆盖、填洞、双后继、copy-up 和页描述符 | `file-build`、`file-io`、`file-pmem` | [普通文件与 pmem 诊断](file_io/README.md) 使用独立合成输入和真实 guest。[对照验收](../improvements/standard-kvm/results/EVIDENCE.md#文件与-shale-对照) |
-| 从已有回执复算文件改写、后继读取或页归属 | `behavior`、`ownership-report` | [行为分析](checkpoint/behavior.py)和[所有权报告](checkpoint/ownership_report.py)的[用法与数据](../improvements/standard-kvm/results/EVIDENCE.md#保存与交接) |
-| 定版对比 | `suite`、`report` | 同一片段关闭诊断抽样后，比较创建时间、内存和 I/O |
+在仓库根运行 [evaluation/run.sh](run.sh)。`evaluation/run.sh help` 列出参数，所有批次和文件路径使用绝对路径。
 
-例如，Django 只采样一次。整图回放使用 39 次工具调用和 7 次保存。分析交接只取两个保存点和两个后继，再核对写入的文件版本、DAX 来源和 RAM 正文。诊断片段与成本片段各有固定摘要。
+| 目的 | 子命令 | 说明 |
+| --- | --- | --- |
+| 核对输入、准备镜像 | `test`、`check`、`init`、`inputs`、`prepare`、`validate` | [五张冻结图](workloads/README.md#五张冻结图) · [构建与依赖](setup/README.md) · [安装与开关](../improvements/STATUS.md) |
+| 核对实验机 KVM 能力 | `kvm-probe stock` 或 `kvm-probe patched` | [空 VM 探测](setup/README.md#宿主-kvm-接口实验)，独立于回放 |
+| 采样、冻结或重放整张图 | `sample`、`freeze`、`replay` | [负载与采样](workloads/README.md) · [执行器](workloads/runner/README.md) |
+| 分析保存和后继恢复 | `diagnose`、`ownership`、`lifecycle`、`late` | [短片段与页探针](checkpoint/README.md) · [独立构建](setup/README.md) |
+| 测普通文件与 pmem | `file-build`、`file-io`、`file-pmem` | [合成输入、两路读者和独立计时](checkpoint/files/README.md) |
+| 比较同一片段的创建时间、内存和 I/O | `suite`、`report` | [定版后的成本对照](#定版后的成本对照) |
+| 用私有回执复算 | `behavior`、`ownership-report`、`edges-report` 等 | [保存与交接](../improvements/standard-kvm/results/EVIDENCE.md#保存与交接) · [文件生命周期和分叉共享](checkpoint/README.md#离线复算) |
 
 ## 日常只运行一次离线检查
 
@@ -46,9 +33,11 @@ evaluation/run.sh test
 | 采样、冻结、反馈、DAX 或 RAM 链核验 | [workloads/tests](workloads/tests/) |
 | 页归属、ZERO 与继承、冻结 I/O、统计配对 | [checkpoint/tests](checkpoint/tests/) |
 | 宿主缓存、资源释放、网络隔离、持久 shell | [AgentSandboxBench/tests](AgentSandboxBench/tests/) |
-| 复算上次交接的表格或重读数据 | [improvements/standard-kvm/tests](../improvements/standard-kvm/tests) |
+| 核对特定批次的表格和分母 | [标准 KVM](../improvements/standard-kvm/tests/) · [五图](../improvements/agent-rollout/tests/) |
 
 ## 在实验机准备独立批次
+
+以下短片段示例使用普通 `init` 的 C，需要定制宿主。复现五图时，上游 A 和标准 KVM 的 C 各用独立批次，后者显式传 `--standard-wake buffered --guest-expedited`。见[五图配置与回执](../improvements/agent-rollout/results/REPRODUCE.md)。
 
 使用[已验证构建](setup/README.md)和已锁定的本地 registry。下列命令共用一个 shell，批次参数用绝对路径。`init` 要求新目录。`prepare` 创建或核对本批镜像缓存，放在计时之外。已有冻结图回放不访问模型。若本机缺少输入，先看[输入准备](workloads/README.md)。
 
@@ -159,7 +148,6 @@ done
 ## 支持目录
 
 - [setup](setup/README.md) 管理实验构建和内核模块。[AgentSandboxBench](AgentSandboxBench/README.md) 提供 VM 服务及宿主测量。[页探针](checkpoint/probes/README.md) 随保存和恢复诊断维护。
-- [shale](shale/README.md) 是独立稀疏文件对照，按需运行。
 
 `optimization/` 只原址保留[长程实验计划](optimization/README.md)与[受保护的后续计划](optimization/opt19/NEXT_PLAN.md)。其中的命令与链接属于编写时的目录结构。[现行位置](../improvements/REFERENCES.md)单独维护。
 

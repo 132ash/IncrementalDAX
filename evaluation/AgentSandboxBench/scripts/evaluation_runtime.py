@@ -1,6 +1,6 @@
 """Owned AgentENV/IDAX service and CLI adapter for the common rollout engine."""
 import asyncio
-from contextlib import contextmanager,asynccontextmanager
+from contextlib import asynccontextmanager
 import contextvars
 import functools
 import json
@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import shlex
 import shutil
 import signal
 import socket
@@ -16,7 +15,6 @@ import stat
 import subprocess
 import tarfile
 import time
-import traceback
 import urllib.request
 import uuid
 
@@ -30,11 +28,10 @@ from evaluation.workloads.runner.vm import host_source, upstream_io
 from evaluation.workloads.runner.vm.flush_audit import audit as audit_flush, confirmed as confirmed_flush, observed as observed_flush
 from experiment_disk_guard import RESERVE_BYTES, writer_lock
 from host_sandbox_monitor import Binding, CgroupMonitor, UnixHTTP, identity
-from kernel_capabilities import load_kernel_profile,verify_kernel_artifact,verify_census_helper
-from monitor_profiles import MonitorPolicy, collect_audit
+from kernel_capabilities import load_kernel_profile,verify_kernel_artifact
 from prepared_image_cache import (cache_key, image_reference, seal_cache, validate_cache, validate_payload,
                                   install_cache, backing_residency, validate_installed)
-from zero_residency import audit_zero_residency, check_zero_residency, image_manifest
+from zero_residency import check_zero_residency, image_manifest
 
 
 def write_json(path,value):
@@ -93,14 +90,6 @@ async def owned_blocking(function,*args,**kwargs):
     except asyncio.CancelledError:
         await asyncio.shield(task)
         raise
-
-
-async def joined_gather(coroutines):
-    """Join all owned guest operations before propagating an individual error."""
-    results=await asyncio.gather(*coroutines,return_exceptions=True)
-    for result in results:
-        if isinstance(result,BaseException):raise result
-    return results
 
 
 async def within_disk_reserve(operation, paths, phase):
@@ -447,12 +436,11 @@ class CommandBackend(AgentEnvRuntime):
     def __init__(self,session,output):
         super().__init__(session)
         self.output=Path(output);self.counter=0
-        self.kernel_releases=set();self.capabilities=[];self.observations=[];self.ksm_states=[]
+        self.kernel_releases=set();self.capabilities=[];self.ksm_states=[]
         self.owned_devices=set();self.owned_diskseq={};self.max_live=0;self.vm_evidence=[]
         self.condition=asyncio.Condition();self.active_operations=0;self.observing=False
         self.operation_depth=contextvars.ContextVar('asb_operation_depth',default=0)
         self.host_monitor=None
-        self.pfn_pool=None;self.pfn_pool_prewarm_ns=0;self.monitor_profile='calibrated'
         from sandbox_runtime_monitor import RuntimeMonitor as GuestMonitor
         guest_output=self.output/'guest';guest_output.mkdir()
         def cli(label,*args,timeout=1800):
@@ -497,10 +485,6 @@ class CommandBackend(AgentEnvRuntime):
             await self.command('exec',sid,'--','mkdir','-p','/opt/asb-input','/probe/input','/probe/work')
             mark('mkdir')
             for upload in workload.get('uploads',[]):await self.command('upload',sid,upload['source'],upload['destination'])
-            census=self.session.target.get('guest_census_helper')
-            if census:
-                census=verify_census_helper(self.session.target,self.session.kernel)
-                await self.command('upload',sid,census,'/opt/asb-input/agent_cache.py')
             mark('uploads')
             if workload.get('files'):
                 directory=self.output/('inputs-'+sid);directory.mkdir()
@@ -551,7 +535,7 @@ print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().
             if self.shell:
                 await self.shell.start(self.command,sid,workload)
             mark('shell')
-            if not self.shell or self.monitor_profile not in ('off','light'):
+            if not self.shell:
                 await owned_blocking(self.guest_monitor.start,sid,sid,'ready')
             mark('guest_monitor')
             if self.shell:
@@ -613,7 +597,7 @@ print(json.dumps(r))
         sid=await super().fork(snapshot)
         try:
             if self.shell:await owned_blocking(offline,self.session,sid)
-            if not self.shell or self.monitor_profile not in ('off','light'):
+            if not self.shell:
                 await owned_blocking(self.guest_monitor.start,sid,sid,'fork_ready')
             self.remember_devices(sid)
         except BaseException:
@@ -691,117 +675,6 @@ print(json.dumps(r))
         # AgentENV exposes snapshot repository deletion through its template API.
         await self.release(snapshot)
 
-    async def prepare_pfn_pool(self):
-        if self.pfn_pool is not None:
-            self.pfn_pool.wait_ready();return
-        from host_backing_pfn_batch import PfnProbePool
-        started=time.monotonic_ns()
-        self.pfn_pool=PfnProbePool(self.output/'pfn-probes')
-        await owned_blocking(self.pfn_pool.wait_ready)
-        self.pfn_pool_prewarm_ns=time.monotonic_ns()-started
-
-    async def close(self):
-        if self.pfn_pool is not None:
-            await owned_blocking(self.pfn_pool.close)
-
-    async def calibrate(self,label):
-        active=[sid for sid in self.live if sid in self.guest_monitor.active]
-        try:
-            await joined_gather(owned_blocking(self.guest_monitor.stop,sid,'calibration') for sid in active)
-            return await self._calibrate(label)
-        except BaseException:
-            (self.output/('calibration-'+label+'-failure.txt')).write_text(traceback.format_exc())
-            raise
-        finally:
-            await joined_gather(owned_blocking(self.guest_monitor.start,sid,sid,'after_calibration')
-                                for sid in active if sid in self.live and sid not in self.guest_monitor.active)
-
-    async def _calibrate(self,label):
-        from host_backing_pfn_batch import parallel_calibration
-        if self.live:await self.prepare_pfn_pool()
-        vms={sid:self.session.binding.resolve(sid) for sid in self.live}
-        paused=[];censuses={};mappings={}
-        def vm_api(vm,method,path,body=None):
-            connection=UnixHTTP(vm['api_socket'])
-            try:
-                connection.request(method,path,None if body is None else json.dumps(body),headers={'Content-Type':'application/json'})
-                response=connection.getresponse();data=response.read()
-                if response.status not in (200,204):raise RuntimeError('Firecracker calibration API failed')
-                return json.loads(data) if data else None
-            finally:connection.close()
-        root=Path(self.session.config['home_path']);configs=[]
-        for name in ('image.json','mem_image.json'):
-            for path in root.rglob(name):
-                value=json.loads(path.read_text())
-                if isinstance(value,dict) and ('nativeIndex' in value or isinstance(value.get('lowers'),list)):configs.append(path)
-        # Committed snapshots need not have a materialized mem_image.json until
-        # their first restore. Their catalog still names every retained RAM layer.
-        configs.extend(p for p in root.glob('**/catalog/records/*.json') if json.loads(p.read_text()).get('committed') is not None)
-        configs=sorted(set(configs))
-        def pause():
-            for vm in vms.values():
-                vm_api(vm,'PATCH','/vm',dict(state='Paused'));paused.append(vm)
-        def resume():
-            failures=[]
-            for vm in reversed(paused):
-                try:vm_api(vm,'PATCH','/vm',dict(state='Resumed'))
-                except Exception as exc:failures.append(repr(exc))
-            if failures:raise RuntimeError('VM resume failed: '+str(failures))
-        def guest_pages():
-            if not self.session.target.get('guest_census_helper'):return None
-            from vmm_page_evidence import guest_file_pfn_set
-            pages=set()
-            for sid,vm in vms.items():
-                pages.update(guest_file_pfn_set(vm['pid'],censuses[sid]['regular_file_ranges'],mappings[sid],self.live[sid]['spec']['memory_mib']))
-            return pages
-        # All probes, inventories and memory mappings are ready before census.
-        if self.session.target.get('guest_census_helper'):
-            for sid,vm in vms.items():mappings[sid]=vm_api(vm,'GET','/vm/guest-memory-regions')
-            async def census(sid):
-                result=await self.command('exec',sid,'--','python3','-c','import sys,json;sys.path.insert(0,"/opt/asb-input");from agent_cache import census;print(json.dumps(census()))')
-                censuses[sid]=json.loads(result['stdout'])
-            await joined_gather(census(sid) for sid in vms)
-        census_done_ns=time.monotonic_ns()
-        result=await owned_blocking(parallel_calibration,self.session.binding,configs,
-            self.output/('pfn-'+label),guest_file_pfns=guest_pages,pause=pause,resume=resume,
-            vmm_pids=[vm['pid'] for vm in vms.values()],
-            probe_pool=self.pfn_pool,audit=self.monitor_profile=='audit',census_done_ns=census_done_ns)
-        # Large raw guest ranges stay in the ignored per-observation artifact.
-        write_json(self.output/('pfn-'+label)/'guest-census.json',censuses)
-        result['guest_census_file']='pfn-'+label+'/guest-census.json'
-        result['live_vm_count']=len(vms)
-        write_json(self.output/('pfn-'+label)/'calibration.json',result)
-        self.observations.append(dict(label=label,**result));return result
-
-
-class RuntimeMonitor(MonitorPolicy):
-    def __init__(self,profile,backend):
-        super().__init__(profile);self.backend=backend
-
-    async def milestone(self,label,*,group_id=None,branch_id=None,generation=None):
-        from monitor_profiles import is_milestone
-        if self.profile in ('off','light') or not is_milestone(label):return None
-        if group_id is not None and branch_id is not None and generation is not None:
-            key=(label,group_id,branch_id,generation)
-            if key in self.seen:return None
-            self.seen.add(key)
-            label=f'{label}-{len(self.seen):06d}'
-        if label in self.seen:return None
-        self.seen.add(label);start=time.monotonic_ns()
-        async with self.backend.observation_window():
-            collection_started=time.monotonic_ns()
-            value=await self.backend.calibrate(label)
-            receipt=dict(label=label,group_id=group_id,branch_id=branch_id,generation=generation,calibration=value,monitor_pause_ns=value['monitor_pause_ns'])
-            if self.profile=='audit':
-                from page_chain_audit import collect
-                evidence=await collect(self.backend,self.backend.output/('audit-'+label)/'pages')
-                receipt['audit']=collect_audit(self.backend.session.config['home_path'],self.backend.output/('audit-'+label),page_evidence=evidence)
-                receipt['monitor_pause_ns']+=evidence['monitor_pause_ns']
-            receipt['observer_ns']=time.monotonic_ns()-collection_started
-        receipt['observation_blocked_ns']=time.monotonic_ns()-start
-        self.records.append(receipt);return receipt
-
-
 def prefault_readback(path,budget):
     rows=[json.loads(line) for line in Path(path).read_text().splitlines()]
     rows=[row for row in rows if row.get('event')=='child_restore_windows']
@@ -821,6 +694,8 @@ def merge_monitor(result, measurements):
 
 async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engine_factory=None,
                    sampling_lock_fd=None):
+    if case.get('monitor_profile', 'light') not in ('off', 'light'):
+        raise ValueError('unsupported monitor profile, use light or off')
     strict='host_cache_policy' in case
     if sampling_lock_fd is not None and (strict or 'events_sha256' in case or
                                          case['backend'] != 'agentenv-upstream' or engine_factory is None):
@@ -847,11 +722,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
     case=dict(case,monitor_profile=case.get('monitor_profile','light'), **options)
     kernel=load_kernel_profile(target['kernel_profile']);output=Path(output);output.mkdir(parents=True,exist_ok=True)
     trace_fork = case.get('trace_fork') is True and 'host_source' in target
-    if (trace_fork or (case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax')
-            or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']):
+    if trace_fork or 'IDAX_RESTORE_PREFAULT_BYTES' in profile['env']:
         profile['env']['IDAX_FORK_TIMELINE']=str(output.resolve()/'fork-timeline.jsonl')
-    if case.get('monitor_profile')=='audit' and profile['storage_mode']=='idax':
-        profile['env']['IDAX_NATIVE_GC_TRACE']=str(output.resolve()/'native-runtime-gc.jsonl')
     write_json(output/'request.json',dict(case=case,workload=workload,plan=plan))
     members=[g['workload'] for g in plan['groups']] if plan['mode']=='cluster-mix' else [workload]
     identities=[dict(w['spec'],input_digest=w.get('input_digest'),trace_normalization=w.get('trace_normalization')) for w in members]
@@ -903,14 +775,13 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     preparation['pre_run_backing_resident_bytes']=cold['resident_bytes']
                     preparation['pre_run_backing_by_kind']=cold.get('by_kind')
                     write_json(output/'pre-run-backing-residency.json',cold)
-                backend.monitor_profile=case.get('monitor_profile','calibrated')
-                if backend.monitor_profile not in ('off','light'):await backend.prepare_pfn_pool()
-                preparation['pfn_pool_prewarm_ns']=backend.pfn_pool_prewarm_ns
-                if backend.monitor_profile!='off' and not strict:
+                # Keep the receipt schema for the light runs. No calibration workers run.
+                preparation['pfn_pool_prewarm_ns']=0
+                if case['monitor_profile']!='off' and not strict:
                     monitor=CgroupMonitor(session.binding,output/'monitor',include_ksmd=profile['ksm'])
                 backend.host_monitor=monitor
-                policy=RuntimeMonitor(case.get('monitor_profile','calibrated'),backend)
-                engine=engine_factory(backend,policy)
+                # The frozen file workload and application factories take a reserved observer slot.
+                engine=engine_factory(backend, None)
                 if strict:
                     # All service setup and image-reading checks must precede
                     # this gate. Start the sampler only after eviction, so the
@@ -934,8 +805,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     image=workload['spec']['image'] if len(identities)==1 else {},input_digest=workload.get('input_digest') if len(identities)==1 else None,
                     guest_kernel_release=next(iter(backend.kernel_releases)) if len(backend.kernel_releases)==1 else None,
                     guest_kernel_sha256=kernel['sha256'],
-                    body_direct_io='unknown',durable_flush='unknown',monitor_profile=case.get('monitor_profile','calibrated'),
-                    observations=backend.observations,guest_capabilities=backend.capabilities)
+                    body_direct_io='unknown',durable_flush='unknown',monitor_profile=case['monitor_profile'],
+                    observations=[],guest_capabilities=backend.capabilities)
                 if strict:
                     result['rollout_start_monotonic_ns']=engine.origin
                     if engine.run_id!=result['run_id'] or engine.origin<cold['checked_ns']:
@@ -972,9 +843,8 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
                     result['evidence'].update(pool=session.config['pool'],
                                               boot_args=session.config['firecracker']['boot_args'])
                 result['vmm_ksm_states']=backend.ksm_states
-                result['monitor_records']=policy.records
-                result['observer_elapsed_ns']=sum(r['observer_ns'] for r in policy.records)
-                result['elapsed_excluding_observer_ns']=max(0,result['elapsed_ns']-result['observer_elapsed_ns'])
+                result.update(monitor_records=[], observer_elapsed_ns=0,
+                              elapsed_excluding_observer_ns=result['elapsed_ns'])
                 result['ksm_policy']=profile['ksm_policy'];result['backend_profile']=profile
                 result['peak_live']=backend.max_live
                 result['convergence']=getattr(backend,'convergence',[])
@@ -1000,9 +870,6 @@ async def run_case(case,workload,plan,target,output, *, memory_cap_gib=None,engi
             finally:
                 try:cap.__exit__(None,None,None)
                 except Exception as exc:result.update(status='FAIL',memory_restore_error=repr(exc))
-        if backend:
-            try:await backend.close()
-            except Exception as exc:result.update(status='FAIL',probe_cleanup_error=repr(exc))
         result.update(preparation)
         if strict:
             if target.get('fair'):

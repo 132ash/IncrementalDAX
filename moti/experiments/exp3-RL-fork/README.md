@@ -2,7 +2,7 @@
 
 本实验使用 Prettier #6604，以及本地任务元数据标记难度为 `>4 hours` 的 SWE-bench Verified 任务 Xarray #6992、Sphinx #7590。DeepSeek 在固定镜像的隔离副本中根据工具输出选择命令，先采样一条主干，再从两个保存状态各采样三条延续分支。命令、输出、退出码与模型消息冻结在各 workload 的 `agent-sampling.json` 中，API key 不写入轨迹。
 
-这是**模型采样的代码修复轨迹**，不是训练后的 RL policy。实验者指定 checkpoint 阶段和分支目标，模型决定具体工具动作；测量阶段不调用 API、不安装依赖、不运行完整测试套件。失败探索保留。任务详情见 [workload 索引](../../../docs/evaluation/workloads.md)。
+这是**模型采样的代码修复轨迹**，不是训练后的 RL policy。实验者指定 checkpoint 阶段和分支目标，模型决定具体工具动作；测量阶段不调用 API、不安装依赖、不运行完整测试套件。失败探索保留。任务详情见 [历史回归输入](../../../docs/evaluation/README.md#历史回归输入)。
 
 ## 三种调度
 

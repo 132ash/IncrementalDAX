@@ -9,7 +9,8 @@ from evaluation.checkpoint.probes.records import archive
 from evaluation.checkpoint.probes.stream import PAGE
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import dump
-from . import branches, observations as obs
+from evaluation.checkpoint import branch_report as branches
+from . import observations as obs
 
 LABEL = "django-patr"
 

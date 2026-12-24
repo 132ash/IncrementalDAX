@@ -1,6 +1,6 @@
-# 第 3 章：主要技术点与具体设计（Core Mechanisms & Optimizations）
+# 早期原型的映射、写隔离与检查点实现
 
-> **一句话理解本章**：本章深入拆解支撑 IncrementalDAX 的四大核心机制——① 按需 4 KiB Radix 共享块索引、② 混合页缓存与“短期 read + 紧凑 mmap”双窗口、③ 页级写时私有化与持久化屏障、④ 原生 Checkpoint 封层/交接/恢复闭环——并详细说明 Round 1–3 与 M1.5 中基于根因剖面的迭代优化（含被否决的候选方案）。
+> 这里记录独立文件系统和早期移植版的实现。双窗口、旧 KVM 扩展和早期实验数据各有对应构建。标准 KVM 五图实际选项见[开关清单](../../improvements/STATUS.md)。
 
 ---
 
@@ -232,4 +232,4 @@ sequenceDiagram
 
 ---
 
-> **上一篇**：[第 2 章：核心挑战与系统整体架构](02-challenges-and-architecture.md) · **下一篇**：[第 4 章：设计取舍、系统局限与演进方向](04-tradeoffs-and-limitations.md)
+[系统设计](README.md) · [当前实现](../implementation/01-codebase-guide.md) · [历史实验方法](06-evaluation-methodology.md)

@@ -1,12 +1,22 @@
 """Read-only bitmap, event ring and host observation checks."""
 import io
+import os
 import struct
 from types import SimpleNamespace
 
 import pytest
 
-from evaluation.checkpoint.lifecycle import allocation, changed_inodes, shared_observation
+from evaluation.checkpoint.lifecycle import allocation, changed_inodes, mapping_line, shared_observation
 from evaluation.checkpoint.probes import stream
+
+
+def test_mapping_preserves_device_offset_and_deleted_filename():
+    line = "1000-3000 r--p 0000c000 fd:0a 42 /tmp/test layer (deleted)"
+    assert mapping_line(line) == dict(start=4096, end=12288, permissions="r--p", offset=49152,
+                                      device=os.makedev(253, 10), inode=42,
+                                      mapping_path="/tmp/test layer (deleted)")
+    assert mapping_line("1000-3000 rw-p 00000000 00:00 0")["mapping_path"] == ""
+    assert mapping_line("Size: 8 kB") is None
 
 
 def test_bitmap_skips_uninitialized_groups_and_checks_free_counts():

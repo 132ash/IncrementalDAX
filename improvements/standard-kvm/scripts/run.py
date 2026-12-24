@@ -11,7 +11,7 @@ from evaluation.workloads.runner.events import canonical, check
 from .verify import ORDERS, PREFIX, desc, diag, load, paired, qualify, schedule, sha
 
 PIN = ["numactl", "--physcpubind=" + ",".join(map(str, paired.CPUS)), "--membind=0"]
-TRACE = Path(paired.__file__).with_name("trace.py")
+TRACE = paired.REPO / "evaluation/checkpoint/probes/kvm_trace.py"
 
 
 def config(root):
@@ -25,9 +25,8 @@ def config(root):
           "host or build drift")
     lock.update(schedule=list(schedule()), parent=parent["build_id"], fixture=sha(root / "lock/fixture"),
                 wait="zero")
-    files = list((paired.REPO / "evaluation/file_io").glob("*.py"))
-    files.extend([paired.REPO / "evaluation/file_io/fixture.c", TRACE, Path(__file__),
-                  Path(__file__).with_name("verify.py")])
+    files = [paired.REPO / "evaluation/checkpoint/files/fixture.c", TRACE, Path(__file__),
+             Path(__file__).with_name("verify.py")]
     files.extend(Path(__file__).resolve().parents[1].glob("*.md"))
     from evaluation.workloads.xarray import SOURCE
     files.extend([SOURCE / "task.json", SOURCE / "rollouts.json", SOURCE / "guest-runner.sh"])

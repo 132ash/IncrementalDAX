@@ -1,6 +1,6 @@
 # Sphinx #7590：七条冻结修复轨迹
 
-任务、固定 commit/镜像、分支目标和验证方式见[workload 说明](../../../../../docs/evaluation/workloads.md)。
+任务版本和镜像见[任务清单](task.json)，分支目标和验证方式见[Sphinx 的七条轨迹](../../../../../idaxfs/performance/WORKLOADS.md#sphinx-的七条轨迹)。
 
 - `task.json`：任务元数据与镜像来源。
 - `agent-sampling.json`：DeepSeek 采样消息、命令、退出码和输出。

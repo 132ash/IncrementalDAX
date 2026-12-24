@@ -7,8 +7,7 @@ from pathlib import Path
 import time
 
 from evaluation.workloads.runner.backends import ZERO_POLICY
-from host_file_monitor import mincore_permission
-from host_file_pfn_query import PAGE, resident_vector
+from host_file_monitor import PAGE, mincore_permission, resident_vector
 from prepared_image_cache import IDENTITY, cache_files, identity, validate_installed
 
 
