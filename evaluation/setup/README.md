@@ -246,6 +246,18 @@ source IDAX_sandbox/scripts/env.sh
 
 按需预读可能增加读取字节和驻留量。比较时同时报告读请求数、读取量、峰值、I/O 等待和端到端时间。见[冷启动与工具长尾](../../improvements/tail/results/ACCEPTANCE.md)。[EPCC 八任务](../docs/agent.md#性能回放)与[受控六任务](../docs/replay.md)的两轮对照均显式选用该构建。前者另用 A 的 2 vCPU、8 GiB 安装采样，模型请求由宿主发出。沿用同一后端的制备文件，用新批次回放，要求每次开始时后备文件驻留为零。
 
+### 交接页重读与大读预填
+
+[stream](stream_build.py) 在已验证的 readahead 安装上更换 guest，减少命中已安装交接页时的重复解析和预测。[demand](demand_build.py) 在 stream 上扩大普通大读的同步预填，DistilBERT 两臂均有额外成本，仅用于复现对照。已有安装时跳过相应构建。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EB -m evaluation.setup.stream_build
+/usr/bin/python3 -EB -m evaluation.setup.demand_build
+~~~
+
+两者使用独立安装和同一个可重建的对象目录，串行构建。新批次使用 `--guest 1x4096 --standard-stream buffered --guest-expedited`，或将 `--standard-stream` 换为 `--standard-demand`。保留基础镜像按需预读，S 不开启交接，C 显式加 `--handoff indexed`。回退时新建 readahead 批次。两臂各自核验 FLUSH，共用只读后备文件的操作见[四图复核](../../improvements/stream/results/ACCEPTANCE.md#复现)。
+
 ### 仅保留批读优化的 guest
 
 [bulk 构建器](bulk_build.py)要求上面的 firstread 已安装。它叠加[回退补丁](../../idaxfs/linux/idax/standard-kvm/bulk.patch)，恢复 indexed 对 `mmap` 故障的原始窗口，保留大块 `read()` 批量准备、去重及流状态切换。构建器在 firstread 的可再生对象目录工作，两种构建须串行编译。缺少对象时会重建，已安装的 firstread 内核保持不变。

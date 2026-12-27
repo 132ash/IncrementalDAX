@@ -1,0 +1,66 @@
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -1194,7 +1194,10 @@
+     }
+     /* Hot and cold copies converge here. Advance only on real consumption. */
+     if (track) {
+-        if (copied == PAGE_SIZE)
++        /* Adjacent revisits during an indexed lookup do not establish a
++         * new cold stream. Like bulk reads, only predict from newly read
++         * handoff pages. This bit is never evidence of host residency. */
++        if (copied == PAGE_SIZE && (!e->source->hot || record_read))
+             standard_advance(mapping, e, word, old, index, NULL);
+         else
+             WRITE_ONCE(*word, 0);
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -2,7 +2,8 @@
+ /* An installed native entry owns its binding. Check it under i_pages,
+  * carrying no coordinates or references into filemap_read. The ordinary
+  * copy path acquires its own reference and checks the slot again. */
+-static bool standard_installed(struct address_space *mapping, pgoff_t index)
++static bool standard_installed(struct address_space *mapping, pgoff_t index,
++                                bool handoff_only)
+ {
+     void *value;
+     bool ok = false;
+@@ -19,7 +20,8 @@
+         struct native_source *s = e->source;
+         struct native_binding *b = s->binding;
+ 
+-        ok = b && !s->window_token && b->extent.binding == s->extent.binding &&
++        ok = b && (!handoff_only || s->hot) && !s->window_token &&
++             b->extent.binding == s->extent.binding &&
+              b->extent.generation == s->extent.generation &&
+              index >= e->index && index - e->index < (1UL << e->order) &&
+              index < (i_size_read(mapping->host) >> PAGE_SHIFT);
+@@ -36,7 +38,7 @@
+     struct standard_scratch scratch;
+     int ret;
+ 
+-    if (standard_installed(mapping, index)) {
++    if (standard_installed(mapping, index, false)) {
+         if (READ_ONCE(count_writes))
+             atomic64_inc(&standard_installed_hits);
+         return -ENODATA;
+@@ -58,6 +60,20 @@
+     struct address_space *mapping = iocb->ki_filp->f_mapping;
+     pgoff_t index = iocb->ki_pos >> PAGE_SHIFT;
+     u64 state = READ_ONCE(iocb->ki_filp->f_ra.idax_stream);
++
++    /* A jump to an already installed full handoff page needs neither a
++     * new block extent nor activation. Use the existing filemap sentinel
++     * even without a sequential stream. This decision cannot supply data:
++     * idax_cache_read must still pin and revalidate the current entry.
++     * A missing, private, partial or unbound page takes the normal path. */
++    if ((standard_read_opt & 1) && !short_read && standard_enabled(STANDARD_READ) &&
++        PAGE_ALIGNED(iocb->ki_pos) && iov_iter_count(to) == PAGE_SIZE &&
++        index < ((u64)size >> PAGE_SHIFT) && end == index + 1 &&
++        standard_installed(mapping, index, true)) {
++        if (READ_ONCE(count_writes))
++            atomic64_inc(&standard_installed_hits);
++        return -ENODATA;
++    }
+ 
+     if (state && (state & 1023) != STANDARD_BULK && standard_enabled(STANDARD_READ)) {
+         u64 epoch = READ_ONCE(c->epoch);

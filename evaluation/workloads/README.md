@@ -4,6 +4,8 @@
 
 ## EPCC 八任务运行图
 
+SQLite PATR 与 DistilBERT 三图另有[时延复核](../../improvements/stream/results/ACCEPTANCE.md)。使用同一套已采样参数与评分，按[构建说明](../setup/README.md#交接页重读与大读预填)显式切换 guest。比较时两臂均须使用同一构建，单列结果。
+
 每个链接对应一张在上游 AgentENV 的真实 VM 中独立采样的冻结图。本批通过 EPCC 调用 `gpt-6.1-sol`，共 [288 次工具决策](../../improvements/llm/results/decisions.csv)。模型根据祖先的参数、工具输出和已有得分选择当前动作的参数。工具实现、分叉点、分支数和评分规则由实验指定。这组图可衡量固定策略下的工具执行成本，无法反映模型自主规划分叉或自由编写补丁的能力。
 
 | 任务 | 每个切点前的模型选择 | 后继选择与目标 | BPO | TVCache | PATR |

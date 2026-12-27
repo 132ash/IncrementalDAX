@@ -37,15 +37,15 @@ def schedule(round_name):
     return order if round_name == "r1" else order[::-1]
 
 
-def seed_info(base, caps=EXPLORE_CAPS):
+def seed_info(base, caps=EXPLORE_CAPS, *, expected_build=READAHEAD_BUILD):
     manifest = json.loads((base / "manifest.json").read_bytes())
     flags = manifest["standard_kvm"]
-    if (flags["build"] != READAHEAD_BUILD or not flags["base"] or not flags["firstread"]
+    if (flags["build"] != expected_build or not flags["base"] or not flags["firstread"]
             or build_identity(manifest) != manifest["build_id"]):
-        raise ValueError("expected a verified readahead build")
+        raise ValueError(f"expected verified build {expected_build}")
     seed = base / "seed"
     target = json.loads((seed / "target.json").read_bytes())
-    expected = dict(replay_guest_mib=4096, replay_vcpus=1, optimization_build=READAHEAD_BUILD,
+    expected = dict(replay_guest_mib=4096, replay_vcpus=1, optimization_build=expected_build,
                     ram_lower="buffered", guest_expedited=True, host_source="off", fair=True,
                     standard_prefault="ahead", drop_host_caches=False, require_prepared=True)
     if not expected.items() <= target.items():
@@ -112,10 +112,11 @@ def settle(base, required):
     return samples
 
 
-def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None):
+def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None,
+            expected_build=READAHEAD_BUILD):
     if not base.is_absolute() or base.is_relative_to(RUN.parents[1]):
         raise ValueError("use a private absolute directory outside the repository")
-    build, images = seed_info(base, caps)
+    build, images = seed_info(base, caps, expected_build=expected_build)
     batch = base / name
     subprocess.run([RUN, "repeat", base / "seed", batch], check=True)
     ready = dict(build=build, prepared=images, order=order, cpus=CPUS, node=0,

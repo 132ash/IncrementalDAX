@@ -105,11 +105,11 @@ def validate_ready(batch, manifest, order, quiet_intervals=None):
 
 def tables(base, recheck=False, cross=False, *, caps=EXPLORE_CAPS, tasks=EXPLORE_TASKS,
            strategies=EXPLORE_STRATEGIES, order_for=schedule, quiet_intervals=None,
-           phase_rows=phases):
+           phase_rows=phases, expected_build=READAHEAD_BUILD):
     from .measure import audit_run
     manifest = read(base / "manifest.json")
     flags = manifest["standard_kvm"]
-    check(manifest["build_id"] == build_identity(manifest) and flags["build"] == READAHEAD_BUILD
+    check(manifest["build_id"] == build_identity(manifest) and flags["build"] == expected_build
           and flags["firstread"] and flags["base"], "wrong installation")
     seed = read(base / "seed/target.json")
     runs, confirmations, host, stages = [], [], [], []
@@ -140,7 +140,7 @@ def tables(base, recheck=False, cross=False, *, caps=EXPLORE_CAPS, tasks=EXPLORE
             start = result["rollout_start_monotonic_ns"]
             check(start > previous, "out-of-order or overlapping executions")
             previous = start + result["elapsed_ns"]
-            row = audit_run(folder, manifest, caps)
+            row = audit_run(folder, manifest, caps, expected_build=expected_build)
             key = graph.split("-", 1)[0], arm
             original = backing(folder)
             check(original == payloads.setdefault(key, original), "different prepared files")

@@ -12,7 +12,9 @@ from uuid import uuid4
 
 from evaluation.AgentSandboxBench.scripts.host_sandbox_monitor import _pressure_us, identity
 from evaluation.workloads.runner.backends import BRANCH_VARIANTS
-from evaluation.workloads.runner.policy import EXPLORE_CAPS
+from evaluation.workloads.runner.policy import AGENT_CAPS, EXPLORE_CAPS
+
+CAPS = EXPLORE_CAPS | AGENT_CAPS
 
 cold_disk = import_module("improvements.standard-kvm.tests.cold_disk")
 RUN = Path(__file__).resolve().parents[3] / "evaluation/run.sh"
@@ -28,8 +30,16 @@ def check_batch(batch, graph, arm):
     if output.exists() or output.resolve() != output:
         raise ValueError("diagnosis requires a fresh replay directory")
     device = batch.stat().st_dev
-    for key, name in (("runtime_root", "runtime"), ("image_cache_root", "prepared-caches")):
-        root = batch / name
+    seed = batch
+    if "repeat_of" in target:
+        seed = Path(target["repeat_of"])
+        if seed != seed.resolve(strict=True) or seed.is_relative_to(RUN.parents[1]):
+            raise ValueError("expected private preparation batch")
+        original = json.loads((seed / "target.json").read_bytes())
+        if "repeat_of" in original or target != dict(original, repeat_of=str(seed),
+                                                   runtime_root=str(batch / "runtime")):
+            raise ValueError("changed repeat policy")
+    for key, root in (("runtime_root", batch / "runtime"), ("image_cache_root", seed / "prepared-caches")):
         folder = root / BRANCH_VARIANTS[arm]
         if Path(target[key]) != root or folder.resolve() != folder:
             raise ValueError("storage must belong to this batch")
@@ -83,7 +93,7 @@ def sample(runtime, service):
 def replay(batch, graph, arm, samples):
     root = batch / "runtime" / BRANCH_VARIANTS[arm]
     previous = set(root.glob("*/service-identity.json"))
-    command = [RUN, "replay", batch, graph, arm, "--wait", "zero", "--cap", str(EXPLORE_CAPS[graph])]
+    command = [RUN, "replay", batch, graph, arm, "--wait", "zero", "--cap", str(CAPS[graph])]
     if arm == "C":
         command += ["--handoff", "indexed"]
     runtime = None
@@ -158,7 +168,7 @@ def diagnose(batch, graph, arm):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path)
-    parser.add_argument("graph", choices=EXPLORE_CAPS)
+    parser.add_argument("graph", choices=CAPS)
     parser.add_argument("arm", choices=("S", "C"))
     args = parser.parse_args()
     # Let the replay driver finish its own cleanup before removing the trace.

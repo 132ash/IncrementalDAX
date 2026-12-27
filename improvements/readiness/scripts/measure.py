@@ -127,11 +127,11 @@ def check_handoff(row, enabled, *, allow_empty=False):
           and 0 <= row["discard_acked"] <= row["installed"], "inconsistent handoff counters")
 
 
-def audit_run(folder, manifest, caps=EXPLORE_CAPS):
+def audit_run(folder, manifest, caps=EXPLORE_CAPS, *, expected_build=READAHEAD_BUILD):
     name = folder.parent.name
     flags = manifest["standard_kvm"]
     check(name in caps and folder.name in ("S", "C")
-          and manifest["build_id"] == build_identity(manifest) and flags["build"] == READAHEAD_BUILD
+          and manifest["build_id"] == build_identity(manifest) and flags["build"] == expected_build
           and all(flags[k] is True for k in ("base", "firstread", "indexed")), "wrong graph, arm or build")
     r = read(folder / "result.json")
     # Includes cold residency, readbacks, raw feedback, ancestry, VM exits and cleanup.

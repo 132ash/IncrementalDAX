@@ -13,6 +13,7 @@
 | [冷启动与工具长尾](tail/results/ACCEPTANCE.md) | 在同一 firstread 内核上分别验证基础镜像按需预读和复用制备镜像 | [冷启动复测](../evaluation/workloads/README.md#重复冷启动) · [分段复算](tail/scripts/audit.py) |
 | [六任务端到端复测](readiness/results/ACCEPTANCE.md) | 同构建、同预读、同冷态，比较仅共享基础镜像和完整 IDAX。核对顺序效应和整图积分 | [命令与计量](../evaluation/docs/replay.md) · [逐图结果](readiness/results/summary.csv) · [复算](readiness/scripts/audit.py) |
 | [EPCC 八任务实验](llm/results/ACCEPTANCE.md) | 六个数据任务和两个代码对照，24 张在线采样图，离线配对比较 S 与 IDAX | [采样与回放](../evaluation/docs/agent.md) · [决策核账](llm/scripts/provenance.py) · [逐图结果](llm/results/summary.csv) |
+| [SQLite 与 DistilBERT 时延复核](stream/results/ACCEPTANCE.md) | 四张 EPCC 图共用封存后备，比较三个内核，分解发布与候选耗时 | [对照](stream/results/comparison.csv) · [设备诊断](stream/results/diagnostic.csv) · [BPO 换序复核](stream/results/recheck.csv) |
 | [HPDC ’27 论文](hpdc27/results/ACCEPTANCE.md) | 核心洞见、三个机制、适用范围和评测设计 | [论文主线](../docs/design/08-paper-narrative.md) · [评测指导](../evaluation/docs/README.md) · [缓存热度与跨代共享](../evaluation/docs/cache-reuse.md) · [评测与扩展性](../docs/evaluation/README.md#并行扩展性) |
 | [目录整理](repository-cleanup/results/ACCEPTANCE.md) | 合并通用复算工具、回归与设计文档，移除退役路径 | [当前命令](../evaluation/checkpoint/README.md#离线复算) · [旧路径和原文](REFERENCES.md) |
 

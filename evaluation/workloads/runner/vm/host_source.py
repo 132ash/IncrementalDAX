@@ -25,7 +25,7 @@ def _buffered_wake(target):
 def check_handoff(target, flags):
     """Only the indexed guest supports modes 3 and disposal with the resident scan."""
     if target.get("backend") != IDAX or not _buffered_wake(target):
-        raise ValueError("handoff experiments require C on buffered expedited wake, indexed, firstread, bulk or readahead")
+        raise ValueError("handoff experiments require C on buffered expedited wake, indexed, firstread, bulk, readahead, stream or demand")
     if (set(flags) != {"handoff_mode", "discard_handoff"}
             or (flags["handoff_mode"], flags["discard_handoff"]) not in HANDOFF_MODES.values()):
         raise ValueError("unknown handoff experiment")
@@ -57,7 +57,7 @@ def policy(target, backend):
     if "guest_expedited" in target and (
             target["guest_expedited"] is not True or ram != "buffered"
             or build not in EXPEDITED_BUILDS or "handoff" not in DERIVATIVES.get(build, ())):
-        raise ValueError("guest expedited RCU requires buffered handoff, wake, indexed, firstread, bulk or readahead")
+        raise ValueError("guest expedited RCU requires buffered handoff, wake, indexed, firstread, bulk, readahead, stream or demand")
     if build in (RESTORE_BUILD, COLD_BUILD, FAST_BUILD, SEQUENTIAL_BUILD, *RAM_BUILDS):
         if target.get("restore_order") != "longest":
             raise ValueError("restore experiment requires longest-first ordering")

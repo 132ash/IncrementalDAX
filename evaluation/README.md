@@ -2,6 +2,8 @@
 
 **[EPCC 采样与配对回放](docs/agent.md)** 使用[八个任务的 24 张图](workloads/README.md#epcc-八任务运行图)。真实模型根据 VM 反馈选择受限工具的参数。拓扑由三种搜索策略指定。用 `view 输出路径 --agent` 浏览冻结图，离线回放使用 `--wait zero`。见[逐次决策](../improvements/llm/results/decisions.csv)、[性能与验收](../improvements/llm/results/ACCEPTANCE.md)。
 
+[SQLite PATR 与 DistilBERT 时延复核](../improvements/stream/results/ACCEPTANCE.md)复用上述四张冻结图，分别报告同一份后备文件上的内核对照、换序复核与独立设备诊断。原 24 张图的性能表保留原构建和原始测量。
+
 **[受控端到端回放](docs/replay.md)** 使用[六个任务的十八张图](workloads/README.md#运行图)，在同一[按需预读构建](setup/README.md#基础镜像按需预读)上比较仅共享基础镜像的 S 和完整 IDAX。一次制备两臂全部镜像，分两轮反序复用，逐次核验初始驻留和回放结果。见[验收](../improvements/readiness/results/ACCEPTANCE.md)和[逐图对照](../improvements/readiness/results/summary.csv)。
 
 [HPDC ’27 评测指导](docs/README.md)保留端到端、饱和部署、敏感性、消融和长程实验的原设计。[负载筛选](docs/workloads.md)和[选型验收](../improvements/workload-matrix/results/ACCEPTANCE.md)记录历史图集。[首读实验](../improvements/firstread/results/ACCEPTANCE.md)与[仅保留批读优化的内核](setup/README.md#仅保留批读优化的-guest)用于机制复测。

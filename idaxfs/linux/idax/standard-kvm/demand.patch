@@ -1,0 +1,20 @@
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -793,8 +793,15 @@
+             else if (chosen < 64) predicted = min(predicted, pages);
+             if (standard_prefault)
+                 predicted = standard_legacy_pages(mapping, e, index, predicted, pages);
+-            entry_predict(s, offset, predicted,
+-                exec_bounded_hints && !reading && executable && chosen < 64);
++            /* Legacy hints stop at 16 pages. For a known large buffered
++             * read, use the verified prefix of this entry for file advice
++             * and KVM prefault, as for handed-off data. Never grow the read
++             * or issue this hint for mmap, a tail or a sequential guess. */
++            if (reading && standard_enabled(STANDARD_READ) && predicted > 16)
++                entry_predict(s, offset, predicted, STANDARD_HINT_READ);
++            else
++                entry_predict(s, offset, predicted,
++                    exec_bounded_hints && !reading && executable && chosen < 64);
+         }
+ direct:
+         bitmap_set(entry_accessed(e), relative, pages);
