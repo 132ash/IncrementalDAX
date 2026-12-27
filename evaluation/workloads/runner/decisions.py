@@ -3,6 +3,7 @@
 from collections import Counter
 
 from evaluation.workloads.runner.events import check, identity
+from evaluation.workloads.runner.policy import EXPLORE_STRATEGIES, EXPLORE_TASKS, LEGACY_CONTROLLED
 
 
 LONG_LIMIT = 34
@@ -120,9 +121,27 @@ def audit_cache(graph):
 
 
 def audit_policy(graph):
+    task = graph.get("task")
+    if graph.get("origin") == "epcc-tools" or str(graph.get("strategy", "")).startswith("agent-"):
+        from evaluation.workloads.agent import audit
+        return audit(graph)
+    if graph.get("strategy") in EXPLORE_STRATEGIES or (task in EXPLORE_TASKS and task not in LEGACY_CONTROLLED):
+        from evaluation.workloads.explore import audit
+        return audit(graph)
+    if graph.get("task") == "django" and graph.get("origin") == "offline":
+        from evaluation.workloads.django import audit
+        return audit(graph)
+    if graph.get("task") == "ruff" and graph.get("origin") == "offline-bpo":
+        from evaluation.workloads.ruff import audit
+        return audit(graph)
+    if task in LEGACY_CONTROLLED:
+        from evaluation.workloads.record import audit
+        return audit(graph)
     if graph.get("task") == "xarray":
         from evaluation.workloads.xarray import audit
-        audit(graph)
+        # Imported segment cache and four-way selection are reconstructed from
+        # all seven original routes, rather than the online sampler's two-way rule.
+        return audit(graph)
     if graph.get("strategy") == "tvcache":
         audit_cache(graph)
     if graph.get("strategy") == "patr-long":

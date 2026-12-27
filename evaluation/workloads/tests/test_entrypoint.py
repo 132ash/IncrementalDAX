@@ -8,12 +8,21 @@ import subprocess
 import pytest
 
 from evaluation.workloads.runner.run import read_graph
-from evaluation.workloads.runner.policy import CAPS, GRAPHS
-from evaluation.workloads.inputs import image_tasks, workload
+from evaluation.workloads.runner.policy import (
+    AGENT_CAPS, AGENT_DIR, AGENT_TASKS,
+    CAPS, EXPLORATION, EXPLORE_CAPS, EXPLORE_TASKS, GRAPHS, graph_path,
+)
+from evaluation.workloads.inputs import NAMES, OFFLINE, image_tasks, workload
 from evaluation.workloads.portable import export
 
 ROOT = GRAPHS.parents[2]
 RUN = ROOT / "evaluation/run.sh"
+LEGACY_TASKS = {"django", "ruff", "xarray", "hf", "c4", "sqlite"}
+COLLECTIONS = [
+    (GRAPHS, CAPS, LEGACY_TASKS, "--legacy"),
+    (EXPLORATION, EXPLORE_CAPS, EXPLORE_TASKS, ""),
+    (AGENT_DIR, AGENT_CAPS, AGENT_TASKS, "--agent"),
+]
 
 
 def cli(cwd, *args):
@@ -21,15 +30,46 @@ def cli(cwd, *args):
                           env={"PATH": os.defpath, "PYTHONDONTWRITEBYTECODE": "1"})
 
 
-def test_frozen_inputs_match_image_preflight_and_published_digest():
-    with (GRAPHS / "digests.csv").open() as stream:
+def test_repeat_keeps_the_sealed_cache_but_owns_new_outputs(tmp_path):
+    import asyncio
+    from evaluation.workloads.runner.host import ready
+    source, repeat = tmp_path / "source", tmp_path / "again"
+    assert cli(tmp_path, "init", source, "--guest", "1x4096", "--standard-readahead",
+               "buffered", "--guest-expedited").returncode == 0
+    assert cli(tmp_path, "repeat", source, repeat).returncode != 0
+    cache = source / "prepared-caches" / "idax-full"
+    cache.mkdir(parents=True)
+    (cache / "fixture.json").write_text("{}")
+    assert cli(tmp_path, "repeat", source, repeat).returncode == 0
+    before = json.loads((source / "target.json").read_text())
+    target = repeat / "target.json"
+    assert json.loads(target.read_text()) == dict(before, repeat_of=str(source),
+                                                  runtime_root=str(repeat / "runtime"))
+    assert cli(tmp_path, "repeat", source, repeat).returncode != 0
+    assert cli(tmp_path, "repeat", source, cache / "nested").returncode != 0
+    with pytest.raises(ValueError, match="replay-only"):
+        asyncio.run(ready(target, "sqlite", "C", build=True))
+
+
+@pytest.mark.parametrize("directory,caps,tasks,view_flag", COLLECTIONS)
+def test_frozen_inputs_match_image_preflight_and_published_digest(directory, caps, tasks, view_flag):
+    with (directory / "digests.csv").open() as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == len(CAPS) == 5
-    assert {row["task"] + "-" + row["strategy"] for row in rows} == set(CAPS)
+    assert len(rows) == len(caps) == 3 * len(tasks)
+    assert set(NAMES) == LEGACY_TASKS | set(EXPLORE_TASKS)
+    assert set(OFFLINE) == set(EXPLORE_TASKS) == {"c4", "sqlite", "hf", "tokens", "retail", "maven"}
+    assert set(AGENT_TASKS) == set(EXPLORE_TASKS) | {"django", "xarray"}
+    prefix = {"--legacy": "", "": "explore-", "--agent": "agent-"}[view_flag]
+    assert {(r["task"], r["strategy"].removesuffix("-long")) for r in rows} == {
+        (task, prefix + strategy) for task in tasks for strategy in ("bpo", "tvcache", "patr")}
+    assert {f.name for f in directory.glob("*.json")} == (
+        {label + ".json" for label in caps} | {task + ".input.json" for task in tasks})
+    assert {row["task"] + "-" + row["strategy"] for row in rows} == set(caps)
     for row in rows:
         label = row["task"] + "-" + row["strategy"]
-        graph = read_graph(GRAPHS / (label + ".json"))
-        assert label in CAPS and graph["digest"] == row["digest"]
+        assert graph_path(label) == directory / (label + ".json")
+        graph = read_graph(graph_path(label))
+        assert graph["digest"] == row["digest"]
         spec = workload(row["task"])["spec"]
         assert image_tasks()[spec["task_id"]]["image"] == spec["image"]
 
@@ -37,7 +77,12 @@ def test_frozen_inputs_match_image_preflight_and_published_digest():
 def test_cli_outside_checkout_needs_no_key_for_check_or_init(tmp_path):
     result = cli(tmp_path, "check")
     assert result.returncode == 0, result.stderr
-    assert all(label in result.stdout for label in CAPS)
+    lines = set(result.stdout.splitlines())
+    for directory, caps, _, _ in COLLECTIONS:
+        with (directory / "digests.csv").open() as stream:
+            for row in csv.DictReader(stream):
+                label = f"{row['task']}-{row['strategy']}"
+                assert f"{label} {row['digest']} {caps[label]} GiB" in lines
     batch = tmp_path / "a new batch"
     assert cli(tmp_path, "init", batch).returncode == 0
     target = batch / "target.json"
@@ -49,8 +94,46 @@ def test_cli_outside_checkout_needs_no_key_for_check_or_init(tmp_path):
     assert cli(tmp_path, "init", batch).returncode != 0
     assert cli(tmp_path, "sample", batch, "django", "patr", "4").returncode == 2
     assert cli(tmp_path, "sample", batch, "ruff", "patr-long", "4").returncode == 2
+    assert cli(tmp_path, "sample", batch, "c4", "agent-bpo", "8").returncode == 2
+    assert cli(tmp_path, "record", batch, "django", "patr").returncode == 2
+    assert cli(tmp_path, "record", batch, "sqlite", "pilot").returncode == 2
+    assert cli(tmp_path, "record", batch, "maven", "bpo").returncode == 2
+    assert cli(tmp_path, "record", batch, "ruff", "explore-patr").returncode == 2
+    assert cli(tmp_path, "replay", batch, "sqlite-unknown", "C").returncode == 2
     assert cli(tmp_path, "diagnose", batch, "ruff", "fault").returncode == 2
     assert target.read_bytes() == original
+
+
+@pytest.mark.parametrize("directory,caps,tasks,view_flag", COLLECTIONS)
+def test_graph_viewer_is_offline_and_covers_every_fork(tmp_path, directory, caps, tasks, view_flag):
+    target = tmp_path / "matrix.html"
+    args = ["view", target] + ([view_flag] if view_flag else [])
+    result = cli(tmp_path, *args)
+    assert result.returncode == 0, result.stderr
+    html = target.read_text()
+    assert html.count("<svg ") == len(caps) and html.count("<section>") == len(tasks)
+    assert html.count(" checked>") == 1
+    assert all(f">{name} · " in html for name in caps)
+    assert html.count("<path ") == sum(
+        bool(p["parent"]) for name in caps
+        for wave in read_graph(directory / (name + ".json"))["waves"] for p in wave["paths"])
+    assert cli(tmp_path, *args).returncode != 0
+    assert target.read_text() == html
+
+
+def test_agent_catalog_checks_all_tasks_before_publication(tmp_path):
+    for path in AGENT_DIR.glob("*.json"):
+        (tmp_path / path.name).symlink_to(path)
+    digest = tmp_path / "digests.csv"
+    missing = tmp_path / "xarray-agent-patr.json"
+    missing.unlink()
+    assert cli(tmp_path, "catalog", tmp_path, "--agent").returncode != 0
+    assert not digest.exists()
+    missing.symlink_to(AGENT_DIR / missing.name)
+    result = cli(tmp_path, "catalog", tmp_path, "--agent")
+    assert result.returncode == 0, result.stderr
+    assert digest.read_bytes() == (AGENT_DIR / digest.name).read_bytes()
+    assert cli(tmp_path, "catalog", tmp_path, "--agent").returncode != 0
 
 
 @pytest.mark.parametrize("stage", ["edges", "retained", "layout", "content", "writer", "branch"])
@@ -108,6 +191,16 @@ def test_expedited_rcu_requires_unambiguous_guest_readback():
                    dict(rcu_normal=1), dict(rcu_normal_after_boot=1), dict(rcu_expedited=None)):
         with pytest.raises(ValueError):
             check_rcu(enabled | update, True)
+
+
+def test_indexed_handoff_cli_only_accepts_c_replay_without_cache_advice(tmp_path):
+    run = ["/usr/bin/python3", "-B", "-m", "evaluation.workloads.runner.run",
+           str(tmp_path / "target.json"), "c4", str(tmp_path / "out"), "--handoff", "indexed"]
+    for flags in (["--replay", "x", "--arm", "S"], ["--record", "bpo"],
+                  ["--replay", "x", "--arm", "C", "--reclaim"]):
+        result = subprocess.run(run + flags, cwd=ROOT, capture_output=True, text=True)
+        assert result.returncode == 2 and "handoff variants require a C replay" in result.stderr
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize("option", ["--trace-layout", "--trace-content", "--trace-writers", "--trace-branches"])

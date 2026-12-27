@@ -143,6 +143,7 @@ long idax_native_catalog_handoff_ioctl(struct idax_device *d, void __user *arg)
     }
     if (a.flags != READ_ONCE(c->epoch)) { ret = -ESTALE; goto out; }
     a.cursor = 0;
+    if (indexed_handoff()) lru_add_drain_all();
     batch = discard_begin(&storage, c, a.flags);
     for (n = 0; n < a.count; n++) {
         struct idax_catalog_record row;

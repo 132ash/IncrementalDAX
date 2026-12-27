@@ -1,6 +1,7 @@
 """Sample one graph on A or replay a frozen graph without any provider access."""
 import argparse
 import asyncio
+import csv
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -9,9 +10,12 @@ from evaluation.workloads.runner.engine import Engine, graph_id, validate
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.host import ready
 from evaluation.workloads.runner.metrics import verify_events
-from evaluation.workloads.runner.policy import CAPS, GRAPHS
+from evaluation.workloads.runner.policy import (
+    AGENT_CAPS, AGENT_TASKS, AGENT_WIDTHS, CAPS, EXPLORE_CAPS, EXPLORE_STRATEGIES, GRAPHS, recordable,
+)
 from evaluation.workloads.runner.runtime import load_asb_runtime
-from evaluation.workloads.inputs import workload
+from evaluation.workloads.runner.vm.host_source import HANDOFF_MODES, check_handoff
+from evaluation.workloads.inputs import NAMES, OFFLINE, workload
 
 
 def read_graph(path):
@@ -43,25 +47,59 @@ def first_tools(graph):
     return subset
 
 
-def check_inputs():
-    """No root, registry, model or VM is required."""
-    for label, cap in CAPS.items():
-        graph = read_graph(GRAPHS / f"{label}.json")
+def _inventory(directory, caps):
+    inventory = {}
+    for label in caps:
+        graph = read_graph(directory / f"{label}.json")
         check(graph["digests_only"] and label == graph["task"] + "-" + graph["strategy"],
               "unexpected graph identity")
-        check(json.loads((GRAPHS / (graph["task"] + ".input.json")).read_bytes()) == graph["input"],
+        check(json.loads((directory / (graph["task"] + ".input.json")).read_bytes()) == graph["input"],
               "graph does not match the frozen input")
+        inventory[label] = graph
+    return inventory
+
+
+def catalog(directory, caps=EXPLORE_CAPS):
+    """Create a new manifest only after validating the complete exploration export."""
+    inventory = _inventory(directory, caps)
+    with (directory / "digests.csv").open("x", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(["task", "strategy", "digest"])
+        for graph in inventory.values():
+            writer.writerow([graph["task"], graph["strategy"], graph["digest"]])
+
+
+def check_inputs(directory=GRAPHS, caps=CAPS):
+    """No root, registry, model or VM is required."""
+    with (directory / "digests.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    published = {r["task"] + "-" + r["strategy"]: r["digest"] for r in rows}
+    check(len(rows) == len(caps) and published.keys() == caps.keys(), "unexpected graph inventory")
+    inventory = _inventory(directory, caps)
+    for label, cap in caps.items():
+        graph = inventory[label]
+        check(graph["digest"] == published[label], "unpublished graph digest for " + label)
         print(label, graph["digest"], cap, "GiB")
+    return inventory
 
 
 async def execute(args):
     if args.replay:
         graph = read_graph(args.replay)
         check(graph["task"] == args.task, "different task")
-        if args.task == "xarray":
-            check(graph["strategy"] == "bpo" and args.wait == "zero" and args.cap == 30.5,
+        if graph["strategy"] in EXPLORE_STRATEGIES and args.cap is None:
+            args.cap = EXPLORE_CAPS[f"{args.task}-{graph['strategy']}"]
+        if args.audit_release:
+            check(graph["strategy"] == "bpo-release", "expected C4 release graph")
+        if graph["strategy"] in AGENT_WIDTHS:
+            check(args.wait == "zero", "agent graphs measure frozen tool execution with --wait zero")
+            if args.cap is None:
+                args.cap = AGENT_CAPS[f"{args.task}-{graph['strategy']}"]
+        elif args.task == "xarray":
+            check(graph["strategy"] in ("bpo", "tvcache", "patr") and args.wait == "zero" and args.cap == 30.5,
                   "Xarray needs the frozen graph, zero wait and 30.5 GiB")
         if args.first_wave:
+            check(graph["strategy"] == "bpo", "first wave requires BPO")
             check(args.wait == "zero" and args.cap == 30.5, "first wave requires zero wait and 30.5 GiB")
             graph = first_tools(graph)
     writers = args.trace_writers or args.trace_branches
@@ -71,14 +109,30 @@ async def execute(args):
               "writer probe requires the opt19-next guest")
     content = args.trace_content or writers
     tracing = args.trace_layout or args.trace_sources or content
-    work, target, case = await ready(args.target, args.task, args.arm, version_trace=tracing)
+    work, target, case = await ready(args.target, args.task, args.arm, version_trace=tracing,
+                                     replay=bool(args.replay))
+    switches = None
+    if args.handoff:
+        mode, discard = HANDOFF_MODES[args.handoff]
+        switches = dict(handoff_mode=mode, discard_handoff=discard)
+        check_handoff(target, switches)
     if args.trace_fork:
         check("host_source" in target, "fork timing requires a host-source batch")
         case["trace_fork"] = True
     if args.trace_readers:
         check(target.get("host_source") == "off", "reader probe requires the disabled source policy")
     sampler = None
-    if args.sample:
+    if args.record:
+        from evaluation.workloads.record import collect
+        graph = dict(schema=1, task=args.task, strategy=args.record, capacity=4, input=work,
+                     origin="controlled", waves=[])
+        sampler = collect
+    if args.sample in AGENT_WIDTHS:
+        from evaluation.workloads.agent import sampler as agent_sampler
+        graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
+                     input=work, origin="epcc-tools", waves=[])
+        sampler = agent_sampler(graph, args.target.parent)
+    elif args.sample:
         from evaluation.workloads.search import Search, provider
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
                      input=work, waves=[])
@@ -87,6 +141,9 @@ async def execute(args):
 
     def factory(backend, _):
         trace = probe = None
+        if args.audit_release:
+            from .vm.c4_residency import ReleaseAudit
+            probe = ReleaseAudit(args.arm)
         if args.trace_readers:
             from evaluation.checkpoint.files.readers import Readers
             from evaluation.checkpoint.files.run import diagnostic_module
@@ -104,7 +161,7 @@ async def execute(args):
             from .source_trace import SourceTrace
             trace = SourceTrace(args.out / "source-trace")
         return Engine(backend, args.out, graph, run=sampler, wait=args.wait, reclaim=args.reclaim,
-                      source_trace=trace, probe=probe)
+                      source_trace=trace, probe=probe, switches=switches)
 
     result = await load_asb_runtime().run_case(
         case, work, dict(mode="campaign"), target, args.out.resolve(),
@@ -115,6 +172,10 @@ async def execute(args):
         raise SystemExit(1)
     if args.replay:
         verify_events(graph, result)
+        if args.audit_release:
+            check(sum("release_restored" in e for e in result["events"]) == 1
+                  and sum("release_cache" in e for e in result["events"])
+                  == (graph["capacity"] if args.arm == "S" else 0), "missing C4 audit")
     check(result["service_cleanup"]["verified"], "unverified service cleanup")
     if "version_mode" in target:
         from .audit import check_version
@@ -127,8 +188,8 @@ async def execute(args):
             extra = {"IDAX_FORK_TIMELINE": str(timeline)}
             windows = load_asb_runtime().prefault_readback(timeline, 131072)
             check(len(windows) == sum(e["kind"] == "FORK" for e in result["events"]), "missing restore spans")
-        check_policy(result, "C", extra=extra)
-        check(list(readbacks(result)), "missing C readbacks")
+        check_policy(result, args.arm, extra=extra)
+        check(list(readbacks(result)), "missing guest readbacks")
     if args.trace_layout or content or "version_mode" in target or "host_source" in target:
         from .ram_verify import verify_run
         verify_run(args.target.parent, args.out, result)
@@ -140,16 +201,22 @@ async def execute(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path)
-    parser.add_argument("task", choices=("django", "ruff", "xarray"))
+    parser.add_argument("task", choices=tuple(NAMES))
     parser.add_argument("out", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--sample", choices=("pilot", "bpo", "patr", "patr-long", "tvcache"))
+    mode.add_argument("--sample", choices=("pilot", "bpo", "patr", "patr-long", "tvcache", *AGENT_WIDTHS))
     mode.add_argument("--replay", type=Path)
+    mode.add_argument("--record", choices=("bpo", "tvcache", "patr", "bpo-release", *EXPLORE_STRATEGIES))
     parser.add_argument("--size", type=int, choices=(2, 4, 8), default=4)
     parser.add_argument("--arm", choices=tuple("ASMC"), default="A")
     parser.add_argument("--wait", choices=("recorded", "zero"), default="recorded")
     parser.add_argument("--reclaim", action="store_true")
     trace = parser.add_mutually_exclusive_group()
+    trace.add_argument("--handoff", choices=tuple(HANDOFF_MODES),
+                       help="C replay on buffered expedited wake, indexed, firstread, bulk or readahead. All indexed builds "
+                            "support indexed, indexed-only and resident-discard")
+    parser.add_argument("--audit-release", action="store_true",
+                        help="diagnostic S/C only, verify C4 releases and census S before delivery")
     trace.add_argument("--trace-sources", action="store_true",
                        help="diagnostic C replay only, archive index metadata at wave boundaries")
     trace.add_argument("--trace-layout", action="store_true",
@@ -165,8 +232,20 @@ if __name__ == "__main__":
     parser.add_argument("--first-wave", action="store_true", help="Xarray or Ruff restore diagnostic through first tools")
     parser.add_argument("--cap", type=float)
     args = parser.parse_args()
-    if args.task == "xarray" and args.sample:
-        parser.error("Xarray is a frozen replay only")
+    if args.handoff and (not args.replay or args.arm != "C" or args.reclaim):
+        parser.error("handoff variants require a C replay without cache advice")
+    if args.audit_release and (not args.replay or args.task != "c4" or args.arm not in ("S", "C")
+                               or args.reclaim or any(v for k, v in vars(args).items() if k.startswith("trace_"))):
+        parser.error("release audit requires a standalone C4 S/C replay")
+    if args.sample in AGENT_WIDTHS:
+        if args.task not in AGENT_TASKS or args.size != AGENT_WIDTHS[args.sample]:
+            parser.error("expected an agent workload with policy width 8, 4 or 2")
+    elif args.sample and args.task not in ("django", "ruff"):
+        parser.error("online sampling requires Django or Ruff")
+    if args.record and (args.task not in OFFLINE or args.arm != "A" or args.reclaim):
+        parser.error("controlled recording requires an offline task on A")
+    if args.record and not recordable(args.task, args.record):
+        parser.error("unsupported task for this recording policy")
     if args.first_wave and (args.task not in ("xarray", "ruff") or not (args.trace_fork or args.trace_readers)):
         parser.error("--first-wave requires Xarray or Ruff --trace-fork or Xarray --trace-readers")
     if args.trace_readers and (args.task != "xarray" or not args.first_wave):

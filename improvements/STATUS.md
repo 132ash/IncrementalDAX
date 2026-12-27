@@ -1,15 +1,23 @@
 # IDAX 优化生效清单
 
-2026-12-24 · [阶段索引](README.md) · [小图对照与复算](standard-kvm/results/CURRENT.md) · [真实任务验收](agent-rollout/results/ACCEPTANCE.md) · [原计划](agent-rollout/PLAN.md) · [论文评测口径](../docs/evaluation/README.md)
+2026-12-27 · [阶段索引](README.md) · [小图对照与复算](standard-kvm/results/CURRENT.md) · [真实任务验收](agent-rollout/results/ACCEPTANCE.md) · [原计划](agent-rollout/PLAN.md) · [论文评测口径](../docs/evaluation/README.md)
 
 ## 当前选择
 
-**常规集成默认 C 未改变。** 旧层按需 DAX 只读共享，新写走私有 ext4 缓存和块写层。保存时冻结、写回、封层，确认根后主动交接，后继按代次重绑。标准 KVM 的新组合需要显式选择，在普通回放里仍使用臂 C。
+**常规集成默认 C 未改变。** 旧层按需 DAX 只读共享，新写走私有 ext4 缓存和块写层。保存时冻结、写回、封层，确认根后主动交接，后继按代次重绑。标准 KVM 的新组合需要显式选择，完整功能对应臂 C。
 
 | 场景 | 批次选择和安装 | 结论 |
 | --- | --- | --- |
 | 上游对照 A | 普通 `init`，`replay … A`，`build/fair/upstream` | AgentENV 原安装，Unsafe，持久刷盘保证未知 |
-| 本次 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [五图初测](agent-rollout/results/ACCEPTANCE.md)合计用时少 17.03%，内存积分低 50.49%。制备成本较高，17/72 次恢复较慢。保留显式选择 |
+| [EPCC 八任务](llm/results/ACCEPTANCE.md)，显式实验 | A 上 `sample` 选择 `agent-bpo`、`agent-tvcache` 或 `agent-patr`，正式性能对照沿用下行安装与开关 | [采样与配对回放](../evaluation/docs/agent.md)。默认不联网，重放使用冻结参数与零模型等待。两轮保持图的位置，交换两臂先后 |
+| [受控端到端复测](readiness/results/ACCEPTANCE.md)，显式实验 | `init BATCH --guest 1x4096 --standard-readahead buffered --guest-expedited`，S 对 C 加 `--handoff indexed` | [两轮配对](../evaluation/docs/replay.md)统一开启基底按需预读，复用制备镜像。标准宿主，12 GiB，等待归零。普通 init 不变 |
+| 五图初测 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [五图初测](agent-rollout/results/ACCEPTANCE.md)合计用时少 17.03%，内存积分低 50.49%。制备成本较高，17/72 次恢复较慢。保留显式选择 |
+| 同构建消融 S / M | 在上述完整 wake 配置下，S 关闭增量 DAX 与交接，M 只关闭交接，均保留增量封层和父 RAM 写时复制 | [六任务选型](workload-matrix/results/ACCEPTANCE.md)列出验证范围。[跨代共享](../evaluation/docs/cache-reuse.md)的逐页物理归因待验证 |
+| 回放规格与定向归还，显式实验 | `init` 可在构建参数前加 `--guest 1x4096` 或边界规格 `2x768`。完整 wake 上的 C 可选 `--handoff journal` 或 `--handoff discard`，登记写入，后者再定向归还。常规 C 保持 mode 0、归还关闭 | [四次发布](cache-reuse/results/ACCEPTANCE.md)两轮峰值与积分下降，后继更慢。全库重读时整图变慢。保留实验入口，未修改默认值 |
+| [写入索引与独立归还](indexed-handoff/results/ACCEPTANCE.md)，显式实验 | `init BATCH --standard-indexed buffered --guest-expedited`，同一构建的 C 加 `--handoff indexed`。S 继续共享基底，M 只增加按需共享 | [开关对照](../evaluation/workloads/README.md#按写入索引交接)保留常规 C、独立归还、只登记位图和旧 W/T。C4 四次发布中四轮峰值均降低，交付工具均变慢。Ruff 长图单对积分低 13.8%。回退用新批次并省略 `--handoff` |
+| [DAX 首读与多分支探索](firstread/results/ACCEPTANCE.md)，显式实验 | `init BATCH --guest 1x4096 --standard-firstread buffered --guest-expedited`，同一内核比较 S 和 C 加 `--handoff indexed` | [早期首读构建](../evaluation/setup/README.md#首读批量准备-guest)用于复现十八图。大块读的后继工具耗时下降，扩大连续映射窗口两次变慢，保留为实验对照 |
+| [仅保留批读优化](firstread/results/ACCEPTANCE.md#首读对照与取舍)，显式实验 | 同上，将初始化选项换为 `--standard-bulk` | [bulk 构建](../evaluation/setup/README.md#仅保留批读优化的-guest)恢复原映射窗口。仅在两张 C4 图试跑，完整矩阵待验证。常规集成和 indexed 均未变更 |
+| [冷启动与工具长尾](tail/results/ACCEPTANCE.md) | 显式 `--standard-readahead buffered --guest-expedited` 仅改 firstread 的 VMM。通用回放可用 `repeat` 复用封存镜像 | [按需预读](../evaluation/setup/README.md#基础镜像按需预读)同时用于 S 和 C。无 DNS 监听与本 cgroup 压力计数进入通用执行器 |
 | 标准宿主回退 B | 新批次 `init BATCH --host-source off`，`build/unpatched-host/integrated` | 强制关闭私有调用，保留标准预填、共享和版本重绑 |
 | 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)与[三轮验收](standard-kvm/results/ACCEPTANCE.md#第三步验收)，不与上游 A 混算 |
 | 常规集成 C | [常规配置](../IDAX_sandbox/docs/runbook.md)，评测普通 `init` 选 `opt19-next/integrated` 的 C | 仍要求宿主扩展。标准宿主不能直接套用该配置 |
@@ -22,7 +30,7 @@
 - **保存**　按候选稀疏读取页表、按字扫描，跳过已全部报告的空闲页链表。独占 RAM 临时文件可并行回读，失败走完整重算。启用 `IDAX_RAM_STREAM_HASH=on`，保留发布、同步及父退出核验。
 - **交接与控制**　[冷父首次交接](standard-kvm/results/PARENT.md)对确认的基底最多提示 64 段、4 MiB。保留本地 HTTP、envd 和 guest 引导优化。服务端缓冲元数据读写，原生基底未命中时提交不可变层写回。guest 启动读回 `rcupdate.rcu_expedited=1` 和两个 normal 选项为零。见[恢复和冻结证据](standard-kvm/results/LIFECYCLE.md)。
 - **历史层管理**　[五图回执复核](hpdc27/results/ACCEPTANCE.md#五图机制复核)确认 `IDAX_COMPACT_MODE=auto` 和 `IDAX_COMPACT_SELECTIVE=on`，23 次保存均未触发压实。Native GC、旧绑定退役和冻结态清退沿用开启的默认值，未量出 Native GC 净释放量。独立的 `--versions` 实验不在这一组合内。
-- **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。启动长尾暂不优化，保留全部慢样本。
+- **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。旧 `base` 安装与现用的 `readahead` 安装分开。后者在 firstread 上复用基底预读补丁。当前[长尾复测](readiness/results/ACCEPTANCE.md)保留全部慢样本。
 
 ### 其他独立实验
 
@@ -34,6 +42,8 @@
 | [历史文件与 pmem 对照](standard-kvm/results/EVIDENCE.md#文件与-pmem-对照) | 保留普通文件、pmem 与 OverlayFS 的机制核验记录。Shale 属于同期工作，不纳入本次论文对照 |
 
 ## 评测工具
+
+[HPDC ’27 评测指导](../evaluation/docs/README.md)中的多图并发调度和 Native GC 开关对照仍待接入。`--versions off` 仍启用 Native GC。
 
 [宿主运行时](../evaluation/AgentSandboxBench/README.md)保留 `light` 和 `off`，已移除暂停式校准、旧缓存补丁和独立的 Shale 原型。普通文件和 pmem 诊断改由 [checkpoint/files](../evaluation/checkpoint/files/README.md) 维护。新增的[六个复算命令](../evaluation/checkpoint/README.md#离线复算)只处理回执，沿用原来的构建和测量边界。见[整理验收](repository-cleanup/results/ACCEPTANCE.md)。
 

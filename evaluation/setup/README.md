@@ -204,3 +204,56 @@ done
 - `evaluation/run.sh init "$wake" --standard-wake buffered --guest-expedited` 在上述设置上加入镜像原生基底未命中时的异步层写回，以及 broker 元数据读写缓冲。不带末尾开关可独立使用服务候选，未做该组合的计时。
 
 各变量应为不同的仓外绝对路径。继续使用原有 `prepare`、`file-build` 和 `file-io`。新服务保留逐文件同步、目录同步、FLUSH 和启动前检查，未改宿主参数。[小样验收和批量复算](../../improvements/standard-kvm/results/LIFECYCLE.md)
+
+### 索引交接 guest
+
+[独立构建](indexed_build.py)需要上节的 wake 安装 `83b89b9a993d…` 及其配套的 `opt19-next` 源码和配置。在仓库根执行以下命令。脚本核对 wake 的制品和输入，仅允许七个交接相关的驱动文件变化。先应用集成适配，再应用标准 KVM 的 guest、fast 和 sequential 补丁。构建清单还记录原始 `mm/filemap.c` 和[页移除补丁](../../idaxfs/linux/patches/linux-indexed.patch)的摘要。首次与增量构建都在私有内核树同步 `include/linux/idax_native_cache.h`，并在普通页退出文件缓存时通知写入索引。
+
+```bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EB -m evaluation.setup.indexed_build
+```
+
+首次构建在 `IDAX_sandbox/build/standard-kvm-indexed/objects` 独立编译 slim 配置的内核，后续调试可复用此目录。新内核与配套 `file_rq.ko` 安装到同级 `integrated`，保留 wake 的 VMM、服务和工具盘摘要。已有安装会拒绝覆盖。
+
+按[工作负载指引](../workloads/README.md#运行方式)新建仓外批次。初始化用 `sudo -n evaluation/run.sh init "$batch" --standard-indexed buffered --guest-expedited`，制备后仅在 C 回放时追加 `--handoff indexed` 启用索引交接和定向归还。省略该参数保留同一新内核的常规 C 对照。原 wake 对照仍用单独的 `--standard-wake` 批次。
+
+### 首读批量准备 guest
+
+[独立构建](firstread_build.py)以已校验的 `standard-kvm-indexed` 安装 `1cfe06e93927…` 为父本。在仓库根执行以下命令，使用普通可遍历的构建目录，便于降权后的 VM 读取内核。
+
+```bash
+umask 022
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EB -m evaluation.setup.firstread_build
+```
+
+在 `IDAX_sandbox/build/standard-kvm-firstread/objects` 独立生成 slim 内核对象，重放索引交接补丁，再应用[首读补丁](../../idaxfs/linux/idax/standard-kvm/firstread.patch)。只替换内核并重新构建配套探针。保留父本服务、VMM 和工具盘。构建校验配置、各输入与制品摘要，拒绝覆盖已有 `integrated` 安装。
+
+复现[早期首读实验](../../improvements/firstread/results/ACCEPTANCE.md)时新建独立批次，选择 `--guest 1x4096 --standard-firstread buffered --guest-expedited`。同构建 S 只共享基础镜像，C 加 `--handoff indexed` 启用写索引与定向归还。用 `--standard-indexed` 新建另一批次可复测首读优化前的同一策略。两种构建均使用宿主标准预填接口，禁用私有调用。批量准备仅是访问提示，失败后按原路径取数。
+
+### 基础镜像按需预读
+
+[独立构建](readahead_build.py)以 firstread 为父本，只替换 Firecracker。已有 firstread 安装时在仓库根执行以下命令。
+
+```bash
+umask 022
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EB -m evaluation.setup.readahead_build
+```
+
+使用 `--guest 1x4096 --standard-readahead buffered --guest-expedited` 初始化新批次。在原交接 VMM 上复用[基础镜像补丁](../../IDAX_sandbox/src/firecracker-standard/base.patch)。只有完整、只读的第 0 层基底映射使用 `MADV_NORMAL`，由宿主在实际缺页时决定预读。增量窗口、guest 内核、保存与持久化边界保持不变。S 和 C 均在每台 VM 读回 `base_normal=1`、`base_failed=0`。旧 `--standard-base` 属于另一套构建。
+
+按需预读可能增加读取字节和驻留量。比较时同时报告读请求数、读取量、峰值、I/O 等待和端到端时间。见[冷启动与工具长尾](../../improvements/tail/results/ACCEPTANCE.md)。[EPCC 八任务](../docs/agent.md#性能回放)与[受控六任务](../docs/replay.md)的两轮对照均显式选用该构建。前者另用 A 的 2 vCPU、8 GiB 安装采样，模型请求由宿主发出。沿用同一后端的制备文件，用新批次回放，要求每次开始时后备文件驻留为零。
+
+### 仅保留批读优化的 guest
+
+[bulk 构建器](bulk_build.py)要求上面的 firstread 已安装。它叠加[回退补丁](../../idaxfs/linux/idax/standard-kvm/bulk.patch)，恢复 indexed 对 `mmap` 故障的原始窗口，保留大块 `read()` 批量准备、去重及流状态切换。构建器在 firstread 的可再生对象目录工作，两种构建须串行编译。缺少对象时会重建，已安装的 firstread 内核保持不变。
+
+```bash
+umask 022
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EB -m evaluation.setup.bulk_build
+```
+
+安装位置为 `IDAX_sandbox/build/standard-kvm-bulk/integrated`。将新批次的初始化选项改为 `--guest 1x4096 --standard-bulk buffered --guest-expedited`，回放参数沿用主实验。该组合仅在两张 C4 诊断用图上做了成本试跑。[本次验收](../../improvements/firstread/results/ACCEPTANCE.md#首读对照与取舍)区分三种内核和实际覆盖范围。

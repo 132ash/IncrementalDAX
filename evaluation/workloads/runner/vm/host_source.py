@@ -3,14 +3,43 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 
-from ..backends import (AHEAD_BUILD, COLD_BUILD, COLD_MODES, COMBINED_BUILDS, DERIVATIVES, FAST_BUILD, FAST_MODES, HOST_BUILD, IDAX, RESTORE_BUILD,
+from ..backends import (AHEAD_BUILD, COLD_BUILD, COLD_MODES, COMBINED_BUILDS, DEMAND, DERIVATIVES, FAST_BUILD, FAST_MODES, HOST_BUILD, IDAX, INDEXED_BUILDS, RESTORE_BUILD, STATIC,
                         RAM_BUILDS, READ_MODES, REPORT_BUILD, SEQUENTIAL_BUILD, SPARSE_BUILD, STANDARD_BUILD, STANDARD_BUILDS, STANDARD_GUEST, STANDARD_VMM)
 
-EXPEDITED_BUILDS = ('standard-kvm-handoff', 'standard-kvm-wake')
+WAKE_BUILDS = ('standard-kvm-wake', *INDEXED_BUILDS)
+EXPEDITED_BUILDS = ('standard-kvm-handoff', *WAKE_BUILDS)
+HANDOFF_MODES = {
+    "journal": ("2", "N"),
+    "discard": ("2", "Y"),
+    "indexed": ("3", "Y"),
+    "indexed-only": ("3", "N"),
+    "resident-discard": ("0", "Y"),
+}
+
+
+def _buffered_wake(target):
+    return (target.get("optimization_build") in WAKE_BUILDS
+            and target.get("ram_lower") == "buffered" and target.get("guest_expedited") is True)
+
+
+def check_handoff(target, flags):
+    """Only the indexed guest supports modes 3 and disposal with the resident scan."""
+    if target.get("backend") != IDAX or not _buffered_wake(target):
+        raise ValueError("handoff experiments require C on buffered expedited wake, indexed, firstread, bulk or readahead")
+    if (set(flags) != {"handoff_mode", "discard_handoff"}
+            or (flags["handoff_mode"], flags["discard_handoff"]) not in HANDOFF_MODES.values()):
+        raise ValueError("unknown handoff experiment")
+    if flags["handoff_mode"] != "2" and target["optimization_build"] not in INDEXED_BUILDS:
+        raise ValueError("this handoff experiment requires the indexed guest")
+
+
+def _supported_backend(target, backend):
+    """S and M use the same complete installation as C."""
+    return backend == IDAX or (backend in (STATIC, DEMAND) and _buffered_wake(target))
 
 
 def ram_policy(target, profile):
-    if (profile["name"] == IDAX and target.get("optimization_build") in RAM_BUILDS
+    if (_supported_backend(target, profile["name"]) and target.get("optimization_build") in RAM_BUILDS
             and target.get("fair") is True and target.get("branching_zero") is True
             and target.get("host_source") == "off"):
         if "ram_lower" not in target:
@@ -28,7 +57,7 @@ def policy(target, backend):
     if "guest_expedited" in target and (
             target["guest_expedited"] is not True or ram != "buffered"
             or build not in EXPEDITED_BUILDS or "handoff" not in DERIVATIVES.get(build, ())):
-        raise ValueError("guest expedited RCU requires buffered handoff or wake")
+        raise ValueError("guest expedited RCU requires buffered handoff, wake, indexed, firstread, bulk or readahead")
     if build in (RESTORE_BUILD, COLD_BUILD, FAST_BUILD, SEQUENTIAL_BUILD, *RAM_BUILDS):
         if target.get("restore_order") != "longest":
             raise ValueError("restore experiment requires longest-first ordering")
@@ -47,14 +76,14 @@ def policy(target, backend):
                 (build in (SEQUENTIAL_BUILD, SPARSE_BUILD, REPORT_BUILD) and strategy == "fastlookup") or
                 (build in (AHEAD_BUILD, *COMBINED_BUILDS) and strategy == "ahead") or
                 (build == STANDARD_BUILD and strategy in ("off", "read", "mmap", "both"))):
-            raise ValueError("standard prefault needs its own C build and host source off")
+            raise ValueError("standard prefault needs a dedicated build and host source off")
     elif build != HOST_BUILD or "standard_prefault" in target:
         raise ValueError("unexpected host source build or prefault policy")
-    if (backend != IDAX or mode not in ("on", "off")
+    if (not _supported_backend(target, backend) or mode not in ("on", "off")
             or target.get("fair") is not True or target.get("branching_zero") is not True
             or target.get("drop_host_caches", False) is not False or target.get("cpu_frequency_settings")
             or any(k in target for k in ("capture_options", "version_mode", "idax_require_kvm_source"))):
-        raise ValueError("expected an explicit KVM source policy on the dedicated C build")
+        raise ValueError("expected an explicit KVM source policy on a compatible integrated build")
     return mode
 
 
@@ -139,7 +168,7 @@ def validate(mode, cold, row):
         validate_advice(row["standard_prefault"], row["advice"], s)
 
 
-def handoff_reads(row, cold, stage):
+def handoff_reads(row, cold, stage, *, enabled=True):
     """Validate first-batch advice independently of the restore budget."""
     counters = row["stats"].get("handoff_reads")
     if (not isinstance(counters, dict)
@@ -152,7 +181,7 @@ def handoff_reads(row, cold, stage):
             or (counters["bytes"] | counters["skipped"]) % 4096
             or (not calls and counters["bytes"])
             or (counters["skipped"] and calls < 64 and counters["bytes"] < 4 << 20)
-            or (not cold or stage != "exit" or not counters["batches"]) and any(counters.values())):
+            or (not enabled or not cold or stage != "exit" or not counters["batches"]) and any(counters.values())):
         raise ValueError("unexpected cold handoff activity")
     return counters
 
@@ -178,7 +207,7 @@ def sample(backend, vm, cold, stage):
         raise ValueError("VMM participating in KSM")
     row = control(proc / "cwd/idax.sock", {"op": "query", "host_stats": True})
     if "handoff" in DERIVATIVES.get(session.target.get("optimization_build"), ()):
-        handoff_reads(row, cold, stage)
+        handoff_reads(row, cold, stage, enabled=session.profile["name"] == IDAX)
     if "holes" in DERIVATIVES.get(session.target.get("optimization_build"), ()):
         entries = [s.split(b"=", 1)[1] for s in flags if s.startswith(b"IDAX_RESTORE_ZERO=")]
         ranges = json.loads(entries[0]) if entries else []

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Buffered write journal. File membership is mount/epoch-local. The RB trees
- * contain only changed inodes and touched windows. Pages 0 and 1 are inline
- * so a one-page file and its tail don't allocate a whole window. No inode,
+ * contain only changed inodes and touched windows. The journal inlines two
+ * page descriptors, the index inlines one 64-page bitmap. No inode,
  * folio, or binding reference is retained here. End-I/O takes just the short
  * IRQ-safe log lock. A frozen batch is read under the catalog mutex. */
 #define HANDOFF_MAX_BYTES SZ_16M
 #define HANDOFF_WINDOW 64
+#define HANDOFF_INDEXED 3
 struct handoff_page {
     u64 version, inflight, physical, completion;
     bool ready, mapped_write;
@@ -19,7 +20,8 @@ struct handoff_window {
     struct rb_node node;
     pgoff_t first;
     DECLARE_BITMAP(changed, HANDOFF_WINDOW);
-    struct handoff_page pages[HANDOFF_WINDOW];
+    /* Mode 3 allocates just the header and bitmap. */
+    struct handoff_page pages[];
 };
 
 struct handoff_file {
@@ -29,7 +31,13 @@ struct handoff_file {
     bool invalid;
     struct rb_root windows;
     unsigned long changed;
-    struct handoff_page small[2];
+    union {
+        struct handoff_page small[2];
+        struct {
+            struct handoff_window *recent;
+            u64 allocated;
+        };
+    };
 };
 
 /* Older guest trees copy the driver without the ext4 hooks. Their default
@@ -50,7 +58,7 @@ int idax_handoff_layout(struct inode *inode)
 static int handoff_mode_set(const char *value, const struct kernel_param *kp)
 {
     unsigned int mode;
-    if (kstrtouint(value, 0, &mode) || mode > 2) return -EINVAL;
+    if (kstrtouint(value, 0, &mode) || mode > HANDOFF_INDEXED) return -EINVAL;
     if (mode && !READ_ONCE(handoff_supported)) return -EOPNOTSUPP;
     /* Never stop observing invalidations halfway through a tracked epoch. */
     if (handoff_mode && handoff_mode != mode) return -EBUSY;
@@ -66,6 +74,16 @@ enum { J_UNIQUE, J_REPEAT, J_INVALID, J_MISSED, J_BYTES, J_PEAK,
        J_SUBMIT, J_COMPLETE, J_REJECT, J_REUSE, J_MAP, J_LOOKUP, J_QUERY,
        J_CANDIDATE, J_RESIDENT, J_RESOLVED, J_INSTALLED, J_ERRORS, J_COUNT };
 static atomic64_t journal_counts[J_COUNT];
+
+static bool indexed_handoff(void)
+{
+    return READ_ONCE(handoff_mode) == HANDOFF_INDEXED;
+}
+
+static void indexed_resident(unsigned int count)
+{
+    atomic64_add(count, &journal_counts[J_RESIDENT]);
+}
 
 static int handoff_counts_get(char *buf, const struct kernel_param *kp)
 {
@@ -206,11 +224,16 @@ static void *handoff_alloc(struct handoff_batch *batch, size_t size)
 {
     void *ptr;
     s64 bytes, peak;
-    if (size > HANDOFF_MAX_BYTES - batch->bytes) return NULL;
+    /* Keep the legacy bound for per-page journals. The sparse index has
+     * a guest-relative safety limit, including slab rounding. Missing a
+     * registration leaves the ordinary RAM and demand paths intact. */
+    u64 limit = READ_ONCE(handoff_mode) == HANDOFF_INDEXED ?
+        (u64)totalram_pages() << (PAGE_SHIFT - 6) : HANDOFF_MAX_BYTES;
+    if (batch->bytes >= limit || size > limit - batch->bytes) return NULL;
     ptr = kzalloc(size, GFP_NOWAIT | __GFP_NOWARN);
     if (!ptr) return NULL;
     size = ksize(ptr);
-    if (size > HANDOFF_MAX_BYTES - batch->bytes) { kfree(ptr); return NULL; }
+    if (size > limit - batch->bytes) { kfree(ptr); return NULL; }
     batch->bytes += size;
     bytes = atomic64_add_return(size, &journal_counts[J_BYTES]);
     peak = atomic64_read(&journal_counts[J_PEAK]);
@@ -219,15 +242,19 @@ static void *handoff_alloc(struct handoff_batch *batch, size_t size)
     return ptr;
 }
 
+static void handoff_free_file(struct handoff_file *f)
+{
+    struct handoff_window *window, *next;
+    rbtree_postorder_for_each_entry_safe(window, next, &f->windows, node)
+        kfree(window);
+    kfree(f);
+}
+
 static void handoff_retire(struct handoff_batch *batch)
 {
     struct handoff_file *f, *tmp;
-    rbtree_postorder_for_each_entry_safe(f, tmp, &batch->files, node) {
-        struct handoff_window *window, *next;
-        rbtree_postorder_for_each_entry_safe(window, next, &f->windows, node)
-            kfree(window);
-        kfree(f);
-    }
+    rbtree_postorder_for_each_entry_safe(f, tmp, &batch->files, node)
+        handoff_free_file(f);
     atomic64_sub(batch->bytes, &journal_counts[J_BYTES]);
     *batch = (struct handoff_batch){};
 }
@@ -266,34 +293,134 @@ static struct handoff_file *handoff_file_get(struct handoff_batch *batch,
     return f;
 }
 
-static struct handoff_page *handoff_slot(struct handoff_batch *batch, struct handoff_file *f,
-        pgoff_t index, bool create, unsigned long **bits)
+static struct handoff_window *handoff_window_get(struct handoff_batch *batch,
+        struct handoff_file *f, pgoff_t first, bool create, bool indexed)
 {
     struct rb_node **link, *parent = NULL;
     struct handoff_window *window;
-    pgoff_t first = round_down(index, HANDOFF_WINDOW);
-    if (!f) return NULL;
-    if (index < ARRAY_SIZE(f->small)) {
-        if (bits) *bits = &f->changed;
-        return &f->small[index];
-    }
     link = &f->windows.rb_node;
     while (*link) {
         parent = *link;
         window = rb_entry(parent, struct handoff_window, node);
         if (first < window->first) link = &parent->rb_left;
         else if (first > window->first) link = &parent->rb_right;
-        else goto found;
+        else return window;
     }
     if (!create) return NULL;
-    window = handoff_alloc(batch, sizeof(*window));
+    window = handoff_alloc(batch, struct_size(window, pages, indexed ? 0 : HANDOFF_WINDOW));
     if (!window) return NULL;
     window->first = first;
+    if (indexed) f->allocated += ksize(window);
     rb_link_node(&window->node, parent, link);
     rb_insert_color(&window->node, &f->windows);
-found:
+    return window;
+}
+
+static struct handoff_page *handoff_slot(struct handoff_batch *batch, struct handoff_file *f,
+        pgoff_t index, bool create, unsigned long **bits)
+{
+    struct handoff_window *window;
+    pgoff_t first = round_down(index, HANDOFF_WINDOW);
+    if (!f || READ_ONCE(handoff_mode) == HANDOFF_INDEXED) return NULL;
+    if (index < ARRAY_SIZE(f->small)) {
+        if (bits) *bits = &f->changed;
+        return &f->small[index];
+    }
+    window = handoff_window_get(batch, f, first, create, false);
+    if (!window) return NULL;
     if (bits) *bits = window->changed;
     return &window->pages[index - first];
+}
+
+/* Successful buffered writes and writable faults only. Remember coordinates,
+ * never a page pointer or an extent that could change before freeze. */
+static void indexed_record(struct native_catalog *c, struct inode *inode,
+                           pgoff_t index, pgoff_t last)
+{
+    struct handoff_batch *batch = &c->journal;
+    struct handoff_file *f;
+    unsigned long *bits;
+    if (!mapping_idax_native(inode->i_mapping)) {
+        atomic64_inc(&journal_counts[J_MISSED]);
+        return;
+    }
+    spin_lock_irq(&c->journal_lock);
+    f = batch->recent;
+    if (!f || f->ino != inode->i_ino || f->generation != inode->i_generation) {
+        f = handoff_file_get(batch, inode, true);
+        if (!f) goto missed;
+        if (!f->allocated) f->allocated = ksize(f);
+        batch->recent = f;
+    }
+    for (; index <= last; index++) {
+        bits = &f->changed;
+        if (index >= HANDOFF_WINDOW) {
+            pgoff_t first = round_down(index, HANDOFF_WINDOW);
+            if (!f->recent || f->recent->first != first)
+                f->recent = handoff_window_get(batch, f, first, true, true);
+            if (!f->recent) goto missed;
+            bits = f->recent->changed;
+        }
+        atomic64_inc(&journal_counts[__test_and_set_bit(index % HANDOFF_WINDOW, bits) ?
+                                     J_REPEAT : J_UNIQUE]);
+    }
+    spin_unlock_irq(&c->journal_lock);
+    return;
+missed:
+    atomic64_inc(&journal_counts[J_MISSED]);
+    spin_unlock_irq(&c->journal_lock);
+}
+
+/* Called under the filemap lock, including batch deletion. Never consult
+ * c->sealed: removal during installation must not mutate the frozen query.
+ * Reclaim can only remove a hint. A later write can add the bit again. */
+void idax_handoff_removed(struct address_space *mapping, pgoff_t index, unsigned int count)
+{
+    struct inode *inode = mapping->host;
+    struct native_catalog *c;
+    struct handoff_batch *batch;
+    struct handoff_file *f;
+    unsigned long flags;
+    u64 freed = 0;
+
+    if (READ_ONCE(handoff_mode) != HANDOFF_INDEXED || !inode) return;
+    c = READ_ONCE(inode->i_sb->s_idax_catalog);
+    if (!c || !READ_ONCE(c->journal.files.rb_node)) return;
+    batch = &c->journal;
+    spin_lock_irqsave(&c->journal_lock, flags);
+    f = handoff_file_get(batch, inode, false);
+    if (!f) goto out;
+    for (; count; count--, index++) {
+        struct handoff_window *w = NULL;
+        unsigned long *bits = &f->changed;
+        if (index >= HANDOFF_WINDOW) {
+            pgoff_t first = round_down(index, HANDOFF_WINDOW);
+            w = handoff_window_get(batch, f, first, false, true);
+            if (!w) continue;
+            bits = w->changed;
+        }
+        if (!__test_and_clear_bit(index % HANDOFF_WINDOW, bits)) continue;
+        atomic64_inc(&journal_counts[J_REJECT]);
+        if (w && !*bits) {
+            rb_erase(&w->node, &f->windows);
+            if (f->recent == w) f->recent = NULL;
+            freed += ksize(w);
+            kfree(w);
+        }
+    }
+    f->allocated -= freed;
+    if (!f->changed && !f->windows.rb_node) {
+        rb_erase(&f->node, &batch->files);
+        if (batch->recent == f) batch->recent = NULL;
+        freed += f->allocated;
+        kfree(f);
+    }
+    if (freed) {
+        batch->bytes -= freed;
+        atomic64_sub(freed, &journal_counts[J_BYTES]);
+    }
+out:
+    spin_unlock_irqrestore(&c->journal_lock, flags);
 }
 
 static void handoff_invalidate(struct inode *inode)
@@ -305,6 +432,18 @@ static void handoff_invalidate(struct inode *inode)
     start = ktime_get_ns();
     spin_lock_irq(&c->journal_lock);
     f = handoff_file_get(&c->journal, inode, false);
+    if (f && READ_ONCE(handoff_mode) == HANDOFF_INDEXED) {
+        /* Discard invalidated ranges, then allow a rewrite this epoch. */
+        rb_erase(&f->node, &c->journal.files);
+        if (c->journal.recent == f) c->journal.recent = NULL;
+        c->journal.bytes -= f->allocated;
+        spin_unlock_irq(&c->journal_lock);
+        atomic64_sub(f->allocated, &journal_counts[J_BYTES]);
+        atomic64_inc(&journal_counts[J_INVALID]);
+        handoff_free_file(f);
+        atomic64_add(ktime_get_ns() - start, &invalidate_ns);
+        return;
+    }
     if (f) {
         f->invalid = true;
         atomic64_inc(&journal_counts[J_INVALID]);
@@ -325,6 +464,10 @@ static void handoff_prepare(struct inode *inode, pgoff_t index, bool mapped)
     u64 start;
     if (!READ_ONCE(handoff_mode) || !c || !READ_ONCE(c->block) ||
         !S_ISREG(inode->i_mode)) return;
+    if (READ_ONCE(handoff_mode) == HANDOFF_INDEXED) {
+        if (mapped) indexed_record(c, inode, index, index);
+        return;
+    }
     start = ktime_get_ns();
     spin_lock_irq(&c->journal_lock);
     f = handoff_file_get(&c->journal, inode, true);
@@ -367,6 +510,10 @@ static void handoff_written(struct inode *inode, loff_t pos, int ret, bool full)
         w->partial += ret < PAGE_SIZE || offset_in_page(pos);
     );
     if (!READ_ONCE(handoff_mode) || !READ_ONCE(c->block)) return;
+    if (READ_ONCE(handoff_mode) == HANDOFF_INDEXED) {
+        indexed_record(c, inode, index, (pos + ret - 1) >> PAGE_SHIFT);
+        return;
+    }
     start = ktime_get_ns();
     spin_lock_irq(&c->journal_lock);
     for (; index <= (pos + ret - 1) >> PAGE_SHIFT; index++) {

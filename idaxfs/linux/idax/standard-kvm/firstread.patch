@@ -1,0 +1,112 @@
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -1104,6 +1104,11 @@
+     return true;
+ }
+ 
++/* The stream word never grants access. Reserve an unused stage for
++ * suppressing duplicate hints when filemap splits one large read. */
++#define STANDARD_BULK 1023ULL
++static void standard_bulk(struct address_space *, struct native_entry *,
++                          pgoff_t, unsigned int, u64 *);
+ static void standard_advance(struct address_space *, struct native_entry *, u64 *,
+                              u64, pgoff_t, struct vm_area_struct *);
+ 
+@@ -1122,7 +1127,11 @@
+                  iov_iter_count(iter) == PAGE_SIZE && !(iocb->ki_flags & IOCB_DIRECT);
+     u64 old = track ? READ_ONCE(*word) : 0;
+ 
+-    if (!track && standard_enabled(STANDARD_READ))
++    bool bulk = standard_enabled(STANDARD_READ) && e && e->source->hot &&
++                !e->source->window_token && !(iocb->ki_flags & IOCB_DIRECT) &&
++                iov_iter_count(iter) >= 4 * PAGE_SIZE;
++
++    if (standard_enabled(STANDARD_READ) && !bulk && !track)
+         WRITE_ONCE(*word, 0);
+     if (!e)
+         return 0;
+@@ -1165,6 +1174,12 @@
+      * entry reference pins immutable bytes after dropping its mutation lock. */
+     mutex_unlock(&e->lock);
+ copy:
++    if (bulk && record_read) {
++        u64 bytes = min_t(u64, iter->count, size - iocb->ki_pos);
++
++        standard_bulk(mapping, e, index, min_t(u64, 512,
++            (bytes + offset_in_page(iocb->ki_pos)) >> PAGE_SHIFT), word);
++    }
+     copied = copy_to_iter(page_address(pfn_to_page(entry_pfn(e, index))) + offset_in_page(iocb->ki_pos), count, iter);
+     if (copied) {
+         pages = DIV_ROUND_UP(copied + offset_in_page(iocb->ki_pos), PAGE_SIZE);
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -59,7 +59,7 @@
+     pgoff_t index = iocb->ki_pos >> PAGE_SHIFT;
+     u64 state = READ_ONCE(iocb->ki_filp->f_ra.idax_stream);
+ 
+-    if (state && standard_enabled(STANDARD_READ)) {
++    if (state && (state & 1023) != STANDARD_BULK && standard_enabled(STANDARD_READ)) {
+         u64 epoch = READ_ONCE(c->epoch);
+         struct standard_step step = standard_next(state, epoch, index, 1, false);
+         pgoff_t limit = min_t(pgoff_t, size >> PAGE_SHIFT, end + step.request);
+@@ -176,6 +176,34 @@
+     return end > index + 1 && epoch == READ_ONCE(c->epoch) ? end - index : 0;
+ }
+ 
++/* Handoff installs a hot source, not necessarily resident host bytes.
++ * Batch only the current demand, after dropping e->lock. The hint is
++ * expendable; another reader may overwrite the suppression interval. */
++static void standard_bulk(struct address_space *mapping, struct native_entry *e,
++                          pgoff_t index, unsigned int requested, u64 *word)
++{
++    struct native_catalog *c = READ_ONCE(mapping->host->i_sb->s_idax_catalog);
++    u64 epoch, old = READ_ONCE(*word);
++    pgoff_t end = (old >> 20) & 0xffffffffULL;
++
++    if (!c || requested < 4)
++        return;
++    epoch = READ_ONCE(c->epoch);
++    if ((old & 1023) == STANDARD_BULK && (old >> 52) == epoch &&
++        index < end && end - index <= ((old >> 10) & 1023))
++        return;
++    end = standard_limit(mapping, c, e, epoch, index, index + requested);
++    if (end < index + 4 || epoch != READ_ONCE(c->epoch))
++        return;
++    if (epoch >= 4096 || end > U32_MAX ||
++        cmpxchg(word, old, (epoch << 52) | ((u64)end << 20) |
++                ((u64)(end - index) << 10) | STANDARD_BULK) != old)
++        return;
++    entry_predict(e->source,
++                  ((u64)entry_pfn(e, index) << PAGE_SHIFT) - e->source->dev->physical,
++                  end - index, STANDARD_HINT_READ);
++}
++
+ /* Claim one stream update. If another reader interleaves, leave growth
+  * disabled and discard this prediction. No stream ever pins a source. */
+ static void standard_advance(struct address_space *mapping, struct native_entry *e,
+@@ -188,6 +216,9 @@
+     struct standard_step step;
+     unsigned int pages = 0;
+     bool dropped = false;
++    bool hot_shared = vma && e->source->hot &&
++        (vma->vm_flags & (VM_READ | VM_MAYSHARE | VM_WRITE | VM_EXEC)) ==
++        (VM_READ | VM_MAYSHARE);
+     u64 epoch, next;
+ 
+     if (!c || e->source->window_token) {
+@@ -195,7 +226,14 @@
+         return;
+     }
+     epoch = READ_ONCE(c->epoch);
+-    step = standard_next(old, epoch, index, stride, !!vma);
++    /* Handoff faults insert the remaining entry, not a fixed 16 pages.
++     * Only grow beyond it on a consecutive shared read-only fault. */
++    if (hot_shared)
++        stride = min_t(pgoff_t, 512, e->index + (1UL << e->order) - index);
++    step = standard_next(!vma && (old & 1023) == STANDARD_BULK ? 0 : old,
++                         epoch, index, stride, !!vma);
++    if (hot_shared && step.request && step.stage > 1)
++        step.request = 512;
+     if (step.request >= 2) {
+         pgoff_t end = first + step.request;
+ 

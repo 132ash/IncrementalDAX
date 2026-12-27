@@ -23,6 +23,7 @@ void idax_handoff_submit(struct folio *, u64);
 void idax_handoff_complete(struct folio *, bool);
 void idax_handoff_thaw(struct super_block *);
 void idax_handoff_mkwrite(struct inode *, pgoff_t);
+void idax_handoff_removed(struct address_space *, pgoff_t, unsigned int);
 void idax_handoff_old_read(struct folio *, unsigned int);
 void idax_catalog_residency(struct address_space *);
 void idax_catalog_destroy(struct super_block *);
@@ -57,6 +58,7 @@ static inline void idax_handoff_submit(struct folio *f, u64 b) {}
 static inline void idax_handoff_complete(struct folio *f, bool ok) {}
 static inline void idax_handoff_thaw(struct super_block *sb) {}
 static inline void idax_handoff_mkwrite(struct inode *i, pgoff_t p) {}
+static inline void idax_handoff_removed(struct address_space *m, pgoff_t i, unsigned int n) {}
 static inline void idax_handoff_old_read(struct folio *f, unsigned int size) {}
 static inline void idax_catalog_residency(struct address_space *m) {}
 static inline void idax_catalog_destroy(struct super_block *s) {}

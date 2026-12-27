@@ -1,0 +1,19 @@
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -218,5 +218,2 @@
+     bool dropped = false;
+-    bool hot_shared = vma && e->source->hot &&
+-        (vma->vm_flags & (VM_READ | VM_MAYSHARE | VM_WRITE | VM_EXEC)) ==
+-        (VM_READ | VM_MAYSHARE);
+     u64 epoch, next;
+@@ -228,10 +225,4 @@
+     epoch = READ_ONCE(c->epoch);
+-    /* Handoff faults insert the remaining entry, not a fixed 16 pages.
+-     * Only grow beyond it on a consecutive shared read-only fault. */
+-    if (hot_shared)
+-        stride = min_t(pgoff_t, 512, e->index + (1UL << e->order) - index);
+     step = standard_next(!vma && (old & 1023) == STANDARD_BULK ? 0 : old,
+                          epoch, index, stride, !!vma);
+-    if (hot_shared && step.request && step.stage > 1)
+-        step.request = 512;
+     if (step.request >= 2) {

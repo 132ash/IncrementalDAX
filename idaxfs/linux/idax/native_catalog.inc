@@ -44,6 +44,7 @@ struct catalog_inode {
 };
 struct handoff_batch {
     struct rb_root files;
+    struct handoff_file *recent;
     u64 epoch, bytes, completed, before_freeze;
 };
 struct native_catalog {
@@ -303,6 +304,16 @@ int idax_catalog_dirty(struct inode *inode, loff_t start, loff_t end)
     int ret = 0;
     if (!c || !S_ISREG(inode->i_mode) || end <= start) return 0;
     if (!start && end == LLONG_MAX) handoff_invalidate(inode);
+    else if (READ_ONCE(handoff_mode) == HANDOFF_INDEXED && READ_ONCE(c->block) &&
+             !mapping_idax_native(mapping) && !mapping_max_folio_order(mapping) &&
+             mapping_empty(mapping)) {
+        /* An empty mapping has no workingset shadows. Select native values
+         * before the first insertion, never sweep i_pages at checkpoint. */
+        xa_lock_irq(&mapping->i_pages);
+        if (mapping_empty(mapping))
+            set_bit(AS_IDAX_NATIVE, &mapping->flags);
+        xa_unlock_irq(&mapping->i_pages);
+    }
     cached = READ_ONCE(mapping->idax_catalog_epoch);
     epoch = READ_ONCE(c->epoch);
     if ((cached & CATALOG_DIRTY_PREFIX) &&

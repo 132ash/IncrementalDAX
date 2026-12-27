@@ -17,6 +17,7 @@ import secrets
 import selectors
 import shlex
 import signal
+import socketserver
 import subprocess
 import sys
 import termios
@@ -306,6 +307,16 @@ class PersistentBash:
         return result
 
 
+class ControlServer(HTTPServer):
+    """The proxy uses the numeric listener port. Never resolve the VM hostname."""
+
+    def server_bind(self):
+        # HTTPServer normally calls getfqdn(), which can wait for DNS even in
+        # an offline sandbox. Keep TCPServer's bind and ephemeral-port handling.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Control(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -343,7 +354,7 @@ def launch(options):
                        HOME=os.environ.get('HOME', '/root'), LANG='C.UTF-8', LC_ALL='C.UTF-8',
                        TZ='UTC', TERM='dumb')
     environment.update(options['env'])
-    server = HTTPServer(('0.0.0.0', 0), Control)
+    server = ControlServer(('0.0.0.0', 0), Control)
     server.token = secrets.token_urlsafe(32)
     if os.fork():
         print(json.dumps(dict(token=server.token, port=server.server_port)))

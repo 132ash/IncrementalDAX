@@ -1,0 +1,144 @@
+"""Run the two serial, counterbalanced S/I sweeps on one prepared host."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import time
+
+from IDAX_sandbox.scripts.build_manifest import build_identity
+from evaluation.workloads.runner.backends import BRANCH_VARIANTS, READAHEAD_BUILD
+from evaluation.workloads.runner.policy import EXPLORE_CAPS, EXPLORE_STRATEGIES, EXPLORE_TASKS, graph_path
+from evaluation.workloads.runner.run import read_graph
+
+RUN = Path(__file__).resolve().parents[3] / "evaluation/run.sh"
+CPUS = ",".join(map(str, range(8, 55, 2)))
+ROUNDS = ("r1", "r2")
+RECHECKS = ("verify1", "verify2")
+CROSSED = ("cross1", "cross2")
+
+
+def intervals(name):
+    return 20 if name in RECHECKS + CROSSED else 5
+
+
+def schedule(round_name):
+    """Each task sees all policies, with both pair and graph order reversed in r2."""
+    order = []
+    for offset in range(len(EXPLORE_STRATEGIES)):
+        for index, task in enumerate(EXPLORE_TASKS):
+            strategy = EXPLORE_STRATEGIES[(index + offset) % len(EXPLORE_STRATEGIES)]
+            name = f"{task}-{strategy}"
+            arms = "SC" if (index + offset) % 2 == 0 else "CS"
+            order.extend((name, arm) for arm in arms)
+    if round_name not in ROUNDS:
+        raise ValueError("unknown round")
+    return order if round_name == "r1" else order[::-1]
+
+
+def seed_info(base, caps=EXPLORE_CAPS):
+    manifest = json.loads((base / "manifest.json").read_bytes())
+    flags = manifest["standard_kvm"]
+    if (flags["build"] != READAHEAD_BUILD or not flags["base"] or not flags["firstread"]
+            or build_identity(manifest) != manifest["build_id"]):
+        raise ValueError("expected a verified readahead build")
+    seed = base / "seed"
+    target = json.loads((seed / "target.json").read_bytes())
+    expected = dict(replay_guest_mib=4096, replay_vcpus=1, optimization_build=READAHEAD_BUILD,
+                    ram_lower="buffered", guest_expedited=True, host_source="off", fair=True,
+                    standard_prefault="ahead", drop_host_caches=False, require_prepared=True)
+    if not expected.items() <= target.items():
+        raise ValueError("unexpected seed configuration")
+    images = {read_graph(graph_path(g))["input"]["spec"]["image"]["reference"] for g in caps}
+    prepared = []
+    for arm in "SC":
+        backend = BRANCH_VARIANTS[arm]
+        seen = set()
+        for pointer in sorted((seed / "prepared-caches" / backend).glob("*.json")):
+            cache = json.loads(pointer.read_bytes())
+            spec = cache["spec"]
+            image, = spec["images"]
+            if (spec["backend"] != backend or spec["build_id"] != manifest["build_id"]
+                    or image in seen or cache["cleanup"]["errors"]):
+                raise ValueError("unexpected prepared image")
+            seen.add(image)
+            prepared.append(dict(arm=arm, key=pointer.stem, image=image.split("@")[-1],
+                                 elapsed_ns=cache["image_prewarm_elapsed_ns"],
+                                 size=sum(f["size"] for f in cache["files"] if not f["metadata"])))
+        if seen != images or len(seen) != len({g.split("-", 1)[0] for g in caps}):
+            raise ValueError(f"incomplete preparation for {arm}")
+    return manifest["build_id"], prepared
+
+
+def sample(disk):
+    def some(resource):
+        line = (Path("/proc/pressure") / resource).read_text().splitlines()[0]
+        return int(line.split("total=")[1])
+
+    counters = list(map(int, (disk / "stat").read_text().split()))
+    return dict(ns=time.monotonic_ns(), sectors=counters[2] + counters[6], queued=counters[8],
+                cpu=some("cpu"), io=some("io"), memory=some("memory"))
+
+
+def quiet(before, after):
+    elapsed = (after["ns"] - before["ns"]) / 1e9
+    if elapsed <= 0 or after["queued"]:
+        return False
+    return all(0 <= after[k] - before[k] <= elapsed * limit
+               for k, limit in (("cpu", 20000), ("io", 10000), ("memory", 10000), ("sectors", 8192)))
+
+
+def settle(base, required):
+    # The host is LVM on one partition. Sample the underlying device once,
+    # never sum its counters with those of device-mapper.
+    device = base.stat().st_dev
+    block = Path("/sys/dev/block") / f"{os.major(device)}:{os.minor(device)}"
+    if (block / "slaves").is_dir() and any((block / "slaves").iterdir()):
+        block, = (block / "slaves").iterdir()
+    disk = block.resolve(strict=True)
+    if (disk / "partition").exists():
+        disk = disk.parent
+    samples = [sample(disk)]
+    n = 0
+    while n < required:
+        if len(samples) > 180:
+            raise RuntimeError("no quiet host interval before round")
+        time.sleep(1)  # Only before the sweep. No sleeps between individual replays.
+        samples.append(sample(disk))
+        n = n + 1 if quiet(*samples[-2:]) else 0
+    if list(Path("/sys/fs/cgroup").glob("asb-*")):
+        raise RuntimeError("another ASB service is active")
+    return samples
+
+
+def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None):
+    if not base.is_absolute() or base.is_relative_to(RUN.parents[1]):
+        raise ValueError("use a private absolute directory outside the repository")
+    build, images = seed_info(base, caps)
+    batch = base / name
+    subprocess.run([RUN, "repeat", base / "seed", batch], check=True)
+    ready = dict(build=build, prepared=images, order=order, cpus=CPUS, node=0,
+                 samples=settle(base, quiet_intervals or intervals(name)))
+    (batch / "ready.json").write_text(json.dumps(ready))
+    for index, (graph, arm) in enumerate(order, 1):
+        cmd = ["numactl", "--physcpubind=" + CPUS, "--membind=0", RUN, "replay", batch,
+               graph, arm, "--wait", "zero", "--cap", str(caps[graph])]
+        if arm == "C":
+            cmd += ["--handoff", "indexed"]
+        print(name, index, graph, arm, "free GiB", round(shutil.disk_usage(base).free/2**30, 1), flush=True)
+        subprocess.run(cmd, check=True)
+        folder = batch / "replay" / graph / arm
+        r = json.loads((folder / "result.json").read_bytes())
+        if (r["status"] != "PASS" or not r["service_cleanup"]["verified"]
+                or r["build_id"] != build or r["pre_run_backing_resident_bytes"] != 0
+                or r["memory_events"]["max"] or r["cg_events"]["max"]):
+            raise ValueError(f"unexpected run {graph} {arm}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", type=Path)
+    parser.add_argument("round", choices=ROUNDS)
+    args = parser.parse_args()
+    execute(args.base.resolve(strict=True), args.round, schedule(args.round))

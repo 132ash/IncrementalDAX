@@ -6,7 +6,14 @@
 | --- | --- | --- |
 | [标准 KVM](standard-kvm/results/ACCEPTANCE.md) | 定制宿主基线、同机换核、上游对照与小图优化 | [当前组合](standard-kvm/results/CURRENT.md) · [父 VM 等待](standard-kvm/results/PARENT.md) · [恢复和冻结](standard-kvm/results/LIFECYCLE.md) · [早期实验](standard-kvm/results/EVIDENCE.md) |
 | [真实 Agent 回放](agent-rollout/results/ACCEPTANCE.md) | 按[原计划](agent-rollout/PLAN.md)完成 Xarray、Django 和 Ruff 的五对单轮初测 | [逐图数据与复算](agent-rollout/results/REPRODUCE.md) · [封层、交接与压实](hpdc27/results/ACCEPTANCE.md#五图机制复核) |
-| [HPDC ’27 论文](hpdc27/results/ACCEPTANCE.md) | 核心洞见、三个机制和适用范围 | [论文主线](../docs/design/08-paper-narrative.md) · [评测与扩展性](../docs/evaluation/README.md#并行扩展性) |
+| [六任务运行图](workload-matrix/results/ACCEPTANCE.md) | 三类策略各六张图，同构建基础镜像共享 S 和完整 IDAX C 对照 | [任务、采样与回放](../evaluation/workloads/README.md) |
+| [缓存热度与定向归还](cache-reuse/results/ACCEPTANCE.md) | C4 四次发布、全库重读与 Ruff 长图，核对后续需求、快照大小和工具时延 | [实验设计](../evaluation/docs/cache-reuse.md) · [回放](../evaluation/workloads/README.md#c4-四次发布实验) · [复算](cache-reuse/scripts/audit.py) |
+| [写入索引与独立归还](indexed-handoff/results/ACCEPTANCE.md) | 以本代写入位图发现候选，单独测定向归还和交接成本 | [构建](../evaluation/setup/README.md#索引交接-guest) · [回放](../evaluation/workloads/README.md#按写入索引交接) · [复算](indexed-handoff/scripts/audit.py) |
+| [DAX 首读与多分支探索](firstread/results/ACCEPTANCE.md) | 批量准备已交接的只读数据，六个任务各四次发布与八路求解 | [独立构建](../evaluation/setup/README.md#首读批量准备-guest) · [十八图](../evaluation/workloads/README.md#运行图) · [复算](firstread/scripts/audit.py) |
+| [冷启动与工具长尾](tail/results/ACCEPTANCE.md) | 在同一 firstread 内核上分别验证基础镜像按需预读和复用制备镜像 | [冷启动复测](../evaluation/workloads/README.md#重复冷启动) · [分段复算](tail/scripts/audit.py) |
+| [六任务端到端复测](readiness/results/ACCEPTANCE.md) | 同构建、同预读、同冷态，比较仅共享基础镜像和完整 IDAX。核对顺序效应和整图积分 | [命令与计量](../evaluation/docs/replay.md) · [逐图结果](readiness/results/summary.csv) · [复算](readiness/scripts/audit.py) |
+| [EPCC 八任务实验](llm/results/ACCEPTANCE.md) | 六个数据任务和两个代码对照，24 张在线采样图，离线配对比较 S 与 IDAX | [采样与回放](../evaluation/docs/agent.md) · [决策核账](llm/scripts/provenance.py) · [逐图结果](llm/results/summary.csv) |
+| [HPDC ’27 论文](hpdc27/results/ACCEPTANCE.md) | 核心洞见、三个机制、适用范围和评测设计 | [论文主线](../docs/design/08-paper-narrative.md) · [评测指导](../evaluation/docs/README.md) · [缓存热度与跨代共享](../evaluation/docs/cache-reuse.md) · [评测与扩展性](../docs/evaluation/README.md#并行扩展性) |
 | [目录整理](repository-cleanup/results/ACCEPTANCE.md) | 合并通用复算工具、回归与设计文档，移除退役路径 | [当前命令](../evaluation/checkpoint/README.md#离线复算) · [旧路径和原文](REFERENCES.md) |
 
 ## 历史验收与复算

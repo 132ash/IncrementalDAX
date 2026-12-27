@@ -10,6 +10,7 @@ from pathlib import Path
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.vm.damon import GuestChecks, sample_guest
 from evaluation.workloads.runner.vm.dax_evidence import record_dax, record_prior_upper, validate_dax
+from evaluation.workloads.runner.vm.host_source import check_handoff
 from evaluation.workloads.runner.vm.ram import audit_ram, committed_layers, ram_backing
 from evaluation.workloads.runner.vm.root_io import after_seal
 
@@ -26,8 +27,17 @@ DURATION = re.compile(
 )
 
 
-def observable(result):
-    """Normalize test-runner durations only. Keep failures and all other feedback."""
+# DuckDB can display a terminal progress meter when a query exceeds its
+# time threshold. Match only complete meters preceding the release summary.
+_METER = re.compile(
+    r"\A(?:\r[ ]{0,2}(?:100|[0-9]{1,2})% ▕[ █▏▎▍▌▋▊▉]{38}▏"
+    r"(?: \([0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{2} elapsed\))? *\n?)+"
+    r"(?=[0-3] [0-9]+ [0-9]+ [0-9]+ [0-9a-f]{64}\n\Z)"
+)
+
+
+def observable(result, *, command=None):
+    """Normalize timing noise. Raw stdout and stderr stay in the private receipt."""
     view = {
         k: result.get(k)
         for k in (
@@ -41,6 +51,11 @@ def observable(result):
             "stderr",
         )
     }
+    if (command and view["exit_code"] == 0 and not view["stdout_truncated"]
+            and view["stdout"].startswith("\r") and "retail.duckdb" in command):
+        from evaluation.workloads.tasks.explore import retail
+        if any(command == retail.prepare(stage) for stage in range(4)):
+            view["stdout"] = _METER.sub("", view["stdout"])
     for stream in ("stdout", "stderr"):
         view[stream] = DURATION.sub(r"\1<duration>\2", view[stream])
         view[stream] = re.sub(
@@ -145,9 +160,11 @@ class PathRun:
             for key, value in self.e.switches.items():
                 check(
                     (
-                    key in ("count_writes", "full_overwrite", "handoff_changed_only", "dirty_gaps", "demand_batch")
+                        key in ("count_writes", "full_overwrite", "handoff_changed_only",
+                                "dirty_gaps", "demand_batch", "discard_handoff")
                         and value in ("Y", "N")
                     )
+                    or (key == "handoff_mode" and value in ("0", "2", "3"))
                     or (key == "handoff_min_pages" and value in ("0", "16")),
                     "invalid experimental switch",
                 )
@@ -197,7 +214,7 @@ class PathRun:
                 self.first = False
             if self.e.probe:
                 await self.e.probe.after(self, op, row, result)
-            observed = observable(result)
+            observed = observable(result, command=op["command"])
             row["feedback_id"] = identity(observed)
             with (self.e.out / "feedback.jsonl").open("ab") as f:
                 f.write(
@@ -228,7 +245,7 @@ class PathRun:
                 row["passed"] = int(result["exit_code"] == 0)
             if kind == "VERIFY":
                 row["guest_capabilities"] = await sample_guest(
-                    self.b, self.sid, 8192, self.e.checks.root(row)
+                    self.b, self.sid, self.e.checks.memory_mib, self.e.checks.root(row)
                 )
             if kind == "ARTIFACT":
                 check(
@@ -269,7 +286,7 @@ class PathRun:
         row = self.event("RETIRE", sandbox_id=self.vm)
         if self.e.checks.needs_exit_check(row):
             row["exit_guest_capabilities"] = await sample_guest(
-                self.b, self.sid, 8192, self.e.checks.root(row)
+                self.b, self.sid, self.e.checks.memory_mib, self.e.checks.root(row)
             )
         if self.e.version_usage:
             from .version_usage import end_io
@@ -296,14 +313,18 @@ class Engine:
             from .version_usage import VersionUsage
             self.version_usage = VersionUsage()
         self.switches = switches or {}
+        if self.switches.keys() & {"handoff_mode", "discard_handoff"}:
+            check(self.replay and not self.reclaim, "handoff requires replay without cache advice")
+            check_handoff(backend.session.target, self.switches)
         self.run_id = uuid.uuid4().hex
         self.handles, self.saves, self.rows = {}, {}, []
         self.peak = 0
         self.checks = GuestChecks(
             backend.vm_evidence,
             backend.capabilities,
-            8192,
+            backend.session.target["memory_mib"],
             backend.session.profile["build_flavor"] == "upstream",
+            vcpu=backend.session.target.get("replay_vcpus", graph["input"]["spec"]["vcpu"]),
             check_exits=True,
             expedited=getattr(backend.session, "target", {}).get("guest_expedited", False),
         )
@@ -402,9 +423,12 @@ class Engine:
     async def playback(self):
         validate(self.graph)
         graph = self.graph
-        if graph.get("task") == "xarray":
+        verdict = ["ARTIFACT", "VERIFY"]
+        if graph.get("task") == "xarray" and graph.get("origin") != "epcc-tools":
             from evaluation.workloads.xarray import expand
             graph = expand(graph)
+            # Xarray's recorded tests belong to the trace. Its only finalizer is the diff.
+            verdict = ["ARTIFACT"]
 
         def stream(ops):
             async def play(path):
@@ -426,9 +450,9 @@ class Engine:
                 ops = p["ops"]
                 if p.get("decision") == "prune":
                     check(
-                        [o["kind"] for o in ops[-2:]] == ["ARTIFACT", "VERIFY"], "missing prune verdict"
+                        [o["kind"] for o in ops[-len(verdict):]] == verdict, "missing prune verdict"
                     )
-                    ops = ops[:-2]
+                    ops = ops[:-len(verdict)]
                 jobs.append((p["id"], p["parent"], stream(ops)))
             paths = await self.wave(jobs)
             # Pruning is decided only once the whole frontier has been scored.
@@ -436,7 +460,7 @@ class Engine:
                 self.probe.frontier(self, wave)
             for path, p in zip(paths, wave["paths"]):
                 if p.get("decision") == "prune":
-                    await stream(p["ops"][-2:])(path)
+                    await stream(p["ops"][-len(verdict):])(path)
             await self.close_wave(paths, [p["id"] for p in wave["paths"] if p["save"]], wave["release"])
 
     async def run(self, work, plan):
@@ -448,7 +472,16 @@ class Engine:
         self.origin = time.monotonic_ns()
         self.work = work
         try:
-            check(self.graph["input"] == work, "different environment")
+            # Cache keys and the trace digest belong to the recorded input.
+            # A replay may change only the batch's explicitly requested vCPU/RAM pair.
+            expected = self.graph["input"]
+            target = self.backend.session.target
+            if "replay_guest_mib" in target:
+                from evaluation.workloads.inputs import workload
+                check(self.replay and expected == workload(self.graph["task"]), "unknown recorded input")
+                expected = workload(self.graph["task"], memory_mib=target["replay_guest_mib"],
+                                    vcpu=target["replay_vcpus"])
+            check(expected == work, "different environment")
             if self.replay:
                 await self.playback()
             else:

@@ -39,3 +39,28 @@
 本阶段初次整理时，`evaluation/run.sh test` 通过 17 项，`evaluation/run.sh check` 核对五图和四条片段，`/usr/bin/python3 -B -m pytest -q -p no:cacheprovider improvements/agent-rollout/tests` 通过 6 项。本轮仅重组文档并复核回执，入口和代码未变，沿用上述测试。已复查本次文档的本地链接、锚点、变更清单和空白字符，核对执行计划与已有五图结果的 SHA-256 未变。
 
 复用工作区已有的表和脚本，未启动 VM 或模型服务，没有新增挂载、映射、快照或实验批次。保留已有未提交文件，无本次临时导出需要清理。
+
+## 2026-12-25 评测指导补充验收
+
+**文档验收通过，未新增性能测量。** 在 `4a2e4761` 基础上新增[五组实验设计](../../../evaluation/docs/README.md)和[负载选择与复算](../../../evaluation/docs/workloads.md)。验收要求是能区分基底与增量共享，逐项说明对照、指标分母、恢复承诺和现有工具的覆盖范围。保留现有构建、默认开关、冻结图与初测计划。
+
+- **数据核对。** 运行 `/usr/bin/python3 -B -m improvements.agent-rollout.scripts.summary`，按[公开表](../../agent-rollout/results/REPRODUCE.md#从公开表复算)核对每臂 589 份反馈、413 次工具调用、23 次保存、72 次恢复与 70 次恢复后首工具。逐图复算动作写入量、保存路径写入量、整组峰值和工具 P95。Ruff BPO 的 A 组保存路径占动作期根盘写量的 13.21%，尚不能据此推算共读量。
+- **范围与后续。** 核对 fair S/M/C 的封层、增量映射和交接开关，以及标准 KVM wake 的后端限制。优先补 Ruff TVCache 的真实轨迹。TrEnv-X 需先验证恢复语义，标准 KVM 的同构建消融、多图饱和与长程 GC 配对需补齐运行和读回支持。本文不据此宣称部署容量或回收收益。
+- **检查与清理。** `evaluation/run.sh test` 通过 24 项。核对本次文档的本地链接、锚点、表格、变更清单和空白字符，确认受保护计划与冻结图摘要未变。本次仅设计实验和复算已有表，未采样、启动 VM 或创建运行批次，无本批挂载、快照、映射或临时导出。原有未提交文件保留。
+
+## 缓存与跨代实验设计复核
+
+2026-12-25 · **文档与旧回执复核通过，未新增性能测量。** [补充指导](../../../evaluation/docs/cache-reuse.md)将 guest 普通页淘汰、宿主后备回收、主动交接与版本变更分开。验收看能否独立改变预算、读集与检查点深度，给出反例、可复算指标和当前入口限制。更新[评测指导](../../../evaluation/docs/README.md)、负载选择和索引中的六题十八图与标准 wake 同构建消融范围。原计划、默认值、运行图及回放逻辑保持不变。
+
+在[六任务选型](../../workload-matrix/results/ACCEPTANCE.md)的私有批次复用 9 份回执。按 [pairs.csv](../../workload-matrix/results/pairs.csv) 的 `frozen` 和 `ablation` 行匹配图摘要、臂、构建、原预算、零等待、无主动驱逐。用 [metrics](../../../evaluation/workloads/runner/metrics.py) 核对事件和 [audit.check_policy](../../../evaluation/workloads/runner/audit.py) 核对配置。九次 `cg_events.max` 均为 0。下表取第二个保存节点同名的 `RETIRE` 事件，读 `exit_guest_capabilities.damon_delta_from_cold.bytes_reclaimed_regions` 除以 2²⁰。每格一次，单位 MiB，破折号表示没有该臂回执。
+
+| 图 | 节点 | S | M | C |
+| --- | --- | ---: | ---: | ---: |
+| SQLite BPO | cut1 | 0 | 0 | 0 |
+| C4 BPO | cut1 | 0.66 | — | 153.40 |
+| HF BPO | cut1 | 2.11 | — | 0.04 |
+| Ruff TVCache | trunk2 | 694.24 | — | 654.34 |
+
+[退出读回](../../../evaluation/workloads/runner/engine.py#L266-L277)晚于保存，计数包含共同前缀，不能当作快照时的精确值、目标文件的回收量或跨分支相加。核对了 Ruff BPO 第 6 波的四根各两路、PATR 长图第 3 波的两根各两路及 C4 当前全量读取路径。保留现有图作为对照。判定单个版本页失去热继承及重新共享，仍需 S/M/C 对称诊断。受控区域请求、多代扩展与小容量 guest 尚未实现。
+
+`evaluation/run.sh test` 通过 25 项，`evaluation/run.sh check` 核验 18 张图及对应输入和 4 个片段。检查了文档链接、表格、变更清单和计划及冻结图摘要。未启动 VM、采样服务或新批次，无本轮挂载、映射、句柄或临时导出，保留原工作区改动。

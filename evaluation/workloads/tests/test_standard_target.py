@@ -7,11 +7,102 @@ import subprocess
 import pytest
 
 from evaluation.checkpoint.files.run import diagnostic_module
-from evaluation.workloads.runner.backends import HOST_BUILD, IDAX, RESTORE_BUILD, STATIC, STANDARD_BUILD, STANDARD_VMM
+from evaluation.workloads.runner.backends import (DEMAND, HOST_BUILD, HOST_PARENT, IDAX, INDEXED_BUILD,
+                                                 RESTORE_BUILD, STATIC, STANDARD_BUILD, STANDARD_VMM,
+                                                 UPSTREAM, get_profile)
 from evaluation.workloads.runner.vm.damon import standard_guest
-from evaluation.workloads.runner.vm.host_source import policy, validate
+from evaluation.workloads.runner.vm.host_source import (HANDOFF_MODES, check_handoff, handoff_reads,
+                                                      policy, ram_policy, validate)
+from evaluation.workloads.runner.vm.target import resolve_target
 
 RUN = Path(__file__).resolve().parents[3] / "evaluation/run.sh"
+
+
+@pytest.mark.parametrize("build", ["wake", "indexed", "readahead"])
+def test_wake_ablation_uses_the_same_host_ram_and_guest(tmp_path, build):
+    batch = tmp_path / build
+    subprocess.run([RUN, "init", batch, "--standard-" + build, "buffered", "--guest-expedited"], check=True)
+    target = json.loads((batch / "target.json").read_bytes())
+    assert target["optimization_build"] == "standard-kvm-" + build
+    full = get_profile(IDAX, fair=True)
+    for backend in (STATIC, DEMAND, IDAX):
+        profile = get_profile(backend, fair=True)
+        assert policy(target, backend) == "off" and ram_policy(target, profile) == "buffered"
+        assert profile["env"] == full["env"] | {
+            "IDAX_INCREMENTAL_DAX": "off" if backend == STATIC else "on",
+            "IDAX_CAPTURE_HANDOFF": "on" if backend == IDAX else "off",
+        }
+    with pytest.raises(ValueError):
+        policy(target, UPSTREAM)
+    for backend in (STATIC, DEMAND):
+        for key in ("ram_lower", "guest_expedited"):
+            with pytest.raises(ValueError):
+                policy({k: v for k, v in target.items() if k != key}, backend)
+        for edit in (dict(host_source="on"), dict(optimization_build="standard-kvm-handoff"),
+                     dict(standard_prefault="both"), dict(restore_order=None), dict(fair=False)):
+            with pytest.raises(ValueError):
+                policy(target | edit, backend)
+
+
+def test_indexed_install_requires_its_own_kernel_feature(tmp_path, monkeypatch):
+    from IDAX_sandbox.scripts import configure
+
+    batch = tmp_path / "indexed"
+    subprocess.run([RUN, "init", batch, "--standard-indexed", "buffered", "--guest-expedited"], check=True)
+    target = json.loads((batch / "target.json").read_bytes())
+    target["idax_root"] = str(tmp_path)
+    # An otherwise complete wake manifest cannot be relabeled as indexed.
+    record = dict(build=INDEXED_BUILD, restore_order="longest", local=True, keyboard=True, publish=True,
+                  lean=True, quick=True, slim=True, handoff=True, wake=True)
+    for parent in ("standard", "restore", "fast", "sequential", "sparse", "ahead", "report", "combined"):
+        record[parent + "_build_id"] = "e" * 64
+    for key in ("sequential", "sparse", "ahead", "report", "combined", "fast_path"):
+        record[key] = True
+
+    def artifacts(backend, path):
+        assert path == tmp_path / "build" / INDEXED_BUILD / "integrated/build-manifest.json"
+        return (dict(host_source_policy=1, parent_build_id=HOST_PARENT, standard_kvm=record,
+                     build_id="test", expected_release_prefix="guest", artifacts={"kernel": {"sha256": "a" * 64}},
+                     envd_version="test", tools_version="test"),
+                dict(kernel="kernel", server="server", aenv="cli"))
+
+    monkeypatch.setattr(configure, "runtime_artifacts", artifacts)
+    with pytest.raises(ValueError, match="tuning feature indexed"):
+        resolve_target(IDAX, target)
+    record["indexed"] = True
+    assert resolve_target(IDAX, target)["optimization_build"] == INDEXED_BUILD
+
+
+def test_indexed_handoff_requires_a_compatible_guest_and_complete_switch_pair():
+    assert HANDOFF_MODES == {"journal": ("2", "N"), "discard": ("2", "Y"), "indexed": ("3", "Y"),
+                             "indexed-only": ("3", "N"), "resident-discard": ("0", "Y")}
+    target = dict(backend=IDAX, optimization_build=INDEXED_BUILD, ram_lower="buffered", guest_expedited=True)
+    wake = target | dict(optimization_build="standard-kvm-wake")
+    for mode, discard in HANDOFF_MODES.values():
+        flags = dict(handoff_mode=mode, discard_handoff=discard)
+        check_handoff(target, flags)
+        if mode == "2":
+            check_handoff(wake, flags)
+        else:
+            with pytest.raises(ValueError, match="indexed guest"):
+                check_handoff(wake, flags)
+        for edit in (dict(backend=STATIC), dict(backend=DEMAND), dict(ram_lower="direct"),
+                     dict(guest_expedited=False), dict(optimization_build="standard-kvm-handoff")):
+            with pytest.raises(ValueError):
+                check_handoff(target | edit, flags)
+    for flags in (dict(discard_handoff="Y"), dict(handoff_mode="3"),
+                  dict(handoff_mode="1", discard_handoff="Y")):
+        with pytest.raises(ValueError, match="unknown handoff"):
+            check_handoff(target, flags)
+
+
+def test_disabled_handoff_forbids_cold_file_advice():
+    counters = dict(batches=0, ranges=0, bytes=0, skipped=0, failed=0, ns=0)
+    row = dict(stats=dict(handoff_reads=counters))
+    handoff_reads(row, True, "exit", enabled=False)
+    counters.update(batches=1, ranges=1, bytes=4096)
+    with pytest.raises(ValueError, match="handoff"):
+        handoff_reads(row, True, "exit", enabled=False)
 
 
 @pytest.mark.parametrize(("mode", "guest"), [

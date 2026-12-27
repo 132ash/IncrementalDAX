@@ -99,10 +99,13 @@ def graph(tmp_path, backend, fanout, *, fair=False):
                 thaw=dict(ok=True, frozen=False)))
             previous = dict(data=dict(identity=identity(root['sources'][1]['path']), bytes=1024),
                             index=dict(identity=[987, 321], bytes=512))
+            if backend != IDAX:
+                metrics.update(base_installed_pages=0, incremental_installed_pages=0,
+                               ranges_calls=0, range_rows=0, handoff_calls=0, prepare_source_calls=0)
             metrics.update(handoff_enabled=backend == IDAX, installed_pages=0,
                            previous_upper=previous, sealed_bytes=2048,
                            native_before_freeze=dict(write_bytes=1024), native_after_freeze=dict(write_bytes=1536),
-                           guest_root=dict(ack=ack, incremental_dax=backend == IDAX,
+                           guest_root=dict(ack=ack, incremental_dax=backend != STATIC,
                                            base_identity=identity(sources[0]['path']),
                                            generation=2, resources=resources))
             seal.update(payload_copy_bytes=0, generation=2)
@@ -225,24 +228,21 @@ def test_compaction_does_not_count_as_private_copy(tmp_path):
         validate_dax(events, STATIC, fair=True)
 
 
-def test_incremental_mapping_without_active_install(tmp_path):
+@pytest.mark.parametrize("arm", ["S", "M"])
+def test_mapping_without_active_install(tmp_path, arm):
     from evaluation.workloads.runner.backends import BRANCH_VARIANTS, get_profile
 
-    backend = BRANCH_VARIANTS['M']
+    backend = BRANCH_VARIANTS[arm]
     profile = get_profile(backend, fair=True)
-    assert profile['env']['IDAX_INCREMENTAL_DAX'] == 'on'
+    assert profile['env']['IDAX_INCREMENTAL_DAX'] == ('on' if arm == 'M' else 'off')
     assert profile['env']['IDAX_CAPTURE_HANDOFF'] == 'off'
-    events = list(graph(tmp_path, IDAX, 2, fair=True))
-    for event in events:
-        meta = event['dax']['capture']
-        meta.update(handoff_enabled=False, base_installed_pages=0, incremental_installed_pages=0,
-                    stages=dict(ranges_calls=0, range_rows=0, handoff_calls=0, prepare_source_calls=0))
+    events = list(graph(tmp_path, backend, 2, fair=True))
     assert validate_dax(events, backend, fair=True)['installed_pages'] == 0
     for change in ('root', 'rpc', 'switch', 'install', 'threshold'):
         altered = deepcopy(events)
         capture = altered[0]['dax']['capture']
         if change == 'root':
-            capture['guest_root']['incremental_dax'] = False
+            capture['guest_root']['incremental_dax'] = arm != 'M'
         elif change == 'rpc':
             capture['stages']['ranges_calls'] = 1
         elif change == 'switch':

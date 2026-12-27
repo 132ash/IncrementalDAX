@@ -157,6 +157,31 @@ def cpu_delta(before, after):
                 ksmd_scope='global host thread, separately added to owned cgroup CPU')
 
 
+def _pressure_us(group):
+    """Read cumulative stall microseconds from this cgroup only, when supported."""
+    pressure = {}
+    for resource in ('io', 'cpu'):
+        try:
+            lines = (group / (resource + '.pressure')).read_bytes().splitlines()
+        except OSError:
+            # PSI may be unavailable or disabled independently of cpu.stat.
+            continue
+        counters = {}
+        for line in lines:
+            fields = line.split()
+            if not fields or fields[0] not in (b'some', b'full'):
+                continue
+            totals = [v[6:] for v in fields[1:] if v.startswith(b'total=')]
+            if len(totals) != 1 or not totals[0].isdigit() or len(totals[0]) > 20:
+                continue
+            value = int(totals[0])
+            if value < 2**64:
+                counters[fields[0].decode('ascii')] = value
+        if counters:
+            pressure[resource] = counters
+    return pressure
+
+
 class CgroupMonitor:
     """Shared 100 ms sampler used by the unified runner; boundaries are explicit."""
     batch_size = 8192
@@ -181,6 +206,9 @@ class CgroupMonitor:
                        memory_peak=int((group/'memory.peak').read_text()),
                        memory_stat=dict((k,int(v)) for k,v in (s.split() for s in (group/'memory.stat').read_text().splitlines())),
                        boundary=boundary, monotonic_ns=time.monotonic_ns())
+            pressure = _pressure_us(group)
+            if pressure:
+                row['pressure_us'] = pressure
             io_file = group / 'io.stat'
             if io_file.exists() and boundary in ('start','end'):
                 counters = {}

@@ -46,7 +46,8 @@ def check_upstream(path):
 
 def boot_args(memory_mib, *, expedited=False):
     # Firecracker x86_64 leaves a 1 GiB MMIO hole above 3 GiB. Restrict to this plan.
-    check(memory_mib in (2048, 8192, 16384), 'unexpected fair guest RAM size')
+    check(type(memory_mib) is int and memory_mib in (768, 2048, 4096, 8192, 16384),
+          'unexpected fair guest RAM size')
     end = (memory_mib + (1024 if memory_mib > 3072 else 0)) << 20
     return (f'{BASE} {STATIC_ARGS} damon_reclaim.monitor_region_start=4096 '
             f'damon_reclaim.monitor_region_end={end}' + (' ' + EXPEDITED_ARG if expedited else ''))
@@ -227,9 +228,10 @@ def _validate_guest(guest, vm, release, root=None):
 
 class GuestChecks:
     """Link cold receipts to snapshots by ID, even when a child saves again."""
-    def __init__(self, vms, capabilities, memory_mib, upstream, *, check_exits=False, expedited=False):
+    def __init__(self, vms, capabilities, memory_mib, upstream, *, check_exits=False, expedited=False, vcpu=None):
         self.vms, self.capabilities = vms, capabilities
         self.memory_mib, self.upstream = memory_mib, upstream
+        self.vcpu = vcpu
         self.release = UPSTREAM_KERNEL if upstream else '6.19.9-idax-asb-guest'
         self.branches, self.snapshots, self.verified = {}, {}, set()
         self.tokens = set()
@@ -263,6 +265,7 @@ class GuestChecks:
             boot = boot_args(self.memory_mib, expedited=self.expedited)
             suffix = vm['boot_args'][len(boot):].split()
             check(vm['free_page_reporting'] is True and vm['cold'] is (kind == 'START')
+                  and (self.vcpu is None or vm['vcpu'] == self.vcpu)
                   and vm['memory_mib'] == self.memory_mib and vm['boot_args'].startswith(boot + ' ip=')
                   and suffix[1:] == ([ARP_NOTIFY] if self.upstream else []),
                   'unexpected Firecracker boot arguments, free page reporting or memory size')

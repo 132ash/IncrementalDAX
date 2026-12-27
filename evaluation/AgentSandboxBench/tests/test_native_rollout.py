@@ -15,10 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from evaluation_runtime import ServiceSession
 from evaluation.workloads.runner.backends import MAIN_BACKENDS, UPSTREAM, get_profile
 from evaluation.workloads.runner.events import feedback, observation
-from evaluation.workloads.runner.vm.guest_shell import PersistentBash, initial_diagnostics
+from evaluation.workloads.runner.vm.guest_shell import Control, ControlServer, PersistentBash, initial_diagnostics
 from evaluation.workloads.runner.vm.transport import Endpoint, ShellExited, ShellTransport, offline
 from evaluation.workloads.runner.runtime import AgentEnvRuntime, service_environment, validate_profile
 from prepared_image_cache import cache_key
+
+
+def test_offline_control_listener_avoids_hostname_resolution():
+    with patch('socket.getfqdn', side_effect=AssertionError('unexpected guest DNS lookup')):
+        with ControlServer(('127.0.0.1', 0), Control) as server:
+            assert server.server_port == server.socket.getsockname()[1] > 0
+            assert server.server_name == '127.0.0.1'
 
 
 class ShellTests(unittest.TestCase):

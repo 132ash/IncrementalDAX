@@ -11,11 +11,34 @@ PLATFORM = {
     "django": "63e2e4d9ac42c73b2504606f895d6030d735885e9c0bacc8a2add11c86166771",
     "ruff": "c3fe344b76ff043245121819e0fc7d0c5594a6c382eafa6ecc8ab7a864a75a67",
     "xarray": "b2c1df8ab4a1a4396a27e6123a7d746bd37c592f85d2642e67a0dde1f2adde8b",
+    "hf": "7c68ab663bba69da11227d1fd337537dc3cd7766503aaeeadde10ca7515483b3",
+    "c4": "1dad534453ffa0239165947b64bf9eb78ae1ed7ffde7c15d7f3c9977fdfcc32f",
+    "sqlite": "0511a0083d4ce0d559b6ccda21d276626951dc380ae3e7144288138c611e5171",
+    "tokens": "9823fbc279a170f1c31f1ff7498220a4efd7d22dbb2de1b94a450d16d7e39727",
+    "retail": "53613e033dbc881957c971f8c574569c4f7d9de0a9b26a9ca45c55701b305794",
+    "maven": "a061318aac350cac86bed3dce42a14bb8eb90f2d581028880b395fdc334f3618",
 }
 NAMES = {
     "django": "django__django-16819",
     "ruff": "astral-sh__ruff-7882",
     "xarray": "pydata__xarray-6992",
+    "hf": "hf-model-inference",
+    "c4": "reshard-c4-data",
+    "sqlite": "SQLite_494",
+    "tokens": "count-dataset-tokens",
+    "retail": "dbt-retail",
+    "maven": "apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415",
+}
+# These tasks are versioned by their immutable offline input, not a Git checkout.
+OFFLINE = {
+    "hf": ("hf-model-inference", "/app", "test -s /opt/asb-input/model.safetensors && test ! -e classifier.pt"),
+    "c4": ("reshard-c4-data", "/app", "test -d /app/c4_sample"),
+    "sqlite": ("sqlite-494", "/workspace", "test -s /opt/db/european_football_2_template.sqlite"),
+    "tokens": ("count-dataset-tokens", "/app",
+               "test -s /opt/offline-cache/train-00000-of-00001.parquet && test -d /opt/offline-cache/wheels"),
+    "retail": ("dbt-retail", "/app/dbt_models_duckdb", "test -s /app/database/retail.duckdb"),
+    "maven": ("apache-logging-log4j2", "/data/project/" + NAMES["maven"],
+              "test -s /opt/offline-cache/m2-repo.tar && test -s /opt/offline-cache/java-17.0.14-zulu.tar"),
 }
 # SWE-bench replaces history with a synthetic commit. Pin the original Git tree.
 TREES = {
@@ -25,7 +48,7 @@ TREES = {
 RUST_REV = "b243840e4b4980fed84f75bcddf3e5c68e00378a"
 
 
-def workload(name):
+def workload(name, *, memory_mib=8192, vcpu=2):
     task = NAMES[name]
     version = RUST_REV
     env = dict(
@@ -42,7 +65,17 @@ def workload(name):
     )
     path = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     repository = "opt17/" + name
-    if name == "xarray":
+    cwd = "/testbed"
+    if name in OFFLINE:
+        repo, cwd, condition = OFFLINE[name]
+        repository = "pilot/" + repo
+        version = None
+        bootstrap = ["cd " + cwd + " && " + condition]
+        env.update(PATH=path, LANG="C.UTF-8", LC_ALL="C.UTF-8")
+        if name == "hf":
+            env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false",
+                       MKL_NUM_THREADS="1")
+    elif name == "xarray":
         repository = "idax/xarray-6992"
         version = "45c0a114e2b7b27b83c9618bc05b36afac82183c"
         env = dict(PATH="/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
@@ -72,8 +105,8 @@ def workload(name):
     image = dict(
         reference="localhost:15000/" + repository + "@" + digest, digest=digest, digest_type="manifest"
     )
-    spec = dict(task_id=task, image=image, memory_mib=8192, vcpu=2, base_commit=version)
-    work = dict(spec=spec, env=env, cwd="/testbed", bootstrap=bootstrap)
+    spec = dict(task_id=task, image=image, memory_mib=memory_mib, vcpu=vcpu, base_commit=version)
+    work = dict(spec=spec, env=env, cwd=cwd, bootstrap=bootstrap)
     return dict(work, input_digest=identity(work))
 
 def image_tasks():

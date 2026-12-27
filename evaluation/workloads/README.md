@@ -1,123 +1,292 @@
-# 当前工作负载与采样方法
+# 八个工作负载与二十四张 EPCC 运行图
 
-[整图初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)沿用下表五张图和原预算，按臂提前制备镜像。[原计划](../../improvements/agent-rollout/PLAN.md#真实任务初测范围)每图每臂只跑一次，统一 `--wait zero`。录制等待字段仅用于核对输入，过往带录制等待的数据不得并入。见[实际动作和终验分母](../../improvements/agent-rollout/results/tables/correctness.csv)。
+[统一入口](../README.md) · [运行环境](../setup/README.md) · [采样与配对回放](../docs/agent.md) · [图摘要](graphs/agent/digests.csv) · [逐图结果](../../improvements/llm/results/summary.csv) · [验收](../../improvements/llm/results/ACCEPTANCE.md)
 
-## 五张冻结图
+## EPCC 八任务运行图
 
-上游 A 和 IDAX C 各用独立批次。A 按普通 `init` 安装，C 在标准 KVM 上显式指定 `--standard-wake buffered --guest-expedited`。默认 `init` 的 C 依赖定制宿主。整图、短片段和[合成文件](../checkpoint/files/README.md)分开计量。
+每个链接对应一张在上游 AgentENV 的真实 VM 中独立采样的冻结图。本批通过 EPCC 调用 `gpt-6.1-sol`，共 [288 次工具决策](../../improvements/llm/results/decisions.csv)。模型根据祖先的参数、工具输出和已有得分选择当前动作的参数。工具实现、分叉点、分支数和评分规则由实验指定。这组图可衡量固定策略下的工具执行成本，无法反映模型自主规划分叉或自由编写补丁的能力。
 
-| 完整图 | 搜索和验收 | 冻结图规模 | 等额预算 |
-| --- | --- | --- | ---: |
-| [django-patr](graphs/django-patr.json) | Django #16819 索引迁移优化。四路起步，第 4、7、10 轮按分选择、剪枝和扩展，最多 13 轮 | 39 次工具调用，7 次保存 | 4 GiB |
-| [django-tvcache](graphs/django-tvcache.json) | 同题跨批前缀复用，批大小 4、8、8。精确匹配开场命令和历史反馈，保留一个快照 | 136 次工具调用，2 次保存 | 2.25 GiB |
-| [xarray-bpo](graphs/xarray-bpo.json) | 索引状态修复，主干两次保存各派生四路，七份终态 diff，聚焦测试计在原动作内 | 104 次工具调用，2 次保存 | 30.5 GiB |
-| [ruff-bpo](graphs/ruff-bpo.json) | Ruff #7882 的 f-string 误报。第 1、2、4、6 轮预设分叉，每点派生三路，分波执行 | 90 次工具调用，4 次保存 | 30.5 GiB |
-| [ruff-patr-long](graphs/ruff-patr-long.json) | 同题要求补回归用例，四路评分、选两路各派生两个后继，旧根滚动释放 | 44 次工具调用，8 次保存，实际最深 5 代 | 30.5 GiB |
+| 任务 | 每个切点前的模型选择 | 后继选择与目标 | BPO | TVCache | PATR |
+| --- | --- | --- | --- | --- | --- |
+| C4 | 发布训练块与验证块，`layout` 决定合并或拆分索引 | `cap_mib` 8–32，平衡两个读者的累计验证集分片负载 | [图](graphs/agent/c4-agent-bpo.json) | [图](graphs/agent/c4-agent-tvcache.json) | [图](graphs/agent/c4-agent-patr.json) |
+| SQLite | 发布两赛季比赛，`index` 选择按球员、按比赛建首发索引或不建 | `prior` 1–48，用首发数据估计球员状态，提高下一季胜平负预测命中数 | [图](graphs/agent/sqlite-agent-bpo.json) | [图](graphs/agent/sqlite-agent-tvcache.json) | [图](graphs/agent/sqlite-agent-patr.json) |
+| DistilBERT | 导出权重，`layout` 选择行或列布局 | `clip_bp` 8500–10000，降低位置嵌入与查询投影的 INT8 重建误差 | [图](graphs/agent/hf-agent-bpo.json) | [图](graphs/agent/hf-agent-tvcache.json) | [图](graphs/agent/hf-agent-patr.json) |
+| SFT 检索 | 建立 16 字节窗口指纹索引，`sort` 选择快排或归并排序 | `cutoff` 1–100，按千分比设定匹配阈值，区分同题和同域异题 | [图](graphs/agent/tokens-agent-bpo.json) | [图](graphs/agent/tokens-agent-tvcache.json) | [图](graphs/agent/tokens-agent-patr.json) |
+| Retail | 导出数仓表与行索引，`order` 决定训练行正序或逆序 | `rows` 4–128，调节每表取样上限，减少留出行上的非空约束违例和取样成本 | [图](graphs/agent/retail-agent-bpo.json) | [图](graphs/agent/retail-agent-tvcache.json) | [图](graphs/agent/retail-agent-patr.json) |
+| Maven | 发布 JDK 和依赖，`small_kib` 128–512 决定哪些文件进入小文件流 | `limit_kib` 512–8192，调整包大小上限，兼顾请求数与最大重传量 | [图](graphs/agent/maven-agent-bpo.json) | [图](graphs/agent/maven-agent-tvcache.json) | [图](graphs/agent/maven-agent-patr.json) |
+| Django #16819 | `focus` 从本阶段两处源码中选择一处查看 | `model`、`index` 各选 `exact`、`fold` 或 `ignore` 匹配名称，检查增删索引迁移能否抵消 | [图](graphs/agent/django-agent-bpo.json) | [图](graphs/agent/django-agent-tvcache.json) | [图](graphs/agent/django-agent-patr.json) |
+| Xarray #6992 | `focus` 从本阶段两处源码中选择一处查看 | `include` 选 `old`、`new` 或 `both`，`filter` 选 `none`、`remaining` 或 `dropped`，检查 `reset_index` 后的坐标和变量 | [图](graphs/agent/xarray-agent-bpo.json) | [图](graphs/agent/xarray-agent-tvcache.json) | [图](graphs/agent/xarray-agent-patr.json) |
 
-[五图摘要](graphs/digests.csv)供入口测试独立核对。表中工具调用与评分、终验分开。TVCache 命中工具结果不能推断读到了文件页。上限是整组预算，每 VM 仍为 2 vCPU、8 GiB。Django 以迁移优化的正反例和回归测试终验，Ruff 先离线构建再查行为与 Rust 单测。参考补丁只供独立验收。
+前六项的[数据工具](tasks/agent.py)在四次发布中累积中间文件，后继重新打开其中的工作集。最后两项作为低写入对照。[代码工具](tasks/agent_code.py)在固定仓库版本上查看源码，每次从 `HEAD` 展开参数化补丁并运行本阶段及之前的行为检查。终验复查源码和检查结果是否一致，保留未通过的候选。例如 Django PATR 的八次候选累计通过 38/40 项检查。不能据此推断完整测试套件的通过率。
+
+每图有四次发布或源码查看、八次候选求解，共 12 次 TOOL、1 次启动和 11 次恢复。[三种策略](../docs/agent.md#轨迹的来源)沿用下方[六任务受控参照](#运行图)的波次和保存数。BPO 最后一波恢复八路，TVCache 分两批各恢复四路，PATR 四代各选两路中的胜者。TVCache 的 20 步前缀匹配由请求顺序决定。PATR 第二路能看到同代第一路提出的参数，但看不到其执行结果。模型可以重复提案。本批每种策略的 32 对同父候选中，参数不同的分别为 BPO 19 对、TVCache 18 对、PATR 32 对，详见[采样核账](../../improvements/llm/results/sampling.csv)。
+
+### 查看、回放和采样
+
+在仓库根目录运行以下离线命令。图查看器展示分叉、参数和选择结果，性能查看器可按任务、策略与指标筛选。均无需 VM 或密钥，输出文件须为尚不存在的绝对路径。
+
+~~~bash
+run="$PWD/evaluation/run.sh"
+"$run" test
+"$run" check
+out=$(mktemp -d)
+"$run" view "$out/rollouts.html" --agent
+/usr/bin/python3 -EB -m improvements.readiness.scripts.view improvements/llm/results "$out/replay-results.html" --agent
+~~~
+
+[性能回放](../docs/agent.md#性能回放)使用 `任务-agent-策略` 图名，如 `c4-agent-bpo`。每台 VM 为 1 vCPU、4 GiB，每图使用 `--wait zero --cap 12`，两臂均开启基底按需预读。S 仅共享基础镜像的 DAX 映射，I 以 `C --handoff indexed` 增加增量共享、索引交接和定向归还。两轮固定图序并交换配对内的先后顺序。回放不请求模型。
+
+仅在取得在线授权后按[重新采样](../docs/agent.md#重新采样)操作。上游 A 采用 2 vCPU、8 GiB，依次使用 `sample`、`freeze` 和 `catalog … --agent`。单图费用估算上限为 4 美元，重试与换模型沿用同一账本。两臂必须回放同一份图。
+
+## 运行图
+
+**六任务受控参照** · [图摘要](graphs/explore/digests.csv) · [制备与回放](../docs/replay.md) · [两轮对照](../../improvements/readiness/results/ACCEPTANCE.md) · [更早的历史图集](#历史图集)
+
+本节保留早期六任务主实验的录制和回放方式。图名含 `-explore-`，候选由程序指定，全程没有模型调用。六份固定镜像中的数据分四次生成中间文件。每个版本都有两种方案重新打开前几次发布积累的文件，只访问当前任务需要的部分。训练正文、大件依赖、全量明细等数据会留在磁盘上，分叉后的热点集中在另一部分。
+
+| 任务与实现 | 分叉前发布 | 后继工作和选择依据 | BPO | TVCache | PATR |
+| --- | --- | --- | --- | --- | --- |
+| [C4](tasks/explore/c4.py) | 轮换 9,898 份文本的首行，按批输出训练块、验证块与索引 | 为累计验证集选择分片上限，按两位读者的负载均衡程度评分 | [图](graphs/explore/c4-explore-bpo.json) | [图](graphs/explore/c4-explore-tvcache.json) | [图](graphs/explore/c4-explore-patr.json) |
+| [SQLite](tasks/explore/sqlite.py) | 每批两赛季的完整比赛归档、首发与净胜球明细 | 从首发记录估计球员状态，调整先验强度，比较下一季胜平负命中数 | [图](graphs/explore/sqlite-explore-bpo.json) | [图](graphs/explore/sqlite-explore-tvcache.json) | [图](graphs/explore/sqlite-explore-patr.json) |
+| [DistilBERT](tasks/explore/hf.py) | 按推理布局分批导出 FP32 权重与索引 | 读取位置嵌入和各层查询投影，搜索 INT8 裁剪参数，以权重重建误差评分 | [图](graphs/explore/hf-explore-bpo.json) | [图](graphs/explore/hf-explore-tvcache.json) | [图](graphs/explore/hf-explore-patr.json) |
+| [SFT 检索](tasks/explore/tokens.py) | 在 tokens 镜像上，每批为 250 个解答的正文建立连续 16 字节窗口索引 | 按参考答案查询累计索引并回查正文。比较同题与同域异题的区分准确率，调整重合阈值 | [图](graphs/explore/tokens-explore-bpo.json) | [图](graphs/explore/tokens-explore-tvcache.json) | [图](graphs/explore/tokens-explore-patr.json) |
+| [Retail](tasks/explore/retail.py) | 按来源和数仓层次将 DuckDB 表导出为 NDJSON 与行索引 | 调整每表头部样本量以推断非空约束，统计尾部留出行上的违例与采样代价 | [图](graphs/explore/retail-explore-bpo.json) | [图](graphs/explore/retail-explore-tvcache.json) | [图](graphs/explore/retail-explore-patr.json) |
+| [Maven](tasks/explore/maven.py) | 从 Log4j2 离线环境发布 JDK 和依赖镜像，分离大小文件 | 给不超过 256 KiB 的小文件打包，按请求数和最大重传字节数选包大小 | [图](graphs/explore/maven-explore-bpo.json) | [图](graphs/explore/maven-explore-tvcache.json) | [图](graphs/explore/maven-explore-patr.json) |
+
+[调度和校验](explore.py)为每题保留相同的四次发布与八次候选求解，共 12 次 TOOL、1 次启动和 11 次恢复。下表数字只描述拓扑。评分、产物摘要、终验均实际执行并计入整图时间。图中的版本和候选从零编号，例如 `s2p1` 是第 3 个版本的第 2 种方案。
+
+| 策略 | 各波并发路径数 | 保存次数 / 最大深度 | 选择和验证 |
+| --- | --- | --- | --- |
+| BPO | 1 1 1 1 8 | 4 / 4 | 依次保存四个版本，最后一波从每个版本恢复两路，全部终验 |
+| TVCache | 1 1 1 4 1 4 | 4 / 4 | 三个快照槽。首批从前三个版本恢复四路，发布第四个版本时按累计工具时间淘汰最早的快照，次批从后三个版本恢复四路。两批共匹配 20 步历史前缀，其中第二批 13 步，全部终验 |
+| PATR | 1 2 1 2 1 2 1 2 | 7 / 7 | 四代各评分两路，同分优先第一路。前三代每轮保留胜者及其参数，剪枝路径也要终验。最后两路都终验，共 8 次评分、5 次终验 |
+
+TVCache 的命中指命令与反馈前缀匹配。第二批的更深快照仍含早期工作，即使第一个快照已淘汰，也无需重做开场工具。这些计数不能说明 DAX 命中或宿主页共享量。各题的实际读取覆盖率和资源收益需由回放与独立诊断给出。
+
+### 主实验回放
+
+完整流程见[六个任务的端到端配对回放](../docs/replay.md)。先为 S 和 C 一次性制备全部镜像，待宿主平稳后，分两轮复用封存镜像并交换先后顺序。运行参数、指标口径和原始积分的区别见[指标与核账](../docs/replay.md#指标与核账)。结果见[逐图汇总](../../improvements/readiness/results/summary.csv)和[验收](../../improvements/readiness/results/ACCEPTANCE.md)。
+
+只做离线检查和查看图时，在仓库根目录执行以下命令，无需 VM、模型或凭据。`view` 要求输出为尚不存在的绝对路径，悬停可查看父快照和实测评分。
+
+~~~bash
+run="$PWD/evaluation/run.sh"
+"$run" test
+"$run" check
+out=$(mktemp -d)
+"$run" view "$out/rollouts.html"
+~~~
+
+两臂同用 [`--standard-readahead buffered --guest-expedited`](../setup/README.md#基础镜像按需预读)，每 VM 1 vCPU、4 GiB，整图上限 12 GiB。S 仅共享基础镜像的 DAX 映射，保留封层与 RAM 写时复制。I 用 C 加 `--handoff indexed`，启用增量 DAX、索引交接和定向归还。此前的[十八对首读数据](../../improvements/firstread/results/pairs.csv)使用 `--standard-firstread`。复测该批或单独评估 [bulk](../setup/README.md#仅保留批读优化的-guest) 时，需为相应构建重新制备。
+
+### 重复冷启动
+
+手动检查单图时，先完成[一次制备](../docs/replay.md#一次制备)，沿用其中的 `run`、`base`、`pin` 和 `tasks`。以下示例先 S 后 I，再先 I 后 S。整轮脚本自行创建批次，无需提前执行这个示例。
+
+~~~bash
+for order in SC CS; do
+    trial="$base/repeat-$order"
+    sudo -n "$run" repeat "$base/seed" "$trial"
+    for arm in "${order:0:1}" "${order:1:1}"; do
+        opts=()
+        if [[ $arm == C ]]; then opts=(--handoff indexed); fi
+        "${pin[@]}" "$run" replay "$trial" sqlite-explore-bpo "$arm" --wait zero --cap 12 "${opts[@]}"
+    done
+done
+~~~
+
+新批次保留原构建、规格和镜像目录，使用独立的运行层、VM、cgroup 和结果目录。原始批次的 `prepared-caches` 在最后一轮结束前必须保留。两个批次使用同一挂载点。每次回放仍校验镜像身份、FLUSH 和计时前后备零驻留，禁止在复测批次内重新制备。更换构建、重启宿主或更换输入后重新初始化和制备。
+
+`repeat` 本身不保证设备空闲。[制备后的首图](../../improvements/tail/results/ACCEPTANCE.md)可能受同盘写入影响。保留首图并标注顺序，分开报告制备和回放。图内不加等待、驱逐或额外预热。设备诊断与正式计时分开。
+
+### 主实验录制与冻结
+
+复用仓内图时可跳过此节。录制在上游 A 以原始 2 vCPU、8 GiB 运行。使用独立批次，不带 `--guest`。下例沿用上一节的 `run`、`base`、`pin` 和 `tasks`。重新录制的实际工具耗时会进入 TVCache 元数据，变化可能导致图摘要不同。
+
+~~~bash
+reference="$base/reference"
+frozen="$base/frozen"
+mkdir -m 700 "$frozen"
+sudo -n "$run" init "$reference"
+"${pin[@]}" "$run" prepare "$reference" A "${tasks[@]}"
+for task in "${tasks[@]}"; do
+    for strategy in explore-bpo explore-tvcache explore-patr; do
+        "${pin[@]}" "$run" record "$reference" "$task" "$strategy"
+        "$run" freeze "$reference/record/$task-$strategy/graph.json" "$frozen"
+    done
+done
+"$run" catalog "$frozen"
+~~~
+
+`freeze` 去除原始反馈，保存可执行动作、返回状态、反馈摘要和输入。`catalog` 在十八图与六份输入全部核验后新建 `digests.csv`。两条命令都拒绝覆盖已有发布文件。复查新图时，将回放示例中的图名改为 `"$frozen/$graph.json"`。切勿把新录制图和仓内图的两臂混配。
+
+SFT 检索使用固定的问题哈希校准子集，分数衡量样本检索效果，不能用来判定训练数据污染。Retail 保留 DuckDB 原始回执，仅在精确匹配发布命令、正常退出、输出未截断且紧随完整统计与摘要时，忽略终端进度条。
+
+## 历史图集
+
+[原摘要](graphs/digests.csv)和[选型验收](../../improvements/workload-matrix/results/ACCEPTANCE.md)保持原样。下面的旧图名、预算和采样方式继续用于历史结果复现。原 C4、SQLite 和 HF 使用不同的生成与求解流程。
+
+表中链接指向可执行的冻结图，数字为物理 TOOL 次数。用 `evaluation/run.sh view /绝对路径/legacy.html --legacy` 生成[离线查看器](view.py)，在浏览器按任务切换运行图。每列是一波并发路径，悬停在节点上可读父快照、命中和评分。评分、验证、产物摘要和缓存命中单独计数。预算是整组 cgroup 的 GiB 上限，每个 VM 配置 2 vCPU 和 8 GiB RAM。运行时显式传入预算。
+
+| 任务 | BPO | TVCache | 多代选择 PATR | 预算 GiB |
+| --- | --- | --- | --- | --- |
+| Django #16819，索引迁移优化 | [django-bpo](graphs/django-bpo.json) 157 | [django-tvcache](graphs/django-tvcache.json) 136 | [django-patr](graphs/django-patr.json) 39 | 4，TVCache 用 2.25 |
+| Xarray #6992，索引状态修复 | [xarray-bpo](graphs/xarray-bpo.json) 104 | [xarray-tvcache](graphs/xarray-tvcache.json) 104 | [xarray-patr](graphs/xarray-patr.json) 96 | 30.5 |
+| Ruff #7882，f-string 误报 | [ruff-bpo](graphs/ruff-bpo.json) 90 | [ruff-tvcache](graphs/ruff-tvcache.json) 34 | [ruff-patr-long](graphs/ruff-patr-long.json) 44 | 30.5 |
+| SQLite_494，球员评分修复 | [sqlite-bpo](graphs/sqlite-bpo.json) 6 | [sqlite-tvcache](graphs/sqlite-tvcache.json) 6 | [sqlite-patr](graphs/sqlite-patr.json) 7 | 12 |
+| C4，文本重排与分片 | [c4-bpo](graphs/c4-bpo.json) 6 | [c4-tvcache](graphs/c4-tvcache.json) 6 | [c4-patr](graphs/c4-patr.json) 7 | 12 |
+| DistilBERT，离线推理校准 | [hf-bpo](graphs/hf-bpo.json) 6 | [hf-tvcache](graphs/hf-tvcache.json) 6 | [hf-patr](graphs/hf-patr.json) 7 | 12 |
+
+### 五张冻结图
+
+原有 Django TVCache、Django PATR、Ruff BPO、Ruff PATR 长图和 Xarray BPO 沿用原始文件及摘要。复现这五张图的历史结果见[原批次说明](../../improvements/agent-rollout/results/REPRODUCE.md)。其余四张代码任务图由已有轨迹重新排程，另九张为在上游 AgentENV 中执行的受控工具流程。三类来源应分别标注。
+
+- **Django** 保留低写入对照。TVCache 跨 4、8、8 三批复用两个开场动作，PATR 从四路起步，按迁移正反例和回归测试打分。[BPO](django.py) 从两张图恢复完整路径，在第 1、2、7 轮切分，保留 24 个终态，含原轨迹的失败。
+- **Ruff** 从没有 `target/` 的仓库开始，先离线构建。BPO 在第 1、2、4、6 轮保存。PATR 长图按阶段得分至多保留两路，各扩展两路，要求添加回归用例。[TVCache](ruff.py) 在 Cargo 构建和复现 E251 后各保存一次，两批各两路。只有实际执行过阶段检查的路径运行这三条检查，避免其他路线继承额外的测试二进制。
 
 ### Xarray 6992
 
-[导入器](xarray.py)只接受锁定的 task、rollouts 和 17 个段。回放从原 TSV 解析命令并核对行号、逐条摘要和段摘要。[冻结图](graphs/xarray-bpo.json)只保存动作编号、反馈摘要、状态和必要的回放信息。沿用 /testbed，每步独立在 bash -o pipefail 下执行，300 秒 TERM，10 秒后 KILL。外层 320 秒保护 RPC。每条工具命令均保留，包括失败探索和 22 次 pytest。只在终态附加 git diff --binary 摘要。无额外评分或测试。
+保留重基础镜像读取对照。[导入器](xarray.py) 校验[原始 17 段轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/)、行号和命令摘要，回放需要这份目录。BPO 于 `trace_index_state` 和 `core_verify` 后保存。TVCache 用两个槽，在 3、2、2 三批中匹配最长历史。PATR 将已有的 8 条 pytest 改记为 SCORE，首代保留一路扩展四路，再选两路继续。三图均保留原 104 条动作和七份终态 diff。三个探查命令仅接受已记录的成对退出码和反馈摘要。此处三张历史 Xarray 图限定 `--wait zero --cap 30.5`，新 `xarray-agent-*` 图使用 12 GiB。
 
-第一波完成 trace_index_state 保存 S1。第二波派生主干和 early 三路，主干完成 core_verify 保存 S2。第三波从 S2 派生主干和 late 三路。每波父退出后才允许下一波启动，释放已用根。原采样与两组历史 BPO 回执记录了 find 和两处 head 管道的不同退出码。这三处检查预先列出的退出码和对应完整反馈摘要，其余均单值校验。保留实际返回值。详见[基线说明](../../improvements/standard-kvm/results/BASELINE.md)。
+### 三个受控任务
 
-[原轨迹](../../moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/README.md)使用本地 idax/xarray-6992 的固定 manifest。默认 prepare、inputs、validate 仍处理 Django 与 Ruff，Xarray 只支持显式准备与回放。下例复查[标准宿主历史基线](../../improvements/standard-kvm/results/BASELINE.md)中的 B。批次路径须为空，父目录须允许服务访问。
+[录制器](record.py) 在分叉前从镜像中的原始输入生成工作文件。四条候选路径分别重新打开生成的文件。以下为文件逻辑大小，实际读页、RAM 继承和主机节省量需要分别测量。
 
-~~~bash
-run="$PWD/evaluation/run.sh"
-batch=$(sudo -n mktemp -d /data/idax-xarray-XXXXXXXX)/run
-pin=(sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0)
-sudo -n "$run" init "$batch" --host-source off
-"${pin[@]}" "$run" prepare "$batch" C xarray
-"${pin[@]}" "$run" replay "$batch" xarray-bpo C --wait zero --cap 30.5
-~~~
+| 任务 | 第一个切点 | 第二个切点 | 后继操作和验收 |
+| --- | --- | --- | --- |
+| [SQLite](tasks/sqlite.py) | 以 VACUUM INTO 生成 309,588,992 字节的 WAL 模式数据库 | 核对两个复合键 | 尝试四种更新，包含两个有缺陷的条件。每路关联球员评级和 25,979 场比赛，统计 8 个赛季的首发与事件。阶段评分查三个哨兵值，终验核对报表摘要、库结构和 183,978 行 |
+| [C4](tasks/c4.py) | 轮换 9,898 个文件的首行，生成 817,461,269 字节的 `corpus.bin` 与索引 | 计算四种分片边界 | 四路只读映射整个语料，按 8、10、12、15 MiB 上限逐片哈希，输出字节区间目录。合规分片越少得分越高。终验顺序重读、重建文件并核对分片边界和摘要 |
+| [HF](tasks/hf.py) | 从本地 safetensors 导出 267,859,887 字节的 `classifier.pt` | 编码校准样本 | 各自以 `torch.load(mmap=True)` 映射权重，用 6、10、16、32 token 上限做 CPU 推理。只按实际访问的权重页讨论读取量。以八条校准样本打分，终验重新加载并检查四条留出请求 |
 
-普通 A 验证用另一批普通 init 和 A。仅定制宿主 K 的基线使用 `--host-source on`。原候选 O 用 `--standard-restore both`，单页读取与恢复优化用 [`--standard-fast MODE`](../setup/README.md#标准-kvm-读与恢复优化)。比较时只替换 init 选项，均使用全新绝对批次，保持 C 与上面的零等待、预算、CPU 和 NUMA 设置。Ruff 对应 `prepare "$batch" C ruff` 和 `replay "$batch" ruff-bpo C --wait zero --cap 30.5`。
-
-独立诊断在最后一条 replay 命令增加以下选项，每项单独准备。正式计时关闭所有追踪和回收选项。
-
-- `--trace-fork --first-wave` 保留 Xarray 的 S1 前缀和四路派生，各完成首条工具后退出并释放 S1。Ruff 的同一选项只接受冻结的 ruff-bpo，保留 trunk1 的保存与退出、trunk2 的首次派生及原首条工具，随后退出并释放根。两个前缀均要求零等待和 30.5 GiB。
-- `--trace-readers --first-wave` 仅用于私有接口关闭的 Xarray。加载对应 guest 的 file_rq.ko，记录四路首条工具内的实际直接读取和映射缺页。在同波退出前按来源、代次和页偏移比对稳定页框。分别报告基底和增量，未共同访问的页不参与同帧率计算。块读量只表示工具窗内整盘完成量。
-- 只有需要定位 Ruff 后续波次时才单独加 `--trace-fork`，省略 `--first-wave`，按原图运行到末波并完成终验。按保存点和分支核对[恢复分段及 RAM 设备读量](runner/README.md#宿主私有来源接口)。整图诊断与正式整图计时分开。
-
-### 为什么选 Django 和 Ruff
-
-[试采](../../improvements/standard-kvm/results/evidence/opt_sampling.csv)中 Django、Matplotlib、Ruff 的动作期 guest 根盘写入约 3.48、17.96、4,242 MiB。Matplotlib 的预装扩展与新增写入没有补充独特模式。Django 有低写入、多后继和跨批次验证需求。Ruff 有大量新建文件、连续写入及冻结排脏。早期候选的成本矩阵与当前三题五图分开。早期 Cython 基底的固定摘要仍用于制作 Ruff 的工具镜像。
-
-### 两条短图
-
-- Django PATR 取 `g0r2 → g1r2 → {g2r0, g2r1}`，保留旧父并核对两个后继。历史零等待记录中，`g1r2` 的 47 页里两个后继各重读 27 页，其中 25 页完整。实测时重新关联本轮文件代次和页号。
-- Ruff BPO 保留无构建产物初态，取 `trunk1` 离线 Cargo 构建后立即保存，恢复后执行 `trunk2` 检查和评分再保存。重读末层的专门检查只进诊断试验。
-
-[裁剪代码](../checkpoint/run.py)沿用原图命令、等待、工作目录、保存点和预期反馈。历史页事件来自零等待 C，短片段成本回放采用录制等待。两类数据不可拼作同一页证据。
-
-### 文件生命周期的长图
-
-[Ruff PATR 长图](../../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期)沿用 #7882、原评分和终验，额外要求补正反例回归测试。策略名为 `patr-long`，只接受 Ruff、宽度 4。首轮共享一次开场，再从四条路径中按三项检查的总分选择。第 4 轮起每 3 轮取分数至少 1 的前两条，各派生两路。同分按路径序号。第 31 轮为最后一次选择，第 34 轮结束。已结束者直接终验，无合格路径即停止。每波在本波保存、父退出后释放上一波根。[策略审计](runner/decisions.py)检查等待轮次、评分、排序、派生和释放。实际保存代数以冻结图为准。
-
-## 采样与回放如何共用执行器
-
-[runner](runner/README.md) 负责执行真实命令、保存、父退出、派生后继和回收。`sample` 由模型逐步决定动作，`freeze` 固定动作与预期反馈，`replay` 使用这份输入运行整张图。[短片段诊断](../checkpoint/README.md)截取其中一段并附加观测。三条路径共享同一份镜像和任务定义。
+- **BPO** 在两个切点各保留一份快照。四路在同一波执行，偶数路径从第一处恢复，奇数路径从第二处恢复。需要计划或编码的路径如未继承则自行计算。
+- **TVCache** 两批各两路，一个快照槽，按累计工具时长淘汰。第一路创建前缀，其余三路各命中两步，均从第二处恢复。命中计数描述缓存决策，不能据此认定文件页共享。
+- **PATR** 第一个切点后启动四路，按实测整数得分取最高者，同分取最先出现者。剪枝路径仍终验。优胜者再保存，派生两条独立的变更报告、分片索引或预测汇总路径。两代候选合计五个终态。
 
 ## 输入准备
 
-有本地镜像时，冻结图回放可直接按[运行入口](../README.md)执行。第一次配环境或验证任务时，先初始化独立批次，再运行以下命令。`inputs` 会访问外部源和本地 registry，获取参考输入、核验平台摘要，必要时生成 Ruff 离线镜像。`validate` 在单独的 A 中依次验证缺陷和参考修复。
+以下章节专用于历史图集。另见[EPCC 八任务回放](../docs/agent.md#性能回放)和[六任务受控回放](#主实验回放)。在仓库根目录运行。离线检查无需 VM、联网或凭据。每个任务的镜像、工作目录、启动断言和环境由 [inputs.py](inputs.py) 与 `graphs/*.input.json` 锁定。
 
 ~~~bash
 run="$PWD/evaluation/run.sh"
-batch="/data/idax-sample-$(date +%Y%m%d-%H%M%S)-$$"
-"$run" init "$batch"
-"$run" inputs "$batch"
-"$run" prepare "$batch" A django ruff
-"$run" validate "$batch"
+"$run" test
+"$run" check
 ~~~
 
-[输入定义](inputs.py)指定了镜像、Git 树、环境和启动断言。`localhost:15000/opt17/...` 是固定镜像名称。Ruff 初次制作还需要 [ruff_image.sh](ruff_image.sh) 指定的本地基底、编译器和依赖。镜像摘要不符时停止，禁止绕过检查。
+实机需要[指定构建](../setup/README.md)、本地 registry 和工作区外有足够空间的新批次。示例采用本机的 CPU 和 NUMA 绑定。确保运行服务能遍历批次的父目录。下例的 `prepare` 在计时外核验并准备本批镜像。
+
+~~~bash
+base=$(mktemp -d /var/tmp/idax-rollouts-XXXXXXXX)
+chmod 711 "$base"
+pin=(numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0)
+batch="$base/wake"
+sudo -n "$run" init "$batch" --standard-wake buffered --guest-expedited
+"${pin[@]}" "$run" prepare "$batch" SC c4
+~~~
+
+`inputs BATCH` 访问外部源并准备 Django 与 Ruff 的参考材料，`validate BATCH` 在 A 上验证这两个任务的原缺陷和参考修复。已有固定镜像时可直接回放。Xarray 和三个受控任务需预先提供本地 registry 中相同摘要的镜像，`inputs` 不构建这四份镜像。缺失或摘要不符时停止。
+
+重建来源可在本仓库的历史提交 `9ff7608a` 核对。C4 与 HF 的锁文件和配方见该提交的 `evaluation/workloads/tools/prepare_hf_c4_images.py` 及相邻的工具锁。SQLite 使用 `evaluation/workloads/tasks/SQLite_494/assets.lock.json` 中的数据库和另行制备的本地模板镜像。原题的 Python 基底不含此模板。
+
+## 运行方式
+
+以同构建的 S 和 C 比较 C4 BPO。其他任务按表替换 `prepare` 的任务、图名和预算。重复同一张图同一臂需要新批次。
+
+~~~bash
+for arm in S C; do
+    "${pin[@]}" "$run" replay "$batch" c4-bpo "$arm" --wait zero --cap 12
+done
+~~~
+
+S 只对基础镜像启用 DAX，仍保留增量封层和父代 RAM 写时复制。M 额外启用增量 DAX，C 再启用保存时主动交接。本次标准 KVM 同构建对照限定为上述完整 wake 组合。需要 M 时在本批运行 `prepare "$batch" M c4`。上游 A 用普通 `init` 的另一批次并单独 `prepare`。普通 `init` 的 C 要求定制宿主。
+
+按路径复查 `BATCH/replay/图名/臂/result.json`、反馈摘要、退出码、保存与释放、服务清理和整组内存上限。PASS 表示重放与冻结反馈一致，失败候选仍计入分母。相同图、预算和等待方式才能配对。零等待保留图中 WAIT 事件，执行器跳过模型等待。受控图没有模型调用。
+
+### C4 四次发布实验
+
+[受控变体](tasks/c4_release.py)沿用 C4 的镜像、首行轮换和原始输入。将有序记录分四批，每批同时发布训练块与验证块，保存后父进程退出，保留四个根。最后一波每根派生两路，分别按 8、15 MiB 上限交付该根的累计验证集分片目录。训练块保留给后续训练，交付不读其正文。这个可选 BPO 实验只在批次外部冻结，不改十八张标准图。见[实验设计](../docs/cache-reuse.md)和[配对结果](../../improvements/cache-reuse/results/ACCEPTANCE.md)。
+
+沿用上面的 `run`、`base` 和 `pin`。先用原规格的上游 A 录制一次，所有回放共用导出图。
+
+~~~bash
+ref="$base/reference"
+sudo -n "$run" init "$ref"
+"${pin[@]}" "$run" prepare "$ref" A c4
+"${pin[@]}" "$run" record "$ref" c4 bpo-release
+"$run" freeze "$ref/record/c4-bpo-release/graph.json" "$base/frozen"
+graph="$base/frozen/c4-bpo-release.json"
+~~~
+
+下面两批交换顺序，比较 S 和显式定向归还的 C。每个回放 VM 为 1 vCPU、4096 MiB，整个 cgroup 仍为 12 GiB。省略 `--guest` 使用原图规格。该选项应置于构建参数前，仅供制备和回放，也接受用于边界检查的 `2x768`。保持图与反馈摘要，同时按实际规格另算执行输入摘要，跨规格单独报告。
+
+~~~bash
+for order in CS SC; do
+    b="$base/release-$order"
+    sudo -n "$run" init "$b" --guest 1x4096 --standard-wake buffered --guest-expedited
+    "${pin[@]}" "$run" prepare "$b" SC c4
+    for index in 0 1; do
+        arm=${order:index:1}
+        extra=()
+        if [[ $arm == C ]]; then extra=(--handoff discard); fi
+        "${pin[@]}" "$run" replay "$b" "$graph" "$arm" --wait zero --cap 12 "${extra[@]}"
+    done
+done
+~~~
+
+分开使用新批次。去掉 `--handoff discard` 测原 C，换成 `--handoff journal` 只开启写入登记，M 需先制备 M。两种 `--handoff` 都要求上述 wake 构建、C 回放，禁用主动驱逐与其他跟踪。另在新批次给 S 和相同的实验 C 都加 `--audit-release`，仅 S 在交付前用 `mincore` 观测普通文件页，两臂均在所有交付结束后核验末根训练与验证正文。诊断回执禁止进入成本表。全库对照将 `"$graph"` 换成 `c4-bpo`，不加诊断参数。
+
+### 按写入索引交接
+
+先[构建索引交接 guest](../setup/README.md#索引交接-guest)。沿用上面的 `run`、`pin`、仓外 `base` 和已冻结的四次发布 `graph`。每个 C 配置独立建批，保持同一构建、制备输入、CPU、NUMA、guest、整图预算和等待策略。下表是[阶段验收](../../improvements/indexed-handoff/results/ACCEPTANCE.md)的记号，回放位置参数仍用 C。
+
+| 记号 | C 的附加参数 | 候选来源 | 定向归还 |
+| --- | --- | --- | --- |
+| C | 省略 | 原驻留页查询 | 关 |
+| R | `--handoff resident-discard` | 原驻留页查询 | 开 |
+| W | `--handoff journal` | 旧逐页登记与写回提示 | 关 |
+| T | `--handoff discard` | 旧逐页登记与写回提示 | 开 |
+| J | `--handoff indexed-only` | 本代写入位图 | 关 |
+| I | `--handoff indexed` | 本代写入位图 | 开 |
+
+~~~bash
+b="$base/pair1"
+sudo -n "$run" init "$b" --guest 1x4096 --standard-indexed buffered --guest-expedited
+"${pin[@]}" "$run" prepare "$b" SC c4
+"${pin[@]}" "$run" replay "$b" "$graph" C --wait zero --cap 12 --handoff indexed
+"${pin[@]}" "$run" replay "$b" "$graph" S --wait zero --cap 12
+~~~
+
+第二批先 S 后 I。另建 `proof` 批次，两臂均加 `--audit-release` 复核末根全文，单列诊断。全库读对照用 `c4-bpo`。Ruff 长图省略 `--guest 1x4096`，制备 `SC ruff`，回放 `ruff-patr-long`，上限 `--cap 30.5`。旧 wake 仍接受 W 和 T。上述实验不与主动驱逐和来源跟踪混用。不要合计从同一根恢复的多个后继的累计计数。
 
 ## 如何采样
 
-仅新增输入或策略时重新采样。须有模型调用授权和通过环境传入的 `EPCC_API_KEY`，禁止把值写进命令、配置或回执。采样器在上游 A 运行。[采样器](search.py)使用 [EPCC 配置](epcc.json)的 low 推理强度。[请求与预算检查](model_client.py)规定每次采样预算上限 2,000 万 token、4 美元和 8 个在途请求。预算是限额，实际费用看私有用量回执。
+八任务使用[EPCC 工具决策采样](../docs/agent.md#重新采样)，六任务受控参照直接在 A 上[录制与冻结](#主实验录制与冻结)。以下为历史图的采样和复现方式。
 
-以下是独立选择，按需执行相应的一组。原始模型输出留在批次私有目录。`freeze` 核对输入并移除原始反馈、调用标识和响应，只保留重放必需的操作与摘要。
+**复用已有轨迹。** 以下命令从原五图中的相关输入重建 Django BPO、Ruff TVCache 和 Xarray 的 TVCache、PATR，逐字节比对后写入新目录。无须启动 VM 或调用模型。
 
 ~~~bash
-"$run" sample "$batch" django patr 4
-"$run" freeze "$batch/sample/django-patr/graph.json" "$batch/frozen"
-"$run" sample "$batch" django tvcache 8
-"$run" freeze "$batch/sample/django-tvcache/graph.json" "$batch/frozen"
-"$run" sample "$batch" ruff bpo 8
-"$run" freeze "$batch/sample/ruff-bpo/graph.json" "$batch/frozen"
-"$run" sample "$batch" ruff patr-long 4 > "$batch/sample.log" 2>&1
-"$run" freeze "$batch/sample/ruff-patr-long/graph.json" "$batch/frozen"
+"$run" derive "$base/derived"
 ~~~
 
-新图先在 A 上用 `"$run" replay "$batch" "$batch/frozen/django-patr.json" A --cap 4` 验证。按路径检查命令、返回码、反馈、评分、终验和句柄释放，失败和剪枝纳入分母。审核通过再作为新阶段输入。保留原冻结图与摘要，逐项说明新旧差异。
+**录制受控任务。** 以 SQLite 为例。换为 `c4` 或 `hf` 可录制其余任务。命令只在 A 执行，`freeze` 去掉原始反馈，保留状态和摘要。重新录制的实测开销可能改变缓存元数据与图摘要。
 
-Ruff 长图换用 `"$batch/frozen/ruff-patr-long.json"` 与 `--cap 30.5`。先验证 A，再按[运行指引](../README.md)用 C 诊断。已有冻结图时跳过采样和冻结，每次新采样另需授权。
+~~~bash
+a="$base/upstream"
+sudo -n "$run" init "$a"
+"${pin[@]}" "$run" prepare "$a" A sqlite
+for strategy in bpo tvcache patr; do
+    "${pin[@]}" "$run" record "$a" sqlite "$strategy"
+    "$run" freeze "$a/record/sqlite-$strategy/graph.json" "$base/frozen"
+done
+"${pin[@]}" "$run" replay "$a" "$base/frozen/sqlite-patr.json" A --wait zero --cap 12
+~~~
 
-同一张图的 C 诊断可以用 `--trace-sources` 查引用并集，或用 `--trace-layout` 同时核对 ext4 分配与文件分组。后者只在波末读取已封存的元数据。Django PATR 和 Ruff BPO 的 `lifecycle` 短片段另测写回、失效与恢复，保留原工具命令和录制等待。见[运行方式](../README.md#文件生命周期)及[统计边界](../../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期)。
+**新采 Django 或 Ruff。** 在线采样须单独授权，`EPCC_API_KEY` 仅由环境传递。仅 `sample` 向服务发送任务与反馈。[请求与预算](model_client.py)按[本地模型与单价](epcc.json)预留每图 4 美元、2,000 万 token 和 8 个在途请求。这个金额是客户端估算上限。采样前应在 EPCC 核对当前模型、接口、缓存倍率、输出单价和计费组，按实际单价更新配置。同一图换模型重试也要扣掉已发生的费用，不能重新获得一份预算。当前客户端使用 Responses，换模型时核对响应模型名和工具调用协议。以下示例需要已初始化的上游批次。原配置另有 Django TVCache 8、Ruff BPO 8 和 Ruff PATR 长图 4。
 
-在 [`--trace-content` 诊断](../README.md#分叉后的内容重叠)中，Ruff 长图有三对同父保存点。Django PATR 只提供独立初始根和不同父根的双路对照。诊断读取封存正文，无法观测未保存的版本，不能用于成本回放。
+~~~bash
+"${pin[@]}" "$run" prepare "$a" A django
+"${pin[@]}" "$run" sample "$a" django patr 4
+"$run" freeze "$a/sample/django-patr/graph.json" "$base/frozen"
+"${pin[@]}" "$run" replay "$a" "$base/frozen/django-patr.json" A --wait zero --cap 4
+~~~
 
-在独立批次用 `--trace-writers` 代替 `--trace-content`，可将 Ruff 长图的成功写入、文件代次、冻结页与直接后继的自然读取对齐。保留录制等待、评分、剪枝与终验顺序。只有两条保存路径可以核对页内容。另两条的写入字节单列，不能按保存路径推算命中。[入口与限制](../README.md#分叉后的内容重叠) · [逐波窗口](../../improvements/standard-kvm/results/evidence/writers_windows.csv)
-
-比较四图的未保存后缀时，改用独立的 [`--trace-branches`](../README.md#未保存的同父分支)。同波按非空父根分组。分开统计各路最后一条工具结束、整波首次汇合及剪枝终验后的页，区分已写入和尚能确认写回完成的版本。TVCache 跨批命中、BPO 下一波的第三路、单后继和独立初始根均不凑成同波兄弟。[多图诊断](../../improvements/standard-kvm/results/EVIDENCE.md#分叉与历史检索)
-
-`tasks/` 中的 Django 题面与清单供采样使用。Ruff 使用 [search.py](search.py) 中的任务描述和 [checks.py](checks.py) 中的验收逻辑。
-
-[版本回收对照](../README.md#版本回收)复用上述 Ruff 长图与两个短片段。长图按录制等待、30.5 GiB 上限保留全部 19 条路径、8 次保存和 11 次终验。用 `init --versions` 在同一实验构建选择关闭、逐根释放、推迟或跨根复用。每批只运行一个配置，正式组不加载逐页探针，不启用布局观测或额外驱逐。冻结输入、评分、剪枝和释放顺序不变。
-
-## 真实回放前的读写与保存恢复检查
-
-[宿主接口对照](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)分批选用 `--host-source on` 和 `off`。`django-patr` 用 `--wait recorded --cap 4`，`ruff-bpo` 用 `--wait recorded --cap 30.5`。回放结束可从[离线复算入口](../checkpoint/README.md#离线复算)复核各诊断批次。
-
-[同机对照](../../improvements/standard-kvm/results/ACCEPTANCE.md#agentenv-同机小样)复用 django 镜像的[五种文件小样](../checkpoint/files/README.md#同机读写对照)。显式安装选项见[构建说明](../setup/README.md#同机读写与保存恢复)。核算每个读者、写入含同步、首次与增量保存及恢复到可执行和完整 FORK，读窗与诊断分开。此路径不更改冻结的 agent 轨迹、录制等待或内存限制，不自动启动 rollout。
-
-### 标准宿主的补充测试
-
-[冷启动和写入布局](../../improvements/standard-kvm/results/ACCEPTANCE.md#冷启动与写入布局)沿用 4 MiB 文件测试和五个零等待输入。选择 `--standard-lean`、`--standard-quick`、`--standard-swift`、`--standard-slim`、`--standard-holes` 或 `--standard-placement` 后加 `buffered` 复现本轮 RAM 策略。
-
-[首保存后父机等待](../../improvements/standard-kvm/results/PARENT.md)沿用相同的五个零等待输入、核验与资源限制。用 `--standard-handoff buffered` 对照 `--standard-slim buffered`。独立的 `--standard-handoff-placement buffered` 对照 `--standard-placement buffered` 只复查顺序和打乱读，未运行整图。
-
-[冷启动、写者恢复与增量冻结](../../improvements/standard-kvm/results/LIFECYCLE.md)沿用上面五张图，先跑 gate 和 ept-held 再计时。对照是 `--standard-handoff buffered`，单开 guest 加速 RCU 时追加 `--guest-expedited`，组合实验是 `--standard-wake buffered --guest-expedited`。每臂独立转换镜像，逐次清理并核验目标后备零驻留。保留第一张图和之后的慢启动，另列首次转换和核验耗时。启用加速会改变 guest 命令行和镜像缓存键，切换配置请新建批次。
+检查模型服务错误、分叉覆盖、候选成败和反馈一致性后再决定是否采用新图。线上异常导致的残缺轨迹不能替换现有冻结图。私有回执、原始输出和镜像均留在工作区外。

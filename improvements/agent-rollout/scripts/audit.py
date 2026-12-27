@@ -145,7 +145,7 @@ def paths(folder, graph, r):
     vms = {v["sandbox_id"]: v for v in r["evidence"]["vms"]}
     ram.audit_ram(events, vms, waves=True)
     dax_evidence.validate_dax(events, r["backend"], fair=True)
-    if graph["task"] == "xarray":
+    if graph["task"] == "xarray" and graph.get("origin") != "epcc-tools":
         xarray.audit(graph)
         graph = xarray.expand(graph)
     raw = rows(folder / "feedback.jsonl")
@@ -202,7 +202,8 @@ def paths(folder, graph, r):
                 f = feedback.pop(e["event_id"])
                 check(f["command"] == op["command"] and f["branch"] == branch
                       and not f["actual"].get("timed_out") and f["actual"]["exit_code"] == e["exit_code"]
-                      and identity(observable(f["actual"])) == e["feedback_id"], "feedback identity")
+                      and identity(observable(f["actual"], command=op["command"])) == e["feedback_id"],
+                      "feedback identity")
                 check(e["before"]["diskseq"] == e["after"]["diskseq"] == vms[sid]["diskseq"]
                       and min(metrics.blocks(e, k) for k in ("read", "write")) >= 0, "root I/O identity")
                 if need_first and e["kind"] == "TOOL":

@@ -46,7 +46,7 @@ def quality(graph):
         saves=sum(bool(p["save"]) for p in paths),
         forks=sum(bool(p["parent"]) for p in paths),
         calls=sum(o["kind"] == "TOOL" for o in ops),
-        model_turns=sum(o["kind"] == "WAIT" for o in ops) + len(decisions),
+        model_turns=sum(o["kind"] == "WAIT" for o in ops) + sum("request_id" in t for t in decisions),
         scores=sum(o["kind"] == "SCORE" for o in ops),
         wait_sum_s=(sum(o.get("ns", 0) for o in ops) + sum(t["ns"] for t in decisions)) / 1e9,
         pruned=sum(p.get("decision") == "prune" for p in paths),
@@ -79,6 +79,8 @@ def metrics(receipt):
         "preflight differs",
     )
     events = receipt["events"]
+    check(all("release_cache" not in e and "release_restored" not in e for e in events),
+          "diagnostic release audit is not a timing run")
     saves = [e for e in events if e["kind"] == "SNAPSHOT"]
     checks = [e for e in events if e["kind"] == "VERIFY"]
     tools = [e for e in events if e["kind"] == "TOOL"]
@@ -227,7 +229,7 @@ def forks(receipt):
 
 def verify_events(graph, receipt, *, page_trace=False):
     """Compare per-path receipts without imposing a total order on concurrent branches."""
-    if graph.get("task") == "xarray":
+    if graph.get("task") == "xarray" and graph.get("origin") != "epcc-tools":
         from evaluation.workloads.xarray import matched
         graph = matched(graph, receipt["events"])
     ops = defaultdict(list)

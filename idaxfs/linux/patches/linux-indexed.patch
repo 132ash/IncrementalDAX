@@ -1,0 +1,14 @@
+diff --git a/mm/filemap.c b/mm/filemap.c
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -183,8 +183,10 @@ static void filemap_unaccount_folio(struct address_space *mapping,
+ 	if (folio_test_hugetlb(folio))
+ 		return;
+ 
+ 	nr = folio_nr_pages(folio);
++	if (mapping_idax_native(mapping))
++		idax_handoff_removed(mapping, folio->index, nr);
+ 
+ 	lruvec_stat_mod_folio(folio, NR_FILE_PAGES, -nr);
+ 	if (folio_test_swapbacked(folio)) {
+ 		lruvec_stat_mod_folio(folio, NR_SHMEM, -nr);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * W-only fast disposal of replaced, already clean folios. This is a
+ * Targeted disposal of replaced, already clean folios. This is a
  * synchronous operation on the calling vCPU, never an asynchronous queue.
  * The VM must finish (or cancel and drain) every discard before returning
  * from the MMIO exit, even on an error. Until then the allocator cannot see
@@ -292,13 +292,14 @@ static struct discard_batch *discard_begin(struct discard_batch *batch,
         struct native_catalog *c, u64 epoch)
 {
     struct idax_device *d = c->dev;
-    if (READ_ONCE(handoff_mode) != 2 ||
-        !(READ_ONCE(discard_handoff) || READ_ONCE(discard_sample))) return NULL;
+    /* Only the diagnostic sample needs a versioned W journal. */
+    if (!READ_ONCE(discard_handoff) &&
+        !(READ_ONCE(handoff_mode) == 2 && READ_ONCE(discard_sample))) return NULL;
     mutex_lock(&discard_lock);
     *batch = (struct discard_batch){ .catalog = c, .epoch = epoch,
         .enabled = READ_ONCE(discard_handoff),
-        .reuse = discard_sample == 1 && READ_ONCE(discard_reuse),
-        .timeout = discard_sample == 1 && READ_ONCE(discard_timeout) };
+        .reuse = READ_ONCE(handoff_mode) == 2 && discard_sample == 1 && READ_ONCE(discard_reuse),
+        .timeout = READ_ONCE(handoff_mode) == 2 && discard_sample == 1 && READ_ONCE(discard_timeout) };
     if (!batch->enabled) return batch;
     batch->items = kvmalloc_array(DISCARD_PAGES, sizeof(*batch->items), GFP_NOFS);
     if (batch->items)
@@ -329,7 +330,7 @@ static void discard_removed(struct discard_batch *batch, struct inode *inode,
     struct discard_row *row = NULL;
     u64 ordinal = discard_ordinal++;
     atomic64_inc(&discard_stats[DC_REMOVED]);
-    if (discard_sample && !(ordinal % discard_sample)) {
+    if (READ_ONCE(handoff_mode) == 2 && discard_sample && !(ordinal % discard_sample)) {
         struct native_catalog *c = batch->catalog;
         struct handoff_file *f;
         struct handoff_page *slot;

@@ -116,6 +116,11 @@ SPARSE_BUILD = 'standard-kvm-sparse'
 AHEAD_BUILD = 'standard-kvm-ahead'
 REPORT_BUILD = 'standard-kvm-report'
 COMBINED_BUILD = 'standard-kvm-combined'
+INDEXED_BUILD = 'standard-kvm-indexed'
+FIRSTREAD_BUILD = 'standard-kvm-firstread'
+BULK_BUILD = 'standard-kvm-bulk'
+READAHEAD_BUILD = 'standard-kvm-readahead'
+INDEXED_BUILDS = (INDEXED_BUILD, FIRSTREAD_BUILD, BULK_BUILD, READAHEAD_BUILD)
 # Each derivative locks its guest, advice and longest-first budget.
 TUNING = {
     "local": ("local",),
@@ -134,9 +139,14 @@ TUNING = {
     "placement": ("local", "keyboard", "publish", "lean", "quick", "slim", "placement"),
     "holes": ("local", "keyboard", "publish", "lean", "quick", "holes"),
 }
+TUNING["indexed"] = (*TUNING["wake"], "indexed")
+TUNING["firstread"] = (*TUNING["indexed"], "firstread")
+TUNING["bulk"] = (*TUNING["firstread"], "bulk")
+TUNING["readahead"] = (*TUNING["firstread"], "base")
 TUNING_COMPONENTS = {"local": "aenv", "keyboard": "firecracker", "publish": "server",
                      "window": "kernel", "base": "firecracker", "lean": "kernel", "quick": "server",
-                     "wake": "server", "slim": "kernel", "holes": "firecracker", "handoff": "firecracker", "placement": "idax-native"}
+                     "wake": "server", "slim": "kernel", "indexed": "kernel", "firstread": "kernel", "bulk": "kernel",
+                     "holes": "firecracker", "handoff": "firecracker", "placement": "idax-native"}
 DERIVATIVES = {"standard-kvm-" + name: features for name, features in TUNING.items()}
 PUBLISH_BUILDS = tuple(k for k, v in DERIVATIVES.items() if "publish" in v)
 COMBINED_BUILDS = (COMBINED_BUILD, *DERIVATIVES)

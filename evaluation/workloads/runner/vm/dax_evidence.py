@@ -369,7 +369,7 @@ def _validate_event(row, backend, *, fair=False):
             _validate_shared(row, backend != STATIC)
             check(meta.get('handoff_min_bytes', 0) == 0 and meta.get('handoff_deferred', False) is False,
                   'unexpected handoff threshold or deferral')
-            if backend == DEMAND:
+            if backend in (STATIC, DEMAND):
                 check(meta['base_installed_pages'] == meta['incremental_installed_pages'] == 0
                       and all(meta['stages'][k] == 0 for k in ('ranges_calls', 'range_rows',
                                                               'handoff_calls', 'prepare_source_calls')),

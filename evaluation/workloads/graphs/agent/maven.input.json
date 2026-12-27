@@ -1,0 +1,33 @@
+{
+  "bootstrap": [
+    "cd /data/project/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415 && test -s /opt/offline-cache/m2-repo.tar && test -s /opt/offline-cache/java-17.0.14-zulu.tar"
+  ],
+  "cwd": "/data/project/apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415",
+  "env": {
+    "COLUMNS": "100",
+    "GIT_PAGER": "cat",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "MPLBACKEND": "Agg",
+    "MPLCONFIGDIR": "/tmp/mpl",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "PIP_NO_INDEX": "1",
+    "PYTEST_ADDOPTS": "--color=no",
+    "PYTHONHASHSEED": "0",
+    "TZ": "UTC"
+  },
+  "input_digest": "a74eba189dd277ff3376924ecc825c8432ff3da0bd4a5dc80b618e196b0bc605",
+  "spec": {
+    "base_commit": null,
+    "image": {
+      "digest": "sha256:a061318aac350cac86bed3dce42a14bb8eb90f2d581028880b395fdc334f3618",
+      "digest_type": "manifest",
+      "reference": "localhost:15000/pilot/apache-logging-log4j2@sha256:a061318aac350cac86bed3dce42a14bb8eb90f2d581028880b395fdc334f3618"
+    },
+    "memory_mib": 8192,
+    "task_id": "apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415",
+    "vcpu": 2
+  }
+}

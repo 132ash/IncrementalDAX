@@ -914,6 +914,8 @@ static bool handoff_traced(struct inode *);
 static void handoff_prepare(struct inode *, pgoff_t, bool);
 static void handoff_written(struct inode *, loff_t, int, bool);
 static void handoff_copied(struct inode *, pgoff_t);
+static bool indexed_handoff(void);
+static void indexed_resident(unsigned int count);
 static void handoff_installed(struct inode *, struct native_source *, pgoff_t, unsigned int);
 
 int idax_cache_write_begin(const struct kiocb *iocb, struct address_space *mapping,
@@ -1469,6 +1471,8 @@ static int handoff_run(struct address_space *mapping, struct native_source *sour
     struct page *old[64] = {}, *pages[64] = {};
     unsigned int n, first;
     int ret = 0;
+    bool indexed = indexed_handoff();
+    unsigned int resident = 0;
     u64 before = *installed, work = stamp();
     if (batch) discard_reserve(batch, count);
     if (mapping_mapped(mapping)) {
@@ -1478,16 +1482,19 @@ static int handoff_run(struct address_space *mapping, struct native_source *sour
     handoff_elapsed(H_UNMAP_NS, work);
     for (n = 0; n < count; n++) {
         struct folio *folio;
-        void *value = xa_load(&mapping->i_pages, index + n);
         if (profile) atomic64_inc(&handoff_stats[H_SCAN]);
-        if (!value || xa_is_value(value)) {
-            if (value && profile) atomic64_inc(&handoff_stats[H_KEEP_SHARED]);
-            continue;
+        if (!indexed) {
+            void *value = xa_load(&mapping->i_pages, index + n);
+            if (!value || xa_is_value(value)) {
+                if (value && profile) atomic64_inc(&handoff_stats[H_KEEP_SHARED]);
+                continue;
+            }
         }
         folio = filemap_get_folio(mapping, index + n);
         if (IS_ERR(folio)) continue;
         folio_lock(folio);
         if (folio->mapping != mapping || folio_order(folio) ||
+            (indexed && (folio->index != index + n || !folio_test_uptodate(folio))) ||
             folio_test_mlocked(folio) || folio_test_dirty(folio) ||
             folio_test_writeback(folio) || folio_maybe_dma_pinned(folio) ||
             folio_ref_count(folio) > 2 + folio_test_private(folio) + folio_mapcount(folio) ||
@@ -1497,10 +1504,12 @@ static int handoff_run(struct address_space *mapping, struct native_source *sour
             if (profile) atomic64_inc(&handoff_stats[H_PINNED]);
             continue;
         }
+        resident++;
         old[n] = folio_page(folio, 0);
         pages[n] = pfn_to_page((source->dev->physical + source->mapped_offset +
             (((index + n) << PAGE_SHIFT) - source->extent.logical)) >> PAGE_SHIFT);
     }
+    if (indexed) indexed_resident(resident);
     work = stamp();
     if (mapping_mapped(mapping) &&
         mapping_replace_file_pages_profiled(mapping, index, count, pages, old, NULL))
@@ -1610,7 +1619,7 @@ static int native_install_mapping(struct idax_device *d, struct inode *inode,
     }
     mutex_unlock(&d->lock);
     handoff_elapsed(H_REGISTER_NS, work);
-    if (a.reserved & IDAX_NATIVE_HANDOFF)
+    if ((a.reserved & IDAX_NATIVE_HANDOFF) && !indexed_handoff())
         lru_add_drain_all();
     mapping_native_vmas(mapping);
     inode_lock(inode);
@@ -1625,6 +1634,10 @@ static int native_install_mapping(struct idax_device *d, struct inode *inode,
     if (!mapping_idax_native(mapping)) {
         XA_STATE(xas, &mapping->i_pages, 0);
         void *value;
+        if ((a.reserved & IDAX_NATIVE_HANDOFF) && indexed_handoff()) {
+            ret = -ESTALE;
+            goto unlock_mapping;
+        }
         /* Ordinary mappings may contain workingset shadow values. They must
          * leave before the native value interpretation becomes visible. */
         xas_set_update(&xas, workingset_update_node);
@@ -1636,7 +1649,8 @@ static int native_install_mapping(struct idax_device *d, struct inode *inode,
         xas_unlock_irq(&xas);
         spin_unlock(&mapping->host->i_lock);
     }
-    mapping_set_folio_order_range(mapping, 0, 0);
+    if (!(a.reserved & IDAX_NATIVE_HANDOFF) || !indexed_handoff())
+        mapping_set_folio_order_range(mapping, 0, 0);
     a.installed = 0;
     for (i = 0; i < a.count; i++) {
         struct idax_extent *extent = &extents[i];
@@ -1648,7 +1662,9 @@ static int native_install_mapping(struct idax_device *d, struct inode *inode,
                     min_t(u64, 64, (extent->length - pos) >> PAGE_SHIFT), &a.installed, batch);
                 if (ret) break;
             }
-            if (!ret) ret = entry_compact(mapping, source);
+            /* The index keeps the aligned entries emitted by each successful
+             * run. Never walk the range a second time to rediscover them. */
+            if (!ret && !indexed_handoff()) ret = entry_compact(mapping, source);
         } else {
             ret = entry_install_run(mapping, source, extent->logical >> PAGE_SHIFT,
                 extent->length >> PAGE_SHIFT, &a.installed);

@@ -1,10 +1,18 @@
 """Check effective capture and guest switches. Retire only verified disposable RAM links."""
 from pathlib import Path
 import re
-from evaluation.workloads.runner.backends import BRANCH_VARIANTS, PUBLISH_BUILDS, get_profile
+from evaluation.workloads.runner.backends import BRANCH_VARIANTS, INDEXED_BUILDS, PUBLISH_BUILDS, get_profile
 from evaluation.workloads.runner.events import check
 from .policy import COMPACT
 from .ram_verify import validate_timing
+from .vm.host_source import HANDOFF_MODES
+
+
+def _server_build(receipt):
+    service = receipt.get("evidence", {}).get("services", {}).get("server", {})
+    parts = Path(service.get("executable", "")).parts
+    if len(parts) >= 5 and parts[-4:] == ("integrated", "cargo", "release", "server"):
+        return parts[-5]
 
 
 def check_policy(receipt, policy, *, extra=None):
@@ -12,6 +20,7 @@ def check_policy(receipt, policy, *, extra=None):
     backend = BRANCH_VARIANTS["C" if compact else policy]
     expected = get_profile(backend, fair=True)["env"] | (COMPACT if compact else {}) | (extra or {})
     check(receipt["requested"]["env"] == expected, "inconsistent requested environment")
+    streaming = _server_build(receipt) in PUBLISH_BUILDS
     for event in receipt["events"]:
         if event["kind"] != "SNAPSHOT" or policy == "A":
             continue
@@ -21,20 +30,65 @@ def check_policy(receipt, policy, *, extra=None):
         check(c["base_installed_pages"] + c["incremental_installed_pages"] == c["installed_pages"],
               "invalid install counts")
         service = receipt.get("evidence", {}).get("services", {}).get("server", {})
-        server = Path(service.get("executable", ""))
-        streaming = any(server.parts[-5:] == (build, "integrated", "cargo", "release", "server")
-                        for build in PUBLISH_BUILDS)
         switch = service.get("env", {}).get("IDAX_RAM_STREAM_HASH")
         check(switch == ("on" if streaming else None), "unexpected RAM digest mode")
         validate_timing(event, stream=streaming)
 
 
 def readbacks(receipt):
+    # The older checkpoint diagnostics have their own sampling and fault
+    # injection rules. Keep their checks independent of the replay switches.
+    flags = receipt["switches"]
+    indexed = _server_build(receipt) in INDEXED_BUILDS
+    controls = {"handoff_mode", "discard_handoff"}
+    tracked = set(flags) == controls
+    if tracked:
+        check((flags["handoff_mode"], flags["discard_handoff"]) in HANDOFF_MODES.values(),
+              "unknown handoff experiment")
+        if indexed or flags["handoff_mode"] != "2":
+            check(indexed and receipt["variant"] == "C", "handoff requires the indexed C build")
+    elif indexed:
+        check(controls.isdisjoint(flags), "incomplete or mixed indexed handoff controls")
+        flags = dict(handoff_mode="0", discard_handoff="N")
+        tracked = True
+    if tracked:
+        from evaluation.checkpoint.pages import discard_counts
+        installed = {}
+        pending = set()
     for event in receipt["events"]:
+        if tracked:
+            branch = event["branch_id"]
+            if event["kind"] == "START":
+                installed[branch] = 0
+            elif event["kind"] == "FORK":
+                installed[branch] = installed[event["parent_branch_id"]]
+                if indexed:
+                    pending.add(branch)
+            elif event["kind"] == "SNAPSHOT":
+                installed[branch] += event["dax"]["capture"]["installed_pages"]
         for key in ("guest_capabilities", "exit_guest_capabilities"):
             cache = event.get(key, {}).get("native_cache")
             if not cache:
                 continue
+            if tracked:
+                check(all(cache[k] == flags[k] for k in ("handoff_mode", "discard_handoff"))
+                      and cache["discard_sample"] == "0" and cache["discard_timeout"] == "N"
+                      and cache["discard_reuse"] == "N", "unexpected handoff readback")
+                if indexed:
+                    counts = cache["handoff_counts"].split()
+                    check(len(counts) == 19 and counts[0] == flags["handoff_mode"]
+                          and all(re.fullmatch("[0-9]+", n) for n in counts), "bad handoff counters")
+                    if flags["handoff_mode"] == "3":
+                        # Only the indexed path resolves the mapping before checking residency.
+                        candidate, resident, resolved, done = map(int, counts[14:18])
+                        check(candidate >= resolved >= resident >= done == installed[branch],
+                              "inconsistent indexed installation counts")
+                    pending.discard(branch)
+                stats = discard_counts(cache["discard_counts"])
+                expected = installed[branch] if flags["discard_handoff"] == "Y" else 0
+                check(stats["installed"] == expected and stats["eligible"] == stats["sent"]
+                      == stats["acked"] + stats["failed"] and stats["sent"] + stats["busy"] <= expected
+                      and not stats["held"] and not stats["bad_sentinel"], "inconsistent old-page accounting")
             for switch, default in (("dirty_gaps", "N"), ("full_overwrite", "Y")):
                 check(cache[switch] == receipt["switches"].get(switch, default),
                       "guest readback differs for " + switch)
@@ -47,6 +101,8 @@ def readbacks(receipt):
                        dirty_gaps=cache["dirty_gaps"], full_overwrite=cache["full_overwrite"],
                        demand_batch=cache.get("demand_batch"),
                        **dict(zip(("maps", "fallbacks", "activations", "gap_pages"), counts)))
+    if tracked and indexed:
+        check(not pending, "missing restored guest handoff counters")
 
 
 def retire(root, result):

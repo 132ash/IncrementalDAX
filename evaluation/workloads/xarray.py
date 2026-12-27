@@ -1,4 +1,4 @@
-"""Import the fixed Xarray 6992 BPO trace. Never sample or rewrite a tool action."""
+"""Import Xarray 6992. Derive offline policies from the same recorded actions and outcomes."""
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -11,6 +11,7 @@ from .runner.events import check, identity
 SOURCE = Path(__file__).resolve().parents[2] / "moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork"
 ROLLOUTS = "42a4dc63058f85820cfb04369da48a2a902ef49f738607ee71545fdcb8be4628"
 TASK = "cbb5e089798dee077162e4f19266e09f0ccc5d6aecf3299fcd78f2552eb5b7a4"
+BPO = "017ea2f0ffa6b51c3a0aaef7281dd92485ba78c600e150e7e5929b5e2543aaee"
 DIFF = "git diff --binary | sha256sum"
 # Both codes were observed in the original sampling and historical BPO runs.
 # Only these non-test probes have a second fully specified feedback digest.
@@ -67,6 +68,7 @@ def skeleton():
 
 def first_wave(graph):
     """Restrict only the dedicated restore diagnostic. Retire all four siblings together."""
+    check(graph["strategy"] == "bpo", "first-wave probes require Xarray BPO")
     subset = deepcopy(graph)
     subset.pop("digest", None)
     subset["strategy"] = "bpo-first"
@@ -76,7 +78,101 @@ def first_wave(graph):
     return dict(subset, digest=identity(subset))
 
 
+def _cache(graph, paths):
+    """Index the two shared prefixes of the seven recorded routes, then admit three batches."""
+    routes, segments, _, _ = trace()
+    owner = paths["S1"], paths["S2"]
+    entries = []
+    state = graph["input"]["input_digest"]
+    for p in owner:
+        # The key commits to the exact commands (via the locked TSV references)
+        # and accepted feedback, including the two ambiguous prefix probes.
+        key = identity([state, p["ops"]])
+        p["cache_key"] = key
+        entries.append(dict(state=state, hit=key, ns=0,
+                            commands=[[None, op["action"]] for op in p["ops"]]))
+        state = key
+    batches = [("backbone", "early_1", "late_1"), ("early_2", "late_2"), ("early_3", "late_3")]
+    graph.update(cache=dict(slots=2, policy="longest recorded prefix"),
+                 batches=list(map(len, batches)),
+                 waves=[dict(paths=[p], release=[]) for p in owner])
+    for i, batch in enumerate(batches):
+        for name in batch:
+            path = paths[name]
+            remaining = [k for s in routes[name] for k in segments[s]]
+            hits = []
+            ancestor = None
+            for p, entry in zip(owner, entries):
+                prefix = [key for _, key in entry["commands"]]
+                if remaining[:len(prefix)] != prefix:
+                    break
+                hits.append(entry)
+                ancestor = p["id"]
+                remaining = remaining[len(prefix):]
+            check(ancestor == path["parent"] and
+                  remaining == [o["action"] for o in path["ops"] if "action" in o],
+                  "Xarray cache hit does not reconstruct the recorded route")
+            # The first arrival built the prefix. Only later routes hit it.
+            path["cached_turns"] = [] if name == "backbone" else hits
+        release = ["S1", "S2"] if i == len(batches) - 1 else []
+        graph["waves"].append(dict(batch=i, paths=[paths[n] for n in batch], release=release))
+
+
+def _selection(graph, paths):
+    """Score existing focused pytest calls in place. No inserted tests or invented feedback."""
+    graph["selection"] = dict(keep=[1, 2], minimum=1, expand=[4, 1], tie="path index")
+    first, second = graph["waves"][1:]
+    parents = first["paths"]
+    children = second["paths"]
+    fields = [
+        ["core_patch/005", "early_1_finish/005", "early_2_finish/005", "early_3_finish/007"],
+        ["backbone_finish/005", "late_1_finish/005", "late_2_finish/005", "late_3_finish/004"],
+    ]
+    for generation, frontier in enumerate((parents, children)):
+        passed = []
+        for path, key in zip(frontier, fields[generation], strict=True):
+            op, = [o for o in path["ops"] if o.get("action") == key]
+            op["kind"] = "SCORE"
+            path["score"] = [int(op["status"] == 0)]
+            if path["score"][0]:
+                passed.append(path)
+        selected = passed[:graph["selection"]["keep"][generation]]
+        for path in frontier:
+            path["decision"] = ("expand" if generation == 0 else "continue") if path in selected else "prune"
+        if generation == 0:
+            # The source contains further exploration only for the main patch.
+            check(selected == [paths["S2"]] and all(c["parent"] == "S2" for c in children),
+                  "selected Xarray parent has no recorded continuations")
+    final = []
+    for path in selected:
+        # Resume each passing patch for its remaining checks and original diff.
+        ops = path["ops"]
+        cut = next(i + 1 for i, o in enumerate(ops) if o["kind"] == "SCORE")
+        path.update(save=path["id"], ops=ops[:cut])
+        final.append(dict(id=path["id"] + "_final", parent=path["id"], save=None, ops=ops[cut:]))
+    graph["waves"].append(dict(paths=final, release=[p["id"] for p in selected]))
+
+
+def derive(strategy):
+    """Reconstruct an imported graph from the immutable BPO reference, including all digests."""
+    from .runner.policy import GRAPHS
+
+    graph = json.loads((GRAPHS / "xarray-bpo.json").read_bytes())
+    check(graph["strategy"] == "bpo" and graph["digest"] == BPO, "unknown Xarray reference")
+    audit(graph)
+    graph.pop("digest")
+    check(identity(graph) == BPO, "changed Xarray reference")
+    graph.update(strategy=strategy, source_digest=BPO)
+    paths = {p["id"]: p for wave in graph["waves"] for p in wave["paths"]}
+    {"tvcache": _cache, "patr": _selection}[strategy](graph, paths)
+    graph["digest"] = identity(graph)
+    return graph
+
+
 def audit(graph):
+    if graph["strategy"] in ("tvcache", "patr"):
+        check(graph == derive(graph["strategy"]), "changed Xarray policy, route or feedback")
+        return
     expected = skeleton()
     if graph["strategy"] == "bpo-first":
         expected = first_wave(expected)
@@ -117,6 +213,6 @@ def expand(graph):
     for wave in waves:
         for path in wave["paths"]:
             for op in path["ops"]:
-                if op["kind"] == "TOOL":
+                if "action" in op:
                     op["command"] = commands[op["action"]]
     return dict(graph, waves=waves)

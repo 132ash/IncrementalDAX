@@ -187,10 +187,15 @@ class ShellTransport:
         path = '/opt/asb-input/guest_shell.py'
         options = dict(cwd=workload.get('cwd', '/'), uid=workload.get('uid', 0),
                        env=workload.get('env', {}))
+        started = time.monotonic_ns()
         await command('upload', sid, Path(__file__).with_name('guest_shell.py'), path)
+        uploaded = time.monotonic_ns()
         raw = await command('exec', sid, '--', 'python3', path,
                             base64.b64encode(json.dumps(options).encode()).decode())
+        launched = time.monotonic_ns()
         await self._join(sid, Endpoint(**json.loads(raw['stdout'])), options['uid'])
+        return dict(upload=uploaded - started, launch=launched - uploaded,
+                    ready=time.monotonic_ns() - launched)
 
     def snapshot(self, sid, snapshot):
         self.snapshots[snapshot] = self.endpoints[sid]

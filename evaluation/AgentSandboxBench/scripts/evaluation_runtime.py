@@ -533,7 +533,7 @@ print(json.dumps(dict(has_damon_reclaim=p.is_file(),damon_enabled=p.read_text().
             record.update(sandbox_id=self.sandbox_ids[sid],guest_kernel_release=kernel)
             mark('capabilities')
             if self.shell:
-                await self.shell.start(self.command,sid,workload)
+                lifecycle['shell_phases_ns']=await self.shell.start(self.command,sid,workload)
             mark('shell')
             if not self.shell:
                 await owned_blocking(self.guest_monitor.start,sid,sid,'ready')

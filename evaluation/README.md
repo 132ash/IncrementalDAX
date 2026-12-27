@@ -1,6 +1,16 @@
 # 应用采样与回放
 
+**[EPCC 采样与配对回放](docs/agent.md)** 使用[八个任务的 24 张图](workloads/README.md#epcc-八任务运行图)。真实模型根据 VM 反馈选择受限工具的参数。拓扑由三种搜索策略指定。用 `view 输出路径 --agent` 浏览冻结图，离线回放使用 `--wait zero`。见[逐次决策](../improvements/llm/results/decisions.csv)、[性能与验收](../improvements/llm/results/ACCEPTANCE.md)。
+
+**[受控端到端回放](docs/replay.md)** 使用[六个任务的十八张图](workloads/README.md#运行图)，在同一[按需预读构建](setup/README.md#基础镜像按需预读)上比较仅共享基础镜像的 S 和完整 IDAX。一次制备两臂全部镜像，分两轮反序复用，逐次核验初始驻留和回放结果。见[验收](../improvements/readiness/results/ACCEPTANCE.md)和[逐图对照](../improvements/readiness/results/summary.csv)。
+
+[HPDC ’27 评测指导](docs/README.md)保留端到端、饱和部署、敏感性、消融和长程实验的原设计。[负载筛选](docs/workloads.md)和[选型验收](../improvements/workload-matrix/results/ACCEPTANCE.md)记录历史图集。[首读实验](../improvements/firstread/results/ACCEPTANCE.md)与[仅保留批读优化的内核](setup/README.md#仅保留批读优化的-guest)用于机制复测。
+
 [真实 Agent rollout 初测](../improvements/agent-rollout/results/ACCEPTANCE.md)对照上游 A 和标准 KVM 上显式选择的 IDAX C。[原计划](../improvements/agent-rollout/PLAN.md#真实任务初测范围)限定五张图每臂各一次，均显式传 `--wait zero`，内存上限按图设置。核对已有结果可直接[离线复算](../improvements/agent-rollout/results/REPRODUCE.md)。[文件小图](../improvements/standard-kvm/results/CURRENT.md)单独报告。
+
+[C4 四次发布实验](workloads/README.md#c4-四次发布实验)展示 `record … c4 bpo-release`、`init … --guest 1x4096`、C 的 `--handoff journal` 与 `--handoff discard` 及独立的 `--audit-release`。这些显式选项用于[缓存热度与跨代共享探索](../improvements/cache-reuse/results/ACCEPTANCE.md)，常规图与开关保持原样。
+
+[按写入索引交接](workloads/README.md#按写入索引交接)使用独立构建 `--standard-indexed buffered --guest-expedited`，在同一 guest 上分开选择候选来源和旧页归还。[验收](../improvements/indexed-handoff/results/ACCEPTANCE.md)分别报告交接时间、快照大小、整图成本和后继时延。
 
 ## 从问题选择入口
 
@@ -8,9 +18,9 @@
 
 | 目的 | 子命令 | 说明 |
 | --- | --- | --- |
-| 核对输入、准备镜像 | `test`、`check`、`init`、`inputs`、`prepare`、`validate` | [五张冻结图](workloads/README.md#五张冻结图) · [构建与依赖](setup/README.md) · [安装与开关](../improvements/STATUS.md) |
+| 核对输入、准备镜像 | `test`、`check`、`init`、`inputs`、`prepare`、`repeat`、`validate` | [EPCC 图](workloads/README.md#epcc-八任务运行图) · [十八张受控图](workloads/README.md#运行图) · [复用制备镜像](workloads/README.md#重复冷启动) · [构建与依赖](setup/README.md) · [安装与开关](../improvements/STATUS.md) |
 | 核对实验机 KVM 能力 | `kvm-probe stock` 或 `kvm-probe patched` | [空 VM 探测](setup/README.md#宿主-kvm-接口实验)，独立于回放 |
-| 采样、冻结或重放整张图 | `sample`、`freeze`、`replay` | [负载与采样](workloads/README.md) · [执行器](workloads/runner/README.md) |
+| 采样、冻结或重放整张图 | `sample`、`record`、`derive`、`freeze`、`view`、`replay` | [负载与采样](workloads/README.md) · [执行器](workloads/runner/README.md) |
 | 分析保存和后继恢复 | `diagnose`、`ownership`、`lifecycle`、`late` | [短片段与页探针](checkpoint/README.md) · [独立构建](setup/README.md) |
 | 测普通文件与 pmem | `file-build`、`file-io`、`file-pmem` | [合成输入、两路读者和独立计时](checkpoint/files/README.md) |
 | 比较同一片段的创建时间、内存和 I/O | `suite`、`report` | [定版后的成本对照](#定版后的成本对照) |
@@ -24,7 +34,7 @@
 evaluation/run.sh test
 ~~~
 
-这些检查覆盖[图和命令入口](workloads/tests/test_entrypoint.py)、[片段、开关与恢复](checkpoint/tests/test_checkpoint_run.py)。其中已包含 `check`。只想查看五张图和四条片段的摘要时，直接用 `evaluation/run.sh check`。实际启动 VM 前另需核对构建与本地镜像。
+这些检查覆盖[图和命令入口](workloads/tests/test_entrypoint.py)、[片段、开关与恢复](checkpoint/tests/test_checkpoint_run.py)。其中已包含 `check`。只想查看各图集和四条片段的摘要时，直接用 `evaluation/run.sh check`。实际启动 VM 前另需核对构建与本地镜像。
 
 修改某个模块时，用 `/usr/bin/python3 -B -m pytest -q -p no:cacheprovider 文件或目录` 选择相关检查。无需每次运行全部测试。
 
@@ -131,6 +141,8 @@ batch="/data/idax-$(date +%Y%m%d-%H%M%S)-$$"
 仅用于常规 C 的离线回放，与采样、驱逐及其他追踪互斥。新选项保留封存根观测，在普通写与自然写回时分别记录有效字节摘要，按[事件格式](checkpoint/probes/README.md)核对命令、写回和后续读。它不采样宿主页框，不增加保存、刷盘或等待。处理摘要会扰动执行与缓存，不能用于性能对照。私有事件和页摘要须留在仓库外。见[多图复算与边界](../improvements/standard-kvm/results/EVIDENCE.md#分叉与历史检索)。
 
 ## 定版后的成本对照
+
+以下为历史 Django 和 Ruff 诊断套件。六任务的两轮复测使用[整轮脚本](docs/replay.md#两轮回放)。
 
 仅在需要重做定版对照时使用。`suite` 先检查六个诊断单元，锁定构建、参数、图和输入，再对 Django 与 Ruff 分别执行 A、M、C、W、TB。每格只采首份有效结果。以下从新批次开始，已完成的有效诊断不要重复执行。
 

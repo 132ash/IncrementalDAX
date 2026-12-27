@@ -38,6 +38,17 @@ Guest 侧所有根挂载、驻留页枚举、交接与诊断均通过字符设�
 
 ---
 
+### 1.3 按写入索引交接与独立归还
+
+[实验 guest](../../evaluation/setup/README.md#索引交接-guest) 沿用原有 ranges 和 handoff 接口。由[回放参数](../../evaluation/workloads/README.md#按写入索引交接)同时设置并读回两个 `native_cache` 模块参数。默认值分别为 0 和 N，常规构建不自动开启实验。
+
+- [`handoff_mode`](../../idaxfs/linux/idax/native_handoff.inc) 决定如何发现候选。0 用驻留集合，2 维护逐页版本与写回提示，3 维护当代写入位图。非零模式要求有 ext4 钩子，启用后禁止中途切换。位图记录成功缓冲写覆盖的坐标和可写映射故障的候选坐标。写故障可能早于实际改写，重复登记合并到同一位。文件布局失效或 inode 退出会撤销当代文件登记。
+- [文件页移除钩子](../../idaxfs/linux/patches/linux-indexed.patch)在普通页退出文件缓存时撤销当代对应位，空窗口和空文件记录立即释放。再次写入会重新登记。封存的位图只读，冻结后离开的页由安装点跳过。模式 3 的 `handoff_counts` 中 `reject` 统计实际清掉的位，旧模式 2 在同一位置统计被拒绝的写回提示。
+- [模式 3 的查询](../../idaxfs/linux/idax/native_candidates.inc)按冻结代、inode 号和代次访问位图，每 64 页一段，跳过空洞。通过 ext4 区间和已提交块树确定不可变来源。用户态传回的范围必须重新匹配位图、长度、绑定、代次及偏移。发现候选时不遍历文件页。安装时仅对指定位置实际取得并锁住的合格普通页执行替换，保留写保护和失效同步。直接保留安装时形成的对齐条目，跳过旧的整段压实遍历。
+- [`discard_handoff`](../../idaxfs/linux/idax/native_discard.inc) 决定是否定向归还被替换的旧 RAM，与候选来源独立。开启后仅处理已成功安装且通过独占检查的页。guest 同步等待 VMM，暂停时重验，失败时保留常规 RAM 处理。原逐页采样、超时和复用注入仍限旧模式 2。以 `discard_counts` 中的确认、忙页和失败数核账。一个父根的计数在每个后继中都会出现。
+
+---
+
 ## 2. VMM 硬件寄存器 ABI（`idaxfs/linux/idax/protocol.h`）
 
 QEMU PCI 设备（BAR0 `128 KiB` + BAR2 `4 GiB`）与 Firecracker Platform-MMIO 设备（`128 KiB` 控制区 + `64 GiB` aperture）共用完全一致的小端 64 位寄存器 ABI（`IDAX_VERSION = 2`）：
@@ -169,7 +180,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 | `IDAX_VSOCK_RECONNECT` | `fast`（默认） / `legacy` | 捕获后重连策略：`fast` 在 Rust Broker 中使用单次 attempt 共享截止时间 + 平坦探测序列 `[15, 15, 20, 25, 35, 50, 100, 250] ms`（`python` 对照沿用 `20→250 ms`）；`legacy` 恢复 M1 的 1 s status 超时 + 50 ms 固定休眠 |
 | `IDAX_RESTORE_PREFAULT_BYTES` | 页对齐整数 `0..=16777216`，默认 `131072`（128 KiB） | 子沙箱 `restore-ready` 整机同步 EPT 预填上限；`16777216` 恢复 M1，设为 `0` 全部按需缺页（仍完整恢复全部元数据） |
 | `IDAX_RAM_ZEROED` | `on`（默认） / `off` | E4 消融 A：`off` 关闭显式 `ZERO` 优化，将已判定为零的候选页按普通 RAM 数据导出 |
-| `IDAX_CAPTURE_HANDOFF` | `on`（默认） / `off` | E4 消融 B：`off` 跳过捕获时的驻留页交接，仅保留基础层共享 |
+| `IDAX_CAPTURE_HANDOFF` | `on`（默认） / `off` | `off` 关闭保存时的主动交接。按需增量共享由 `IDAX_INCREMENTAL_DAX` 单独控制，见[同构建 S、M 与 C 的设置](../../evaluation/workloads/runner/backends.py) |
 | `IDAX_IMAGE_GC` | `off`（默认） / `on` | 由 `configure.py` 读取，控制 AgentENV image-cache GC（`on` 时 `interval_secs=1, min_age_secs=0`） |
 | `IDAX_FORK_TIMELINE` | 绝对路径（`.jsonl`） | 可选跨进程 `CLOCK_MONOTONIC` 阶段时间线记录（未设置时不产生文件） |
 | `IDAX_GC_TRACE` | 绝对路径（`.jsonl`） | 可选记录 image-cache `run_gc` 扫描耗时与保留原因计数 |

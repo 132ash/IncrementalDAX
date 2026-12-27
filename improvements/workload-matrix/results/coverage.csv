@@ -1,0 +1,14 @@
+name,action,arm,waves,tools,forks,saves,hits,scores,artifacts,verified,passed,seconds
+django-bpo,replay,A,1 1 1 1 8 8 7,157,26,3,0,18,24,24,20,35.64233
+xarray-tvcache,replay,A,1 1 3 2 2,104,8,2,9,0,7,0,0,82.635044
+xarray-patr,replay,A,1 4 4 2,96,10,4,0,8,7,0,0,58.099487
+ruff-tvcache,replay,S,1 1 2 2,34,5,2,6,3,4,4,4,347.21447
+sqlite-bpo,record,A,1 1 4,6,5,2,0,0,4,4,2,13.191839
+sqlite-tvcache,record,A,1 1 2 2,6,5,2,6,0,4,4,2,15.367001
+sqlite-patr,record,A,1 4 2,7,6,2,0,4,5,5,3,18.217513
+c4-bpo,record,A,1 1 4,6,5,2,0,0,4,4,4,22.737315
+c4-tvcache,record,A,1 1 2 2,6,5,2,6,0,4,4,4,23.816041
+c4-patr,record,A,1 4 2,7,6,2,0,4,5,5,5,27.496313
+hf-bpo,record,A,1 1 4,6,5,2,0,0,4,4,1,25.542512
+hf-tvcache,record,A,1 1 2 2,6,5,2,6,0,4,4,1,31.057386
+hf-patr,record,A,1 4 2,7,6,2,0,4,5,5,2,33.963865

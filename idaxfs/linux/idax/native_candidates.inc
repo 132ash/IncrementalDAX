@@ -146,6 +146,113 @@ static struct handoff_window *handoff_next_window(struct handoff_file *f, pgoff_
     return next;
 }
 
+/* Walk only the sealed write set. A missing window may represent a hole
+ * of arbitrary size. Never dereference a folio merely to discover work. */
+static unsigned int indexed_next(struct handoff_file *f, pgoff_t *index, pgoff_t end)
+{
+    while (*index < end) {
+        unsigned long *bits = &f->changed;
+        pgoff_t first = 0;
+        unsigned int bit, limit;
+
+        if (*index >= HANDOFF_WINDOW) {
+            struct handoff_window *w = handoff_next_window(f, *index);
+            if (!w || w->first >= end) break;
+            first = w->first;
+            bits = w->changed;
+        }
+        limit = min_t(pgoff_t, HANDOFF_WINDOW, end - first);
+        bit = find_next_bit(bits, limit, *index > first ? *index - first : 0);
+        *index = first + bit;
+        if (bit < limit)
+            return find_next_zero_bit(bits, limit, bit) - bit;
+    }
+    return 0;
+}
+
+/* Resolve a contiguous prefix against the committed block root. Do not
+ * cache a pre-writeback physical address, even for mmap writes. */
+static unsigned int indexed_span(struct native_catalog *c, struct inode *inode,
+        pgoff_t index, unsigned int run, struct idax_extent *out)
+{
+    struct handoff_span map = {}, body = {};
+    struct handoff_page page = {};
+    struct idax_extent *binding;
+
+    if (!handoff_resolve(c, inode, index, &page, run, &map, &body)) return 0;
+    binding = &page.binding->extent;
+    *out = (struct idax_extent){(u64)index << PAGE_SHIFT, page.offset,
+        round_down(body.length, PAGE_SIZE), binding->binding, binding->generation};
+    return out->length >> PAGE_SHIFT;
+}
+
+static unsigned int indexed_collect(struct native_catalog *c, struct inode *inode,
+        struct handoff_file *f, struct idax_catalog_ranges *a,
+        struct idax_catalog_range *rows, unsigned int capacity, unsigned int *budget)
+{
+    u64 size = i_size_read(inode);
+    pgoff_t index = a->page;
+    unsigned int count = 0;
+
+    if (!mapping_idax_native(inode->i_mapping) || !READ_ONCE(inode->i_mapping->nrpages))
+        return 0;
+    while (count < capacity && *budget) {
+        struct idax_extent e, *prev = count ? &rows[count - 1].extent : NULL;
+        unsigned int run = indexed_next(f, &index, size >> PAGE_SHIFT);
+        unsigned int resolved, step;
+
+        if (!run) break;
+        resolved = indexed_span(c, inode, index, min(run, *budget), &e);
+        step = resolved ?: 1;
+        *budget -= step;
+        index += step;
+        atomic64_add(step, &journal_counts[J_CANDIDATE]);
+        handoff_candidates(f->ino, step);
+        if (!resolved) continue;
+        atomic64_add(resolved, &journal_counts[J_RESOLVED]);
+        if (prev && prev->logical + prev->length == e.logical &&
+            prev->binding == e.binding && prev->generation == e.generation &&
+            prev->offset + prev->length == e.offset && prev->length + e.length <= SZ_64M)
+            prev->length += e.length;
+        else
+            rows[count++] = (struct idax_catalog_range){f->ino, f->generation, size, e};
+    }
+    a->page = index;
+    return count;
+}
+
+/* Recheck the returned coordinates and identity without trusting userspace
+ * or keeping a second per-page table of resolved bindings. */
+static bool indexed_validate(struct native_catalog *c, struct inode *inode,
+        struct handoff_file *f, struct idax_extent *extents, unsigned int count)
+{
+    u64 size = i_size_read(inode);
+    unsigned int n;
+
+    if (!mapping_idax_native(inode->i_mapping) || !inode->i_op->idax_map ||
+        size < c->block->minimum || !inode->i_nlink ||
+        inode->i_blkbits != PAGE_SHIFT || IS_ENCRYPTED(inode)) return false;
+    for (n = 0; n < count; n++) {
+        struct idax_extent *e = &extents[n];
+        u64 delta = 0;
+
+        if (!PAGE_ALIGNED(e->logical | e->offset | e->length) || !e->length ||
+            e->length > SZ_64M || e->logical > size || e->length > size - e->logical ||
+            e->offset > U64_MAX - e->length) return false;
+        while (delta < e->length) {
+            struct idax_extent check;
+            pgoff_t index = (e->logical + delta) >> PAGE_SHIFT;
+            unsigned int run = indexed_next(f, &index, (e->logical + e->length) >> PAGE_SHIFT);
+            if (!run || (u64)index << PAGE_SHIFT != e->logical + delta ||
+                !indexed_span(c, inode, index, run, &check) ||
+                check.binding != e->binding || check.generation != e->generation ||
+                check.offset != e->offset + delta) return false;
+            delta += check.length;
+        }
+    }
+    return true;
+}
+
 /* Bound both the response and the amount of no-output work per ioctl. */
 static unsigned int handoff_collect(struct native_catalog *c, struct inode *inode,
         struct handoff_file *f, struct idax_catalog_ranges *a,
@@ -157,6 +264,8 @@ static unsigned int handoff_collect(struct native_catalog *c, struct inode *inod
     unsigned int count = 0;
     if (size < c->block->minimum || !inode->i_op->idax_map || !inode->i_nlink ||
         inode->i_blkbits != PAGE_SHIFT || IS_ENCRYPTED(inode)) return 0;
+    if (indexed_handoff())
+        return indexed_collect(c, inode, f, a, rows, capacity, budget);
     while (count < capacity && *budget && a->page < (size >> PAGE_SHIFT)) {
         unsigned long *bits;
         unsigned int bit, limit, last;
@@ -255,6 +364,10 @@ static bool handoff_validate(struct native_catalog *c, struct inode *inode, u64 
     if (epoch != c->epoch || epoch != c->sealed.epoch) goto out;
     f = handoff_file_get(&c->sealed, inode, false);
     if (!f) goto out;
+    if (indexed_handoff()) {
+        ok = indexed_validate(c, inode, f, extents, count);
+        goto out;
+    }
     for (n = 0; n < count; n++) {
         struct idax_extent *e = extents + n;
         u64 delta;

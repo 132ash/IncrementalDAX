@@ -4,17 +4,26 @@ set -euo pipefail
 usage() {
     cat <<'USAGE'
 evaluation/run.sh check
+evaluation/run.sh view OUTPUT.html [--agent|--legacy]
 evaluation/run.sh test
 evaluation/run.sh kvm-probe stock|patched
-evaluation/run.sh init BATCH [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake} [buffered]]
-  --standard-{handoff,wake} buffered also accepts --guest-expedited
+evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead} [buffered]]
+  --standard-{handoff,wake,indexed,firstread,bulk,readahead} buffered also accepts --guest-expedited
 evaluation/run.sh late BATCH off|copy|bind|reject|truncate
 evaluation/run.sh inputs BATCH
 evaluation/run.sh prepare BATCH [ARMS [TASK ...]]
+evaluation/run.sh repeat PREPARED_BATCH NEW_BATCH
 evaluation/run.sh validate BATCH
 evaluation/run.sh sample BATCH TASK STRATEGY SIZE
+evaluation/run.sh record BATCH TASK STRATEGY
+evaluation/run.sh derive OUTPUT_DIR
 evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
+evaluation/run.sh catalog OUTPUT_DIR [--agent]
 evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
+  Replay guests default to 2 vCPU and 8192 MiB. Set --guest before the build flags at init for a replay-only batch.
+  C on buffered expedited wake, indexed, firstread, bulk or readahead accepts --handoff journal|discard without reclaim or tracing.
+  The indexed, firstread, bulk and readahead builds also accept --handoff indexed|indexed-only|resident-discard under the same conditions.
+  C4 bpo-release S/C: [--audit-release] for an independent diagnostic run.
 evaluation/run.sh diagnose BATCH TASK ARM
 evaluation/run.sh ownership BATCH TASK
 evaluation/run.sh lifecycle BATCH TASK
@@ -35,7 +44,10 @@ evaluation/run.sh suite BATCH
 evaluation/run.sh report BATCH OUTPUT_DIR [--partial] [--preserve-mounts]
 evaluation/run.sh behavior PRIVATE_ARCHIVE OUTPUT_DIR
 Use absolute paths for all batches, archives, graph files and directories.
-TASK: django | ruff | xarray (prepare/replay only). GRAPH: django-patr | django-tvcache | ruff-bpo | ruff-patr-long | xarray-bpo | absolute .json file.
+TASK: c4 | sqlite | hf | tokens | retail | maven | django | ruff | xarray. GRAPH: frozen name from check or absolute .json file.
+record: c4 | sqlite | hf | tokens | retail | maven (controlled, on A). Strategies: explore-bpo | explore-tvcache | explore-patr.
+sample: 8 tasks excluding Ruff with agent-bpo 8, agent-tvcache 4 or agent-patr 2 (online).
+Legacy sample: django | ruff (online). record: hf | c4 | sqlite (controlled, on A). Strategies: bpo | tvcache | patr. C4 also accepts bpo-release.
 First restores, Xarray or Ruff: --wait zero --cap 30.5 --trace-fork --first-wave. Xarray sibling probe: --trace-readers --first-wave.
 Full replay: A S M C. Diagnostics: django W/T/fault, ruff W/B/TB.
 USAGE
@@ -52,13 +64,17 @@ case "$stage" in
         exec "${py[@]}" -m evaluation.setup.kvm_probe "$1" ;;
     test) [[ $# == 0 ]] || invalid
         exec "${py[@]}" -m pytest -q -p no:cacheprovider \
-            evaluation/workloads/tests/test_entrypoint.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
+            evaluation/workloads/tests/test_entrypoint.py evaluation/workloads/tests/test_explore*.py \
+            evaluation/workloads/tests/test_agent*.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
     check) [[ $# == 0 ]] || invalid
         exec "${py[@]}" - <<'PY'
 from evaluation.workloads.runner.run import check_inputs
+from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, EXPLORATION, EXPLORE_CAPS
 from evaluation.checkpoint.run import check_fragments
 
 check_inputs()
+check_inputs(EXPLORATION, EXPLORE_CAPS)
+check_inputs(AGENT_DIR, AGENT_CAPS)
 check_fragments()
 PY
         ;;
@@ -68,21 +84,30 @@ root=$1
 target="$root/target.json"
 shift
 case "$stage" in
-    init) [[ $# == 0 || ( $# == 1 && ( $1 == --late-binding || $1 == --standard-sequential ) ) ||
+    view) [[ $root == *.html && ( $# == 0 || ( $# == 1 && $1 =~ ^--(agent|legacy)$ ) ) ]] || invalid
+        exec "${py[@]}" -m evaluation.workloads.view "$root" "$@" ;;
+    init)
+        guest=
+        if [[ ${1:-} == --guest ]]; then
+            [[ ${2:-} == 1x4096 || ${2:-} == 2x768 ]] || invalid
+            guest=$2
+            shift 2
+        fi
+        [[ $# == 0 || ( $# == 1 && ( $1 == --late-binding || $1 == --standard-sequential ) ) ||
              ( $# == 2 && $1 == --versions && $2 =~ ^(off|discard|defer|reuse)$ ) ||
              ( $# == 2 && $1 == --host-source && $2 =~ ^(on|off)$ ) ||
-             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake)$ ) ||
-             ( $# == 3 && $1 =~ ^--standard-(handoff|wake)$ && $2 == buffered && $3 == --guest-expedited ) ||
+             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake|indexed|firstread|bulk|readahead)$ ) ||
+             ( $# == 3 && $1 =~ ^--standard-(handoff|wake|indexed|firstread|bulk|readahead)$ && $2 == buffered && $3 == --guest-expedited ) ||
              ( $# == 2 && $1 == --standard-kvm && $2 =~ ^(off|hints|read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-restore && $2 =~ ^(read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-cold && $2 =~ ^(file|near)$ ) ||
              ( $# == 2 && $1 == --standard-fast && $2 =~ ^(lookup|stream|restore|fastlookup|faststream|full)$ ) ]] || invalid
-        exec "${py[@]}" - "$root" "${2:-}" "${1:-}" "${3:-}" <<'PY'
+        exec "${py[@]}" - "$root" "${2:-}" "${1:-}" "${3:-}" "$guest" <<'PY'
 import json, sys
 from pathlib import Path
 from evaluation.workloads.runner.backends import AHEAD_BUILD, COMBINED_BUILD, COMBINED_BUILDS, TUNING, REPORT_BUILD, SPARSE_BUILD, COLD_BUILD, FAST_BUILD, HOST_BUILD, LATE_BUILD, RESTORE_BUILD, SEQUENTIAL_BUILD, STANDARD_BUILD, STANDARD_VMM, VERSION_BUILD
 root = Path(sys.argv[1]).resolve()
-mode, flag, expedited = sys.argv[2:]
+mode, flag, expedited, guest = sys.argv[2:]
 ordered = {"--standard-restore": RESTORE_BUILD, "--standard-cold": COLD_BUILD, "--standard-fast": FAST_BUILD}
 new = {"--standard-sequential": SEQUENTIAL_BUILD, "--standard-sparse": SPARSE_BUILD, "--standard-ahead": AHEAD_BUILD,
        "--standard-report": REPORT_BUILD, "--standard-combined": COMBINED_BUILD}
@@ -107,6 +132,9 @@ elif flag == "--versions":
     build, options = VERSION_BUILD, dict(version_mode=mode)
 else:
     build, options = (LATE_BUILD if flag == "--late-binding" else "opt19-next"), {}
+if guest:
+    cpu, memory = map(int, guest.split('x'))
+    options.update(replay_guest_mib=memory, replay_vcpus=cpu)
 root.mkdir(mode=0o750, parents=True, exist_ok=False)
 with (root / "target.json").open("x") as f:
     json.dump(dict(regctl_config=str(Path("IDAX_sandbox/runtime/regctl.json").resolve()),
@@ -117,28 +145,44 @@ PY
         ;;
     inputs) [[ $# == 0 && -f $target ]] || invalid
         exec bash evaluation/workloads/prepare_inputs.sh "$root/input" ;;
+    repeat) [[ $# == 1 && $1 = /* && -f $target ]] || invalid
+        exec "${py[@]}" - "$root" "$1" <<'PY'
+from pathlib import Path
+import sys
+from evaluation.workloads.runner.host import repeat
+repeat(Path(sys.argv[1]), Path(sys.argv[2]))
+PY
+        ;;
     prepare)
         arms=${1:-ACM}
         shift || :
         [[ $arms =~ ^[ASMC]+$ ]] || invalid
         if [[ $# == 0 ]]; then set -- django ruff; fi
-        for task in "$@"; do [[ $task == django || $task == ruff || $task == xarray ]] || invalid; done
+        "${py[@]}" -c 'import sys; from evaluation.workloads.inputs import NAMES; sys.exit(not set(sys.argv[1:]) <= NAMES.keys())' "$@" || invalid
         exec "${as_root[@]}" evaluation.workloads.runner.host "$target" "$arms" "$@" ;;
     validate) [[ $# == 0 ]] || invalid
         exec "${as_root[@]}" evaluation.workloads.validate "$target" "$root/validation" django ruff ;;
     sample) [[ $# == 3 && -n ${EPCC_API_KEY:-} ]] || invalid
+        [[ $1 =~ ^(django|ruff)$ || ( $1 =~ ^(c4|maven|hf|tokens|retail|sqlite|xarray)$ && $2 =~ ^agent-(bpo|patr|tvcache)$ ) ]] || invalid
         exec sudo -n --preserve-env=EPCC_API_KEY "${py[@]}" -m evaluation.workloads.runner.run \
             "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A ;;
+    record) [[ $# == 2 ]] || invalid
+        "${py[@]}" -c 'import sys; from evaluation.workloads.runner.policy import recordable; sys.exit(not recordable(*sys.argv[1:]))' "$@" || invalid
+        exec "${as_root[@]}" evaluation.workloads.runner.run \
+            "$target" "$1" "$root/record/$1-$2" --record "$2" --arm A --wait zero ;;
+    derive) [[ $# == 0 ]] || invalid
+        exec "${py[@]}" -m evaluation.workloads.derive "$root" ;;
     freeze) [[ $# == 1 && $1 = /* ]] || invalid
         exec "${as_root[@]}" evaluation.workloads.portable "$root" "$1" ;;
+    catalog) [[ $# == 0 || ( $# == 1 && $1 == --agent ) ]] || invalid
+        exec "${py[@]}" -c 'import sys; from pathlib import Path; from evaluation.workloads.runner.run import catalog; from evaluation.workloads.runner.policy import AGENT_CAPS, EXPLORE_CAPS; catalog(Path(sys.argv[1]), AGENT_CAPS if len(sys.argv) == 3 else EXPLORE_CAPS)' "$root" "$@" ;;
     replay) [[ $# -ge 2 ]] || invalid
         graph=$1
         arm=$2
         shift 2
         case "$graph" in
-            django-patr|django-tvcache|ruff-bpo|ruff-patr-long|xarray-bpo) graph="$PWD/evaluation/workloads/graphs/$graph.json" ;;
             /*.json) ;;
-            *) invalid ;;
+            *) graph=$("${py[@]}" -c 'import sys; from evaluation.workloads.runner.policy import graph_path; print(graph_path(sys.argv[1]))' "$graph") || invalid ;;
         esac
         task=$("${py[@]}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["task"])' "$graph")
         exec "${as_root[@]}" evaluation.workloads.runner.run "$target" "$task" \
