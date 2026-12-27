@@ -42,7 +42,9 @@ diff -ru improvements/agent-rollout/results/tables "$out"
 ~~~bash
 scratch=$(mktemp -d)
 MPLBACKEND=Agg MPLCONFIGDIR="$scratch/mpl" /usr/bin/python3 -B -m improvements.agent-rollout.scripts.memory_plots "$batch" "$scratch/figures"
-diff -ru improvements/agent-rollout/results/figures "$scratch/figures"
+for name in ruff-patr-long ruff-bpo django-patr django-tvcache xarray-bpo; do
+    git show "ba5f5826:improvements/agent-rollout/results/figures/$name.png" | cmp - "$scratch/figures/$name.png"
+done
 ~~~
 
 每臂取 `monitor/host-timeseries.jsonl` 的 `memory_current` 字节数除以 2³⁰，以 `rollout_start_monotonic_ns` 为时间零点。仅在起点与 `elapsed_ns` 终点处线性插值，中间保留全部采样点。折线不覆盖计时窗外的两端样本，表中积分仍按原监控窗口复算。波号使用回执中的事件边界。紫色标记落在相邻样本间 `memory_stat.pgscan` 增长的后一个采样点，无法给出精确的扫描起止时刻。更换 Matplotlib 或字体版本可能改变图片字节。

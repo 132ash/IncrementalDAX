@@ -64,6 +64,8 @@ sudo -n /usr/bin/python3 -EB -m improvements.llm.scripts.provenance "$base" "$ba
 
 ## 性能回放
 
+**本节只复现仓库已有的两轮 readahead 数据。** 新的[五系统主实验](README.md)采用相同冻结图、独立的逐组环境检查及 [main-report](../workloads/runner/main_report.py)。旧批次只在每轮前检查宿主平稳，未按五系统主实验运行。
+
 以下步骤使用仓库发布版，独立于在线采样。先保证没有其他服务占用实验机。镜像制备、计时、反馈验证和内存积分沿用[配对方法](replay.md#指标与核账)。先完成所有镜像制备再开始整轮回放。磁盘空间不足时先保存采样证据，确认采样运行层与后备没有外部引用后释放它们。
 
 ~~~bash

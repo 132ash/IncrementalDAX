@@ -1,12 +1,12 @@
 # 同栈 Firecracker 与独立文件系统的历史结果
 
-> 本篇数值沿用[历史实验条件](06-evaluation-methodology.md)。当前五图使用标准 KVM 上显式选择的构建，见[独立验收](../../improvements/agent-rollout/results/ACCEPTANCE.md)。
+> 以下为早期 AgentENV/Firecracker 与独立 QEMU 原型在[历史条件](06-evaluation-methodology.md)下的结果。标准 KVM 五图与 EPCC 八任务[分别核算](../evaluation/README.md)。这些 PFN 并集不能替代[五系统主实验](../../evaluation/docs/README.md#每组的五类指标)中的宿主 page cache 计费。
 
 ---
 
 ## 7.1 AgentENV / Firecracker 论文评估结果（`IDAX_sandbox/`）
 
-全部 40 组运行均通过补丁逐字节相等、退出码与 pytest/Jest 计数一致、`O_DIRECT` FD 核验及销毁零残留检查（完整报告见 [同栈汇总](../../IDAX_sandbox/results/paper-eval/paper_eval_summary.csv)，汇总表见 [paper_eval_summary.csv](../../IDAX_sandbox/results/paper-eval/paper_eval_summary.csv)）。表格数值按 `R1 / R2 (/ R3) → 中位数 [min, max]` 呈现，变化列为 **IDAX 相对同栈 OverlayBD 的中位数变化**。
+全部 40 组运行均通过补丁逐字节相等、退出码与 pytest/Jest 计数一致、`O_DIRECT` FD 核验及销毁零残留检查（完整报告见 [同栈汇总](../../IDAX_sandbox/results/paper_eval_summary.csv)，汇总表见 [paper_eval_summary.csv](../../IDAX_sandbox/results/paper_eval_summary.csv)）。表格数值按 `R1 / R2 (/ R3) → 中位数 [min, max]` 呈现，变化列为 **IDAX 相对同栈 OverlayBD 的中位数变化**。
 
 ### 7.1.1 E1：三仓库端到端主矩阵（4 并发、7 分支、每侧 3 轮）
 
@@ -80,7 +80,7 @@
 **E3 核心发现与坦诚覆盖缺口**：
 - **多代增量共享 100% 成立**：第 1 代到第 6 代，每一代新写入的 `16 MiB` 热点文件全部 `4,096` 页在两个子沙箱中均映射到完全相同的宿主机 PFN（逐页证据见 `evidence/e3/`）。
 - **后台 image-cache GC 扫描本身极轻量**：`run_gc` 单轮扫描中位数仅 **`1.69–1.76 ms`**；全部代次 capture 中位数 `gc-off 193.03 ms` vs `gc-on 167.51 ms`（两侧均出现单次 `531–777 ms` 交接尾延迟，与 GC 开关无关）。
-- **重要缺口如实披露**：最后一只沙箱销毁后，四组磁盘占用均精准回落至基线（差值 `0.03–0.19 MiB`）；但在活链存续期间（g1→g6），`gc-on` 与 `gc-off` 的磁盘与 PFN 均线性增长且 `gc_collected = 0`。原因是 **Firecracker 侧尚未接入 `idaxfs` 的 `BlockGC`**（E3 启用的只是 AgentENV 既有 image-cache GC，而 live binding 仍持有历史来源）。因此 E3 仅证明了多代共享与 image-cache 扫描开销，**不能宣称 Firecracker 侧已实现无限代活链空间有界收敛**（独立 `idaxfs` 的 `BlockGC` 32 代零积压验证见 §7.2.3）。
+- **E3 只启用镜像缓存 GC。** 最后一个沙箱销毁后，四组磁盘占用与基线相差 `0.03–0.19 MiB`。活链存续期间（g1→g6），`gc-on` 与 `gc-off` 的磁盘与 PFN 均线性增长，`gc_collected = 0`。当时 Firecracker 尚未接入块回收，活跃绑定仍持有历史来源。后续回收实验见 F2、F3，独立 `idaxfs` 的 32 代验证见 §7.2.3。
 
 ---
 
@@ -99,9 +99,9 @@
 | 新增 `32 MiB` 文件 PFN 并集 (MiB) | **32.00** | 32.00 | 32.79 | 0.0% | −2.4% |
 | 3 子位于普通 RAM 的热点页数 | **0**（全 DAX 共享） | **0**（全 DAX 共享） | **24,576**（8192×3） | — | — |
 
-**E4 核心洞见**：
-1. **显式 `zeroed` RAM 导出是 Firecracker 侧的决定性收益支柱**：开启后 RAM 快照增量暴降 **71.7%**（`2030.6→574.8 MiB`）、`save` 快 **68.6%**、`fork` 快 **45.6%**、恢复后总 PFN 降低 **56.9%**（`5151.7→2218.8 MiB`）。
-2. **增量交接（`handoff`）的精确作用机制**：开启交接使 3 子的 `32 MiB` 热点文件全部迁入只读 DAX（普通 RAM 占用归 `0`），并使整体 fork-ready 文件缓存 PFN 下降 **25.7%**（`349.7→259.7 MiB`），代价是单次 repository snapshot 增加交接时间（`+80.1%`）。一个极具学术价值的观察是：`handoff-off` 虽然让全部 `24,576` 页留在普通 RAM，但由于 Firecracker File-backed memory ublk 在只读恢复时本身会通过内核页缓存共享同一快照文件的只读页（`7,926–8,056 / 8,192` 页共享），因此单次静态读取场景下 `handoff-off` 的新增文件并集仅为 `32.79 MiB`（而非 `96 MiB`），但一旦结合多分支异构冷读或内存回收，不交接的页会继续滞留在 RAM 快照与普通文件缓存中。
+**E4 两轮结果的适用范围**
+1. **显式零覆盖。** 相对 `zeroed-off`，RAM 快照增量减小 **71.7%**（`2030.6→574.8 MiB`），`save` 和 `fork` 耗时分别减少 **68.6%**、**45.6%**，恢复后总 PFN 减少 **56.9%**（`5151.7→2218.8 MiB`）。
+2. **增量交接。** 相对 `handoff-off`，三个后继的 32 MiB 热点文件均由只读 DAX 映射，fork-ready 文件缓存 PFN 降低 **25.7%**，总 PFN 增加 **0.7%**，repository snapshot 总时间增加 **80.1%**。关闭交接时，三个后继虽有 24,576 个普通 RAM 页映射，仍可通过同一 RAM 快照后备共享只读页（每 8,192 页中有 7,926–8,056 页共享），新增文件物理并集只有 32.79 MiB。这项静态重读试验未覆盖 guest 回收后重读或不同代读集变化。
 
 #### 配套机制消融：M1 → M1.5 Fork 路径优化（[M1.5 汇总](../../IDAX_sandbox/results/comparison.md)）
 | 消融项 | 对照基线 | 优化后 | 独立收益 |
@@ -238,11 +238,11 @@ F3 构造 2 个高存活热层（各 `32 MiB`）+ 2 个被覆写仅剩 `32 KiB` 
 
 ## 7.3 综合结论与审稿级透明边界清单
 
-综合两套平台（含最新 `fork_compact` F1–F4 与 `rust_broker` B1–B3 / B1-vsock）的实测数据，可以形成以下**有充分数据支撑、且严格划定边界**的结论：
+本节汇总上述各自对照下的历史测量，包括 `fork_compact` F1–F4 与 `rust_broker` B1–B3 / B1-vsock。下列范围跨不同实验，不能据此估计当前 IDAX 相对仅共享基础镜像的收益。
 
-1. **核心收益已跨双平台、跨生态验证**：无论是在独立 QEMU/KVM 原型还是真实 AgentENV/Firecracker 沙箱中，IDAX 均将文件缓存物理并集削减 **46.1%–79.7%**、总物理内存削减 **11.0%–43.0%**、连续峰值与内存积分同步下降 **12%–42%**，并使 Firecracker 侧 `start` 加快 **8.1%–19.1%**、`repository snapshot` 加快 **18.7%–49.2%**、独立 Xarray `late fork` 加快 **25.8%**、Xarray `early fork` 追平反超 OverlayBD、Sphinx `late fork` 反超 OverlayBD、独立版 `restore` 加快 **13.5%–35.9%**。
-2. **存储回收与 DAX 感知合并已形成完整闭环**：`fork_compact` 与 `rust_broker` 补齐了 Firecracker 侧的进程内控制器 + `NativeBlockGC` + Guest `native_drain.inc` + 选择性后缀 Compaction，破解了“活链小残余钉死整块”（12 代 native 磁盘 `−83.0%`、正文 PFN `−77.9%`）与 256 槽位硬上限（300 代压测活跃来源峰值 23），并用 F3/B3 直接量化证明选择性合并相比传统全后缀合并消除 `64 MiB` 共存热页重复与 `1,427×` 写放大。
-3. **严格划定的剩余边界与透明限制**（对应 [同栈汇总](../../IDAX_sandbox/results/paper-eval/paper_eval_summary.csv)及[改进记录](../../improvements/README.md)）：
+1. **内存与时延。** 上述样本中，文件缓存物理并集降幅为 **46.1%–79.7%**，总物理内存降幅为 **11.0%–43.0%**，连续峰值与内存积分降幅为 **12%–42%**。Firecracker 侧 `start` 耗时减少 **8.1%–19.1%**，`repository snapshot` 减少 **18.7%–49.2%**。独立原型中 Xarray `late fork` 减少 **25.8%**，`restore` 减少 **13.5%–35.9%**。这些阶段的计时边界与完整分叉图不同。
+2. **存储回收与共享。** `fork_compact` 与 `rust_broker` 的后续版本接入了进程内控制器、`NativeBlockGC`、旧绑定清退和选择性压实。在 12 代小文件残留试验中，native 磁盘和正文 PFN 分别下降 **83.0%**、**77.9%**。300 代压测的活跃来源数最高为 23，未触及 256 槽位上限。F3/B3 中选择性压实避开了全后缀合并产生的 64 MiB 热页重复和 1,427 倍写放大。这些受控试验无法推断长程多租户下的空间上界。
+3. **限制与证据范围**见[同栈汇总](../../IDAX_sandbox/results/paper_eval_summary.csv)与[改进记录](../../improvements/README.md)。
    - **整机 PFN 仍受增量 RAM 快照祖先链影响**：F2/B3 中 native 磁盘与正文 PFN 已完全收敛至平台，但 AgentENV 增量 RAM 祖先层随 12 代单链继续增长（`168 → 1112 MiB`），两者在报告与图表中明确分列；
    - **小 RAM 仓库 `early fork` 剩余差距与两轮波动**：`rust_broker` + VSOCK 共享预算已使 Xarray `early fork` 追平反超 OverlayBD，Sphinx 与 Prettier 的 `early fork` 相对 OverlayBD 仍留有 `+13.9%–14.8%`（约 `+83–86 ms`，源自 `FIFREEZE` 一致性刷盘与 AgentENV 上游冷态 `start_resume` 排队）；两轮小样本对照中个别单轮仍存在轻微 RAM/时延波动，全部原始样本与上升项均透明保留，不宣称“统计显著的严格零退化”；
    - **不宣称实测最大单机饱和密度**：E2 测试 `1/4/7` 并发未触顶 `24 GiB` 宿主；

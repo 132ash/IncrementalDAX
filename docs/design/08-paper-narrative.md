@@ -12,7 +12,7 @@ IncrementalDAX（IDAX）利用封层产生的不可变性，把共享从磁盘�
 
 ### Relevance to HPDC Community
 
-编程 Agent 常从多个检查点并行尝试候选修复。以 [Ruff BPO](../../evaluation/workloads/graphs/ruff-bpo.json) 为例，四个不同深度的检查点各派生两条路径，八台 VM 在同一台主机上共用 30.5 GiB 的内存预算。每条路径都要能独立改写文件，多条路径又可能反复读取相同的依赖和编译产物。重复填页会占用并行分支共享的内存和 I/O 带宽，慢分支还会推迟下一波执行。论文研究在保持隔离和反馈等价的条件下，如何降低整张分叉图的执行成本。
+以 [C4 BPO](../../evaluation/workloads/graphs/agent/c4-agent-bpo.json) 为例，主干分四次生成训练块、验证块和索引，每次发布后保留一个检查点。四个检查点各派生两路，八台 VM 在同一台主机上共用 12 GiB 的内存预算。不同分支读取各自版本的累计验证集，早期生成的验证块可能在多代反复使用，训练块却可能不再被读。这样的读写分布会同时留下热门的共享输入和逐渐失去用途的私有缓存。论文研究在保持写隔离和反馈等价的条件下，跨代共享能省下多少内存，以及缺页、交接和恢复给并行执行带来多少等待。
 
 ## 三个挑战
 
@@ -50,11 +50,11 @@ flowchart LR
 
 **运行时，修改页转为私有。** [ext4 混合页缓存](../../idaxfs/linux/idax/native_cache.c)允许同一文件里同时存在只读共享页与私有缓冲页。部分写保留未覆盖字节，符合条件的[整页覆盖](../../idaxfs/linux/idax/native_cache.c#L898-L951)可跳过旧读。B 通过私有缓存看到新值，写回后由私有上层覆盖旧值。未改页仍可沿用祖先来源。A 的版本始终不受 B 写入影响。
 
-**检查点时，先确定新版本，再交接驻留页。** [捕获协议](../../IDAX_sandbox/src/agentenv/broker_capture.rs#L325-L458)冻结文件系统并完成必要写回，封存上层，等 guest 确认新根后，才尝试把合格的驻留干净页切换为只读映射。[交接检查](../../idaxfs/linux/idax/native_cache.c#L1466-L1515)跳过脏页、正在写回或可能被固定的页。随后 guest 报告空闲页，VMM 仍需判断哪些普通内存页必须保存。
+**检查点时，先确定新版本，再交接驻留页。** [捕获协议](../../IDAX_sandbox/src/agentenv/broker_capture.rs#L325-L458)冻结文件系统，完成必要写回，封存上层并等待 guest 确认新根。使用[写入索引](../../improvements/indexed-handoff/results/ACCEPTANCE.md)时，写入和可写映射故障登记候选页，页移除和布局失效撤销相应记录。[交接](../../idaxfs/linux/idax/native_candidates.inc)沿已封存的位图查找候选，无须遍历文件缓存。安装时仍须逐项核对来源、代次与目标页，跳过不安全的页。替换成功后，[定向归还](../../idaxfs/linux/idax/native_discard.inc)单独检查旧 RAM 页是否可释放。漏记或跳过的页仍可走普通 RAM 快照与后续按需读取。
 
 **恢复时，磁盘与 RAM 必须对应同一次保存。** 即使文件数据已交接，原 guest 内存地址也可能在暂停前被复用。[VMM 暂停后](../../IDAX_sandbox/src/firecracker/dirty_ranges.inc#L1-L46)结合脏位和页表复核丢弃候选。确认零值时用 `ZERO` 覆盖父层，未变更且非候选的页可用 `HOLE` 继承，无法确认的候选导出正文。[后继恢复](../../IDAX_sandbox/src/agentenv/broker.rs#L633-L718)重新绑定只读来源，验证冻结事务与根代次后解冻，各自使用独立写层。
 
-**新根决定后继能否按需共享，主动交接决定哪些驻留页提前转入共享。** 在[一次 Ruff 构建与评分](../../improvements/standard-kvm/results/EVIDENCE.md#父代修改页的去向)中，父代留下 431,985 个修改页。下一段成功重读了其中 37,717 页且未观察到它们失效，另有 117,318 页随截断失效，其余页的用途仍未知。提前交接可能减少 RAM 快照中的重复内容，也会增加扫描和安装成本。关闭交接后，后继仍可在缺页时建立共享。
+**新根决定后继能否按需共享，主动交接决定哪些驻留页提前转入共享。** 在[早期一次 Ruff 构建与评分](../../improvements/standard-kvm/results/EVIDENCE.md#父代修改页的去向)中，父代留下 431,985 个修改页。下一段成功重读了其中 37,717 页且未观察到它们失效，另有 117,318 页随截断失效，其余页的用途仍未知。提前交接可能减少 RAM 快照中的重复内容，也会增加写入登记、验证和安装成本。关闭交接后，后继仍可在缺页时建立共享。
 
 ## 机制三 保留共享的历史层回收
 
@@ -70,54 +70,30 @@ IDAX 分开决定**哪些数据需要搬迁、哪些映射可以撤销、哪些�
 
 ## 当前实现中的优化
 
-[标准 KVM 五图构建](../../improvements/standard-kvm/results/CURRENT.md#哪些改动实际生效)显式选择 `--standard-wake buffered --guest-expedited`，使用修改过的 guest 和 Firecracker，宿主私有调用为零。[常规集成 C](../../improvements/STATUS.md#当前选择)仍依赖宿主扩展。以下优化针对各步骤的开销，五图只测量了它们组合后的效果。
+[主实验](../../evaluation/docs/README.md#选择对照系统)显式选择标准 KVM 构建。仅共享基础镜像的 S 与完整 IDAX（I）使用相同的 guest 和 VMM，统一启用 RAM 下层缓冲 I/O、加速 RCU 与基底按需预读。I 通过 `C --handoff indexed` 启用增量映射、按写入索引交接和定向归还。实际构建、开关读回与常规安装的区别见[开关清单](../../improvements/STATUS.md#当前选择)。
 
-| 路径 | 五图构建采用的做法 |
-| --- | --- |
-| 文件访问 | 按需建立页描述符，顺序访问时合并解析，对已验证的连续范围给出预读建议 |
-| 保存与交接 | 批量处理交接请求，冷父首次交接只对已核验基底给出有限预读建议。稀疏读取候选页表、按字扫描位图，并行回读独占的 RAM 临时文件，失败时完整重算 |
-| 恢复与控制 | 按最长连续段优先预填，每 VM 上限 128 KiB。仅 RAM 快照下层采用缓冲 I/O，根盘保持 Direct I/O。进程内控制器合并启动，guest 启用加速 RCU |
+[stream](../../improvements/stream/results/ACCEPTANCE.md)优化已安装交接页的对齐 4 KiB 重读。确认命中后跳过重复解析，后续 filemap 仍要取得并验证条目。回访已读页时重置顺序预测，减少反复提示。读过的标记可以被后继继承，不能证明宿主页仍驻留，因此也可能错失有用的预读。大读、私有页和不合格范围沿用相应的原路径。
 
 ## Evaluation
 
 ### 相同的并行工作，整图用时和内存成本怎样变化
 
-[标准 KVM 初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)在同一台主机上比较上游 AgentENV（A）与[显式选择的 IDAX 组合](../../improvements/STATUS.md#标准-kvm-上的有效组合)（C）。三道软件工程题形成[五张冻结图](../../evaluation/workloads/README.md#五张冻结图)。每图每组运行一次，按图固定整组内存预算。两组在 VM 中实际执行相同的工具命令，保留分叉、评分、剪枝和同步屏障，均跳过模型等待。每组共 25 波、80 个 VM 生命周期、413 次工具调用、23 次保存和 72 次恢复。[每组 589 份动作反馈](../../improvements/agent-rollout/results/tables/correctness.csv)全部核对，包括预期失败。
+[五系统主实验](../../evaluation/docs/README.md)将同一套 IDAX 分别与 TrEnv-X（同栈基底共享代理 S）、AgentENV + OverlayBD、原生 Firecracker + XFS reflink、E2B 比较。固定八个任务各三种分叉策略，镜像预先制备，每组独立冷启动，排除模型等待。逐组报告内存占用、宿主 page cache 占用、工具时延、保存与恢复时延和端到端时延。主表不做组件消融。
 
-| [五图结果](../../improvements/agent-rollout/results/tables/graphs.csv) | AgentENV | IDAX | 相对变化 |
-| --- | ---: | ---: | ---: |
-| 整图墙钟合计 | 1,176.53 s | 976.15 s | −17.03% |
-| 整组内存积分合计 | 19,083.07 GiB·s | 9,448.55 GiB·s | −50.49% |
-| 总积分除以总墙钟 | 16.22 GiB | 9.68 GiB | −40.32% |
-| 五图中最大的单图峰值 | 30.50 GiB | 27.86 GiB | −8.65% |
-
-内存积分同时受运行时长和驻留量影响。两张 Ruff 图贡献了总时间差的 92.58% 和积分差的 98.60%。[计入每组各三次镜像制备](../../improvements/agent-rollout/results/ACCEPTANCE.md#整体成本)后，用时降幅缩至 9.45%，仍未计入冷态检查和服务关闭。Xarray 单图节省的回放时间抵不过该任务增加的制备时间。
+[八任务已有证据](../evaluation/README.md#八任务回放与慢样本)来自较早的同栈 S/I 两轮配对。分叉前发布大量中间产物且被多个后继重读的任务，整组内存下降较明显。Django 和 Xarray 的峰值变化很小。工具均值与整图时延可能朝不同方向变化，一些工具仍有秒级长尾。五系统全矩阵尚未完成，原生 Firecracker 对照和 E2B 需先验收同机恢复与计量能力。
 
 ### 差异出现在并行执行还是代际交替
 
-**并行执行。** [Ruff BPO 第六波](../../improvements/agent-rollout/results/ACCEPTANCE.md#差异来自哪里)没有保存快照。IDAX 的[八次恢复中有六次更慢](../../improvements/agent-rollout/results/tables/restores.csv)，整波用时却从 133.23 秒降到 96.51 秒。先就绪的分支可以开始执行工具，其他分支仍在恢复。从首次发起恢复到全部就绪，八路并发的总跨度从 7.18 秒缩短到 0.60 秒。全部就绪到首次退出又缩短了 29.93 秒。
+同一波里的恢复和工具调用会重叠。报告各阶段时延分布，同时观察最慢分支、屏障和整图墙钟。[早期五图](../../improvements/agent-rollout/results/ACCEPTANCE.md#差异来自哪里)以当时的 IDAX 对比上游 AgentENV。Ruff BPO 第六波有六次恢复更慢，八路并行的整波却从 133.23 秒缩短到 96.51 秒。另一张 Ruff PATR 图的[新增 RAM 层](../../improvements/agent-rollout/results/tables/saves.csv)缩小，测到的是快照制品，驻留量还需单独计量。
 
-**多代保存。** 另一张 [Ruff PATR 长图](../../improvements/agent-rollout/results/ACCEPTANCE.md#差异来自哪里)展示了反复保存的成本。第 2 至 5 波均有四路分支，七次恢复后保存的[新增 RAM 层](../../improvements/agent-rollout/results/tables/saves.csv)合计从 17.97 降至 2.88 GiB，[四波保存区间](../../improvements/agent-rollout/results/tables/waves.csv)合计从 62.69 降至 5.12 秒。RAM 层大小度量快照制品，驻留量另由服务 cgroup 计量。
-
-五图的 72 次恢复中，IDAX 有 17 次更慢。两组的 guest 内核、快照发布、恢复预填和缓存策略也有差异。以上数据只描述整套配置在这些轨迹上的表现。要解释增量映射本身的作用，需要单独的受控对照。
+五图每图每组仅一轮。两张 Ruff 图贡献了总积分差的 98.60%。两组的 guest、快照发布、预填和缓存策略都有差异，结果只适用于该批配置。
 
 ### 共享能否重建，重建后能省下什么
 
-[历史机制对照](../../improvements/standard-kvm/results/EVIDENCE.md#历史选型)固定 ext4 写路径、OverlayBD 封层、父 RAM CoW 和基底 DAX。S 只映射基底，M 允许按需映射运行时增量，两者都关闭主动交接。C 在 M 上启用主动交接。这里的 C 和五图初测使用不同构建，结果分开解释。
+[历史 S、M、C 机制实验](../../improvements/standard-kvm/results/EVIDENCE.md#历史选型)区分基底映射、增量按需映射与主动交接。其构建、轨迹和等待条件见[原始配对](../../improvements/standard-kvm/results/evidence/opt_comparisons.csv)。以下证据检验文件页身份，不能直接换算成整组内存或时延收益。
 
-- [跨根受控试验](../../improvements/standard-kvm/results/evidence/opt_pfns.csv#L50-L68)中，两个读者访问 4,096 个同源页，S 共占 8,192 个宿主物理页，M 占 4,096 个。独立的 M 回收试验中，重读时 4,096 个匹配页的页帧号全部改变，仍全部共享。
+- [跨根受控试验](../../improvements/standard-kvm/results/evidence/opt_pfns.csv#L50-L68)中，两个读者访问 4,096 个同源页，仅共享基底时占 8,192 个宿主物理页，允许按需映射增量时占 4,096 个。另一次回收后重读中，4,096 个匹配页的页帧号全部改变，仍全部共享。
 - [Django 两个后继](../../improvements/standard-kvm/results/evidence/sharing.csv)在父 VM 退出后共同重读的 1,001 个完整页均确认共享，其中 976 页来自祖先，25 页由直接父代新增。另有 332 个尾页未确认。两路来自同一父根，单靠这组观察无法排除 RAM 继承的贡献。
-
-下表是 [opt18 整图回执](../../improvements/standard-kvm/results/evidence/opt_pairs.csv)和[配对差值](../../improvements/standard-kvm/results/evidence/opt_comparisons.csv)。按图保留录制等待和自然缓存，每组一轮，变化均相对本图的 S。
-
-| 任务与整组内存预算 | 对照 | 宿主读量 MiB | 峰值内存 | 内存时间积分 | 整图墙钟 |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Ruff BPO，30.5 GiB | S → M 按需 | 27,637 → 13,128（−52.50%） | −9.42% | −3.22% | −2.53% |
-| Ruff BPO，30.5 GiB | S → C 加交接 | 27,637 → 16,580（−40.01%） | −6.52% | +1.20% | +2.31% |
-| Django PATR，4 GiB | S → M 按需 | 2,573 → 2,574（+0.04%） | −0.10% | −0.37% | −2.88% |
-| Django PATR，4 GiB | S → C 加交接 | 2,573 → 2,518（−2.15%） | −1.31% | +3.35% | +0.81% |
-
-Ruff 中 M 让宿主少读约一半，整图只快了约 2.5%。C 的累计创建时间比 M 增加 31.87%，整图反而慢于 S。去掉录制等待后，Ruff 的 M 相对 S 少读 40.62%，内存积分降低 17.29%，墙钟缩短 6.05%。Django 中可以观察到共享，宿主读量变化却很小。**共享能重建、节省了资源、缩短了整图时间，这三点需要分别举证。**
 
 ### 历史层回收能否兼顾空间与共享
 
@@ -135,4 +111,4 @@ Ruff 中 M 让宿主少读约一半，整图只快了约 2.5%。C 的累计创�
 
 IDAX 适合多个分支反复访问运行时生成的大型依赖和构建产物，且共同 RAM 快照难以持续覆盖这些读请求的场景。若后继已继承热缓存，或大部分输出很快被重写和截断，直接映射的收益可能很小。系统需要修改 guest 文件系统和 VMM，保存时仍要完成写回，部分文件数据仍可能同时存在于磁盘和 RAM 快照中。
 
-[恢复与隔离检查](../../improvements/agent-rollout/results/ACCEPTANCE.md#正确性与恢复)覆盖父 VM 退出后的同机恢复、旧版本读取、并发写层隔离和最终句柄释放。两组刷盘保证不同，结论限于同机恢复。固定轨迹回放只衡量执行环境成本，未测在线模型的探索质量、跨主机迁移或断电恢复。
+[恢复与隔离检查](../../improvements/agent-rollout/results/ACCEPTANCE.md#正确性与恢复)覆盖父 VM 退出后的同机恢复、旧版本读取、并发写层隔离和最终句柄释放。早期上游 AgentENV 与 IDAX 的刷盘保证有差异。当前同栈 S/I 均需核验持久 FLUSH。各系统仍需独立报告持久性边界。固定轨迹回放只衡量执行环境成本，未测在线模型的探索质量、跨主机迁移或断电恢复。

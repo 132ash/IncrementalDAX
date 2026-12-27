@@ -23,7 +23,7 @@
 
 ## 复算命令
 
-在原测量机的仓库根执行。使用同一份 K 锁和[换核复算器](../scripts/compare.py)，核对原始回执、顺序、构建和功能，重算七项主指标与十九项成本。K 的[逐次计时](baseline.csv)及[三组比较](after/comparison.csv)保留在当前目录。其余按当时提交逐表比较，含筛选失败和末轮慢样本。
+在原测量机的仓库根执行。使用同一份 K 锁和[换核复算器](../scripts/compare.py)，核对原始回执、顺序、构建和功能，重算七项主指标与十九项成本。K 的[逐次计时](baseline.csv)及[三组比较](comparison.csv)保留在当前目录。其余按当时提交逐表比较，含筛选失败和末轮慢样本。
 
 ~~~bash
 set -euo pipefail
@@ -32,7 +32,7 @@ D=/data/idax-standard-after-FmJcydC0
 out=$(mktemp -d)
 sudo -n /usr/bin/python3 -B -m improvements.standard-kvm.scripts.compare "$D" "$K" "$out/tables"
 test "$(find "$out/tables" -name '*.csv' | wc -l)" -eq 15
-cmp improvements/standard-kvm/results/after/comparison.csv "$out/tables/comparison.csv"
+cmp improvements/standard-kvm/results/comparison.csv "$out/tables/comparison.csv"
 for file in "$out"/tables/*.csv; do
     git show "9838113c:improvements/standard-kvm/results/after/${file##*/}" | cmp "$file" -
 done

@@ -6,9 +6,10 @@ usage() {
 evaluation/run.sh check
 evaluation/run.sh view OUTPUT.html [--agent|--legacy]
 evaluation/run.sh test
+evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]
 evaluation/run.sh kvm-probe stock|patched
-evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead,stream,demand} [buffered]]
-  --standard-{handoff,wake,indexed,firstread,bulk,readahead,stream,demand} buffered also accepts --guest-expedited
+evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead,stream,demand,readaround} [buffered]]
+  --standard-{handoff,wake,indexed,firstread,bulk,readahead,stream,demand,readaround} buffered also accepts --guest-expedited
 evaluation/run.sh late BATCH off|copy|bind|reject|truncate
 evaluation/run.sh inputs BATCH
 evaluation/run.sh prepare BATCH [ARMS [TASK ...]]
@@ -21,8 +22,8 @@ evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
 evaluation/run.sh catalog OUTPUT_DIR [--agent]
 evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
   Replay guests default to 2 vCPU and 8192 MiB. Set --guest before the build flags at init for a replay-only batch.
-  C on buffered expedited wake, indexed, firstread, bulk, readahead, stream or demand accepts --handoff journal|discard without reclaim or tracing.
-  The indexed, firstread, bulk, readahead, stream and demand builds also accept --handoff indexed|indexed-only|resident-discard under the same conditions.
+  C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround accepts --handoff journal|discard without reclaim or tracing.
+  The indexed, firstread, bulk, readahead, stream, demand and readaround builds also accept --handoff indexed|indexed-only|resident-discard under the same conditions.
   C4 bpo-release S/C: [--audit-release] for an independent diagnostic run.
 evaluation/run.sh diagnose BATCH TASK ARM
 evaluation/run.sh ownership BATCH TASK
@@ -84,6 +85,9 @@ root=$1
 target="$root/target.json"
 shift
 case "$stage" in
+    main-report) [[ $# -ge 1 ]] || invalid
+        for batch in "$@"; do [[ $batch = /* ]] || invalid; done
+        exec "${py[@]}" -m evaluation.workloads.runner.main_report "$root" "$@" ;;
     view) [[ $root == *.html && ( $# == 0 || ( $# == 1 && $1 =~ ^--(agent|legacy)$ ) ) ]] || invalid
         exec "${py[@]}" -m evaluation.workloads.view "$root" "$@" ;;
     init)
@@ -96,8 +100,8 @@ case "$stage" in
         [[ $# == 0 || ( $# == 1 && ( $1 == --late-binding || $1 == --standard-sequential ) ) ||
              ( $# == 2 && $1 == --versions && $2 =~ ^(off|discard|defer|reuse)$ ) ||
              ( $# == 2 && $1 == --host-source && $2 =~ ^(on|off)$ ) ||
-             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake|indexed|firstread|bulk|readahead|stream|demand)$ ) ||
-             ( $# == 3 && $1 =~ ^--standard-(handoff|wake|indexed|firstread|bulk|readahead|stream|demand)$ && $2 == buffered && $3 == --guest-expedited ) ||
+             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake|indexed|firstread|bulk|readahead|stream|demand|readaround)$ ) ||
+             ( $# == 3 && $1 =~ ^--standard-(handoff|wake|indexed|firstread|bulk|readahead|stream|demand|readaround)$ && $2 == buffered && $3 == --guest-expedited ) ||
              ( $# == 2 && $1 == --standard-kvm && $2 =~ ^(off|hints|read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-restore && $2 =~ ^(read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-cold && $2 =~ ^(file|near)$ ) ||

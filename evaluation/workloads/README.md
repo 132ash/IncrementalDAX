@@ -4,6 +4,8 @@
 
 ## EPCC 八任务运行图
 
+[五系统主实验](../docs/README.md)使用本节 24 张冻结图。新实验提前制备，回放期间保持只读 registry 可用，每次整图检查宿主状态并执行 `--wait zero --cap 12`。以 `evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]` 复算每组资源占用和时延。以往两轮测量与[逐组复核](../../improvements/latency/results/ACCEPTANCE.md)分开呈现。
+
 SQLite PATR 与 DistilBERT 三图另有[时延复核](../../improvements/stream/results/ACCEPTANCE.md)。使用同一套已采样参数与评分，按[构建说明](../setup/README.md#交接页重读与大读预填)显式切换 guest。比较时两臂均须使用同一构建，单列结果。
 
 每个链接对应一张在上游 AgentENV 的真实 VM 中独立采样的冻结图。本批通过 EPCC 调用 `gpt-6.1-sol`，共 [288 次工具决策](../../improvements/llm/results/decisions.csv)。模型根据祖先的参数、工具输出和已有得分选择当前动作的参数。工具实现、分叉点、分支数和评分规则由实验指定。这组图可衡量固定策略下的工具执行成本，无法反映模型自主规划分叉或自由编写补丁的能力。
@@ -36,7 +38,7 @@ out=$(mktemp -d)
 /usr/bin/python3 -EB -m improvements.readiness.scripts.view improvements/llm/results "$out/replay-results.html" --agent
 ~~~
 
-[性能回放](../docs/agent.md#性能回放)使用 `任务-agent-策略` 图名，如 `c4-agent-bpo`。每台 VM 为 1 vCPU、4 GiB，每图使用 `--wait zero --cap 12`，两臂均开启基底按需预读。S 仅共享基础镜像的 DAX 映射，I 以 `C --handoff indexed` 增加增量共享、索引交接和定向归还。两轮固定图序并交换配对内的先后顺序。回放不请求模型。
+[此前两轮性能回放](../docs/agent.md#性能回放)使用 `任务-agent-策略` 图名，如 `c4-agent-bpo`。每台 VM 为 1 vCPU、4 GiB，每图使用 `--wait zero --cap 12`，两臂均开启基底按需预读。S 仅共享基础镜像的 DAX 映射，I 以 `C --handoff indexed` 增加增量共享、索引交接和定向归还。两轮固定图序并交换配对内的先后顺序。回放不请求模型。
 
 仅在取得在线授权后按[重新采样](../docs/agent.md#重新采样)操作。上游 A 采用 2 vCPU、8 GiB，依次使用 `sample`、`freeze` 和 `catalog … --agent`。单图费用估算上限为 4 美元，重试与换模型沿用同一账本。两臂必须回放同一份图。
 

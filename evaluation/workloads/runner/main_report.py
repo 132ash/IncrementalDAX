@@ -1,0 +1,245 @@
+"""Offline resource and event measurements for prepared, zero-wait EPCC replays."""
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+from statistics import mean
+
+from evaluation.workloads.inputs import workload
+from . import audit, ram_verify
+from .backends import BRANCH_VARIANTS, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD
+from .events import check
+from .metrics import G, dump, percentile, verify_events
+from .policy import AGENT_CAPS, AGENT_DIR
+from .run import check_inputs
+from .runtime import load_asb_runtime
+from .vm import damon, flush_audit, host_source
+from .waves import memory_bins, memory_window
+
+
+def memory(r, samples):
+    """All rates use the same clipped window. File counters include file-backed RAM."""
+    out = memory_window(r, samples)
+    origin, elapsed = r["rollout_start_monotonic_ns"], r["elapsed_ns"]
+    stats = [s["memory_stat"] for s in samples]
+    out.update(first_sample_ms=(samples[0]["monotonic_ns"] - origin) / 1e6,
+               last_sample_ms=(samples[-1]["monotonic_ns"] - origin) / 1e6)
+    counters = {}
+    for name in ("file", "shmem"):
+        values = [s.get(name) for s in stats]
+        if all(type(v) is int and v >= 0 for v in values):
+            counters[name] = values
+    if len(counters) == 2:
+        cache = [f - s for f, s in zip(counters["file"], counters["shmem"])]
+        if min(cache) >= 0:
+            counters["page_cache"] = cache
+    out["page_cache_available"] = int("page_cache" in counters)
+    for name in ("file", "shmem", "page_cache"):
+        peak = area = avg = None
+        if name in counters:
+            series = [dict(s, memory_current=v) for s, v in zip(samples, counters[name])]
+            _, window, _ = memory_bins(series, origin, [0, elapsed])
+            peak, area = window["peak_B"] / G, window["gib_s"]
+            avg = area / (elapsed / 1e9)
+        out.update({name + "_sampled_peak_gib": peak, name + "_gib_s": area, name + "_avg_gib": avg})
+    return out
+
+
+def distribution(prefix, ns):
+    values = [v / 1e6 for v in ns]
+    check(values and min(values) > 0, "missing or nonpositive " + prefix)
+    stats = dict(count=len(values), sum_ms=sum(values), mean_ms=mean(values),
+                 p50_ms=percentile(values, .50), p95_ms=percentile(values, .95))
+    return {prefix + "_" + k: v for k, v in stats.items()}
+
+
+def event_metrics(r, graph):
+    verify_events(graph, r)
+    paths = {p["id"]: (n, p) for n, w in enumerate(graph["waves"], 1) for p in w["paths"]}
+    parents = {b for b, (_, p) in paths.items() if p["save"]}
+    details, series = [], {}
+    names = {"START": "start", "TOOL": "tool", "SNAPSHOT": "checkpoint", "FORK": "restore"}
+    expected = Counter((b, "FORK" if p["parent"] else "START") for b, (_, p) in paths.items())
+    expected.update((b, "SNAPSHOT") for b in parents)
+    expected.update((b, kind) for b in paths for kind in ("RETIRE", "TOOL"))
+    forked, feedback = {}, set()
+    for e in r["events"]:
+        kind = e["kind"]
+        if kind not in names and kind != "RETIRE":
+            continue
+        b, ns = e["branch_id"], e["elapsed_ns"]
+        check(expected[b, kind] > 0 and 0 <= e["start_ns"] < e["end_ns"] <= r["elapsed_ns"]
+              and e["end_ns"] - e["start_ns"] == ns, "unexpected branch or invalid timing")
+        expected[b, kind] -= 1
+        wave, path = paths[b]
+        row = dict(wave=wave, branch=b, kind=kind, start_ms=e["start_ns"] / 1e6, elapsed_ms=ns / 1e6)
+        if kind in names:
+            series.setdefault(names[kind], []).append(ns)
+        if kind == "FORK":
+            check(e["parent_branch_id"] == path["parent"], "changed restore parent")
+            forked[b] = e
+        if kind == "TOOL":
+            part = "prefix" if b.startswith("cut") else "child"
+            row["part"] = part
+            series.setdefault(part, []).append(ns)
+            if path["parent"]:
+                first = e["restore_to_first_ns"]
+                check(b in forked and forked[b]["elapsed_ns"] <= first <= e["end_ns"] - forked[b]["start_ns"],
+                      "misaligned first feedback")
+                feedback.add(b)
+                series.setdefault("first", []).append(first)
+                row["restore_to_first_ms"] = first / 1e6
+        if kind == "SNAPSHOT" or (kind == "RETIRE" and b in parents):
+            key = "create" if kind == "SNAPSHOT" else "exit"
+            duration = e[key + "_ns"]
+            check(0 < duration <= ns, "nested duration outside event")
+            series.setdefault(key, []).append(duration)
+            row[key + "_ms"] = duration / 1e6
+        details.append(row)
+    check(not any(expected.values()) and feedback == forked.keys(), "incomplete replay")
+    fields = {k: v for name, durations in series.items() for k, v in distribution(name, durations).items()}
+    return fields, details
+
+
+def verify_environment(folder, graph, target, r):
+    """Recheck the runtime evidence and the post-PASS proofs kept after VM retirement."""
+    load_asb_runtime()
+    from zero_residency import audit_zero_residency
+    audit_zero_residency(folder, r)
+    expected = workload(graph["task"], vcpu=1, memory_mib=4096)
+    spec = json.loads((folder / "prepared-cache.json").read_bytes())["spec"]
+    check(json.loads((folder / "request.json").read_bytes())["workload"] == expected
+          and r["input_digest"] == expected["input_digest"] and r["image"] == expected["spec"]["image"]
+          and spec["images"] == [r["image"]["reference"]] and spec["backend"] == r["backend"]
+          and spec["build_id"] == r["build_id"] and spec["guest_kernel_sha256"] == r["guest_kernel_sha256"]
+          and not target["drop_host_caches"], "input or preparation mismatch")
+    arm = folder.name
+    audit.check_policy(r, arm)
+    effective = r["effective"]
+    vms = r["evidence"]["vms"]
+    ksm = r["vmm_ksm_states"]
+    check(all(effective[k] is True for k in ("free_page_reporting", "damon", "body_direct_io", "upper_direct_io",
+                                             "lower_direct_io", "vmm_direct"))
+          and not effective["ksm"] and not effective["allow_internet_access"]
+          and len(vms) == 12 and all(v["vcpu"] == 1 and v["memory_mib"] == 4096 for v in vms)
+          and {(v["pid"], v["sandbox_id"]) for v in vms} == {(v["pid"], v["sandbox_id"]) for v in ksm}
+          and all(v["ksm_mergeable"] == v["ksm_merge_any"] == "no" and not int(v["ksm_merging_pages"])
+                  for v in ksm), "unexpected VM settings")
+    guest = damon.GuestChecks(vms, r["guest_capabilities"], 4096, arm == "A",
+                              check_exits=True, expedited=arm != "A", vcpu=1)
+    for event in r["events"]:
+        if event["kind"] not in ("RETAIN", "RELEASE"):
+            guest.visit(event)
+    check(guest.checked == {v["sandbox_id"] for v in vms}, "unchecked VM")
+    services = r["evidence"]["services"]
+    install = Path(services["server"]["executable"]).parents[2].parts[-2:]
+    if arm == "A":
+        check(install == ("fair", "upstream") and effective["vmm_cache"] == "Unsafe"
+              and r["durable_flush"] == "unknown", "upstream installation or storage policy")
+        return "upstream"
+    build = target["optimization_build"]
+    env = services["server"]["env"]
+    flush, = r["evidence"]["flush_audits"]
+    check(build in (STREAM_BUILD, READAHEAD_BUILD, READAROUND_BUILD) and install == (build, "integrated")
+          and target["guest_expedited"] and target["host_source"] == env["IDAX_HOST_SOURCE"] == "off"
+          and target["ram_lower"] == services["uvm-ublk-daemon"]["ram_lower"] == "buffered"
+          and target["standard_prefault"] == env["IDAX_STANDARD_PREFAULT"] == "ahead"
+          and env["IDAX_INCREMENTAL_DAX"] == env["IDAX_CAPTURE_HANDOFF"] == ("on" if arm == "C" else "off")
+          and flush["build_id"] == r["build_id"] and flush["backend"] == r["backend"]
+          and flush["vmm_cache"] == effective["vmm_cache"] and flush_audit.observed(flush)
+          and r["durable_flush"] is True, "unexpected integrated runtime")
+    check({x["branch"] for x in audit.readbacks(r)} ==
+          {e["branch_id"] for e in r["events"] if e["kind"] == "FORK"}, "missing restored readback")
+    ram_verify.validate_audit(r, json.loads((folder / "ram-verified.json").read_bytes()))
+    with (folder / "host-source.jsonl").open() as stream:
+        records = [json.loads(line) for line in stream]
+    expected = {v["pid"]: v["cold"] for v in vms}
+    check(Counter((v["pid"], v["stage"]) for v in records) ==
+          Counter((pid, stage) for pid in expected for stage in ("ready", "exit")), "missing VMM samples")
+    for sample in records:
+        check(sample["cold"] == expected[sample["pid"]] and sample["mode"] == "off"
+              and sample["standard_prefault"] == "ahead" and sample["restore_order"] == "longest",
+              "wrong VMM policy")
+        host_source.validate("off", sample["cold"], sample)
+        host_source.handoff_reads(sample, sample["cold"], sample["stage"])
+        host_source.check_base_policy(build, sample["stats"])
+    return build
+
+
+def cleanup_verified(r):
+    cleanup = r.get("service_cleanup") or {}
+    return (cleanup.get("verified") is True and cleanup.get("credentials_removed") is True
+            and not any(v for k, v in cleanup.items() if k not in ("verified", "credentials_removed")))
+
+
+def measure(folder, graph, target, raw):
+    arm = folder.name
+    r = json.loads(raw)
+    check(r["status"] == "PASS" and cleanup_verified(r) and r["rollout_started"]
+          and r["graph_id"] == graph["digest"] and r["batch"] == folder.parents[2].name
+          and arm in ("A", "S", "C") and arm == r["variant"] and r["backend"] == BRANCH_VARIANTS[arm]
+          and r["wait"] == "zero" and r["fair"] and not r["reclaim"]
+          and r["guest_cache_policy"] == "natural" and r["host_cache_policy"] == "zero-residency-v1"
+          and r["require_prepared"] and r["prepared_cache_verified"] and r["image_cache_reused"]
+          and r["pre_run_backing_resident_bytes"] == 0 and r["memory_mib"] == 4096
+          and target["replay_vcpus"] == 1 and target["replay_guest_mib"] == 4096
+          and int(r["memory_limits"]["memory.max"]) == 12 * G and int(r["memory_limits"]["memory.swap.max"]) == 0
+          and r["switches"] == ({"handoff_mode": "3", "discard_handoff": "Y"} if arm == "C" else {}),
+          "expected a verified prepared zero-wait 1x4096 A/S/indexed C replay")
+    check(r["monitor_profile"] == "light" and r["interval_seconds"] == .1
+          and not r.get("source_trace") and not r["observer_elapsed_ns"]
+          and not any((folder / name).exists() for name in ("diagnose.json", "disk.json", "fork-timeline.jsonl"))
+          and all("release_cache" not in e and "release_restored" not in e for e in r["events"]),
+          "instrumented replay")
+    installation = verify_environment(folder, graph, target, r)
+    with (folder / "monitor/host-timeseries.jsonl").open() as stream:
+        samples = [json.loads(line) for line in stream]
+    events, details = event_metrics(r, graph)
+    limits = {k: max(r[name][k] for name in ("memory_events", "cg_events")) for k in ("max", "oom", "oom_kill")}
+    key = dict(graph=folder.parent.name, arm="I" if arm == "C" else arm, result_sha256=sha256(raw).hexdigest())
+    row = dict(key, digest=r["graph_id"], build=r["build_id"], installation=installation,
+               seconds=r["elapsed_ns"] / 1e9,
+               cap_hits=limits["max"], oom=limits["oom"], oom_kill=limits["oom_kill"],
+               **memory(r, samples), **events)
+    return row, [dict(key, **event) for event in details]
+
+
+def report(output, batches):
+    inventory = check_inputs(AGENT_DIR, AGENT_CAPS)
+    runs, events, failures, seen = [], [], [], set()
+    for number, batch in enumerate(batches, 1):
+        target = json.loads((batch / "target.json").read_bytes())
+        folders = sorted((batch / "replay").glob("*/*"))
+        check(folders, "empty replay batch")
+        for folder in folders:
+            check(folder.parent.name in inventory, "unknown EPCC graph")
+            raw = (folder / "result.json").read_bytes()
+            digest = sha256(raw).hexdigest()
+            check(digest not in seen, "duplicate replay")
+            seen.add(digest)
+            receipt = json.loads(raw)
+            if receipt["status"] == "FAIL":
+                # Do not emit arbitrary error text, private host names or VM identities.
+                arm = folder.name
+                check(arm in ("A", "S", "C") and arm == receipt["variant"] and
+                      receipt["backend"] == BRANCH_VARIANTS[arm], "unmatched failed replay")
+                failures.append(dict(batch=number, graph=folder.parent.name, arm="I" if arm == "C" else arm,
+                                     result_sha256=digest, status="FAIL",
+                                     cleanup_verified=cleanup_verified(receipt)))
+                continue
+            row, details = measure(folder, inventory[folder.parent.name], target, raw)
+            runs.append(dict(batch=number, **row))
+            events.extend(dict(batch=number, **e) for e in details)
+    output.mkdir(mode=0o700)
+    dump(output / "runs.csv", runs)
+    dump(output / "events.csv", events)
+    dump(output / "failures.csv", failures)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("batch", nargs="+", type=Path)
+    args = parser.parse_args()
+    report(args.output, args.batch)

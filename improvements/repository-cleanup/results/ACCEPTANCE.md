@@ -10,7 +10,7 @@
 
 | 范围 | 整理前 | 整理后 | 维护位置 |
 | --- | ---: | ---: | --- |
-| `evaluation/` 顶层子目录 | 7 | 5 | [工作负载](../../../evaluation/workloads/README.md)、[检查点](../../../evaluation/checkpoint/README.md)、[构建](../../../evaluation/setup/README.md)、[宿主运行时](../../../evaluation/AgentSandboxBench/README.md)及原址只读的 [optimization](../../../evaluation/optimization/README.md) |
+| `evaluation/` 顶层子目录 | 7 | 5 | [工作负载](../../../evaluation/workloads/README.md)、[检查点](../../../evaluation/checkpoint/README.md)、[构建](../../../evaluation/setup/README.md)、[宿主运行时](../../../evaluation/AgentSandboxBench/README.md)及当时原址保留的 `optimization/`（两份计划后续已[按原文归档](../../REFERENCES.md#只读计划)） |
 | `evaluation/` 文件 | 245 | 231 | `file_io` 并入 [checkpoint/files](../../../evaluation/checkpoint/files/README.md)，原有三个 `file-*` 子命令不变。移除独立 Shale 原型和旧缓存补丁 |
 | 其中宿主运行时脚本 | 40 | 15 | 移除暂停式校准、全量页帧取证和旧磁盘执行器。保留写锁、空间保护、冷态核验、cgroup 和独立页探针。旧校准配置在准备前拒绝 |
 | `improvements/` 文件 | 215 | 193 | 九个通用模块、十三个测试模块和一个 C 夹具迁入评测目录。另拆出[逐波统计](../../../evaluation/workloads/runner/waves.py)和通用测试。保留批次审计、固定顺序、判定条件、计划与回执说明 |

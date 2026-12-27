@@ -25,7 +25,7 @@ def _buffered_wake(target):
 def check_handoff(target, flags):
     """Only the indexed guest supports modes 3 and disposal with the resident scan."""
     if target.get("backend") != IDAX or not _buffered_wake(target):
-        raise ValueError("handoff experiments require C on buffered expedited wake, indexed, firstread, bulk, readahead, stream or demand")
+        raise ValueError("handoff experiments require C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround")
     if (set(flags) != {"handoff_mode", "discard_handoff"}
             or (flags["handoff_mode"], flags["discard_handoff"]) not in HANDOFF_MODES.values()):
         raise ValueError("unknown handoff experiment")
@@ -57,7 +57,7 @@ def policy(target, backend):
     if "guest_expedited" in target and (
             target["guest_expedited"] is not True or ram != "buffered"
             or build not in EXPEDITED_BUILDS or "handoff" not in DERIVATIVES.get(build, ())):
-        raise ValueError("guest expedited RCU requires buffered handoff, wake, indexed, firstread, bulk, readahead, stream or demand")
+        raise ValueError("guest expedited RCU requires buffered handoff, wake, indexed, firstread, bulk, readahead, stream, demand or readaround")
     if build in (RESTORE_BUILD, COLD_BUILD, FAST_BUILD, SEQUENTIAL_BUILD, *RAM_BUILDS):
         if target.get("restore_order") != "longest":
             raise ValueError("restore experiment requires longest-first ordering")
@@ -186,6 +186,18 @@ def handoff_reads(row, cold, stage, *, enabled=True):
     return counters
 
 
+def check_base_policy(build, stats):
+    features = DERIVATIVES.get(build, ())
+    if "base" not in features:
+        return
+    sequential = "readaround" in features
+    fields = ("base_normal", "base_failed", "base_sequential") if sequential else ("base_normal", "base_failed")
+    expected = (0, 0, 1) if sequential else (1, 0)
+    if (any(type(stats.get(k)) is not int for k in fields) or tuple(stats[k] for k in fields) != expected
+            or (not sequential and "base_sequential" in stats)):
+        raise ValueError("base demand readahead missing or failed")
+
+
 def sample(backend, vm, cold, stage):
     from page_chain_audit import control
     session = backend.session
@@ -214,9 +226,7 @@ def sample(backend, vm, cold, stage):
         if (len(entries) > 1 or len(ranges) > 128 or (entries and cold)
                 or sum(n for _, n in ranges) != row.get("anonymous_zero_bytes")):
             raise ValueError("RAM ZERO scope or installed byte count mismatch")
-    if "base" in DERIVATIVES.get(session.target.get("optimization_build"), ()):
-        if (row["stats"].get("base_normal"), row["stats"].get("base_failed")) != (1, 0):
-            raise ValueError("base demand readahead missing or failed")
+    check_base_policy(session.target.get("optimization_build"), row["stats"])
     if stage == "exit" and cold and "IDAX_FORK_TIMELINE" in session.profile["env"]:
         # A stopped prefix leaves its only cut on the cold parent. Inspect it
         # outside child FORK intervals. No page contents or extra tool actions.

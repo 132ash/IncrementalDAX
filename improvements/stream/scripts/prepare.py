@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 
 from evaluation.workloads.inputs import workload
-from evaluation.workloads.runner.backends import BRANCH_VARIANTS, DEMAND_BUILD, READAHEAD_BUILD, STREAM_BUILD, get_profile
+from evaluation.workloads.runner.backends import (
+    BRANCH_VARIANTS, DEMAND_BUILD, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD, get_profile,
+)
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.host import ready
 from evaluation.workloads.runner.runtime import load_asb_runtime, resolve_target
@@ -27,7 +29,8 @@ def config(seed):
                     replay_vcpus=1, replay_guest_mib=4096, image_cache_root=str(seed / "prepared-caches"),
                     runtime_root=str(seed / "runtime"))
     check(required.items() <= cfg.items() and "repeat_of" not in cfg
-          and cfg["optimization_build"] in (READAHEAD_BUILD, STREAM_BUILD, DEMAND_BUILD), "unexpected seed")
+          and cfg["optimization_build"] in (READAHEAD_BUILD, STREAM_BUILD, DEMAND_BUILD, READAROUND_BUILD),
+          "unexpected seed")
     return cfg
 
 
@@ -121,12 +124,25 @@ def verify(target):
     return prep
 
 
+def compare_vmm(parent, child):
+    """Permit only the known stream -> readaround substitution, including identical kernel."""
+    from evaluation.setup.sparse_build import changed
+    flags = parent["standard_kvm"]
+    check(flags["build"] == STREAM_BUILD and flags["stream"] and
+          child["standard_kvm"] == dict(flags, build=READAROUND_BUILD, readaround=True)
+          and parent["artifacts"].keys() == child["artifacts"].keys()
+          and changed(child["artifacts"], parent) == {"firecracker"}
+          and parent["optimization_inputs"].items() <= child["optimization_inputs"].items()
+          and parent["parent_build_id"] == child["parent_build_id"], "unexpected VMM comparison")
+
+
 async def prepare(seed, tasks, source=None):
     cfg = config(seed)
+    vmm = cfg["optimization_build"] == READAROUND_BUILD
     if source:
         old = config(source)
-        check(seed != source and old["optimization_build"] == READAHEAD_BUILD
-              and cfg["optimization_build"] in (STREAM_BUILD, DEMAND_BUILD) and
+        check(seed != source and old["optimization_build"] == (STREAM_BUILD if vmm else READAHEAD_BUILD)
+              and (vmm or cfg["optimization_build"] in (STREAM_BUILD, DEMAND_BUILD)) and
               dict(old, **{k: cfg[k] for k in ("runtime_root", "image_cache_root", "optimization_build")}) == cfg,
               "unexpected source or target differences")
     runtime = load_asb_runtime()
@@ -135,14 +151,19 @@ async def prepare(seed, tasks, source=None):
         if source:
             _, t, _ = await ready(source / "target.json", task, "S", replay=True)
             base = verify(t)
-            reference = recipe(base["spec"], read(t["manifest_path"]))
+            parent = read(t["manifest_path"])
+            reference = recipe(base["spec"], parent)
         for arm in "SC":
             backend = BRANCH_VARIANTS[arm]
             target = resolve_target(backend, cfg)
             kernel = runtime.load_kernel_profile(target["kernel_profile"])
             work = workload(task, memory_mib=cfg["replay_guest_mib"], vcpu=cfg["replay_vcpus"])
             _, spec = runtime.cache_key(target, get_profile(backend, fair=True), kernel, [work])
-            current = recipe(spec, read(target["manifest_path"]))
+            manifest = read(target["manifest_path"])
+            current = recipe(spec, manifest)
+            if source and vmm and arm == "S":
+                compare_vmm(parent, manifest)
+                reference["binaries"]["firecracker"] = manifest["artifacts"]["firecracker"]["sha256"]
             check(reference is None or reference == current, "different conversion or non-kernel binaries")
             installed = {}
 

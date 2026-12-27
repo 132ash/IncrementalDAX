@@ -213,7 +213,7 @@ if __name__ == "__main__":
     parser.add_argument("--reclaim", action="store_true")
     trace = parser.add_mutually_exclusive_group()
     trace.add_argument("--handoff", choices=tuple(HANDOFF_MODES),
-                       help="C replay on buffered expedited wake, indexed, firstread, bulk, readahead, stream or demand. All indexed builds "
+                       help="C replay on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround. All indexed builds "
                             "support indexed, indexed-only and resident-discard")
     parser.add_argument("--audit-release", action="store_true",
                         help="diagnostic S/C only, verify C4 releases and census S before delivery")

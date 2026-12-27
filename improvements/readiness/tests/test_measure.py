@@ -1,7 +1,9 @@
 """Window boundaries and counters that differ from the old full-monitor table."""
 import pytest
 
-from improvements.readiness.scripts.measure import G, check_handoff, counters, memory_window
+from evaluation.workloads.runner.metrics import G
+from evaluation.workloads.runner.waves import memory_window
+from improvements.readiness.scripts.measure import check_handoff, counters
 
 
 def test_handoff_requires_observed_counters_and_keeps_partial_acknowledgments():

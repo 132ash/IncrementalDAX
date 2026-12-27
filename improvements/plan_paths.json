@@ -9,11 +9,13 @@
       "sha256": "2a7d9e23f17f7fbf34237c72b56af24f32eccdecaf2ac3a1df72183c8c7bdc74",
       "original_parent": "IDAX_sandbox/improvements/performance"
     },
-    "evaluation/optimization/opt19/NEXT_PLAN.md": {
-      "sha256": "48f3dfa19a48b4dc3738a0e32f81ffcd97682d723b2f3f1849593ab10a5388b2"
+    "improvements/standard-kvm/plans/NEXT_PLAN.md": {
+      "sha256": "48f3dfa19a48b4dc3738a0e32f81ffcd97682d723b2f3f1849593ab10a5388b2",
+      "original_parent": "evaluation/optimization/opt19"
     },
-    "evaluation/optimization/README.md": {
-      "sha256": "e64b92451e448b9bcb1187b9ad1ba1c418eab348a8323f840861c98f4b626b1c"
+    "improvements/standard-kvm/plans/README.md": {
+      "sha256": "e64b92451e448b9bcb1187b9ad1ba1c418eab348a8323f840861c98f4b626b1c",
+      "original_parent": "evaluation/optimization"
     },
     "docs/direction/next_step.md": {
       "sha256": "69b9ab8f3b4d97d4ea17cd6c25880adb679f27474fc4d38e2935d15df860e043"
@@ -61,6 +63,7 @@
     "evaluation/branching/results/p16/fork-coverage.csv": "improvements/standard-kvm/results/EVIDENCE.md",
     "evaluation/branching/results/p16/metrics.csv": "improvements/standard-kvm/results/EVIDENCE.md",
     "evaluation/optimization/OPTIMIZATION_STATUS.md": "improvements/STATUS.md",
+    "evaluation/optimization/README.md": "improvements/standard-kvm/plans/README.md",
     "evaluation/optimization/opt17/results/MEASUREMENTS.md": "evaluation/workloads/README.md",
     "evaluation/optimization/opt17/results/graphs/django-patr.json": "evaluation/workloads/graphs/django-patr.json",
     "evaluation/optimization/opt17/results/graphs/ruff-bpo.json": "evaluation/workloads/graphs/ruff-bpo.json",
@@ -69,6 +72,7 @@
     "evaluation/optimization/opt18/results/RESULTS.md": "improvements/standard-kvm/results/EVIDENCE.md",
     "evaluation/optimization/opt18/results/cuts.csv": "improvements/standard-kvm/results/evidence/opt_handoff.csv",
     "evaluation/optimization/opt19/AGENTS.md": "AGENTS.md",
+    "evaluation/optimization/opt19/NEXT_PLAN.md": "improvements/standard-kvm/plans/NEXT_PLAN.md",
     "evaluation/optimization/opt19/README.md": "improvements/standard-kvm/results/EVIDENCE.md",
     "evaluation/optimization/opt19/results/ANALYSIS.md": "improvements/standard-kvm/results/EVIDENCE.md",
     "evaluation/optimization/opt19/results/MEASUREMENTS.md": "improvements/standard-kvm/results/EVIDENCE.md",

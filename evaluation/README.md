@@ -1,12 +1,14 @@
 # 应用采样与回放
 
+**[五系统主实验](docs/README.md)** 固定 24 张 EPCC 图，预制镜像，每组独立核验宿主平稳和后备零驻留，排除模型等待。当前可回放 A、S 和 I（命令为 C 加 `--handoff indexed`）。S 代表 TrEnv-X 的基础镜像共享策略。原生 Firecracker + XFS reflink、E2B 尚待适配。运行条件见[逐组复核](../improvements/latency/results/ACCEPTANCE.md)。
+
 **[EPCC 采样与配对回放](docs/agent.md)** 使用[八个任务的 24 张图](workloads/README.md#epcc-八任务运行图)。真实模型根据 VM 反馈选择受限工具的参数。拓扑由三种搜索策略指定。用 `view 输出路径 --agent` 浏览冻结图，离线回放使用 `--wait zero`。见[逐次决策](../improvements/llm/results/decisions.csv)、[性能与验收](../improvements/llm/results/ACCEPTANCE.md)。
 
 [SQLite PATR 与 DistilBERT 时延复核](../improvements/stream/results/ACCEPTANCE.md)复用上述四张冻结图，分别报告同一份后备文件上的内核对照、换序复核与独立设备诊断。原 24 张图的性能表保留原构建和原始测量。
 
 **[受控端到端回放](docs/replay.md)** 使用[六个任务的十八张图](workloads/README.md#运行图)，在同一[按需预读构建](setup/README.md#基础镜像按需预读)上比较仅共享基础镜像的 S 和完整 IDAX。一次制备两臂全部镜像，分两轮反序复用，逐次核验初始驻留和回放结果。见[验收](../improvements/readiness/results/ACCEPTANCE.md)和[逐图对照](../improvements/readiness/results/summary.csv)。
 
-[HPDC ’27 评测指导](docs/README.md)保留端到端、饱和部署、敏感性、消融和长程实验的原设计。[负载筛选](docs/workloads.md)和[选型验收](../improvements/workload-matrix/results/ACCEPTANCE.md)记录历史图集。[首读实验](../improvements/firstread/results/ACCEPTANCE.md)与[仅保留批读优化的内核](setup/README.md#仅保留批读优化的-guest)用于机制复测。
+[负载筛选](docs/workloads.md)和[选型验收](../improvements/workload-matrix/results/ACCEPTANCE.md)记录历史图集。[首读实验](../improvements/firstread/results/ACCEPTANCE.md)与[仅保留批读优化的内核](setup/README.md#仅保留批读优化的-guest)用于机制复测。
 
 [真实 Agent rollout 初测](../improvements/agent-rollout/results/ACCEPTANCE.md)对照上游 A 和标准 KVM 上显式选择的 IDAX C。[原计划](../improvements/agent-rollout/PLAN.md#真实任务初测范围)限定五张图每臂各一次，均显式传 `--wait zero`，内存上限按图设置。核对已有结果可直接[离线复算](../improvements/agent-rollout/results/REPRODUCE.md)。[文件小图](../improvements/standard-kvm/results/CURRENT.md)单独报告。
 
@@ -20,6 +22,7 @@
 
 | 目的 | 子命令 | 说明 |
 | --- | --- | --- |
+| 复算每组资源与时延 | `main-report OUTPUT_DIR BATCH [BATCH ...]` | [五类指标](docs/README.md#每组的五类指标) · [主实验报表](workloads/runner/main_report.py) |
 | 核对输入、准备镜像 | `test`、`check`、`init`、`inputs`、`prepare`、`repeat`、`validate` | [EPCC 图](workloads/README.md#epcc-八任务运行图) · [十八张受控图](workloads/README.md#运行图) · [复用制备镜像](workloads/README.md#重复冷启动) · [构建与依赖](setup/README.md) · [安装与开关](../improvements/STATUS.md) |
 | 核对实验机 KVM 能力 | `kvm-probe stock` 或 `kvm-probe patched` | [空 VM 探测](setup/README.md#宿主-kvm-接口实验)，独立于回放 |
 | 采样、冻结或重放整张图 | `sample`、`record`、`derive`、`freeze`、`view`、`replay` | [负载与采样](workloads/README.md) · [执行器](workloads/runner/README.md) |
@@ -163,7 +166,7 @@ done
 
 - [setup](setup/README.md) 管理实验构建和内核模块。[AgentSandboxBench](AgentSandboxBench/README.md) 提供 VM 服务及宿主测量。[页探针](checkpoint/probes/README.md) 随保存和恢复诊断维护。
 
-`optimization/` 只原址保留[长程实验计划](optimization/README.md)与[受保护的后续计划](optimization/opt19/NEXT_PLAN.md)。其中的命令与链接属于编写时的目录结构。[现行位置](../improvements/REFERENCES.md)单独维护。
+[长程实验计划](../improvements/standard-kvm/plans/README.md)和 [opt19 后续计划](../improvements/standard-kvm/plans/NEXT_PLAN.md)已按原文归档。历史链接见[路径对照](../improvements/REFERENCES.md#只读计划)，现行方法见[检查点诊断](checkpoint/README.md#如何定位保存和恢复中的开销)与[主实验](docs/README.md)。
 
 ## 版本回收
 

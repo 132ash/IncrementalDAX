@@ -4,14 +4,17 @@
 
 ## 当前选择
 
+[主实验](../evaluation/docs/README.md)固定 stream，显式使用 `--guest 1x4096 --standard-stream buffered --guest-expedited`。I 为 C 加 `--handoff indexed`，TrEnv-X 为同栈 S 代理。两者逐组独立准备运行环境，共用封存后备。A 使用上游安装。原生 Firecracker + XFS reflink 和 E2B 待接入。历史构建与关闭组件的对照只供复算和诊断。
+
 **常规集成默认 C 未改变。** 旧层按需 DAX 只读共享，新写走私有 ext4 缓存和块写层。保存时冻结、写回、封层，确认根后主动交接，后继按代次重绑。标准 KVM 的新组合需要显式选择，完整功能对应臂 C。
 
 | 场景 | 批次选择和安装 | 结论 |
 | --- | --- | --- |
 | 上游对照 A | 普通 `init`，`replay … A`，`build/fair/upstream` | AgentENV 原安装，Unsafe，持久刷盘保证未知 |
-| [EPCC 八任务](llm/results/ACCEPTANCE.md)，显式实验 | A 上 `sample` 选择 `agent-bpo`、`agent-tvcache` 或 `agent-patr`，正式性能对照沿用下行安装与开关 | [采样与配对回放](../evaluation/docs/agent.md)。默认不联网，重放使用冻结参数与零模型等待。两轮保持图的位置，交换两臂先后 |
+| [EPCC 八任务](llm/results/ACCEPTANCE.md)，显式实验 | A 上 `sample` 选择 `agent-bpo`、`agent-tvcache` 或 `agent-patr`，原两轮性能对照采用下行 readahead 安装与开关 | [采样与配对回放](../evaluation/docs/agent.md)。默认不联网，重放使用冻结参数与零模型等待。两轮保持图的位置，交换两臂先后 |
 | [受控端到端复测](readiness/results/ACCEPTANCE.md)，显式实验 | `init BATCH --guest 1x4096 --standard-readahead buffered --guest-expedited`，S 对 C 加 `--handoff indexed` | [两轮配对](../evaluation/docs/replay.md)统一开启基底按需预读，复用制备镜像。标准宿主，12 GiB，等待归零。普通 init 不变 |
-| [交接页重读](stream/results/ACCEPTANCE.md)，显式实验 | 在上述配置将 `--standard-readahead` 换为 [`--standard-stream`](../evaluation/setup/README.md#交接页重读与大读预填)，S 和 C 同构建 | SQLite PATR 的重复提示减少，DistilBERT 仍有冷读长尾。仅验证四图。衍生的 `--standard-demand` 增加两臂绝对耗时，仅留作负面对照 |
+| [交接页重读](stream/results/ACCEPTANCE.md)，显式实验 | 在上述配置将 `--standard-readahead` 换为 [`--standard-stream`](../evaluation/setup/README.md#交接页重读与大读预填)，S 和 C 同构建 | SQLite PATR 的重复提示减少，DistilBERT 仍有冷读长尾。首次验证四图，另有下行三图复核。衍生的 `--standard-demand` 增加两臂绝对耗时，仅留作负面对照 |
+| [逐组复核](latency/results/ACCEPTANCE.md)，保留 stream | `--standard-readaround buffered --guest-expedited` 在 stream 上仅替换 VMM，基础镜像使用 `MADV_SEQUENTIAL` | C4 绝对耗时增加，放弃顺序策略。仅供复现实验，不进入主表。主表两臂保留 `MADV_NORMAL` |
 | 五图初测 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [五图初测](agent-rollout/results/ACCEPTANCE.md)合计用时少 17.03%，内存积分低 50.49%。制备成本较高，17/72 次恢复较慢。保留显式选择 |
 | 同构建消融 S / M | 在上述完整 wake 配置下，S 关闭增量 DAX 与交接，M 只关闭交接，均保留增量封层和父 RAM 写时复制 | [六任务选型](workload-matrix/results/ACCEPTANCE.md)列出验证范围。[跨代共享](../evaluation/docs/cache-reuse.md)的逐页物理归因待验证 |
 | 回放规格与定向归还，显式实验 | `init` 可在构建参数前加 `--guest 1x4096` 或边界规格 `2x768`。完整 wake 上的 C 可选 `--handoff journal` 或 `--handoff discard`，登记写入，后者再定向归还。常规 C 保持 mode 0、归还关闭 | [四次发布](cache-reuse/results/ACCEPTANCE.md)两轮峰值与积分下降，后继更慢。全库重读时整图变慢。保留实验入口，未修改默认值 |

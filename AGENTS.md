@@ -4,14 +4,14 @@
 
 ## 保护执行计划
 
-- **已确定的执行计划只读。** 包括用户指定的计划、`improvements/<阶段>/PLAN.md`、以阶段 README 承载的计划，以及已有的 [page cache 所有权转换计划](improvements/standard-kvm/OWNERSHIP.md)和 [opt19 后续计划](evaluation/optimization/opt19/NEXT_PLAN.md)。约束覆盖文档中的顺序、门槛、测试条件和原文。
+- **已确定的执行计划只读。** 包括用户指定的计划、`improvements/<阶段>/PLAN.md`、以阶段 README 承载的计划，以及已有的 [page cache 所有权转换计划](improvements/standard-kvm/OWNERSHIP.md)、[长程实验计划](improvements/standard-kvm/plans/README.md)和 [opt19 后续计划](improvements/standard-kvm/plans/NEXT_PLAN.md)。约束覆盖文档中的顺序、门槛、测试条件和原文。
 - 未经用户对具体计划的明确授权，禁止编辑、格式化、覆盖、移动、改名、删除或通过生成器、清理、归档、回退间接改变它。普通的优化、整理、更新索引或验收请求不授权改计划。不得通过修改规则或校验绕过保护。
 - 用户要求拟定新计划时可新建。计划确定后，进展、偏差、失败、修正建议、路径迁移和结论另写。目标变化时追加新阶段或补充说明，并保留原计划。操作前后核对涉及计划的文件摘要。
 
 ## 目录分工
 
 - `idaxfs/` 维护文件系统、内核补丁与独立验证。`IDAX_sandbox/` 维护 AgentENV、Firecracker、guest 的集成和构建。通用设计与接口进入 `docs/`。
-- `evaluation/` 只维护可复用的输入、采样、回放、诊断、构建适配、审计和相应测试。使用[统一命令](evaluation/README.md)。不得在这里继续按版本复制评测树。旧计划保留原路径。
+- `evaluation/` 只维护可复用的输入、采样、回放、诊断、构建适配、审计和相应测试。使用[统一命令](evaluation/README.md)。不得在这里继续按版本复制评测树。旧计划保留原路径。原 `evaluation/optimization/` 的两份计划已按用户对这两份原文的专项授权归档到 `improvements/standard-kvm/plans/`，此后在归档路径继续只读保护，见[路径对照](improvements/REFERENCES.md#只读计划)。
 - `improvements/<阶段>/` 承载阶段工作。新阶段优先用 `PLAN.md` 放执行计划，专用验证放 `tests/`，必要的临时代码放 `scripts/`，结果与复算说明放 `results/`，验收放 `results/ACCEPTANCE.md`。按需创建，现有计划文件保持原名。能复用的代码合入共同实现或评测工具，避免同一份数据和脚本多处维护。
 - 更新[阶段索引](improvements/README.md)与[开关清单](improvements/STATUS.md)，区分常规默认、显式实验、已淘汰和待验证，注明对应入口与构建。工作负载、参数或命令改变时同步更新 [workloads](evaluation/workloads/README.md) 和运行指引。
 

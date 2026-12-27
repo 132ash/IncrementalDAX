@@ -122,7 +122,9 @@ BULK_BUILD = 'standard-kvm-bulk'
 READAHEAD_BUILD = 'standard-kvm-readahead'
 STREAM_BUILD = 'standard-kvm-stream'
 DEMAND_BUILD = 'standard-kvm-demand'
-INDEXED_BUILDS = (INDEXED_BUILD, FIRSTREAD_BUILD, BULK_BUILD, READAHEAD_BUILD, STREAM_BUILD, DEMAND_BUILD)
+READAROUND_BUILD = 'standard-kvm-readaround'
+INDEXED_BUILDS = (INDEXED_BUILD, FIRSTREAD_BUILD, BULK_BUILD, READAHEAD_BUILD, STREAM_BUILD, DEMAND_BUILD,
+                  READAROUND_BUILD)
 # Each derivative locks its guest, advice and longest-first budget.
 TUNING = {
     "local": ("local",),
@@ -147,11 +149,12 @@ TUNING["bulk"] = (*TUNING["firstread"], "bulk")
 TUNING["readahead"] = (*TUNING["firstread"], "base")
 TUNING["stream"] = (*TUNING["readahead"], "stream")
 TUNING["demand"] = (*TUNING["stream"], "demand")
+TUNING["readaround"] = (*TUNING["stream"], "readaround")
 TUNING_COMPONENTS = {"local": "aenv", "keyboard": "firecracker", "publish": "server",
                      "window": "kernel", "base": "firecracker", "lean": "kernel", "quick": "server",
                      "wake": "server", "slim": "kernel", "indexed": "kernel", "firstread": "kernel", "bulk": "kernel",
                      "stream": "kernel", "demand": "kernel", "holes": "firecracker", "handoff": "firecracker",
-                     "placement": "idax-native"}
+                     "readaround": "firecracker", "placement": "idax-native"}
 DERIVATIVES = {"standard-kvm-" + name: features for name, features in TUNING.items()}
 PUBLISH_BUILDS = tuple(k for k, v in DERIVATIVES.items() if "publish" in v)
 COMBINED_BUILDS = (COMBINED_BUILD, *DERIVATIVES)

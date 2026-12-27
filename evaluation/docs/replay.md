@@ -2,6 +2,8 @@
 
 [十八张冻结图](../workloads/README.md#运行图) · [逐图汇总](../../improvements/readiness/results/summary.csv) · [复测验收](../../improvements/readiness/results/ACCEPTANCE.md) · [论文评测设计](README.md)
 
+以下仅复现历史受控基准。新实验使用[五系统口径和 EPCC 图](README.md)。
+
 本轮比较同一张分叉图在两种共享方式下的内存占用和工具时延。六个任务各跑 BPO、TVCache、PATR。每轮每图各执行一次 S 和 I，第二轮交换同图两臂的先后次序。两轮合计 36 对、72 次整图回放。使用冻结的受控工具流程，不访问在线模型。
 
 | 报告名 | 回放参数 | 文件页共享 |

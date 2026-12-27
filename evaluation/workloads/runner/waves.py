@@ -37,6 +37,34 @@ def memory_bins(samples, origin, boundaries):
     return bins
 
 
+def memory_window(r, samples):
+    """Clip memory.current to graph time. Keep the full memory.peak and its time bounds."""
+    origin, elapsed = r["rollout_start_monotonic_ns"], r["elapsed_ns"]
+    check(len(samples) == r["host_monitor_samples"] >= 2 and samples[0]["boundary"] == "start"
+          and samples[-1]["boundary"] == "end", "incomplete host monitor")
+    pre, graph, post = memory_bins(samples, origin, [0, elapsed])
+    check(graph["covered_ns"] == elapsed > 0 and graph["samples"]
+          and isclose(pre["gib_s"] + graph["gib_s"] + post["gib_s"], r["memory_gib_seconds"],
+                      rel_tol=1e-12), "missing graph coverage or inconsistent integral")
+    stamps = [v["monotonic_ns"] - origin for v in samples]
+    peaks = [v["memory_peak"] for v in samples]
+    check(all(a <= b for a, b in zip(peaks, peaks[1:])) and peaks[-1] == r["memory_peak_bytes"],
+          "cgroup peak reset or mismatch")
+    # memory.peak is cumulative since cgroup creation. The peak could already
+    # exist at the first sample or first become visible after the graph ended.
+    pos = peaks.index(peaks[-1])
+    lo, hi = stamps[pos - 1] if pos else None, stamps[pos]
+    return dict(gib_s=graph["gib_s"], avg_gib=graph["gib_s"] / (elapsed / 1e9),
+                monitor_gib_s=r["memory_gib_seconds"], samples=len(samples),
+                pre_ms=pre["covered_ns"] / 1e6, post_ms=post["covered_ns"] / 1e6,
+                max_sample_ms=max(b - a for a, b in zip(stamps, stamps[1:])) / 1e6,
+                peak_gib=peaks[-1] / G, sampled_peak_gib=graph["peak_B"] / G,
+                **{f"sampled_{k}_gib": graph[k + "_B"] / G for k in ("anon", "file", "kernel")
+                   if graph[k + "_B"] is not None},
+                peak_lo_ms=None if lo is None else lo / 1e6, peak_hi_ms=hi / 1e6,
+                peak_ambiguous=int(lo is None or lo < 0 or hi > elapsed))
+
+
 def monitor(tables, meta, data, series):
     """Check the complete sampler window before splitting it into waves."""
     r, waves = data["r"], data["waves"]

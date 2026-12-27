@@ -2,7 +2,6 @@
 linux/patches/*.patch -whitespace
 linux/host-kvm/*.patch -whitespace
 linux/idax/standard-kvm/*.patch -whitespace
-benchmarks/fixtures/agentenv/*.patch -whitespace
 dependencies/*.patch -whitespace
 # Published summary tables retain their original formatting.
 performance/data/**/*.csv whitespace=cr-at-eol

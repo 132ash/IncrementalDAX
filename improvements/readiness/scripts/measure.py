@@ -1,45 +1,17 @@
 """Audit a private S/I replay and return shareable metrics without run identities."""
-from math import isclose
 from pathlib import Path
 from statistics import mean
 
 from IDAX_sandbox.scripts.build_manifest import build_identity
 from evaluation.workloads.runner.backends import READAHEAD_BUILD
 from evaluation.workloads.runner.events import check
-from evaluation.workloads.runner.metrics import G, percentile
+from evaluation.workloads.runner.metrics import percentile
 from evaluation.workloads.runner.policy import EXPLORE_CAPS, graph_path
 from evaluation.workloads.runner.run import read_graph
-from evaluation.workloads.runner.waves import memory_bins
+from evaluation.workloads.runner.vm.host_source import check_base_policy
+from evaluation.workloads.runner.waves import memory_window
 from improvements.firstread.scripts.audit import indexed, measure, read, rollout
 from improvements.tail.scripts.audit import backing, pressure
-
-
-def memory_window(r, samples):
-    """Clip memory.current to graph time. Keep the full memory.peak and its time bounds."""
-    origin, elapsed = r["rollout_start_monotonic_ns"], r["elapsed_ns"]
-    check(len(samples) == r["host_monitor_samples"] >= 2 and samples[0]["boundary"] == "start"
-          and samples[-1]["boundary"] == "end", "incomplete host monitor")
-    pre, graph, post = memory_bins(samples, origin, [0, elapsed])
-    check(graph["covered_ns"] == elapsed > 0 and graph["samples"]
-          and isclose(pre["gib_s"] + graph["gib_s"] + post["gib_s"], r["memory_gib_seconds"],
-                      rel_tol=1e-12), "missing graph coverage or inconsistent integral")
-    stamps = [v["monotonic_ns"] - origin for v in samples]
-    peaks = [v["memory_peak"] for v in samples]
-    check(all(a <= b for a, b in zip(peaks, peaks[1:])) and peaks[-1] == r["memory_peak_bytes"],
-          "cgroup peak reset or mismatch")
-    # memory.peak is cumulative since cgroup creation. The peak could already
-    # exist at the first sample or first become visible after the graph ended.
-    pos = peaks.index(peaks[-1])
-    lo, hi = stamps[pos - 1] if pos else None, stamps[pos]
-    return dict(gib_s=graph["gib_s"], avg_gib=graph["gib_s"] / (elapsed / 1e9),
-                monitor_gib_s=r["memory_gib_seconds"], samples=len(samples),
-                pre_ms=pre["covered_ns"] / 1e6, post_ms=post["covered_ns"] / 1e6,
-                max_sample_ms=max(b - a for a, b in zip(stamps, stamps[1:])) / 1e6,
-                peak_gib=peaks[-1] / G, sampled_peak_gib=graph["peak_B"] / G,
-                **{f"sampled_{k}_gib": graph[k + "_B"] / G for k in ("anon", "file", "kernel")
-                   if graph[k + "_B"] is not None},
-                peak_lo_ms=None if lo is None else lo / 1e6, peak_hi_ms=hi / 1e6,
-                peak_ambiguous=int(lo is None or lo < 0 or hi > elapsed))
 
 
 def counters(r, samples):
@@ -72,8 +44,9 @@ def policy(folder, r):
           and all(e["dax"]["capture"]["handoff_enabled"] is enabled for e in r["events"]
                   if e["kind"] == "SNAPSHOT"), "handoff policy mismatch")
     stats = rollout.rows(folder / "host-source.jsonl")
-    check(stats and all((v["stats"]["base_normal"], v["stats"]["base_failed"]) == (1, 0)
-                        for v in stats), "base readahead not confirmed")
+    check(stats, "missing base readahead counters")
+    for sample in stats:
+        check_base_policy(target["optimization_build"], sample["stats"])
 
 
 def timings(folder, r):

@@ -1,6 +1,6 @@
 # P4 测量口径
 
-本文件记录历史 Xarray P4 的口径。早期 E1–E4 仅保留[同栈汇总](../results/paper-eval/paper_eval_summary.csv)。当前 Django 和 Ruff 的口径见[应用评测](../../evaluation/README.md)。
+本文件记录历史 Xarray P4 的口径。早期 E1–E4 仅保留[同栈汇总](../results/paper_eval_summary.csv)。当前 Django 和 Ruff 的口径见[应用评测](../../evaluation/README.md)。
 
 任务是仓库已有 Xarray #6992 的冻结 DeepSeek 工具轨迹，基线提交为 `45c0a114e2b7b27b83c9618bc05b36afac82183c`。主干先完成两段只读调查，再 fork 三条 early 分支；主干完成修复和验证后创建 repository snapshot，再 fork 三条 late 分支。共七条分支路径、最多四个沙箱并发，每组执行 104 条冻结命令。没有调用在线模型、额外安装软件包或扫描工作负载文件来制造缓存共享。
 

@@ -1,0 +1,43 @@
+--- a/src/vmm/src/devices/idax.rs
++++ b/src/vmm/src/devices/idax.rs
+@@ -169,4 +169,5 @@
+     binds: u64,
+     base_normal: u64,
++    base_sequential: u64,
+     base_failed: u64,
+     standard: u64,
+@@ -195,5 +196,5 @@
+         }
+         if advise() == 0 {
+-            self.base_normal += 1;
++            self.base_sequential += 1;
+         } else {
+             self.base_failed += 1;
+@@ -235,9 +236,9 @@
+         }
+         stats.advise_base(PrefaultMode::Off, &base(), || panic!("disabled policy"));
+-        assert_eq!((stats.base_normal, stats.base_failed), (0, 0));
++        assert_eq!((stats.base_normal, stats.base_sequential, stats.base_failed), (0, 0, 0));
+         // Restored bindings may already be referenced by saved guest mappings.
+         let restored = Binding { refs: 3, ..base() };
+         stats.advise_base(PrefaultMode::Ahead, &restored, || 0);
+-        assert_eq!((stats.base_normal, stats.base_failed), (1, 0));
++        assert_eq!((stats.base_normal, stats.base_sequential, stats.base_failed), (0, 1, 0));
+     }
+ 
+@@ -248,4 +249,5 @@
+         let row = json!(stats);
+         assert_eq!(row["base_normal"], 0);
++        assert_eq!(row["base_sequential"], 0);
+         assert_eq!(row["base_failed"], 1);
+         assert_eq!(stats.failed, 0);
+@@ -1109,7 +1111,7 @@
+             let address = (self.base + offset as usize) as *mut libc::c_void;
+             // SAFETY: map() just installed this exact extent under the device
+-            // lock. NORMAL allows kernel demand readahead without submitting
++            // lock. SEQUENTIAL enables forward readahead without submitting
+             // I/O here. On failure retain the original RANDOM policy.
+-            unsafe { libc::madvise(address, length as usize, libc::MADV_NORMAL) }
++            unsafe { libc::madvise(address, length as usize, libc::MADV_SEQUENTIAL) }
+         });
+         self.host_stats.set(stats);

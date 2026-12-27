@@ -8,17 +8,17 @@ import pytest
 
 from evaluation.checkpoint.files.run import diagnostic_module
 from evaluation.workloads.runner.backends import (DEMAND, DEMAND_BUILD, HOST_BUILD, HOST_PARENT, IDAX, INDEXED_BUILD,
-                                                 RESTORE_BUILD, STATIC, STANDARD_BUILD, STANDARD_VMM,
+                                                 READAROUND_BUILD, RESTORE_BUILD, STATIC, STANDARD_BUILD, STANDARD_VMM,
                                                  STREAM_BUILD, UPSTREAM, get_profile)
 from evaluation.workloads.runner.vm.damon import standard_guest
-from evaluation.workloads.runner.vm.host_source import (HANDOFF_MODES, check_handoff, handoff_reads,
-                                                      policy, ram_policy, validate)
+from evaluation.workloads.runner.vm.host_source import (HANDOFF_MODES, check_base_policy, check_handoff, handoff_reads,
+                                                        policy, ram_policy, validate)
 from evaluation.workloads.runner.vm.target import resolve_target
 
 RUN = Path(__file__).resolve().parents[3] / "evaluation/run.sh"
 
 
-@pytest.mark.parametrize("build", ["wake", "indexed", "readahead", "stream", "demand"])
+@pytest.mark.parametrize("build", ["wake", "indexed", "readahead", "stream", "demand", "readaround"])
 def test_wake_ablation_uses_the_same_host_ram_and_guest(tmp_path, build):
     batch = tmp_path / build
     subprocess.run([RUN, "init", batch, "--standard-" + build, "buffered", "--guest-expedited"], check=True)
@@ -45,7 +45,7 @@ def test_wake_ablation_uses_the_same_host_ram_and_guest(tmp_path, build):
 
 
 @pytest.mark.parametrize(("build", "feature"), [
-    (INDEXED_BUILD, "indexed"), (STREAM_BUILD, "stream"), (DEMAND_BUILD, "demand")])
+    (INDEXED_BUILD, "indexed"), (STREAM_BUILD, "stream"), (DEMAND_BUILD, "demand"), (READAROUND_BUILD, "readaround")])
 def test_install_requires_its_own_kernel_feature(tmp_path, monkeypatch, build, feature):
     from IDAX_sandbox.scripts import configure
 
@@ -56,9 +56,9 @@ def test_install_requires_its_own_kernel_feature(tmp_path, monkeypatch, build, f
     # An otherwise complete parent manifest cannot be relabeled as a new guest.
     record = dict(build=build, restore_order="longest", local=True, keyboard=True, publish=True,
                   lean=True, quick=True, slim=True, handoff=True, wake=True)
-    if build in (STREAM_BUILD, DEMAND_BUILD):
+    if build in (STREAM_BUILD, DEMAND_BUILD, READAROUND_BUILD):
         record.update(indexed=True, firstread=True, base=True)
-    if build == DEMAND_BUILD:
+    if build in (DEMAND_BUILD, READAROUND_BUILD):
         record.update(stream=True)
     for parent in ("standard", "restore", "fast", "sequential", "sparse", "ahead", "report", "combined"):
         record[parent + "_build_id"] = "e" * 64
@@ -77,14 +77,28 @@ def test_install_requires_its_own_kernel_feature(tmp_path, monkeypatch, build, f
         resolve_target(IDAX, target)
     record[feature] = True
     assert resolve_target(IDAX, target)["optimization_build"] == build
-    if build in (STREAM_BUILD, DEMAND_BUILD):
-        required = "stream" if build == DEMAND_BUILD else "base"
+    if build in (STREAM_BUILD, DEMAND_BUILD, READAROUND_BUILD):
+        required = "base" if build == STREAM_BUILD else "stream"
         del record[required]
         with pytest.raises(ValueError, match="tuning feature " + required):
             resolve_target(IDAX, target)
 
 
-@pytest.mark.parametrize("build", [INDEXED_BUILD, STREAM_BUILD, DEMAND_BUILD])
+def test_base_mapping_policy_is_bound_to_the_installed_build():
+    normal = dict(base_normal=1, base_failed=0)
+    sequential = dict(base_normal=0, base_failed=0, base_sequential=1)
+    check_base_policy(STREAM_BUILD, normal)
+    check_base_policy(READAROUND_BUILD, sequential)
+    for invalid in (sequential, normal | dict(base_sequential=0)):
+        with pytest.raises(ValueError, match="base demand"):
+            check_base_policy(STREAM_BUILD, invalid)
+    for invalid in (normal, sequential | dict(base_sequential=True), sequential | dict(base_failed=1),
+                    sequential | dict(base_normal=1), sequential | dict(base_sequential=0)):
+        with pytest.raises(ValueError, match="base demand"):
+            check_base_policy(READAROUND_BUILD, invalid)
+
+
+@pytest.mark.parametrize("build", [INDEXED_BUILD, STREAM_BUILD, DEMAND_BUILD, READAROUND_BUILD])
 def test_indexed_handoff_requires_a_compatible_guest_and_complete_switch_pair(build):
     assert HANDOFF_MODES == {"journal": ("2", "N"), "discard": ("2", "Y"), "indexed": ("3", "Y"),
                              "indexed-only": ("3", "N"), "resident-discard": ("0", "Y")}

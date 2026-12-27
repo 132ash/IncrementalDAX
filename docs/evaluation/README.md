@@ -1,18 +1,34 @@
 # 论文评测证据
 
-**[EPCC 八任务实验](../../improvements/llm/results/ACCEPTANCE.md)** 覆盖同栈 S 和完整 IDAX。六个数据任务刻意选择了分叉前发布中间产物、分叉后重读的类型。两个代码对照以查阅源码和小幅修改为主，分组列出。模型在预设工具和调度结构下在线决策，计时离线重放，模型等待归零。两轮 48 对均通过回放核验。六个数据任务的峰值、平均驻留、内存积分分别降低 22.64%、21.24%、24.30%，工具均值上升 0.74%，整图缩短 3.89%。两个代码对照的峰值仅降 0.13%。见[方法和限制](../../evaluation/docs/agent.md)、[分组数据](../../improvements/llm/results/aggregate.csv)和[与受控图逐图比较](../../improvements/llm/results/comparison.csv)。
+[论文主线](../design/08-paper-narrative.md#evaluation)研究跨代文件共享能节省多少资源，以及工具和检查点时延是否受影响。[主实验方案](../../evaluation/docs/README.md#选择对照系统)统一定义五个系统、24 张图、每组干净起点与[五类指标](../../evaluation/docs/README.md#每组的五类指标)。**五系统主表尚未完成。** TrEnv-X 用同栈仅共享基底的 S 代理。早期上游 AgentENV 的结果、同栈 S/I 的局部复测和待接入的原生 Firecracker、E2B 不能拼接成一张主表。
 
-**受控同栈参照**采用[四次发布、八路探索的六个任务](../../evaluation/workloads/README.md#运行图)。[两轮反序复测](../../improvements/readiness/results/ACCEPTANCE.md)统一启用基底按需预读，预先制备全部镜像。相对只共享基底的 S，完整 IDAX 在 36 对上峰值、平均驻留、内存积分均下降，配对几何平均降幅依次为 22.02%、19.88%、23.89%。全部工具均值有 23 对下降，整图有 29 对下降。见[分组表](../../improvements/readiness/results/aggregate.csv)、[图内裁窗和计时](../../evaluation/docs/replay.md#指标与核账)。这些数据只覆盖同机、单图运行。外部系统、饱和部署和长程回收需另测。
+## 八任务回放与慢样本
 
-[缓存热度与定向归还探索](../../improvements/cache-reuse/results/ACCEPTANCE.md)另列 1 vCPU、4 GiB 的 C4 分批发布与全库重读，以及原规格 Ruff 长图。实验开关和同栈对照与下表分别计量。
+[八任务实验](../../improvements/llm/results/ACCEPTANCE.md)用 `readahead` 比较完整 IDAX（I）与 S。[EPCC 采样](../../evaluation/docs/agent.md#轨迹的来源)时模型依据 VM 反馈选择工具参数，研究者限定工具、分叉和评分。计时重放[同一套图](../../evaluation/workloads/README.md#epcc-八任务运行图)，模型等待归零。下表是[两轮配对几何平均变化](../../improvements/llm/results/aggregate.csv)，负值表示 I 较小。各轮复用同一轨迹。
 
-[写入索引与独立归还](../../improvements/indexed-handoff/results/ACCEPTANCE.md)在同一 guest 内比较驻留查询、旧逐页登记和当代写入位图。分别报告保存、归还、后继工具与整图，也保留全库重读的反例。
+| 任务 | 配对 | 峰值内存 | 平均驻留 | 内存积分 | 工具均值 | 整图 | 工具均值回退超过 5% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 六个数据任务 | 36 | −22.64% | −21.24% | −24.30% | +0.74% | −3.89% | 9/36 |
+| Django、Xarray | 12 | −0.13% | −0.43% | −2.97% | −6.04% | −2.55% | 0/12 |
+| 全部 | 48 | −17.54% | −16.49% | −19.46% | −1.00% | −3.56% | 9/48 |
 
-设计新实验见 [HPDC ’27 评测指导](../../evaluation/docs/README.md)与[负载筛选](../../evaluation/docs/workloads.md)。[历史图集](../../evaluation/workloads/README.md#历史图集)的[选型验收](../../improvements/workload-matrix/results/ACCEPTANCE.md)另列同构建 S/C 探查数据。下表保留原阶段的实验范围。
+六个数据任务按分叉前发布、分叉后重读的特点选取，36 对内存三项均下降。两个代码对照主要读取源码，写入很少。全部 48 对中有 1 对整图慢超过 5%。当时只在每轮开始检查宿主平稳度。[逐组补表](../../improvements/latency/results/epcc.csv)按回执摘要与原表连接，复算同一批次的宿主 page cache 及完整 C/R。下表比较每图缓存时间均值与采样峰值、每次完整保存及每次恢复的平均耗时。
 
-[HPDC ’27 论文主线](../design/08-paper-narrative.md#evaluation)关注固定资源下并行分支的执行成本。复核时按[构建与开关](../../improvements/STATUS.md)、任务图、等待和内存预算区分批次。以下证据各有自己的对照与分母。
+| 任务 | 缓存均值 | 缓存采样峰值 | 保存 | 恢复 |
+| --- | ---: | ---: | ---: | ---: |
+| 六个数据任务 | −23.26% | −25.20% | −23.29% | −0.14% |
+| Django、Xarray | −0.57% | −0.06% | +0.52% | +0.04% |
+| 全部 | −18.13% | −19.58% | −17.92% | −0.09% |
+
+[读路径复核](../../improvements/stream/results/ACCEPTANCE.md)只覆盖四张图。在同一批只读后备上，SQLite PATR 的交接页重读提示从每图约 63,416 次降至 983 次。工具均值相对 S 的变化从 +8.82% 变成 −1.76%，两个构建各两对。DistilBERT 仍出现长尾。不能用这些结果覆盖原批次中的慢样本。
+
+[最新逐组复核](../../improvements/latency/results/ACCEPTANCE.md#本次逐组复核结果)在 stream 上测了 DistilBERT BPO、C4 BPO、SQLite PATR，共六对。工具均值回退超过 5% 为 0/6，最差 +3.77%。峰值内存、宿主文件缓存均值、保存、恢复和整图的几何平均变化分别为 −19.20%、−20.15%、−17.99%、+4.07%、−4.99%。BPO 的额外耗时集中在并发恢复请求。扩大基础镜像预读使两边的绝对时间都上升，主实验保留 stream。两轮不足以估计长尾发生率。
+
+[受控六任务](../../improvements/readiness/results/ACCEPTANCE.md)使用固定手工参数，见[与采样图的逐图比较](../../improvements/llm/results/comparison.csv)。[缓存热度](../../improvements/cache-reuse/results/ACCEPTANCE.md)、[写入索引与独立归还](../../improvements/indexed-handoff/results/ACCEPTANCE.md)和[负载筛选](../../improvements/workload-matrix/results/ACCEPTANCE.md)另有专用输入。复核各阶段须区分[构建和开关](../../improvements/STATUS.md)、图摘要、等待和资源预算。
 
 ## 机制与整图成本
+
+下表索引历史机制实验与[标准 KVM 五图初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)。初测只比较上游 AgentENV 和当时的 IDAX。按物理页帧号（PFN）去重回答实际共享了哪些页，按 cgroup 计费回答整组占了多少内存。两者分开报告。
 
 | 要核对的问题 | 数据和分母 | 结论边界 |
 | --- | --- | --- |
@@ -27,7 +43,7 @@
 
 | 证据 | 实测范围 | 能回答的问题 |
 | --- | --- | --- |
-| [历史 E2](../design/07-evaluation-results.md#L50-L63) · [原表](../../IDAX_sandbox/results/paper-eval/paper_eval_summary.csv#L20-L31) | 嵌套宿主上，1、4、7 台 VM 并行执行相同的 Xarray 主干命令 | 并发增加时物理内存如何增长？7 路时 IDAX 的物理页并集比同栈 OverlayBD 小 29.1%，24 GiB 宿主未饱和 |
+| [历史 E2](../design/07-evaluation-results.md#L50-L63) · [原表](../../IDAX_sandbox/results/paper_eval_summary.csv#L20-L31) | 嵌套宿主上，1、4、7 台 VM 并行执行相同的 Xarray 主干命令 | 并发增加时物理内存如何增长？7 路时 IDAX 的物理页并集比同栈 OverlayBD 小 29.1%，24 GiB 宿主未饱和 |
 | [标准 KVM 五图](../../improvements/agent-rollout/results/tables/graphs.csv) · [逐波耗时](../../improvements/agent-rollout/results/tables/waves.csv) | 每图按原定分支和预算回放，最多同时存活 8 台 VM | 给定并发下整波多久完成？Ruff BPO 第六波八路并行，期间没有保存，耗时从 133.23 秒降至 96.51 秒 |
 
 **单机容量和持续吞吐仍待验证。** 上述两批的构建、对照和负载不同，不能拼成一条扩展曲线。判断同机能多跑多少分支，需要在相同 CPU、内存预算、恢复承诺和反馈时限下，观察并发增加时的尾延迟、每秒按时完成且反馈等价的分支数，以及满足时限的最大并发数。峰值和内存时间积分都不能直接换算成容量。
