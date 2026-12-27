@@ -117,8 +117,10 @@ def validate(folder, r, graph, manifest, *, profile=None):
         if e["kind"] not in ("RETAIN", "RELEASE"):
             guest.visit(e)
     check(guest.checked == {v["sandbox_id"] for v in vms}, "unchecked VM")
+    # A pruned generation-zero PaTR root also supplies a terminal guest sample.
+    kinds = ("FORK", "VERIFY") if graph["strategy"] == "branch-patr" else ("FORK",)
     check({x["branch"] for x in audit.readbacks(r)} ==
-          {e["branch_id"] for e in r["events"] if e["kind"] == "FORK"}, "missing restored readback")
+          {e["branch_id"] for e in r["events"] if e["kind"] in kinds}, "guest readback coverage")
     return cpu, mib
 
 

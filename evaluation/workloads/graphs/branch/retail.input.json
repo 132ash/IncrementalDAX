@@ -1,0 +1,33 @@
+{
+  "bootstrap": [
+    "cd /app/dbt_models_duckdb && test -s /app/database/retail.duckdb"
+  ],
+  "cwd": "/app/dbt_models_duckdb",
+  "env": {
+    "COLUMNS": "100",
+    "GIT_PAGER": "cat",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "MPLBACKEND": "Agg",
+    "MPLCONFIGDIR": "/tmp/mpl",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "PIP_NO_INDEX": "1",
+    "PYTEST_ADDOPTS": "--color=no",
+    "PYTHONHASHSEED": "0",
+    "TZ": "UTC"
+  },
+  "input_digest": "1e7406cccd7501d173f7fc783a3f776c565492a3e4f0b9974991160a096f4e5f",
+  "spec": {
+    "base_commit": null,
+    "image": {
+      "digest": "sha256:53613e033dbc881957c971f8c574569c4f7d9de0a9b26a9ca45c55701b305794",
+      "digest_type": "manifest",
+      "reference": "localhost:15000/pilot/dbt-retail@sha256:53613e033dbc881957c971f8c574569c4f7d9de0a9b26a9ca45c55701b305794"
+    },
+    "memory_mib": 8192,
+    "task_id": "dbt-retail",
+    "vcpu": 2
+  }
+}

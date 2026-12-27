@@ -4,6 +4,8 @@
 
 ## 当前选择
 
+[多分支实验](branching/results/ACCEPTANCE.md)单独使用 `branch-bpo`、`branch-tvcache` 和 `branch-patr`。沿用下述 stream 构建与开关，对比同栈 S 和 I。三种采样与回放策略改变应用层执行图，内核、VMM 和常规默认保持原样。图与结果独立于早期 `agent-*` 实验，见[复现指引](../evaluation/docs/branching.md)。
+
 [主实验](../evaluation/docs/README.md)固定 stream，显式使用 `--guest 1x4096 --standard-stream buffered --guest-expedited`。I 为 C 加 `--handoff indexed`，TrEnv-X 为同栈 S 代理。两者逐组独立准备运行环境，共用封存后备。A 使用上游安装。原生 Firecracker + XFS reflink 和 E2B 待接入。历史构建与关闭组件的对照只供复算和诊断。
 
 **常规集成默认 C 未改变。** 旧层按需 DAX 只读共享，新写走私有 ext4 缓存和块写层。保存时冻结、写回、封层，确认根后主动交接，后继按代次重绑。标准 KVM 的新组合需要显式选择，完整功能对应臂 C。

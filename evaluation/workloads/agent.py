@@ -103,14 +103,21 @@ class Decisions:
 
 
 def sampler(graph, root):
-    from .agent_provider import AgentProvider
+    from .agent_provider import AgentProvider, BRANCH_MODEL
+    from .runner.policy import BRANCH_WIDTHS
     from .isolation import isolate_service
     label = graph["task"] + "-" + graph["strategy"]
     folder = root / "costs"
     folder.mkdir(mode=0o700, exist_ok=True)
     prior = folder / "prior.json"
     debit = json.loads(prior.read_bytes()).get(label, 0) if prior.exists() else 0
-    api = AgentProvider(folder / (label + ".jsonl"), label, http_pool=isolate_service(8), prior_usd=debit)
+    multi = graph["strategy"] in BRANCH_WIDTHS
+    api = AgentProvider(folder / (label + ".jsonl"), label, model=BRANCH_MODEL if multi else None,
+                        http_pool=isolate_service(8), prior_usd=debit)
+    if multi:
+        from .branching import Branches
+        api.keep_alive()
+        return Branches(graph, api)
     return Decisions(graph, api)
 
 

@@ -11,11 +11,15 @@ from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.host import ready
 from evaluation.workloads.runner.metrics import verify_events
 from evaluation.workloads.runner.policy import (
-    AGENT_CAPS, AGENT_TASKS, AGENT_WIDTHS, CAPS, EXPLORE_CAPS, EXPLORE_STRATEGIES, GRAPHS, recordable,
+    AGENT_CAPS, AGENT_TASKS, AGENT_WIDTHS, BRANCH_CAPS, BRANCH_WIDTHS, CAPS, EXPLORE_CAPS,
+    EXPLORE_STRATEGIES, GRAPHS, recordable,
 )
 from evaluation.workloads.runner.runtime import load_asb_runtime
 from evaluation.workloads.runner.vm.host_source import HANDOFF_MODES, check_handoff
 from evaluation.workloads.inputs import NAMES, OFFLINE, workload
+
+
+WIDTHS = {**AGENT_WIDTHS, **BRANCH_WIDTHS}
 
 
 def read_graph(path):
@@ -91,10 +95,10 @@ async def execute(args):
             args.cap = EXPLORE_CAPS[f"{args.task}-{graph['strategy']}"]
         if args.audit_release:
             check(graph["strategy"] == "bpo-release", "expected C4 release graph")
-        if graph["strategy"] in AGENT_WIDTHS:
+        if graph["strategy"] in WIDTHS:
             check(args.wait == "zero", "agent graphs measure frozen tool execution with --wait zero")
             if args.cap is None:
-                args.cap = AGENT_CAPS[f"{args.task}-{graph['strategy']}"]
+                args.cap = {**AGENT_CAPS, **BRANCH_CAPS}[f"{args.task}-{graph['strategy']}"]
         elif args.task == "xarray":
             check(graph["strategy"] in ("bpo", "tvcache", "patr") and args.wait == "zero" and args.cap == 30.5,
                   "Xarray needs the frozen graph, zero wait and 30.5 GiB")
@@ -127,7 +131,7 @@ async def execute(args):
         graph = dict(schema=1, task=args.task, strategy=args.record, capacity=4, input=work,
                      origin="controlled", waves=[])
         sampler = collect
-    if args.sample in AGENT_WIDTHS:
+    if args.sample in WIDTHS:
         from evaluation.workloads.agent import sampler as agent_sampler
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
                      input=work, origin="epcc-tools", waves=[])
@@ -204,7 +208,7 @@ if __name__ == "__main__":
     parser.add_argument("task", choices=tuple(NAMES))
     parser.add_argument("out", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--sample", choices=("pilot", "bpo", "patr", "patr-long", "tvcache", *AGENT_WIDTHS))
+    mode.add_argument("--sample", choices=("pilot", "bpo", "patr", "patr-long", "tvcache", *WIDTHS))
     mode.add_argument("--replay", type=Path)
     mode.add_argument("--record", choices=("bpo", "tvcache", "patr", "bpo-release", *EXPLORE_STRATEGIES))
     parser.add_argument("--size", type=int, choices=(2, 4, 8), default=4)
@@ -237,8 +241,8 @@ if __name__ == "__main__":
     if args.audit_release and (not args.replay or args.task != "c4" or args.arm not in ("S", "C")
                                or args.reclaim or any(v for k, v in vars(args).items() if k.startswith("trace_"))):
         parser.error("release audit requires a standalone C4 S/C replay")
-    if args.sample in AGENT_WIDTHS:
-        if args.task not in AGENT_TASKS or args.size != AGENT_WIDTHS[args.sample]:
+    if args.sample in WIDTHS:
+        if args.task not in AGENT_TASKS or args.size != WIDTHS[args.sample]:
             parser.error("expected an agent workload with policy width 8, 4 or 2")
     elif args.sample and args.task not in ("django", "ruff"):
         parser.error("online sampling requires Django or Ruff")

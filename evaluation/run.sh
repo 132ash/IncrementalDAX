@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
     cat <<'USAGE'
 evaluation/run.sh check
-evaluation/run.sh view OUTPUT.html [--agent|--legacy]
+evaluation/run.sh view OUTPUT.html [--branch|--agent|--legacy]
 evaluation/run.sh test
 evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]
 evaluation/run.sh kvm-probe stock|patched
@@ -19,7 +19,7 @@ evaluation/run.sh sample BATCH TASK STRATEGY SIZE
 evaluation/run.sh record BATCH TASK STRATEGY
 evaluation/run.sh derive OUTPUT_DIR
 evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
-evaluation/run.sh catalog OUTPUT_DIR [--agent]
+evaluation/run.sh catalog OUTPUT_DIR [--agent|--branch]
 evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
   Replay guests default to 2 vCPU and 8192 MiB. Set --guest before the build flags at init for a replay-only batch.
   C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround accepts --handoff journal|discard without reclaim or tracing.
@@ -47,7 +47,8 @@ evaluation/run.sh behavior PRIVATE_ARCHIVE OUTPUT_DIR
 Use absolute paths for all batches, archives, graph files and directories.
 TASK: c4 | sqlite | hf | tokens | retail | maven | django | ruff | xarray. GRAPH: frozen name from check or absolute .json file.
 record: c4 | sqlite | hf | tokens | retail | maven (controlled, on A). Strategies: explore-bpo | explore-tvcache | explore-patr.
-sample: 8 tasks excluding Ruff with agent-bpo 8, agent-tvcache 4 or agent-patr 2 (online).
+sample: 8 tasks excluding Ruff with branch-bpo 8, branch-tvcache 8 or branch-patr 4 (online).
+        8 tasks excluding Ruff with agent-bpo 8, agent-tvcache 4 or agent-patr 2 (online).
 Legacy sample: django | ruff (online). record: hf | c4 | sqlite (controlled, on A). Strategies: bpo | tvcache | patr. C4 also accepts bpo-release.
 First restores, Xarray or Ruff: --wait zero --cap 30.5 --trace-fork --first-wave. Xarray sibling probe: --trace-readers --first-wave.
 Full replay: A S M C. Diagnostics: django W/T/fault, ruff W/B/TB.
@@ -66,16 +67,18 @@ case "$stage" in
     test) [[ $# == 0 ]] || invalid
         exec "${py[@]}" -m pytest -q -p no:cacheprovider \
             evaluation/workloads/tests/test_entrypoint.py evaluation/workloads/tests/test_explore*.py \
-            evaluation/workloads/tests/test_agent*.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
+            evaluation/workloads/tests/test_agent*.py evaluation/workloads/tests/test_branch*.py \
+            evaluation/workloads/tests/test_offline_trie.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
     check) [[ $# == 0 ]] || invalid
         exec "${py[@]}" - <<'PY'
 from evaluation.workloads.runner.run import check_inputs
-from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, EXPLORATION, EXPLORE_CAPS
+from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, EXPLORATION, EXPLORE_CAPS
 from evaluation.checkpoint.run import check_fragments
 
 check_inputs()
 check_inputs(EXPLORATION, EXPLORE_CAPS)
 check_inputs(AGENT_DIR, AGENT_CAPS)
+check_inputs(BRANCH_DIR, BRANCH_CAPS)
 check_fragments()
 PY
         ;;
@@ -88,7 +91,7 @@ case "$stage" in
     main-report) [[ $# -ge 1 ]] || invalid
         for batch in "$@"; do [[ $batch = /* ]] || invalid; done
         exec "${py[@]}" -m evaluation.workloads.runner.main_report "$root" "$@" ;;
-    view) [[ $root == *.html && ( $# == 0 || ( $# == 1 && $1 =~ ^--(agent|legacy)$ ) ) ]] || invalid
+    view) [[ $root == *.html && ( $# == 0 || ( $# == 1 && $1 =~ ^--(branch|agent|legacy)$ ) ) ]] || invalid
         exec "${py[@]}" -m evaluation.workloads.view "$root" "$@" ;;
     init)
         guest=
@@ -167,7 +170,7 @@ PY
     validate) [[ $# == 0 ]] || invalid
         exec "${as_root[@]}" evaluation.workloads.validate "$target" "$root/validation" django ruff ;;
     sample) [[ $# == 3 && -n ${EPCC_API_KEY:-} ]] || invalid
-        [[ $1 =~ ^(django|ruff)$ || ( $1 =~ ^(c4|maven|hf|tokens|retail|sqlite|xarray)$ && $2 =~ ^agent-(bpo|patr|tvcache)$ ) ]] || invalid
+        [[ $1 =~ ^(django|ruff)$ || ( $1 =~ ^(c4|maven|hf|tokens|retail|sqlite|xarray)$ && $2 =~ ^(branch|agent)-(bpo|patr|tvcache)$ ) ]] || invalid
         exec sudo -n --preserve-env=EPCC_API_KEY "${py[@]}" -m evaluation.workloads.runner.run \
             "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A ;;
     record) [[ $# == 2 ]] || invalid
@@ -178,8 +181,8 @@ PY
         exec "${py[@]}" -m evaluation.workloads.derive "$root" ;;
     freeze) [[ $# == 1 && $1 = /* ]] || invalid
         exec "${as_root[@]}" evaluation.workloads.portable "$root" "$1" ;;
-    catalog) [[ $# == 0 || ( $# == 1 && $1 == --agent ) ]] || invalid
-        exec "${py[@]}" -c 'import sys; from pathlib import Path; from evaluation.workloads.runner.run import catalog; from evaluation.workloads.runner.policy import AGENT_CAPS, EXPLORE_CAPS; catalog(Path(sys.argv[1]), AGENT_CAPS if len(sys.argv) == 3 else EXPLORE_CAPS)' "$root" "$@" ;;
+    catalog) [[ $# == 0 || ( $# == 1 && $1 =~ ^--(agent|branch)$ ) ]] || invalid
+        exec "${py[@]}" -c 'import sys; from pathlib import Path; from evaluation.workloads.runner.run import catalog; from evaluation.workloads.runner.policy import AGENT_CAPS, BRANCH_CAPS, EXPLORE_CAPS; catalog(Path(sys.argv[1]), {"--agent": AGENT_CAPS, "--branch": BRANCH_CAPS}.get(sys.argv[-1], EXPLORE_CAPS))' "$root" "$@" ;;
     replay) [[ $# -ge 2 ]] || invalid
         graph=$1
         arm=$2

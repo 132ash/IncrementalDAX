@@ -9,6 +9,9 @@ EXPLORE_CAPS = {f"{t}-{s}": 12 for t in EXPLORE_TASKS for s in EXPLORE_STRATEGIE
 AGENT_DIR = GRAPHS / "agent"
 AGENT_TASKS = (*EXPLORE_TASKS, "django", "xarray")
 AGENT_WIDTHS = {"agent-bpo": 8, "agent-tvcache": 4, "agent-patr": 2}
+BRANCH_DIR = GRAPHS / "branch"
+BRANCH_WIDTHS = {"branch-bpo": 8, "branch-tvcache": 8, "branch-patr": 4}
+BRANCH_CAPS = {f"{t}-{s}": 12 for t in AGENT_TASKS for s in BRANCH_WIDTHS}
 AGENT_CAPS = {f"{t}-{s}": 12 for t in AGENT_TASKS for s in AGENT_WIDTHS}
 LEGACY_CONTROLLED = ("sqlite", "c4", "hf")
 CAPS = {
@@ -29,6 +32,8 @@ def recordable(task, strategy):
 
 
 def graph_path(label):
+    if label in BRANCH_CAPS:
+        return BRANCH_DIR / (label + ".json")
     if label in AGENT_CAPS:
         return AGENT_DIR / (label + ".json")
     if label in EXPLORE_CAPS:

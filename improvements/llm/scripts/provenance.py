@@ -30,7 +30,7 @@ def charge(entry):
     args = [entry[k] for k in ("prompt_tokens", "completion_tokens", "cache_hit_tokens", "cache_write_tokens")]
     inp, out, hits, writes = args
     check(all(type(n) is int and n >= 0 for n in args) and inp and 0 < out <= epcc.MAX_OUTPUT
-          and hits + writes <= inp and (not writes or entry["model"] != epcc.FALLBACK)
+          and hits + writes <= inp and (not writes or entry["model"] not in (epcc.FALLBACK, epcc.BRANCH_MODEL))
           and close(entry["cost_usd"], epcc._price(entry["model"], *args)), "unverified usage or price")
     return inp + out
 
@@ -56,10 +56,16 @@ def probe_cost(base, label):
                 probe_usage_usd=probe["usage_usd"], prior_usd=prior[label])
 
 
-def verify_ledger(label, graph, entries, prior, seen):
+def verify_ledger(label, graph, entries, prior, seen, *, meta=None):
     """Replay debits in file order. Unknown or interrupted requests retain their full debit."""
     cfg = graph["provider"]
-    check(cfg["price_id"] == identity(epcc.PRICING) and cfg["max_completion_tokens"] == epcc.MAX_OUTPUT
+    prices = {identity(epcc.PRICING): epcc.PRICING}
+    if meta is not None:
+        # A branching graph may have failed GPT/GLM attempts before its
+        # final attempt used the extended catalog. Retain all prior debits.
+        prices[identity(epcc.BRANCH_PRICING)] = epcc.BRANCH_PRICING
+    price_id = None
+    check(cfg["price_id"] in prices and cfg["max_completion_tokens"] == epcc.MAX_OUTPUT
           and entries[0] == dict(event="initial", graph=label, usd=prior["prior_usd"], tokens=0),
           "unknown pricing or ledger origin")
     allowed, pending, receipts, last = (), {}, [], []
@@ -70,7 +76,8 @@ def verify_ledger(label, graph, entries, prior, seen):
         check(row["graph"] == label and row["index"] == i and type(row["tokens"]) is int, "ledger order")
         if event == "catalog":
             allowed = row["models"]
-            check(allowed and set(allowed) <= epcc.RATES.keys() and row["price_id"] == cfg["price_id"]
+            price_id = row["price_id"]
+            check(allowed and price_id in prices and set(allowed) <= prices[price_id].keys()
                   and not row["usd"] and not row["tokens"], "wrong price catalog")
             catalogs += 1
             last = []
@@ -107,8 +114,11 @@ def verify_ledger(label, graph, entries, prior, seen):
         tokens += row["tokens"]
         check(0 <= cost <= LIMITS["max_cost_usd"] and 0 <= tokens <= LIMITS["max_total_tokens"],
               "budget breach during sampling")
-    meta = [p["inference"] for w in graph["waves"] for p in w["paths"]]
-    check(len(last) == len(meta) == 12 and Counter(map(identity, last)) == Counter(map(identity, meta))
+    if meta is None:
+        meta = [p["inference"] for w in graph["waves"] for p in w["paths"]]
+        check(len(meta) == 12, "incomplete agent sampling")
+    check(price_id == cfg["price_id"] and len(last) == len(meta) > 0
+          and Counter(map(identity, last)) == Counter(map(identity, meta))
           and tokens == graph["tokens"] and close(cost, graph["estimated_usd"]), "graph and ledger differ")
     usage = sum(r["cost_usd"] for r in receipts)
     check(tokens + prior["probe_tokens"] <= LIMITS["max_total_tokens"], "probe token budget")
@@ -206,10 +216,10 @@ def decisions(label, graph):
                        **{k: p["inference"][k] for k in sorted(epcc.META_KEYS)})
 
 
-def audit(base, label, seen):
-    upstream = base / "upstream"
-    folder = upstream / "sample" / label
-    frozen_dir = base / "frozen"
+def sample(base, label, *, pilot=False):
+    """Validate the upstream environment and reproduce its portable export."""
+    folder = base / ("upstream/pilot" if pilot else "upstream/sample") / label
+    frozen_dir = base / ("pilot-frozen" if pilot else "frozen")
     graph = read_graph(folder / "graph.json")
     frozen = read_graph(frozen_dir / (label + ".json"))
     task = graph["task"]
@@ -231,6 +241,13 @@ def audit(base, label, seen):
     load_asb_runtime()
     from zero_residency import audit_zero_residency
     audit_zero_residency(folder, result)
+    return graph, frozen, result
+
+
+def audit(base, label, seen):
+    upstream = base / "upstream"
+    folder = upstream / "sample" / label
+    graph, frozen, result = sample(base, label)
     physical_paths(folder, frozen, result)
     timing(graph, result)
     rows = list(decisions(label, graph))

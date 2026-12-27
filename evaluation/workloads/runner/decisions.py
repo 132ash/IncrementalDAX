@@ -122,6 +122,9 @@ def audit_cache(graph):
 
 def audit_policy(graph):
     task = graph.get("task")
+    if str(graph.get("strategy", "")).startswith("branch-"):
+        from evaluation.workloads.branching import audit
+        return audit(graph)
     if graph.get("origin") == "epcc-tools" or str(graph.get("strategy", "")).startswith("agent-"):
         from evaluation.workloads.agent import audit
         return audit(graph)

@@ -11,7 +11,7 @@ from . import audit, ram_verify
 from .backends import BRANCH_VARIANTS, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD
 from .events import check
 from .metrics import G, dump, percentile, verify_events
-from .policy import AGENT_CAPS, AGENT_DIR
+from .policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_WIDTHS
 from .run import check_inputs
 from .runtime import load_asb_runtime
 from .vm import damon, flush_audit, host_source
@@ -62,7 +62,8 @@ def event_metrics(r, graph):
     names = {"START": "start", "TOOL": "tool", "SNAPSHOT": "checkpoint", "FORK": "restore"}
     expected = Counter((b, "FORK" if p["parent"] else "START") for b, (_, p) in paths.items())
     expected.update((b, "SNAPSHOT") for b in parents)
-    expected.update((b, kind) for b in paths for kind in ("RETIRE", "TOOL"))
+    expected.update((b, "RETIRE") for b in paths)
+    expected.update((b, "TOOL") for b, (_, p) in paths.items() for op in p["ops"] if op["kind"] == "TOOL")
     forked, feedback = {}, set()
     for e in r["events"]:
         kind = e["kind"]
@@ -80,16 +81,25 @@ def event_metrics(r, graph):
             check(e["parent_branch_id"] == path["parent"], "changed restore parent")
             forked[b] = e
         if kind == "TOOL":
-            part = "prefix" if b.startswith("cut") else "child"
+            # The older EPCC graphs name their release paths cut*. A branch
+            # graph may have multiple roots and repeated tools per VM.
+            if graph.get("strategy") in BRANCH_WIDTHS:
+                part = "restored_tool" if path["parent"] else "root_tool"
+            else:
+                part = "prefix" if b.startswith("cut") else "child"
             row["part"] = part
             series.setdefault(part, []).append(ns)
-            if path["parent"]:
+            if path["parent"] and b not in feedback:
+                check("restore_to_first_ns" in e, "missing first feedback")
                 first = e["restore_to_first_ns"]
-                check(b in forked and forked[b]["elapsed_ns"] <= first <= e["end_ns"] - forked[b]["start_ns"],
+                check(b in forked and forked[b]["end_ns"] <= e["start_ns"]
+                      <= forked[b]["start_ns"] + first <= e["end_ns"],
                       "misaligned first feedback")
                 feedback.add(b)
                 series.setdefault("first", []).append(first)
                 row["restore_to_first_ms"] = first / 1e6
+            else:
+                check("restore_to_first_ns" not in e, "extra first feedback")
         if kind == "SNAPSHOT" or (kind == "RETIRE" and b in parents):
             key = "create" if kind == "SNAPSHOT" else "exit"
             duration = e[key + "_ns"]
@@ -122,7 +132,8 @@ def verify_environment(folder, graph, target, r):
     check(all(effective[k] is True for k in ("free_page_reporting", "damon", "body_direct_io", "upper_direct_io",
                                              "lower_direct_io", "vmm_direct"))
           and not effective["ksm"] and not effective["allow_internet_access"]
-          and len(vms) == 12 and all(v["vcpu"] == 1 and v["memory_mib"] == 4096 for v in vms)
+          and len(vms) == sum(len(w["paths"]) for w in graph["waves"])
+          and all(v["vcpu"] == 1 and v["memory_mib"] == 4096 for v in vms)
           and {(v["pid"], v["sandbox_id"]) for v in vms} == {(v["pid"], v["sandbox_id"]) for v in ksm}
           and all(v["ksm_mergeable"] == v["ksm_merge_any"] == "no" and not int(v["ksm_merging_pages"])
                   for v in ksm), "unexpected VM settings")
@@ -149,8 +160,10 @@ def verify_environment(folder, graph, target, r):
           and flush["build_id"] == r["build_id"] and flush["backend"] == r["backend"]
           and flush["vmm_cache"] == effective["vmm_cache"] and flush_audit.observed(flush)
           and r["durable_flush"] is True, "unexpected integrated runtime")
+    # A pruned generation-zero PaTR root also supplies a terminal guest sample.
+    kinds = ("FORK", "VERIFY") if graph["strategy"] == "branch-patr" else ("FORK",)
     check({x["branch"] for x in audit.readbacks(r)} ==
-          {e["branch_id"] for e in r["events"] if e["kind"] == "FORK"}, "missing restored readback")
+          {e["branch_id"] for e in r["events"] if e["kind"] in kinds}, "guest readback coverage")
     ram_verify.validate_audit(r, json.loads((folder / "ram-verified.json").read_bytes()))
     with (folder / "host-source.jsonl").open() as stream:
         records = [json.loads(line) for line in stream]
@@ -206,13 +219,18 @@ def measure(folder, graph, target, raw):
 
 
 def report(output, batches):
-    inventory = check_inputs(AGENT_DIR, AGENT_CAPS)
+    inventory = {}
     runs, events, failures, seen = [], [], [], set()
     for number, batch in enumerate(batches, 1):
         target = json.loads((batch / "target.json").read_bytes())
         folders = sorted((batch / "replay").glob("*/*"))
         check(folders, "empty replay batch")
         for folder in folders:
+            if folder.parent.name not in inventory:
+                if folder.parent.name in BRANCH_CAPS:
+                    inventory.update(check_inputs(BRANCH_DIR, BRANCH_CAPS))
+                elif folder.parent.name in AGENT_CAPS:
+                    inventory.update(check_inputs(AGENT_DIR, AGENT_CAPS))
             check(folder.parent.name in inventory, "unknown EPCC graph")
             raw = (folder / "result.json").read_bytes()
             digest = sha256(raw).hexdigest()

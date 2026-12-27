@@ -26,6 +26,11 @@ def portable(graph):
                     op.pop(key, None)
                 if "feedback" in op:
                     op["status"] = op.pop("feedback")["exit_code"]
+    if frozen["strategy"] == "branch-tvcache":
+        from .trie import fold
+        check(frozen["layout"] == "independent", "expected eight original trajectories")
+        frozen["waves"] = fold(frozen["waves"][0]["paths"])
+        frozen["layout"] = "offline"
     frozen["digest"] = graph_id(frozen)
     validate(frozen)
     return frozen

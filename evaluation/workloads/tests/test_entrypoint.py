@@ -9,7 +9,7 @@ import pytest
 
 from evaluation.workloads.runner.run import read_graph
 from evaluation.workloads.runner.policy import (
-    AGENT_CAPS, AGENT_DIR, AGENT_TASKS,
+    AGENT_CAPS, AGENT_DIR, AGENT_TASKS, BRANCH_CAPS, BRANCH_DIR,
     CAPS, EXPLORATION, EXPLORE_CAPS, EXPLORE_TASKS, GRAPHS, graph_path,
 )
 from evaluation.workloads.inputs import NAMES, OFFLINE, image_tasks, workload
@@ -22,6 +22,7 @@ COLLECTIONS = [
     (GRAPHS, CAPS, LEGACY_TASKS, "--legacy"),
     (EXPLORATION, EXPLORE_CAPS, EXPLORE_TASKS, ""),
     (AGENT_DIR, AGENT_CAPS, AGENT_TASKS, "--agent"),
+    (BRANCH_DIR, BRANCH_CAPS, AGENT_TASKS, "--branch"),
 ]
 
 
@@ -59,7 +60,7 @@ def test_frozen_inputs_match_image_preflight_and_published_digest(directory, cap
     assert set(NAMES) == LEGACY_TASKS | set(EXPLORE_TASKS)
     assert set(OFFLINE) == set(EXPLORE_TASKS) == {"c4", "sqlite", "hf", "tokens", "retail", "maven"}
     assert set(AGENT_TASKS) == set(EXPLORE_TASKS) | {"django", "xarray"}
-    prefix = {"--legacy": "", "": "explore-", "--agent": "agent-"}[view_flag]
+    prefix = {"--legacy": "", "": "explore-", "--agent": "agent-", "--branch": "branch-"}[view_flag]
     assert {(r["task"], r["strategy"].removesuffix("-long")) for r in rows} == {
         (task, prefix + strategy) for task in tasks for strategy in ("bpo", "tvcache", "patr")}
     assert {f.name for f in directory.glob("*.json")} == (

@@ -1,5 +1,7 @@
 # 应用采样与回放
 
+**[多分支 EPCC 图与两系统实测](docs/branching.md)** 为八项任务各采样三种探索图。BPO 使用提前确定的切点，TVCache 离线合并八条完整轨迹，PaTR 依据过程分扩展、续跑和剪枝。用 `evaluation/run.sh view /绝对路径/图.html --branch` 查看路径和实选参数。见[冻结摘要](workloads/graphs/branch/digests.csv)、[采样核账](../improvements/branching/results/sampling.csv)和[逐图配对](../improvements/branching/results/pairs.csv)。
+
 **[五系统主实验](docs/README.md)** 固定 24 张 EPCC 图，预制镜像，每组独立核验宿主平稳和后备零驻留，排除模型等待。当前可回放 A、S 和 I（命令为 C 加 `--handoff indexed`）。S 代表 TrEnv-X 的基础镜像共享策略。原生 Firecracker + XFS reflink、E2B 尚待适配。运行条件见[逐组复核](../improvements/latency/results/ACCEPTANCE.md)。
 
 **[EPCC 采样与配对回放](docs/agent.md)** 使用[八个任务的 24 张图](workloads/README.md#epcc-八任务运行图)。真实模型根据 VM 反馈选择受限工具的参数。拓扑由三种搜索策略指定。用 `view 输出路径 --agent` 浏览冻结图，离线回放使用 `--wait zero`。见[逐次决策](../improvements/llm/results/decisions.csv)、[性能与验收](../improvements/llm/results/ACCEPTANCE.md)。

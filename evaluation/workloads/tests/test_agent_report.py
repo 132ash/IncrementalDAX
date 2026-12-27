@@ -62,6 +62,41 @@ def test_snapshot_and_restore_keep_their_own_intervals():
         event_metrics(r, graph)
 
 
+def test_multiroot_paths_count_all_tools_but_only_the_first_after_restore():
+    def path(name, parent=None, save=False):
+        return dict(id=name, parent=parent, save=name if save else None,
+                    ops=[dict(kind=k) for k in ("TOOL", "SCORE", "TOOL")])
+
+    graph = dict(strategy="branch-patr", waves=[dict(paths=[path("a", save=True), path("b")]),
+                                               dict(paths=[path("c", "a")])])
+    events = []
+    for wave in graph["waves"]:
+        for p in wave["paths"]:
+            kinds = ["FORK" if p["parent"] else "START", "TOOL", "SCORE", "TOOL"]
+            if p["save"]:
+                kinds.append("SNAPSHOT")
+            for k in (*kinds, "RETIRE"):
+                start = len(events) * 10
+                e = dict(branch_id=p["id"], kind=k, start_ns=start, end_ns=start+10, elapsed_ns=10)
+                if k == "FORK":
+                    e["parent_branch_id"] = p["parent"]
+                if k == "SNAPSHOT":
+                    e["create_ns"] = 5
+                if k == "RETIRE":
+                    e["exit_ns"] = 6
+                events.append(e)
+    r = dict(events=events, elapsed_ns=len(events)*10)
+    with pytest.raises(ValueError, match="missing first"):
+        event_metrics(r, graph)
+    events[-4]["restore_to_first_ns"] = 19
+    row, _ = event_metrics(r, graph)
+    assert (row["start_count"], row["tool_count"], row["first_count"]) == (2, 6, 1)
+    assert (row["root_tool_count"], row["restored_tool_count"]) == (4, 2)
+    events[-2]["restore_to_first_ns"] = 39
+    with pytest.raises(ValueError, match="extra first"):
+        event_metrics(r, graph)
+
+
 def test_failed_idax_counts_as_i_without_exporting_raw_errors(tmp_path, monkeypatch):
     folder = tmp_path / "replay" / "hf-agent-bpo" / "C"
     folder.mkdir(parents=True)

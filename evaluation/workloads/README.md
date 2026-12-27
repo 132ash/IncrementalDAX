@@ -1,5 +1,17 @@
 # 八个工作负载与二十四张 EPCC 运行图
 
+## 多分支探索
+
+当前两系统实验沿用八个任务，单独发布 [24 张 branch 图](graphs/branch/digests.csv)。[采样与运行](../docs/branching.md)说明模型输入、算法空间、预算、离线合并和核验方法。图查看器用 `evaluation/run.sh view /绝对路径/图.html --branch`。同一个任务的三种采样单独计费、单独冻结。保留旧图及其回放基线。
+
+| 策略 | 采样参数 | 搜索与回放 |
+| --- | --- | --- |
+| BPO | `branch-bpo 8` | 三个主干快照，完成主干后从每处派生两个多步后继，六路同时运行。8 是容量上限 |
+| TVCache | `branch-tvcache 8` | 八个独立初态，首步固定，第二步独立选择，第三步分组，按实测得分再试不同方法。八条完整轨迹按实际动作和反馈离线合并 |
+| PaTR | `branch-patr 4` | 四路四代，每代发布或查看一次、求解一次再评分。前三代取一条展开、两条继续、一条剪枝 |
+
+[采样表](../../improvements/branching/results/sampling.csv)分别列出求解序列、忽略整数参数的方法序列、最终命令、实际产物和同分情况。性能见[单组原值](../../improvements/branching/results/runs.csv)、[逐图对照](../../improvements/branching/results/summary.csv)和[验收](../../improvements/branching/results/ACCEPTANCE.md)。两系统对照使用同一张 `branch-*` 图，早期 `agent-*` 图在下节。
+
 [统一入口](../README.md) · [运行环境](../setup/README.md) · [采样与配对回放](../docs/agent.md) · [图摘要](graphs/agent/digests.csv) · [逐图结果](../../improvements/llm/results/summary.csv) · [验收](../../improvements/llm/results/ACCEPTANCE.md)
 
 ## EPCC 八任务运行图

@@ -4,9 +4,10 @@ from collections import defaultdict
 from html import escape
 from pathlib import Path
 
+from . import branch_view
 from .runner.events import check
 from .runner.metrics import quality
-from .runner.policy import AGENT_CAPS, AGENT_DIR, CAPS, EXPLORATION, EXPLORE_CAPS, GRAPHS
+from .runner.policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, CAPS, EXPLORATION, EXPLORE_CAPS, GRAPHS
 from .runner.run import check_inputs
 
 NAMES = {"django": "Django", "xarray": "Xarray", "ruff": "Ruff",
@@ -60,11 +61,13 @@ def _agent_details(graph):
             f'<small>冻结图 SHA-256　{escape(graph["digest"])}</small></details>')
 
 
-def diagram(graph):
+def diagram(graph, actions=None):
     """Keep siblings together vertically. Columns are actual waves, including cache batches."""
     agent = graph["strategy"].startswith("agent-")
-    step = 62 if agent else 46
-    origin = 62 if agent else 54
+    branch = graph["strategy"].startswith("branch-")
+    if branch and actions is None:
+        actions, _ = branch_view.describe(graph)
+    step, origin, column = (104, 82, 232) if branch else (62, 62, 146) if agent else (46, 54, 146)
     children = defaultdict(list)
     nodes, columns = {}, {}
     for i, wave in enumerate(graph["waves"]):
@@ -87,20 +90,23 @@ def diagram(graph):
 
     for root in children[None]:
         place(root)
-    width, height = 146 * len(graph["waves"]), step * cursor + 36
+    width, height = column * len(graph["waves"]), step * cursor + 36
     lines, boxes = [], []
     for i, wave in enumerate(graph["waves"]):
-        x = i * 146 + 73
+        x = i * column + column // 2
         label = f'波 {i + 1}'
         if "batch" in wave:
             label += f' · 批 {wave["batch"] + 1}'
         boxes.append(f'<text x="{x}" y="18" fill="#53667b">{label}</text>')
     for name, path in nodes.items():
-        x, y = columns[name] * 146 + 12, rows[name] * step + origin
+        x, y = columns[name] * column + 12, rows[name] * step + origin
         if path["parent"]:
             parent = path["parent"]
-            px, py = columns[parent] * 146 + 134, rows[parent] * step + origin
+            px, py = (columns[parent] + 1) * column - 12, rows[parent] * step + origin
             lines.append(f'<path d="M{px} {py} H{px+10} V{y} H{x}"/>')
+        if branch:
+            boxes.append(branch_view.box(path, actions[name], children[name], x, y))
+            continue
         ops = path["ops"]
         verify = next((o["status"] for o in ops if o["kind"] == "VERIFY"), None)
         state = ("保存" if path["save"] else "diff" if verify is None else
@@ -147,22 +153,30 @@ def diagram(graph):
             f'{"".join(boxes)}</svg></div>')
 
 
-def render(target, legacy=False, agent=False):
-    check(not (legacy and agent), "select only one graph inventory")
+def render(target, legacy=False, agent=False, branch=False):
+    check(sum((legacy, agent, branch)) <= 1, "select only one graph inventory")
     directory, caps = (GRAPHS, CAPS) if legacy else (EXPLORATION, EXPLORE_CAPS)
     if agent:
         directory, caps = AGENT_DIR, AGENT_CAPS
+    if branch:
+        directory, caps = BRANCH_DIR, BRANCH_CAPS
     inventory = check_inputs(directory, caps)
     pages = defaultdict(list)
     for name, graph in inventory.items():
         q = quality(graph)
-        label = LABELS[graph["strategy"].removeprefix("explore-").removeprefix("agent-")]
-        details = _agent_details(graph) if agent else ""
+        strategy = graph["strategy"]
+        label = LABELS[strategy if legacy else strategy.split("-", 1)[1]]
+        if branch:
+            actions, details = branch_view.describe(graph)
+            summary = branch_view.summary(graph, q)
+        else:
+            actions = None
+            details = _agent_details(graph) if agent else ""
+            summary = (f'<p>{q["calls"]} 次工具调用　{q["saves"]} 次保存　{q["forks"]} 次恢复　'
+                       f'{q["cache_hits"]} 次缓存命中　{q["scores"]} 次评分　深度 {q["depth"]}</p>')
         pages[graph["task"]].append(
             f'<article><h2>{label} <small>{name} · {caps[name]} GiB</small></h2>'
-            f'<p>{q["calls"]} 次工具调用　{q["saves"]} 次保存　{q["forks"]} 次恢复　'
-            f'{q["cache_hits"]} 次缓存命中　{q["scores"]} 次评分　深度 {q["depth"]}</p>'
-            f'{details}{diagram(graph)}</article>')
+            f'{summary}{details}{diagram(graph, actions)}</article>')
     with target.open("x", encoding="utf-8") as stream:
         stream.write("""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -181,9 +195,15 @@ details{margin:8px 0 16px;overflow-wrap:anywhere}summary{color:#164f78;cursor:po
 th,td{text-align:right;padding:6px 10px;border-bottom:1px solid #dce7ed;font-variant-numeric:tabular-nums}
 th{background:#eef4f8}th:nth-child(-n+4),td:nth-child(-n+4){text-align:left}
 </style><h1>IDAX · Rollout 运行图</h1>
-<p>每列是一波并发路径，折线表示从保存点恢复。悬停查看父快照、命中与评分。""")
+<p>每列是一波并发路径，折线表示从保存点恢复。""")
+        if not branch:
+            stream.write("悬停查看父快照、命中与评分。")
         if legacy:
             stream.write("“未过”指候选未通过终验。Xarray 终态只核对 diff。")
+        elif branch:
+            stream.write("悬停查看父快照、操作与过程分。固定步骤由调度器指定。二选一与分组时 EPCC 在候选子集中选择，"
+                         "限定算法时 EPCC 只选数值。标为 EPCC 的步骤使用完整选项。"
+                         "终局表示完成核验，代码任务可能仍有行为用例失败。预算含先前尝试与未结算预留。")
         elif agent:
             stream.write("EPCC 模型按固定调度选择工具参数，A/B 表示两次采样，参数可能相同。"
                          "“核对”表示验证命令成功，代码任务可能仍有行为用例失败。</p>"
@@ -194,7 +214,10 @@ th{background:#eef4f8}th:nth-child(-n+4),td:nth-child(-n+4){text-align:left}
         stream.write("</p><main>")
         for i, (task, cards) in enumerate(pages.items()):
             checked = " checked" if i == 0 else ""
-            goal = "" if legacy else f'<h2>{NAMES[task]} · {OBJECTIVES[task]}</h2>'
+            objective = OBJECTIVES.get(task)
+            if branch and task == "retail":
+                objective = "从不同抽样窗口推断非空约束，在相同留出行上验证"
+            goal = "" if legacy else f'<h2>{NAMES[task]} · {objective}</h2>'
             stream.write(f'<input type="radio" name="task" id="{task}"{checked}>'
                          f'<label for="{task}">{NAMES[task]}</label><section>{goal}{"".join(cards)}</section>')
         stream.write("</main></html>\n")
@@ -206,5 +229,6 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--legacy", action="store_true", help="show the original six tasks")
     mode.add_argument("--agent", action="store_true", help="show EPCC decisions on eight tasks")
+    mode.add_argument("--branch", action="store_true", help="show guided EPCC searches and offline TVCache")
     args = parser.parse_args()
-    render(args.output, args.legacy, args.agent)
+    render(args.output, args.legacy, args.agent, args.branch)
