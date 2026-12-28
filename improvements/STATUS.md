@@ -4,6 +4,8 @@
 
 ## 当前选择
 
+[GPT 采样](gpt/results/ACCEPTANCE.md)显式添加 `--model gpt-6.1-sol`，禁止回退。图清单、查看和矩阵执行用 `--branch-gpt` 选择该批。原 `branch-*` 采样默认使用 Flash，旧图、内核、VMM 与系统开关均保持不变。
+
 [多分支实验](branching/results/ACCEPTANCE.md)单独使用 `branch-bpo`、`branch-tvcache` 和 `branch-patr`。沿用下述 stream 构建与开关，对比同栈 S 和 I。三种采样与回放策略改变应用层执行图，内核、VMM 和常规默认保持原样。图与结果独立于早期 `agent-*` 实验，见[复现指引](../evaluation/docs/branching.md)。
 
 [主实验](../evaluation/docs/README.md)固定 stream，显式使用 `--guest 1x4096 --standard-stream buffered --guest-expedited`。I 为 C 加 `--handoff indexed`，TrEnv-X 为同栈 S 代理。两者逐组独立准备运行环境，共用封存后备。A 使用上游安装。原生 Firecracker + XFS reflink 和 E2B 待接入。历史构建与关闭组件的对照只供复算和诊断。

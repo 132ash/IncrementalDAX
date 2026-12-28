@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
     cat <<'USAGE'
 evaluation/run.sh check
-evaluation/run.sh view OUTPUT.html [--branch|--agent|--legacy]
+evaluation/run.sh view OUTPUT.html [--branch|--branch-gpt|--agent|--legacy]
 evaluation/run.sh test
 evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]
 evaluation/run.sh kvm-probe stock|patched
@@ -15,11 +15,11 @@ evaluation/run.sh inputs BATCH
 evaluation/run.sh prepare BATCH [ARMS [TASK ...]]
 evaluation/run.sh repeat PREPARED_BATCH NEW_BATCH
 evaluation/run.sh validate BATCH
-evaluation/run.sh sample BATCH TASK STRATEGY SIZE
+evaluation/run.sh sample BATCH TASK STRATEGY SIZE [--model gpt-6.1-sol]
 evaluation/run.sh record BATCH TASK STRATEGY
 evaluation/run.sh derive OUTPUT_DIR
 evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
-evaluation/run.sh catalog OUTPUT_DIR [--agent|--branch]
+evaluation/run.sh catalog OUTPUT_DIR [--agent|--branch|--branch-gpt]
 evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
   Replay guests default to 2 vCPU and 8192 MiB. Set --guest before the build flags at init for a replay-only batch.
   C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround accepts --handoff journal|discard without reclaim or tracing.
@@ -48,6 +48,7 @@ Use absolute paths for all batches, archives, graph files and directories.
 TASK: c4 | sqlite | hf | tokens | retail | maven | django | ruff | xarray. GRAPH: frozen name from check or absolute .json file.
 record: c4 | sqlite | hf | tokens | retail | maven (controlled, on A). Strategies: explore-bpo | explore-tvcache | explore-patr.
 sample: 8 tasks excluding Ruff with branch-bpo 8, branch-tvcache 8 or branch-patr 4 (online).
+        Only branch policies accept --model gpt-6.1-sol (GPT only, no model fallback).
         8 tasks excluding Ruff with agent-bpo 8, agent-tvcache 4 or agent-patr 2 (online).
 Legacy sample: django | ruff (online). record: hf | c4 | sqlite (controlled, on A). Strategies: bpo | tvcache | patr. C4 also accepts bpo-release.
 First restores, Xarray or Ruff: --wait zero --cap 30.5 --trace-fork --first-wave. Xarray sibling probe: --trace-readers --first-wave.
@@ -72,13 +73,16 @@ case "$stage" in
     check) [[ $# == 0 ]] || invalid
         exec "${py[@]}" - <<'PY'
 from evaluation.workloads.runner.run import check_inputs
-from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, EXPLORATION, EXPLORE_CAPS
+from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, EXPLORATION, EXPLORE_CAPS
+from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.checkpoint.run import check_fragments
 
 check_inputs()
 check_inputs(EXPLORATION, EXPLORE_CAPS)
 check_inputs(AGENT_DIR, AGENT_CAPS)
-check_inputs(BRANCH_DIR, BRANCH_CAPS)
+check_inputs(BRANCH_DIR, BRANCH_CAPS, model=BRANCH_MODEL)
+print("branch-gpt")
+check_inputs(BRANCH_GPT_DIR, BRANCH_CAPS, model=DEFAULT_MODEL)
 check_fragments()
 PY
         ;;
@@ -91,7 +95,7 @@ case "$stage" in
     main-report) [[ $# -ge 1 ]] || invalid
         for batch in "$@"; do [[ $batch = /* ]] || invalid; done
         exec "${py[@]}" -m evaluation.workloads.runner.main_report "$root" "$@" ;;
-    view) [[ $root == *.html && ( $# == 0 || ( $# == 1 && $1 =~ ^--(branch|agent|legacy)$ ) ) ]] || invalid
+    view) [[ $root == *.html && ( $# == 0 || ( $# == 1 && $1 =~ ^--(branch|branch-gpt|agent|legacy)$ ) ) ]] || invalid
         exec "${py[@]}" -m evaluation.workloads.view "$root" "$@" ;;
     init)
         guest=
@@ -169,10 +173,11 @@ PY
         exec "${as_root[@]}" evaluation.workloads.runner.host "$target" "$arms" "$@" ;;
     validate) [[ $# == 0 ]] || invalid
         exec "${as_root[@]}" evaluation.workloads.validate "$target" "$root/validation" django ruff ;;
-    sample) [[ $# == 3 && -n ${EPCC_API_KEY:-} ]] || invalid
+    sample) [[ -n ${EPCC_API_KEY:-} && ( $# == 3 || ( $# == 5 && $2 =~ ^branch-(bpo|tvcache|patr)$ &&
+                $4 == --model && $5 == gpt-6.1-sol ) ) ]] || invalid
         [[ $1 =~ ^(django|ruff)$ || ( $1 =~ ^(c4|maven|hf|tokens|retail|sqlite|xarray)$ && $2 =~ ^(branch|agent)-(bpo|patr|tvcache)$ ) ]] || invalid
         exec sudo -n --preserve-env=EPCC_API_KEY "${py[@]}" -m evaluation.workloads.runner.run \
-            "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A ;;
+            "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A "${@:4}" ;;
     record) [[ $# == 2 ]] || invalid
         "${py[@]}" -c 'import sys; from evaluation.workloads.runner.policy import recordable; sys.exit(not recordable(*sys.argv[1:]))' "$@" || invalid
         exec "${as_root[@]}" evaluation.workloads.runner.run \
@@ -181,8 +186,22 @@ PY
         exec "${py[@]}" -m evaluation.workloads.derive "$root" ;;
     freeze) [[ $# == 1 && $1 = /* ]] || invalid
         exec "${as_root[@]}" evaluation.workloads.portable "$root" "$1" ;;
-    catalog) [[ $# == 0 || ( $# == 1 && $1 =~ ^--(agent|branch)$ ) ]] || invalid
-        exec "${py[@]}" -c 'import sys; from pathlib import Path; from evaluation.workloads.runner.run import catalog; from evaluation.workloads.runner.policy import AGENT_CAPS, BRANCH_CAPS, EXPLORE_CAPS; catalog(Path(sys.argv[1]), {"--agent": AGENT_CAPS, "--branch": BRANCH_CAPS}.get(sys.argv[-1], EXPLORE_CAPS))' "$root" "$@" ;;
+    catalog) [[ $# == 0 || ( $# == 1 && $1 =~ ^--(agent|branch|branch-gpt)$ ) ]] || invalid
+        exec "${py[@]}" - "$root" "${1:-}" <<'PYTHON'
+import sys
+from pathlib import Path
+from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
+from evaluation.workloads.runner.policy import AGENT_CAPS, BRANCH_CAPS, EXPLORE_CAPS
+from evaluation.workloads.runner.run import catalog
+caps, model = {
+    "": (EXPLORE_CAPS, None),
+    "--agent": (AGENT_CAPS, None),
+    "--branch": (BRANCH_CAPS, BRANCH_MODEL),
+    "--branch-gpt": (BRANCH_CAPS, DEFAULT_MODEL),
+}[sys.argv[2]]
+catalog(Path(sys.argv[1]), caps, model=model)
+PYTHON
+        ;;
     replay) [[ $# -ge 2 ]] || invalid
         graph=$1
         arm=$2

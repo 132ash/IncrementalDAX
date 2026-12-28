@@ -6,6 +6,8 @@
 
 **[HPDC ’27 五系统主实验](evaluation/docs/README.md)** 采用八个任务各三种 EPCC 图，镜像预制，每组独立检查冷态，排除模型等待。每组报告内存、宿主 page cache、工具、检查点保存与恢复、整图时间。TrEnv-X 用同栈仅共享基底的 S 表示。原生 Firecracker + XFS reflink 和 E2B 尚未接入。已完成的配对结果和[逐组时延复核](improvements/latency/results/ACCEPTANCE.md)与该设计分列。
 
+**[EPCC GPT 采样](improvements/gpt/results/ACCEPTANCE.md)** 使用 `gpt-6.1-sol` 独立采集八任务的 BPO、离线 TVCache 与 PaTR 图。见[采样与复现](evaluation/docs/branching.md)和[图清单](evaluation/workloads/graphs/branch-gpt/digests.csv)。下文两系统性能表对应此前的 Flash 图。
+
 **[多分支 EPCC 对照](improvements/branching/results/ACCEPTANCE.md)** 在八个任务上分别采样预设切点的 BPO、八路轨迹离线合并的 TVCache 和按过程分选择的 PaTR。模型根据真实 VM 反馈在指定范围内探索。24 张图、两轮换序共 48 对，IDAX 相对同栈 S 的峰值内存几何平均下降 15.60%。六个数据任务的 36 对均下降，两个代码对照合计上升 0.33%。见[采样与回放](evaluation/docs/branching.md)、[逐图性能](improvements/branching/results/summary.csv)和[长尾记录](improvements/branching/results/patr-tools.csv)。
 
 **[早期 EPCC 八任务实验](improvements/llm/results/ACCEPTANCE.md)** 在六个数据任务和 Django、Xarray 两个代码对照上，分别采样 BPO、TVCache 和多代选择。模型根据真实 VM 反馈选择工具参数，调度器固定分叉结构。相对同栈基础镜像共享，六个数据任务 36 对的峰值几何平均下降 22.64%，工具均值上升 0.74%，整图缩短 3.89%。两个代码对照 12 对的峰值下降 0.13%。见[24 张运行图](evaluation/workloads/README.md#epcc-八任务运行图)、[采样与回放](evaluation/docs/agent.md)和[逐图性能](improvements/llm/results/summary.csv)。

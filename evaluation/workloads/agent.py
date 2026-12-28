@@ -102,7 +102,7 @@ class Decisions:
         engine.graph.update(tokens=self.provider.tokens, estimated_usd=self.provider.cost)
 
 
-def sampler(graph, root):
+def sampler(graph, root, *, model=None):
     from .agent_provider import AgentProvider, BRANCH_MODEL
     from .runner.policy import BRANCH_WIDTHS
     from .isolation import isolate_service
@@ -112,8 +112,9 @@ def sampler(graph, root):
     prior = folder / "prior.json"
     debit = json.loads(prior.read_bytes()).get(label, 0) if prior.exists() else 0
     multi = graph["strategy"] in BRANCH_WIDTHS
-    api = AgentProvider(folder / (label + ".jsonl"), label, model=BRANCH_MODEL if multi else None,
-                        http_pool=isolate_service(8), prior_usd=debit)
+    check(model is None or multi, "model override requires multi-branch sampling")
+    api = AgentProvider(folder / (label + ".jsonl"), label, model=(model or BRANCH_MODEL) if multi else None,
+                        branch=multi, http_pool=isolate_service(8), prior_usd=debit)
     if multi:
         from .branching import Branches
         api.keep_alive()

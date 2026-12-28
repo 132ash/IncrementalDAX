@@ -7,13 +7,14 @@ from pathlib import Path
 from statistics import geometric_mean
 
 from IDAX_sandbox.scripts.build_manifest import build_identity
+from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.workloads.inputs import workload
 from evaluation.workloads.runner.backends import BRANCH_VARIANTS, STREAM_BUILD
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.main_report import cleanup_verified, measure
 from evaluation.workloads.runner.metrics import dump
 from evaluation.workloads.runner.policy import (
-    AGENT_CAPS, AGENT_TASKS, BRANCH_CAPS, BRANCH_DIR, BRANCH_WIDTHS, EXPLORE_TASKS,
+    AGENT_CAPS, AGENT_TASKS, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, BRANCH_WIDTHS, EXPLORE_TASKS,
 )
 from evaluation.workloads.runner.run import _inventory, check_inputs
 from improvements.firstread.scripts.audit import indexed, read, rollout
@@ -117,7 +118,7 @@ def validate(batch, graph, arm, manifest):
     return row, events, files, prepared, (ready["samples"][0]["ns"], start + r["elapsed_ns"])
 
 
-def attempt(base, rnd, label, arm, failures):
+def attempt(base, rnd, label, arm, failures, *, digest=None):
     """Retain startup failures in their original folders. Never rerun a PASS."""
     prefix = f"{rnd}-{label}-{arm}"
     batches = [base / prefix, *sorted(base.glob(prefix + "-retry*"))]
@@ -134,6 +135,8 @@ def attempt(base, rnd, label, arm, failures):
             failures.append(dict(key, status="NO_START"))
             continue
         r = read(path)
+        if digest is not None and (r["status"] == "PASS" or r.get("graph_id") is not None):
+            check(r.get("graph_id") == digest, "another graph in this batch " + label)
         if r["status"] == "PASS":
             check(batch == batches[-1], "repeated successful cell")
             return batch
@@ -153,6 +156,7 @@ def compare(runs, rounds, labels):
           and len({r["result_sha256"] for r in runs}) == len(runs), "incomplete or duplicate replays")
     groups, pairs = defaultdict(list), []
     for graph in labels:
+        check(len({table[r, graph, "S"]["digest"] for r in rounds}) == 1, "graph changed between rounds")
         task, strategy = graph.split("-branch-")
         cohort = "six" if task in EXPLORE_TASKS else "controls"
         for rnd in rounds:
@@ -182,12 +186,19 @@ def compare(runs, rounds, labels):
     return pairs, summary
 
 
-def matrix(base, rounds, tasks, strategies, *, run=False, retry=False):
-    labels = {f"{t}-branch-{s}": BRANCH_CAPS[f"{t}-branch-{s}"] for t in tasks for s in strategies}
+def inventory(branch_gpt, labels=BRANCH_CAPS):
+    """The two catalogs share every graph label. Bind both the model and the manifest."""
+    if branch_gpt:
+        return check_inputs(BRANCH_GPT_DIR, BRANCH_CAPS, model=DEFAULT_MODEL)
     if (BRANCH_DIR / "digests.csv").exists() or labels.keys() == BRANCH_CAPS.keys():
-        graphs = check_inputs(BRANCH_DIR, BRANCH_CAPS)
-    else:
-        graphs = _inventory(BRANCH_DIR, labels)
+        return check_inputs(BRANCH_DIR, BRANCH_CAPS, model=BRANCH_MODEL)
+    return _inventory(BRANCH_DIR, labels, model=BRANCH_MODEL)
+
+
+def matrix(base, rounds, tasks, strategies, *, run=False, retry=False, branch_gpt=False):
+    labels = {f"{t}-branch-{s}": BRANCH_CAPS[f"{t}-branch-{s}"] for t in tasks for s in strategies}
+    graphs = inventory(branch_gpt, labels)
+    paths = {g: BRANCH_GPT_DIR / (g + ".json") for g in labels} if branch_gpt else None
     manifest = read(base / "manifest.json")
     flags = manifest["standard_kvm"]
     check(manifest["build_id"] == build_identity(manifest) and flags["build"] == STREAM_BUILD
@@ -196,10 +207,11 @@ def matrix(base, rounds, tasks, strategies, *, run=False, retry=False):
     entries, failures, images, payloads = [], [], {}, {}
     for rnd in rounds:
         for label, arm, position in order(rnd, tasks, strategies):
-            batch = attempt(base, rnd, label, arm, failures)
+            batch = attempt(base, rnd, label, arm, failures, digest=graphs[label]["digest"])
             if not batch.exists():
                 check(run and (retry or "-retry" not in batch.name), "missing cell or pending retry " + batch.name)
-                execute(base, batch.name, [(label, arm)], caps=caps, quiet_intervals=QUIET, expected_build=STREAM_BUILD)
+                execute(base, batch.name, [(label, arm)], caps=caps, quiet_intervals=QUIET,
+                        expected_build=STREAM_BUILD, graph_paths=paths)
             row, events, files, prepared, bounds = validate(batch, graphs[label], arm, manifest)
             task = graphs[label]["task"]
             check(payloads.setdefault(task, files) == files, "different image backing across arms or rounds")
@@ -232,13 +244,14 @@ if __name__ == "__main__":
     parser.add_argument("--strategies", choices=STRATEGIES, nargs="+", default=STRATEGIES)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--retry-startup", action="store_true")
+    parser.add_argument("--branch-gpt", action="store_true", help="use the separately frozen GPT branch graphs")
     args = parser.parse_args()
     if args.action == "report" and (not args.output or args.retry_startup):
         parser.error("report requires --output and cannot retry")
     if any(len(set(v)) != len(v) for v in (args.round, args.tasks, args.strategies)):
         parser.error("repeated selector")
     data = matrix(args.base.resolve(strict=True), args.round, args.tasks, args.strategies,
-                  run=args.action == "run", retry=args.retry_startup)
+                  run=args.action == "run", retry=args.retry_startup, branch_gpt=args.branch_gpt)
     if args.output:
         args.output.mkdir(mode=0o700)
         for name, rows in data.items():

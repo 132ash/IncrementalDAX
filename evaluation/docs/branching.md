@@ -2,7 +2,16 @@
 
 [任务](../workloads/README.md) · [图清单](../workloads/graphs/branch/digests.csv) · [采样核账](../../improvements/branching/results/sampling.csv) · [单组原值](../../improvements/branching/results/runs.csv) · [逐图配对](../../improvements/branching/results/pairs.csv) · [验收](../../improvements/branching/results/ACCEPTANCE.md)
 
-本批比较 TrEnv-X 的**同栈基础镜像共享代理 S** 和 **IDAX I**。I 的运行命令为 C 加 `--handoff indexed`。每个任务有三张独立采样的图。两系统重放同一张图，比较的单位是任务、策略、轮次都相同的一对。三种策略的工作量、搜索预算和保存次数不同，跨策略比较总耗时无法分离任务量与调度的影响。[早期 EPCC 图](agent.md)另存为 `agent-*`，旧结果保持原口径。
+已完成的 Flash 回放比较 TrEnv-X 的**同栈基础镜像共享代理 S** 和 **IDAX I**。I 的运行命令为 C 加 `--handoff indexed`。每个任务有三张独立采样的图。两系统重放同一张图，比较的单位是任务、策略、轮次都相同的一对。三种策略的工作量、搜索预算和保存次数不同，跨策略比较总耗时无法分离任务量与调度的影响。[早期 EPCC 图](agent.md)另存为 `agent-*`，旧结果保持原口径。
+
+## 两批输入
+
+| 采样批次 | 图与记录 | 查看参数 | 状态 |
+| --- | --- | --- | --- |
+| GPT | [24 张图](../workloads/graphs/branch-gpt/digests.csv) · [核账](../../improvements/gpt/results/sampling.csv) · [验收](../../improvements/gpt/results/ACCEPTANCE.md) | `--branch-gpt` | `gpt-6.1-sol` 单模型重新采样 |
+| Flash | [24 张图](../workloads/graphs/branch/digests.csv) · [核账](../../improvements/branching/results/sampling.csv) · [验收](../../improvements/branching/results/ACCEPTANCE.md) | `--branch` | `deepseek-v4-flash`，已完成两系统两轮换序 |
+
+两批使用同一组任务与分支预算，各自独立进行真实模型推理和 VM 执行。按图摘要识别样本。现有性能表仅对应 Flash。短名沿用 Flash 目录，回放 GPT 单图应传入完整路径，例如 `"$PWD/evaluation/workloads/graphs/branch-gpt/c4-branch-tvcache.json"`。
 
 ## 决策和共享的来源
 
@@ -36,7 +45,7 @@
 3. 根据两种试解的结果自行选择最后一批的布局或查看方向，再决定最终算法和参数或补丁，允许保留、修订或收敛。两次试解的差异由探索规则保证，最终选择的差异来自模型。
 4. 八条轨迹都结束后才[构建前缀树](../workloads/trie.py)。键包括完整命令、超时、输入、动作类型、退出状态和反馈摘要，忽略模型等待。同一父状态之下才共用边，分歧后的相同命令各自执行。只在实际分叉处保存，连续单链在同一 VM 执行。末端保留逻辑重数。展开物理路径后再折叠，必须得到相同图。公开图的 `traces` 标明每个物理片段服务哪些原始路径。波宽包含中途已到达终局的节点，末波宽度可以小于八。
 
-每图 56 次逻辑 TOOL 合并为 36–39 次实际调用。复用来自第一步的固定共用、第二步各模型在菜单中做出相同选择和第三步按组引导产生的重复。这里没有容量、淘汰或在线到达，不将合并比例当作在线缓存命中率。[试采对照](../../improvements/branching/results/pilot.csv)采用三个固定步骤和单次试解，在部分任务上仅改变发布布局就能得到不同完整路径。正式比较统一增加了对照试解和前缀决策。试采回执保留，未纳入正式配对。
+每图有 56 次逻辑 TOOL。两批均合并为每图 36–39 次实际调用，GPT 共 293 次，Flash 共 304 次。复用来自第一步的固定共用、第二步各模型在菜单中做出相同选择和第三步按组引导产生的重复。这里没有容量、淘汰或在线到达，不将合并比例当作在线缓存命中率。[试采对照](../../improvements/branching/results/pilot.csv)采用三个固定步骤和单次试解，在部分任务上仅改变发布布局就能得到不同完整路径。正式比较统一增加了对照试解和前缀决策。试采回执保留，未纳入正式配对。
 
 **PaTR 式多代选择。** 四条路径独立起步。每代有一次发布或查看、一次求解和一次过程打分。前 3 代按实际分数从高到低排序，同分按当前波次的原序排。首位展开两条候选，中间两位各继续一条，末位剪枝。每代维持四路，末代全部终验。首次四路以及每次一分为二时分配探索子集。两条续跑路径也通过保存和恢复前进，保留同一父级的执行状态。三个被剪枝的候选也做产物和终验检查，统计完整路径时只算四个末代终局。这是短程、固定并发预算的过程分实验。
 
@@ -49,11 +58,12 @@ run="$PWD/evaluation/run.sh"
 out=$(mktemp -d)
 "$run" test
 "$run" check
+"$run" view "$out/gpt.html" --branch-gpt
 "$run" view "$out/branches.html" --branch
 /usr/bin/python3 -EB -m improvements.branching.scripts.view improvements/branching/results "$out/results.html"
 ~~~
 
-仅在授权在线采样时运行下一段。按[准备说明](../setup/README.md)启用本机只读镜像服务并准备 A。保持批次目录和账本私有。每图 4 美元和 2,000 万 token 的上限覆盖该图所有尝试。价格目录不符时停止。连接失败会在预算内重新预扣，无法核实用量的请求保留全额预扣。采样结果冻结前要检查实际响应模型、结构化参数、评分和父路径反馈。服务密钥只传给采样进程。采样 VM 为 2 vCPU、8 GiB，模型客户端在宿主独立线程池，VM 禁止外网。
+仅在授权在线采样时运行下一段。示例选择 GPT。复现 Flash 采样时去掉 `--model gpt-6.1-sol`，用 `--branch` 建清单。两个批次各用独立目录。按[准备说明](../setup/README.md)启用本机只读镜像服务并准备 A。保持批次目录和账本私有。每图 4 美元和 2,000 万 token 的上限覆盖该图所有尝试。价格目录不符时停止。连接失败会在预算内重新预扣，无法核实用量的请求保留全额预扣。采样结果冻结前要检查实际响应模型、结构化参数、评分和父路径反馈。服务密钥只传给采样进程。采样 VM 为 2 vCPU、8 GiB，模型客户端在宿主独立线程池，VM 禁止外网。
 
 ~~~bash
 set -euo pipefail
@@ -69,21 +79,23 @@ sudo -n "$run" init "$B/upstream"
 for task in "${tasks[@]}"; do
     for pair in tvcache/8 bpo/8 patr/4; do
         policy="branch-${pair%/*}"
-        "${pin[@]}" "$run" sample "$B/upstream" "$task" "$policy" "${pair#*/}"
+        "${pin[@]}" "$run" sample "$B/upstream" "$task" "$policy" "${pair#*/}" --model gpt-6.1-sol
         "$run" freeze "$B/upstream/sample/$task-$policy/graph.json" "$B/frozen"
     done
 done
-sudo -n "$run" catalog "$B/frozen" --branch
+sudo -n "$run" catalog "$B/frozen" --branch-gpt
 sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.provenance "$B" "$B/source-tables"
 ~~~
 
-本批 EPCC 请求名为 `deepseek-v4-flash`，回执必须明确返回 `deepseek-flash`，采用 Chat Completions、关闭思考、四个并发连接。这里分别记录服务请求名与返回名，无法从回执确认具体模型权重。依据服务目录按全天最高倍率 2 预扣并估算用量。账本内 `usage_usd` 包括失败尝试中有用量回执的请求，`held_usd` 为未核实回执的预留，`estimated_usd` 还包括 C4 BPO 的探针预留。实际支出以服务账单为准。正式图和试采图共用同一图名的累计账本。
+GPT 通过 Responses 接口请求 `gpt-6.1-sol`，核对同名响应、结构化参数、完成状态和用量。四个并发连接，禁止回退到别的模型。C4 BPO 的独立探测已在该图账本中预扣，常规重采样无需重复探测。
+
+Flash 批次的 EPCC 请求名为 `deepseek-v4-flash`，回执必须明确返回 `deepseek-flash`，采用 Chat Completions、关闭思考、四个并发连接。这里分别记录服务请求名与返回名，无法从回执确认具体模型权重。依据服务目录按全天最高倍率 2 预扣并估算用量。账本内 `usage_usd` 包括失败尝试中有用量回执的请求，`held_usd` 为未核实回执的预留，`estimated_usd` 还包括 C4 BPO 的探针预留。实际支出以服务账单为准。正式图和试采图共用同一图名的累计账本。
 
 失败后先核验资源清理和失败原因，再将失败回执保留在 `upstream/failed/图名-序号`。同图重试沿用 `upstream/costs`。核账逐一重建提示、比对实际请求和 VM 反馈、重算预留、核对失败和成功回执，并将原始图重新冻结比对。公共版本保留参数、模型用量和摘要，原始反馈与完整账本留在私有批次中。新图用独立目录，禁止覆盖已有冻结图。
 
-## 重放仓库中的 24 张图
+## 重放指定批次的 24 张图
 
-镜像先于计时制备，两个系统共用同一组封存镜像文件，分别验证安装与启动。保持本地 registry 可用。宿主设置见[实验环境](../setup/README.md)，当前构建见[开关清单](../../improvements/STATUS.md)。以下重放无需模型或采样目录。
+镜像先于计时制备，两个系统共用同一组封存镜像文件，分别验证安装与启动。保持本地 registry 可用。宿主设置见[实验环境](../setup/README.md)，当前构建见[开关清单](../../improvements/STATUS.md)。以下重放无需模型或采样目录。示例按原口径回放 Flash 批次。若要回放 GPT，在新建的独立计时批次中将 `matrix` 数组末尾的 `"$B")` 改为 `"$B" --branch-gpt)`，所有执行与复算命令沿用同一选择。两批共用图名，禁止在同一计时目录切换样本。
 
 ~~~bash
 set -euo pipefail

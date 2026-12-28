@@ -2,6 +2,8 @@
 
 ## 多分支探索
 
+[GPT 多分支采样](../../improvements/gpt/results/ACCEPTANCE.md)沿用相同的三种策略。用 `evaluation/run.sh view /绝对路径/图.html --branch-gpt` 查看 [GPT 图](graphs/branch-gpt/digests.csv)。[采样表](../../improvements/gpt/results/sampling.csv)单独记录 `gpt-6.1-sol` 的轨迹与费用。在线采样显式指定 `--model gpt-6.1-sol`，全程禁用其他模型回退。短名回放仍读取原 Flash 图，GPT 回放须传完整图路径或在多分支矩阵中指定 `--branch-gpt`。
+
 当前两系统实验沿用八个任务，单独发布 [24 张 branch 图](graphs/branch/digests.csv)。[采样与运行](../docs/branching.md)说明模型输入、算法空间、预算、离线合并和核验方法。图查看器用 `evaluation/run.sh view /绝对路径/图.html --branch`。同一个任务的三种采样单独计费、单独冻结。保留旧图及其回放基线。
 
 | 策略 | 采样参数 | 搜索与回放 |

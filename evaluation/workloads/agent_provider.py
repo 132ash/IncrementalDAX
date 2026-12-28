@@ -44,6 +44,19 @@ BRANCH_PRICING = {
 }
 
 
+def branch_config(model):
+    """A branch sampler uses one fixed provider model for every path."""
+    if model not in (BRANCH_MODEL, DEFAULT_MODEL):
+        raise ValueError("unsupported branch model")
+    flash = model == BRANCH_MODEL
+    config = dict(provider="epcc", model=model, response_model=BRANCH_RESPONSE if flash else model,
+                  fallback=None, max_completion_tokens=MAX_OUTPUT,
+                  price_id=identity(BRANCH_PRICING if flash else PRICING))
+    if flash:
+        config.update(max_multiplier=2, thinking="disabled")
+    return config
+
+
 def _price(model, inp, out, hits=0, writes=0):
     p, c, cr, cc = RATES[model]
     return ((inp - hits - writes)*p + out*c + hits*cr + writes*cc)/1e6
@@ -104,7 +117,7 @@ def _answer(data, model):
 class AgentProvider:
     """One sampler owns an event loop. The private journal survives retries and crashes."""
 
-    def __init__(self, ledger, graph, *, model=None, http_pool=None, prior_usd=0.0):
+    def __init__(self, ledger, graph, *, model=None, branch=False, http_pool=None, prior_usd=0.0):
         from .model_client import DEFAULT_PROFILE, LIMITS, Provider, assert_no_secrets
         model = model or DEFAULT_MODEL
         if model not in RATES or not 0 <= prior_usd < LIMITS["max_cost_usd"]:
@@ -124,11 +137,10 @@ class AgentProvider:
                         price_id=identity(PRICING), max_completion_tokens=MAX_OUTPUT)
         self.pricing = PRICING
         self.models = list(dict.fromkeys([model, FALLBACK]))
-        if model == BRANCH_MODEL:
-            self.pricing = BRANCH_PRICING
+        if branch or model == BRANCH_MODEL:
+            self.pricing = BRANCH_PRICING if model == BRANCH_MODEL else PRICING
             self.models = [model]
-            self.cfg.update(response_model=BRANCH_RESPONSE, fallback=None,
-                            price_id=identity(self.pricing), max_multiplier=2, thinking="disabled")
+            self.cfg = branch_config(model)
         self.slots = asyncio.Semaphore(LIMITS["max_inflight_requests"])
         self.lock = asyncio.Lock()
         self.available = None
@@ -262,7 +274,7 @@ class AgentProvider:
                         TypeError, IndexError, KeyError) as exc:
                     self._account(dict(event="unknown", reservation=index, status=status,
                                        error=type(exc).__name__, wait_ns=time.monotonic_ns()-start))
-                    if retries and (isinstance(exc, requests.RequestException) or status in (200, 429, 502, 504)):
+                    if retries and (isinstance(exc, requests.RequestException) or status in (200, 429, 500, 502, 504)):
                         retries -= 1
                         pending.insert(0, model)
                     if status in (401, 403, 404, 503) and model in self.available:

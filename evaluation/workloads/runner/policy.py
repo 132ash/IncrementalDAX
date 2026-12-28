@@ -10,6 +10,7 @@ AGENT_DIR = GRAPHS / "agent"
 AGENT_TASKS = (*EXPLORE_TASKS, "django", "xarray")
 AGENT_WIDTHS = {"agent-bpo": 8, "agent-tvcache": 4, "agent-patr": 2}
 BRANCH_DIR = GRAPHS / "branch"
+BRANCH_GPT_DIR = GRAPHS / "branch-gpt"
 BRANCH_WIDTHS = {"branch-bpo": 8, "branch-tvcache": 8, "branch-patr": 4}
 BRANCH_CAPS = {f"{t}-{s}": 12 for t in AGENT_TASKS for s in BRANCH_WIDTHS}
 AGENT_CAPS = {f"{t}-{s}": 12 for t in AGENT_TASKS for s in AGENT_WIDTHS}

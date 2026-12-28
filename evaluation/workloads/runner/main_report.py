@@ -1,17 +1,19 @@
 """Offline resource and event measurements for prepared, zero-wait EPCC replays."""
 import argparse
 from collections import Counter
+import csv
 from hashlib import sha256
 import json
 from pathlib import Path
 from statistics import mean
 
+from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.workloads.inputs import workload
 from . import audit, ram_verify
 from .backends import BRANCH_VARIANTS, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD
 from .events import check
 from .metrics import G, dump, percentile, verify_events
-from .policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_WIDTHS
+from .policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, BRANCH_WIDTHS
 from .run import check_inputs
 from .runtime import load_asb_runtime
 from .vm import damon, flush_audit, host_source
@@ -218,6 +220,18 @@ def measure(folder, graph, target, raw):
     return row, [dict(key, **event) for event in details]
 
 
+def _branch_inventory(label, graph_id):
+    """Select by receipt identity, then verify the full catalog before reporting."""
+    for directory, model in ((BRANCH_DIR, BRANCH_MODEL), (BRANCH_GPT_DIR, DEFAULT_MODEL)):
+        manifest = directory / "digests.csv"
+        if manifest.is_file():
+            with manifest.open() as stream:
+                if any(row["task"] + "-" + row["strategy"] == label and row["digest"] == graph_id
+                       for row in csv.DictReader(stream)):
+                    return check_inputs(directory, BRANCH_CAPS, model=model)
+    raise ValueError("unknown branch graph digest for " + label)
+
+
 def report(output, batches):
     inventory = {}
     runs, events, failures, seen = [], [], [], set()
@@ -226,27 +240,34 @@ def report(output, batches):
         folders = sorted((batch / "replay").glob("*/*"))
         check(folders, "empty replay batch")
         for folder in folders:
-            if folder.parent.name not in inventory:
-                if folder.parent.name in BRANCH_CAPS:
-                    inventory.update(check_inputs(BRANCH_DIR, BRANCH_CAPS))
-                elif folder.parent.name in AGENT_CAPS:
-                    inventory.update(check_inputs(AGENT_DIR, AGENT_CAPS))
-            check(folder.parent.name in inventory, "unknown EPCC graph")
+            label = folder.parent.name
+            check(label in BRANCH_CAPS or label in AGENT_CAPS, "unknown EPCC graph")
             raw = (folder / "result.json").read_bytes()
             digest = sha256(raw).hexdigest()
             check(digest not in seen, "duplicate replay")
             seen.add(digest)
             receipt = json.loads(raw)
+            if label in BRANCH_CAPS:
+                # A failed startup may precede graph execution. Such a failure
+                # cannot select the model for subsequent runs.
+                graph_id = receipt.get("graph_id")
+                if graph_id is not None or receipt["status"] != "FAIL":
+                    if label not in inventory:
+                        inventory.update(_branch_inventory(label, graph_id))
+                    check(graph_id == inventory[label]["digest"],
+                          "mixed or unknown branch graph digest for " + label)
+            elif label not in inventory:
+                inventory.update(check_inputs(AGENT_DIR, AGENT_CAPS))
             if receipt["status"] == "FAIL":
                 # Do not emit arbitrary error text, private host names or VM identities.
                 arm = folder.name
                 check(arm in ("A", "S", "C") and arm == receipt["variant"] and
                       receipt["backend"] == BRANCH_VARIANTS[arm], "unmatched failed replay")
-                failures.append(dict(batch=number, graph=folder.parent.name, arm="I" if arm == "C" else arm,
+                failures.append(dict(batch=number, graph=label, arm="I" if arm == "C" else arm,
                                      result_sha256=digest, status="FAIL",
                                      cleanup_verified=cleanup_verified(receipt)))
                 continue
-            row, details = measure(folder, inventory[folder.parent.name], target, raw)
+            row, details = measure(folder, inventory[label], target, raw)
             runs.append(dict(batch=number, **row))
             events.extend(dict(batch=number, **e) for e in details)
     output.mkdir(mode=0o700)

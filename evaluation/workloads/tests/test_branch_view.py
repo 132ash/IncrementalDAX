@@ -62,7 +62,8 @@ def test_guided_tv_traces_map_to_replay_segments(tmp_path, monkeypatch, task, co
         assert "<td>t7</td><td>n10</td><td>求解3</td>" in details
         assert "n10 · t7 · 终局" in labels and "对照3" not in details
 
-    def inventory(directory, caps):
+    def inventory(directory, caps, *, model):
+        assert model == view.BRANCH_MODEL
         assert directory == view.BRANCH_DIR and caps == view.BRANCH_CAPS
         return {task+"-branch-tvcache": graph}
 

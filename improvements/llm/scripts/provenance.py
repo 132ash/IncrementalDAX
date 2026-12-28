@@ -60,7 +60,8 @@ def verify_ledger(label, graph, entries, prior, seen, *, meta=None):
     """Replay debits in file order. Unknown or interrupted requests retain their full debit."""
     cfg = graph["provider"]
     prices = {identity(epcc.PRICING): epcc.PRICING}
-    if meta is not None:
+    gpt_only = meta is not None and cfg["model"] == epcc.DEFAULT_MODEL
+    if meta is not None and not gpt_only:
         # A branching graph may have failed GPT/GLM attempts before its
         # final attempt used the extended catalog. Retain all prior debits.
         prices[identity(epcc.BRANCH_PRICING)] = epcc.BRANCH_PRICING
@@ -79,6 +80,8 @@ def verify_ledger(label, graph, entries, prior, seen, *, meta=None):
             price_id = row["price_id"]
             check(allowed and price_id in prices and set(allowed) <= prices[price_id].keys()
                   and not row["usd"] and not row["tokens"], "wrong price catalog")
+            if gpt_only:
+                check(allowed == [epcc.DEFAULT_MODEL], "unexpected GPT fallback")
             catalogs += 1
             last = []
             pending.clear()

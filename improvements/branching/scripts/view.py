@@ -6,9 +6,8 @@ from pathlib import Path
 from evaluation.workloads import branch_view, view
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import quality
-from evaluation.workloads.runner.policy import AGENT_TASKS, BRANCH_CAPS, BRANCH_DIR, EXPLORE_TASKS
-from evaluation.workloads.runner.run import check_inputs
-from .matrix import COUNTS, METRICS, ROUNDS, STRATEGIES, compare
+from evaluation.workloads.runner.policy import AGENT_TASKS, EXPLORE_TASKS
+from .matrix import COUNTS, METRICS, ROUNDS, STRATEGIES, compare, inventory
 
 FIELDS = {
     "peak_gib": ("总内存峰值", "GiB", "整组 cgroup 的内核峰值。"),
@@ -69,6 +68,7 @@ def load(folder, graphs, rounds):
         q = shapes[name] = quality(graph)
         turns = [t for path in graph["turns"].values() for t in path]
         check(sample["digest"] == graph["digest"] and sample["sample_digest"] == graph["sample_digest"]
+              and sample["models"] == graph["provider"]["model"]
               and int(sample["sample_tools"]) == len(turns) and int(sample["replay_tools"]) == q["calls"]
               and int(sample["fixed_tools"]) == sum("inference" not in t for t in turns)
               and all(sample[k] == str(q[k]) for k in ("frontier", "depth", "saves", "forks", "scores", "pruned")),
@@ -211,12 +211,13 @@ selectGraph(document.querySelector('[data-graph]').dataset.graph);
 
 def render(folder, target, graphs, rounds=ROUNDS):
     shapes, samples, runs, pairs, summary = load(folder, graphs, rounds)
+    model, = {g["provider"]["model"] for g in graphs.values()}
     cards = [article(g, shapes[k], samples[k,], runs, pairs, summary, rounds) for k, g in graphs.items()]
     html = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IDAX · 多分支沙箱配对回放</title><style>{STYLE}</style>
 <body id="top"><h1>IDAX 与 TrEnv-X · 多分支沙箱</h1>
-<p>{len(graphs)} 张冻结图　{len(rounds)} 轮　{len(pairs)} 对　每 VM 1 vCPU / 4 GiB　每组上限 12 GiB</p>
+<p>EPCC {model}　{len(graphs)} 张冻结图　{len(rounds)} 轮　{len(pairs)} 对　每 VM 1 vCPU / 4 GiB　每组上限 12 GiB</p>
 <main><h2>同图配对比较</h2>
 <p>每格从 TrEnv-X 同栈基础镜像共享代理 S 到 IDAX I。变化为 100 × (I / S − 1)，
 <b class="down">负值表示下降</b>，<b class="up">正值表示上升</b>。
@@ -238,5 +239,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--branch-gpt", action="store_true", help="use the separately frozen GPT branch graphs")
     args = parser.parse_args()
-    render(args.results, args.output, check_inputs(BRANCH_DIR, BRANCH_CAPS))
+    render(args.results, args.output, inventory(args.branch_gpt))

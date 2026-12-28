@@ -51,7 +51,7 @@ def first_tools(graph):
     return subset
 
 
-def _inventory(directory, caps):
+def _inventory(directory, caps, *, model=None):
     inventory = {}
     for label in caps:
         graph = read_graph(directory / f"{label}.json")
@@ -59,13 +59,15 @@ def _inventory(directory, caps):
               "unexpected graph identity")
         check(json.loads((directory / (graph["task"] + ".input.json")).read_bytes()) == graph["input"],
               "graph does not match the frozen input")
+        if model is not None:
+            check(graph["provider"]["model"] == model, "wrong model for " + label)
         inventory[label] = graph
     return inventory
 
 
-def catalog(directory, caps=EXPLORE_CAPS):
+def catalog(directory, caps=EXPLORE_CAPS, *, model=None):
     """Create a new manifest only after validating the complete exploration export."""
-    inventory = _inventory(directory, caps)
+    inventory = _inventory(directory, caps, model=model)
     with (directory / "digests.csv").open("x", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["task", "strategy", "digest"])
@@ -73,13 +75,13 @@ def catalog(directory, caps=EXPLORE_CAPS):
             writer.writerow([graph["task"], graph["strategy"], graph["digest"]])
 
 
-def check_inputs(directory=GRAPHS, caps=CAPS):
+def check_inputs(directory=GRAPHS, caps=CAPS, *, model=None):
     """No root, registry, model or VM is required."""
     with (directory / "digests.csv").open() as stream:
         rows = list(csv.DictReader(stream))
     published = {r["task"] + "-" + r["strategy"]: r["digest"] for r in rows}
     check(len(rows) == len(caps) and published.keys() == caps.keys(), "unexpected graph inventory")
-    inventory = _inventory(directory, caps)
+    inventory = _inventory(directory, caps, model=model)
     for label, cap in caps.items():
         graph = inventory[label]
         check(graph["digest"] == published[label], "unpublished graph digest for " + label)
@@ -135,7 +137,7 @@ async def execute(args):
         from evaluation.workloads.agent import sampler as agent_sampler
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
                      input=work, origin="epcc-tools", waves=[])
-        sampler = agent_sampler(graph, args.target.parent)
+        sampler = agent_sampler(graph, args.target.parent, model=args.model)
     elif args.sample:
         from evaluation.workloads.search import Search, provider
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
@@ -212,6 +214,7 @@ if __name__ == "__main__":
     mode.add_argument("--replay", type=Path)
     mode.add_argument("--record", choices=("bpo", "tvcache", "patr", "bpo-release", *EXPLORE_STRATEGIES))
     parser.add_argument("--size", type=int, choices=(2, 4, 8), default=4)
+    parser.add_argument("--model", choices=("gpt-6.1-sol",))
     parser.add_argument("--arm", choices=tuple("ASMC"), default="A")
     parser.add_argument("--wait", choices=("recorded", "zero"), default="recorded")
     parser.add_argument("--reclaim", action="store_true")
@@ -236,6 +239,8 @@ if __name__ == "__main__":
     parser.add_argument("--first-wave", action="store_true", help="Xarray or Ruff restore diagnostic through first tools")
     parser.add_argument("--cap", type=float)
     args = parser.parse_args()
+    if args.model and args.sample not in BRANCH_WIDTHS:
+        parser.error("--model is restricted to multi-branch sampling")
     if args.handoff and (not args.replay or args.arm != "C" or args.reclaim):
         parser.error("handoff variants require a C replay without cache advice")
     if args.audit_release and (not args.replay or args.task != "c4" or args.arm not in ("S", "C")

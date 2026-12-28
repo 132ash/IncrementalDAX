@@ -5,7 +5,7 @@ from itertools import product
 import math
 import re
 
-from .agent_provider import BRANCH_MODEL, BRANCH_PRICING, BRANCH_RESPONSE, META_KEYS
+from .agent_provider import BRANCH_MODEL, META_KEYS, branch_config
 from .record import _exec, _score_digest
 from .runner.events import canonical, check, identity
 from .runner.policy import AGENT_TASKS, BRANCH_WIDTHS
@@ -263,11 +263,12 @@ class Branches:
 
 def audit(graph):
     task, policy, turns = graph["task"], graph["strategy"], graph["turns"]
+    model = graph["provider"]["model"]
+    api = "chat/completions" if model == BRANCH_MODEL else "responses"
     check(task in AGENT_TASKS and graph["origin"] == "epcc-tools"
           and graph["capacity"] == BRANCH_WIDTHS[policy]
-          and graph["provider"]["provider"] == "epcc" and graph["provider"]["model"] == BRANCH_MODEL
-          and graph["provider"]["response_model"] == BRANCH_RESPONSE
-          and graph["provider"]["price_id"] == identity(BRANCH_PRICING), "unexpected search configuration")
+          and graph["provider"] == dict(branch_config(model), http_concurrency=4),
+          "unexpected search configuration")
     tools = interface(task)
     waves = graph["waves"]
     tv, frozen = policy == "branch-tvcache", graph.get("digests_only", False)
@@ -308,8 +309,7 @@ def audit(graph):
                     answer = dict(choice=turn["choice"]) if "choice" in turn else args
                     check(decode(task, step, answer, prior)["arguments"] == args, "changed trial label")
                     check(meta.keys() == META_KEYS and meta["request_id"] == f"{name}-{index}"
-                          and meta["model"] == BRANCH_MODEL
-                          and meta["api"] == "chat/completions"
+                          and meta["model"] == model and meta["api"] == api
                           and min(meta["completion_tokens"], meta["prompt_tokens"], meta["observed_wait_ns"]) > 0
                           and math.isfinite(meta["cost_usd"]) and meta["cost_usd"] >= 0
                           and meta["response_sha256"] == identity(answer), "bad sampling receipt")

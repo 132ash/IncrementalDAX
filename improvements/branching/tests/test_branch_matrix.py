@@ -4,6 +4,47 @@ import json
 import pytest
 
 from improvements.branching.scripts import matrix
+from improvements.readiness.scripts import run as runner
+
+
+@pytest.mark.parametrize("gpt", [False, True])
+def test_inventory_and_replay_resolve_the_same_catalog(tmp_path, monkeypatch, gpt):
+    label = "c4-branch-bpo"
+    directory = matrix.BRANCH_GPT_DIR if gpt else matrix.BRANCH_DIR
+    flags = dict(build=matrix.STREAM_BUILD, base=True, firstread=True, indexed=True, stream=True)
+    (tmp_path / "manifest.json").write_text(json.dumps(dict(build_id="test", standard_kvm=flags)))
+
+    def inventory(root, caps, *, model):
+        assert root == directory and caps == matrix.BRANCH_CAPS
+        assert model == (matrix.DEFAULT_MODEL if gpt else matrix.BRANCH_MODEL)
+        return {label: dict(digest="sample")}
+
+    def seed(base, caps, *, expected_build, graph_paths):
+        assert graph_paths == ({label: directory / (label + ".json")} if gpt else None)
+        return "test", []
+
+    def capture(cmd, *, check):
+        if cmd[1] == "repeat":
+            cmd[-1].mkdir()
+            return
+        assert cmd[4] == "replay" and cmd[6] == (directory / (label + ".json") if gpt else label)
+        assert cmd[7:] == ["S", "--wait", "zero", "--cap", "12"]
+        raise RuntimeError("captured replay")
+
+    monkeypatch.setattr(matrix, "check_inputs", inventory)
+    monkeypatch.setattr(matrix, "build_identity", lambda manifest: "test")
+    monkeypatch.setattr(runner, "seed_info", seed)
+    monkeypatch.setattr(runner, "settle", lambda *_: [])
+    monkeypatch.setattr(runner.subprocess, "run", capture)
+    with pytest.raises(RuntimeError, match="captured replay"):
+        matrix.matrix(tmp_path, ["r1"], ["c4"], ["bpo"], run=True, branch_gpt=gpt)
+
+
+def test_custom_replay_cannot_fall_back_to_a_shared_label(tmp_path):
+    label = "c4-branch-bpo"
+    for paths in ({}, {label: matrix.BRANCH_GPT_DIR / "other.json"}):
+        with pytest.raises(ValueError, match="replay graph path"):
+            runner.execute(tmp_path, "r1", [(label, "S")], caps=matrix.BRANCH_CAPS, graph_paths=paths)
 
 
 def test_subsets_keep_full_order_and_each_strategy_balances():
@@ -40,6 +81,8 @@ def test_missing_mismatched_or_repeated_receipts_are_not_pairs():
             compare([*runs[:-1], runs[-1] | change])
     with pytest.raises(ValueError, match="incomplete"):
         compare(runs[:-1])
+    with pytest.raises(ValueError, match="changed between rounds"):
+        compare([dict(r, digest=r["round"]) for r in runs])
 
 
 def test_resume_preserves_failed_start_excludes_cleanup_or_feedback_errors(tmp_path):
@@ -64,6 +107,9 @@ def test_resume_preserves_failed_start_excludes_cleanup_or_feedback_errors(tmp_p
             matrix.attempt(*args)
     path.write_text(json.dumps(dict(status="PASS")))
     assert matrix.attempt(*args) == base
+    path.write_text(json.dumps(dict(status="PASS", graph_id="other")))
+    with pytest.raises(ValueError, match="another graph"):
+        matrix.attempt(*args, digest="expected")
     retry.mkdir()
     with pytest.raises(ValueError, match="repeated"):
         matrix.attempt(*args)

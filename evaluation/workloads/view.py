@@ -5,9 +5,12 @@ from html import escape
 from pathlib import Path
 
 from . import branch_view
+from .agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from .runner.events import check
 from .runner.metrics import quality
-from .runner.policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, CAPS, EXPLORATION, EXPLORE_CAPS, GRAPHS
+from .runner.policy import (
+    AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, CAPS, EXPLORATION, EXPLORE_CAPS, GRAPHS,
+)
 from .runner.run import check_inputs
 
 NAMES = {"django": "Django", "xarray": "Xarray", "ruff": "Ruff",
@@ -153,14 +156,17 @@ def diagram(graph, actions=None):
             f'{"".join(boxes)}</svg></div>')
 
 
-def render(target, legacy=False, agent=False, branch=False):
-    check(sum((legacy, agent, branch)) <= 1, "select only one graph inventory")
+def render(target, legacy=False, agent=False, branch=False, branch_gpt=False):
+    check(sum((legacy, agent, branch, branch_gpt)) <= 1, "select only one graph inventory")
     directory, caps = (GRAPHS, CAPS) if legacy else (EXPLORATION, EXPLORE_CAPS)
     if agent:
         directory, caps = AGENT_DIR, AGENT_CAPS
+    branch = branch or branch_gpt
     if branch:
-        directory, caps = BRANCH_DIR, BRANCH_CAPS
-    inventory = check_inputs(directory, caps)
+        directory, caps = BRANCH_GPT_DIR if branch_gpt else BRANCH_DIR, BRANCH_CAPS
+        inventory = check_inputs(directory, caps, model=DEFAULT_MODEL if branch_gpt else BRANCH_MODEL)
+    else:
+        inventory = check_inputs(directory, caps)
     pages = defaultdict(list)
     for name, graph in inventory.items():
         q = quality(graph)
@@ -201,6 +207,8 @@ th{background:#eef4f8}th:nth-child(-n+4),td:nth-child(-n+4){text-align:left}
         if legacy:
             stream.write("“未过”指候选未通过终验。Xarray 终态只核对 diff。")
         elif branch:
+            model = DEFAULT_MODEL if branch_gpt else BRANCH_MODEL
+            stream.write(f"本批模型为 EPCC {escape(model)}。")
             stream.write("悬停查看父快照、操作与过程分。固定步骤由调度器指定。二选一与分组时 EPCC 在候选子集中选择，"
                          "限定算法时 EPCC 只选数值。标为 EPCC 的步骤使用完整选项。"
                          "终局表示完成核验，代码任务可能仍有行为用例失败。预算含先前尝试与未结算预留。")
@@ -230,5 +238,6 @@ if __name__ == "__main__":
     mode.add_argument("--legacy", action="store_true", help="show the original six tasks")
     mode.add_argument("--agent", action="store_true", help="show EPCC decisions on eight tasks")
     mode.add_argument("--branch", action="store_true", help="show guided EPCC searches and offline TVCache")
+    mode.add_argument("--branch-gpt", action="store_true", help="show the separate GPT multibranch samples")
     args = parser.parse_args()
-    render(args.output, args.legacy, args.agent, args.branch)
+    render(args.output, args.legacy, args.agent, args.branch, args.branch_gpt)

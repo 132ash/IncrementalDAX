@@ -50,6 +50,25 @@ def test_out_of_order_paths_keep_unanswered_charge_and_distinct_calls():
         verify_ledger(*sample)
 
 
+def test_gpt_branch_rejects_fallback_even_in_earlier_attempts():
+    _, graph, rows, prior, _ = ledger()
+    label = "c4-branch-bpo"
+    graph["provider"] = dict(epcc.branch_config(epcc.DEFAULT_MODEL), http_concurrency=4)
+    meta = [p["inference"] for p in graph["waves"][0]["paths"]]
+    rows.insert(1, deepcopy(rows[1]))
+    for i, row in enumerate(rows):
+        row["graph"] = label
+        if i:
+            row["index"] = i
+        if "reservation" in row:
+            row["reservation"] += 1
+    result = verify_ledger(label, graph, rows, prior, set(), meta=meta)
+    assert result["catalogs"] == 2 and result["models"] == epcc.DEFAULT_MODEL
+    rows[1]["models"].append(epcc.FALLBACK)
+    with pytest.raises(ValueError, match="fallback"):
+        verify_ledger(label, graph, rows, prior, set(), meta=meta)
+
+
 @pytest.mark.parametrize("key,value", [
     ("cost_usd", 0), ("cache_hit_tokens", 200), ("reservation", 22), ("request_id", "fake"),
     ("observed_wait_ns", 123), ("prompt_sha256", identity("modified")), ("usd", 1.), ("index", 20),
