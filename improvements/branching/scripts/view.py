@@ -10,12 +10,19 @@ from evaluation.workloads.runner.policy import AGENT_TASKS, EXPLORE_TASKS
 from .matrix import COUNTS, METRICS, ROUNDS, STRATEGIES, compare, inventory
 
 FIELDS = {
-    "peak_gib": ("总内存峰值", "GiB", "整组 cgroup 的内核峰值。"),
+    "peak_gib": ("总内存峰值", "GiB", "整组 cgroup 生命周期内的 memory.peak。图内采样峰值在 runs.csv 中另列。"),
     "page_cache_sampled_peak_gib": ("页缓存峰值", "GiB", "宿主 file − shmem 的采样峰值，含文件支持的 RAM。与总内存峰值的时刻可能不同。"),
     "tool_mean_ms": ("工具均值", "ms", "仅计 TOOL 事件，不计评分和终验。"),
-    "checkpoint_mean_ms": ("保存均值", "ms", "C/R 中的保存时间覆盖完整 SNAPSHOT 事件，含父虚机退出。"),
+    "checkpoint_mean_ms": ("保存均值", "ms", "保存计完整 SNAPSHOT 事件。父虚机退出在 RETIRE 中单列，计入整图。"),
     "restore_mean_ms": ("恢复均值", "ms", "C/R 中的恢复时间覆盖完整 FORK 事件，后继的首次工具调用另计。"),
-    "seconds": ("整图时延", "s", "从第一波开始到资源释放，含评分和终验。并行工具耗时不能相加作为整图时间。"),
+    "seconds": ("整图时延", "s", "从进入回放到资源释放并完成图校验，含评分和终验。并行工具耗时不能相加作为整图时间。"),
+}
+DETAILS = {
+    "sampled_peak_gib": ("图内采样峰值", "GiB"),
+    "avg_gib": ("总内存均值", "GiB"),
+    "page_cache_avg_gib": ("页缓存均值", "GiB"),
+    "tool_p95_ms": ("工具 p95", "ms"),
+    "first_mean_ms": ("恢复至首次反馈均值", "ms"),
 }
 POLICIES = {"bpo": "BPO", "tvcache": "TVCache", "patr": "PaTR"}
 
@@ -146,7 +153,7 @@ def article(graph, q, sample, runs, pairs, summary, rounds):
         order = "S 先" if pairs[r, name]["first"] == "S" else "I 先"
         headings.extend([f"<th>{r.upper()} · S</th>", "<th>I</th>", f"<th>变化 · {order}</th>"])
     rows = []
-    for key, (label, unit, _) in FIELDS.items():
+    for key, (label, unit, *_) in (FIELDS | DETAILS).items():
         cells = [f"<th>{label} · {unit}</th>"]
         for r in rounds:
             cells.extend(f"<td>{runs[r, name, arm][key]:.6f}</td>" for arm in "SI")
@@ -156,7 +163,9 @@ def article(graph, q, sample, runs, pairs, summary, rounds):
     actions, details = branch_view.describe(graph)
     return (f'<article id="{name}" hidden><a href="#top">返回对比表 ↑</a><h2>{title}</h2>'
             f'<div class="plot"><table><thead><tr>{"".join(headings)}<th>配对汇总</th></tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table></div><h3>搜索与回放</h3>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>'
+            f'<p>工具 p95 按每次整图回放的 TOOL 分布计算。恢复至首次反馈包含 FORK 和首个工具调用。</p>'
+            f'<h3>搜索与回放</h3>'
             f'<p>采样时共 {int(sample["sample_tools"])} 次工具调用，其中 {int(sample["fixed_tools"])} 次由调度器固定。'
             f'每列是一波并发路径，连线表示从保存点恢复。悬停查看节点内的操作与分数。</p>'
             f'{branch_view.summary(graph, q)}{details}{view.diagram(graph, actions)}</article>')

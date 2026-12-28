@@ -1,0 +1,3 @@
+round,graph,first,peak_gib_pct,sampled_peak_gib_pct,avg_gib_pct,gib_s_pct,page_cache_sampled_peak_gib_pct,page_cache_avg_gib_pct,page_cache_gib_s_pct,tool_mean_ms_pct,tool_p95_ms_pct,checkpoint_mean_ms_pct,restore_mean_ms_pct,first_mean_ms_pct,seconds_pct
+r1,maven-branch-patr,I,-30.021401,-30.021879,-31.500554,-52.226021,-35.158524,-41.32109,-59.075216,-47.516804,-70.104796,-15.461346,6.799674,-52.135197,-30.256401
+r2,maven-branch-patr,S,-29.496774,-29.501639,-31.030586,-48.183018,-34.689751,-40.387642,-55.21301,-39.641897,-53.17029,-14.699743,7.650958,-43.644926,-24.869621

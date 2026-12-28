@@ -2,9 +2,9 @@
 
 ## 多分支探索
 
-[GPT 多分支采样](../../improvements/gpt/results/ACCEPTANCE.md)沿用相同的三种策略。用 `evaluation/run.sh view /绝对路径/图.html --branch-gpt` 查看 [GPT 图](graphs/branch-gpt/digests.csv)。[采样表](../../improvements/gpt/results/sampling.csv)单独记录 `gpt-6.1-sol` 的轨迹与费用。在线采样显式指定 `--model gpt-6.1-sol`，全程禁用其他模型回退。短名回放仍读取原 Flash 图，GPT 回放须传完整图路径或在多分支矩阵中指定 `--branch-gpt`。
+[GPT 多分支采样与回放](../../improvements/gpt/results/ACCEPTANCE.md)覆盖八个任务和下表三种策略。已完成同栈 S 与 IDAX 的两轮换序对照，见[96 组原值](../../improvements/gpt/results/runs.csv)、[48 对变化](../../improvements/gpt/results/pairs.csv)和[逐图汇总](../../improvements/gpt/results/summary.csv)。用 `evaluation/run.sh view /绝对路径/图.html --branch-gpt` 查看 [GPT 图](graphs/branch-gpt/digests.csv)。[采样表](../../improvements/gpt/results/sampling.csv)单独记录 `gpt-6.1-sol` 的轨迹与费用。在线采样显式指定 `--model gpt-6.1-sol`，全程禁用其他模型回退。短名回放仍读取原 Flash 图，GPT 回放须传完整图路径或在多分支矩阵中指定 `--branch-gpt`。
 
-当前两系统实验沿用八个任务，单独发布 [24 张 branch 图](graphs/branch/digests.csv)。[采样与运行](../docs/branching.md)说明模型输入、算法空间、预算、离线合并和核验方法。图查看器用 `evaluation/run.sh view /绝对路径/图.html --branch`。同一个任务的三种采样单独计费、单独冻结。保留旧图及其回放基线。
+Flash 对照批次沿用八个任务，单独发布 [24 张 branch 图](graphs/branch/digests.csv)。[采样与运行](../docs/branching.md)说明模型输入、算法空间、预算、离线合并和核验方法。图查看器用 `evaluation/run.sh view /绝对路径/图.html --branch`。同一个任务的三种采样单独计费、单独冻结。保留旧图及其回放基线。
 
 | 策略 | 采样参数 | 搜索与回放 |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | TVCache | `branch-tvcache 8` | 八个独立初态，首步固定，第二步独立选择，第三步分组，按实测得分再试不同方法。八条完整轨迹按实际动作和反馈离线合并 |
 | PaTR | `branch-patr 4` | 四路四代，每代发布或查看一次、求解一次再评分。前三代取一条展开、两条继续、一条剪枝 |
 
-[采样表](../../improvements/branching/results/sampling.csv)分别列出求解序列、忽略整数参数的方法序列、最终命令、实际产物和同分情况。性能见[单组原值](../../improvements/branching/results/runs.csv)、[逐图对照](../../improvements/branching/results/summary.csv)和[验收](../../improvements/branching/results/ACCEPTANCE.md)。两系统对照使用同一张 `branch-*` 图，早期 `agent-*` 图在下节。
+[Flash 采样表](../../improvements/branching/results/sampling.csv)分别列出求解序列、忽略整数参数的方法序列、最终命令、实际产物和同分情况。性能见[单组原值](../../improvements/branching/results/runs.csv)、[逐图对照](../../improvements/branching/results/summary.csv)和[验收](../../improvements/branching/results/ACCEPTANCE.md)。两系统对照使用同一张 `branch-*` 图，早期 `agent-*` 图在下节。
 
 [统一入口](../README.md) · [运行环境](../setup/README.md) · [采样与配对回放](../docs/agent.md) · [图摘要](graphs/agent/digests.csv) · [逐图结果](../../improvements/llm/results/summary.csv) · [验收](../../improvements/llm/results/ACCEPTANCE.md)
 

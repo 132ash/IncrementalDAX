@@ -1,17 +1,21 @@
 # 八个任务的多分支 EPCC 采样与配对回放
 
-[任务](../workloads/README.md) · [图清单](../workloads/graphs/branch/digests.csv) · [采样核账](../../improvements/branching/results/sampling.csv) · [单组原值](../../improvements/branching/results/runs.csv) · [逐图配对](../../improvements/branching/results/pairs.csv) · [验收](../../improvements/branching/results/ACCEPTANCE.md)
+[任务](../workloads/README.md) · [GPT 图清单](../workloads/graphs/branch-gpt/digests.csv) · [采样核账](../../improvements/gpt/results/sampling.csv) · [单组原值](../../improvements/gpt/results/runs.csv) · [逐图配对](../../improvements/gpt/results/pairs.csv) · [汇总](../../improvements/gpt/results/summary.csv) · [验收](../../improvements/gpt/results/ACCEPTANCE.md)
 
-已完成的 Flash 回放比较 TrEnv-X 的**同栈基础镜像共享代理 S** 和 **IDAX I**。I 的运行命令为 C 加 `--handoff indexed`。每个任务有三张独立采样的图。两系统重放同一张图，比较的单位是任务、策略、轮次都相同的一对。三种策略的工作量、搜索预算和保存次数不同，跨策略比较总耗时无法分离任务量与调度的影响。[早期 EPCC 图](agent.md)另存为 `agent-*`，旧结果保持原口径。
+两批回放均比较 TrEnv-X 的**同栈基础镜像共享代理 S** 和 **IDAX I**。I 的运行命令为 C 加 `--handoff indexed`。每个任务有三张独立采样的图。两系统重放同一张图，比较的单位是任务、策略、轮次都相同的一对。三种策略的工作量、搜索预算和保存次数不同，跨策略比较总耗时无法分离任务量与调度的影响。[早期 EPCC 图](agent.md)另存为 `agent-*`，旧结果保持原口径。
 
 ## 两批输入
 
 | 采样批次 | 图与记录 | 查看参数 | 状态 |
 | --- | --- | --- | --- |
-| GPT | [24 张图](../workloads/graphs/branch-gpt/digests.csv) · [核账](../../improvements/gpt/results/sampling.csv) · [验收](../../improvements/gpt/results/ACCEPTANCE.md) | `--branch-gpt` | `gpt-6.1-sol` 单模型重新采样 |
+| GPT | [24 张图](../workloads/graphs/branch-gpt/digests.csv) · [核账](../../improvements/gpt/results/sampling.csv) · [验收](../../improvements/gpt/results/ACCEPTANCE.md) | `--branch-gpt` | `gpt-6.1-sol`，已完成[两轮换序](../../improvements/gpt/results/pairs.csv) |
 | Flash | [24 张图](../workloads/graphs/branch/digests.csv) · [核账](../../improvements/branching/results/sampling.csv) · [验收](../../improvements/branching/results/ACCEPTANCE.md) | `--branch` | `deepseek-v4-flash`，已完成两系统两轮换序 |
 
-两批使用同一组任务与分支预算，各自独立进行真实模型推理和 VM 执行。按图摘要识别样本。现有性能表仅对应 Flash。短名沿用 Flash 目录，回放 GPT 单图应传入完整路径，例如 `"$PWD/evaluation/workloads/graphs/branch-gpt/c4-branch-tvcache.json"`。
+两批使用同一组任务与分支预算，各自独立进行真实模型推理和 VM 执行。按图摘要识别样本。两批分别汇总。Flash 的[原值](../../improvements/branching/results/runs.csv)、[配对](../../improvements/branching/results/pairs.csv)及[汇总](../../improvements/branching/results/summary.csv)保留原口径。短名沿用 Flash 目录，回放 GPT 单图应传入完整路径，例如 `"$PWD/evaluation/workloads/graphs/branch-gpt/c4-branch-tvcache.json"`。
+
+### 最新 GPT 回放结果
+
+48 对的总内存峰值下降 14.66%，宿主页缓存采样峰值下降 19.84%，工具均值下降 5.19%，保存均值下降 12.93%，恢复均值下降 2.34%，整图时间下降 4.75%。六个数据任务 36 对峰值全部下降，两个代码对照 12 对中有 6 对下降。工具 p95 有 8 对回退超过 5%。见[验收与长尾分解](../../improvements/gpt/results/ACCEPTANCE.md#配对回放结果)。GPT 每图仅有一次成功采样和两轮同机回放，不能把两批之间的变化单独归因于模型。
 
 ## 决策和共享的来源
 
@@ -60,7 +64,8 @@ out=$(mktemp -d)
 "$run" check
 "$run" view "$out/gpt.html" --branch-gpt
 "$run" view "$out/branches.html" --branch
-/usr/bin/python3 -EB -m improvements.branching.scripts.view improvements/branching/results "$out/results.html"
+/usr/bin/python3 -EB -m improvements.branching.scripts.view improvements/gpt/results "$out/gpt-results.html" --branch-gpt
+/usr/bin/python3 -EB -m improvements.branching.scripts.view improvements/branching/results "$out/flash-results.html"
 ~~~
 
 仅在授权在线采样时运行下一段。示例选择 GPT。复现 Flash 采样时去掉 `--model gpt-6.1-sol`，用 `--branch` 建清单。两个批次各用独立目录。按[准备说明](../setup/README.md)启用本机只读镜像服务并准备 A。保持批次目录和账本私有。每图 4 美元和 2,000 万 token 的上限覆盖该图所有尝试。价格目录不符时停止。连接失败会在预算内重新预扣，无法核实用量的请求保留全额预扣。采样结果冻结前要检查实际响应模型、结构化参数、评分和父路径反馈。服务密钥只传给采样进程。采样 VM 为 2 vCPU、8 GiB，模型客户端在宿主独立线程池，VM 禁止外网。
@@ -95,7 +100,7 @@ Flash 批次的 EPCC 请求名为 `deepseek-v4-flash`，回执必须明确返回
 
 ## 重放指定批次的 24 张图
 
-镜像先于计时制备，两个系统共用同一组封存镜像文件，分别验证安装与启动。保持本地 registry 可用。宿主设置见[实验环境](../setup/README.md)，当前构建见[开关清单](../../improvements/STATUS.md)。以下重放无需模型或采样目录。示例按原口径回放 Flash 批次。若要回放 GPT，在新建的独立计时批次中将 `matrix` 数组末尾的 `"$B")` 改为 `"$B" --branch-gpt)`，所有执行与复算命令沿用同一选择。两批共用图名，禁止在同一计时目录切换样本。
+镜像先于计时制备，两个系统共用同一组封存镜像文件，分别验证安装与启动。保持本地 registry 可用。宿主设置见[实验环境](../setup/README.md)，当前构建见[开关清单](../../improvements/STATUS.md)。以下重放无需模型或采样目录。示例回放 GPT 批次。复现 Flash 时在新计时目录中去掉 `matrix` 的 `--branch-gpt`，执行与复算命令沿用同一选择。两批共用图名，禁止在同一计时目录切换样本。
 
 ~~~bash
 set -euo pipefail
@@ -107,7 +112,7 @@ cp IDAX_sandbox/build/standard-kvm-stream/integrated/build-manifest.json "$B/man
 sudo -n "$run" init "$B/seed" --guest 1x4096 --standard-stream buffered --guest-expedited
 sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 /usr/bin/python3 -EB \
     -m improvements.stream.scripts.prepare "$B/seed" c4 retail django sqlite hf tokens maven xarray
-matrix=(sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$B")
+matrix=(sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$B" --branch-gpt)
 "${matrix[@]}" run --round r1 --tasks c4
 "${matrix[@]}" run --round r1 --tasks retail django
 "${matrix[@]}" run --round r1
@@ -117,6 +122,34 @@ matrix=(sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$
 
 [运行入口](../../improvements/branching/scripts/matrix.py)每组新建独立批次，执行前连续 20 个一秒区间满足既有宿主门槛，逐次核验镜像后备零驻留。没有全局清缓存、组内预热或人为等待。每 VM 1 vCPU、4 GiB，整组 cgroup 上限 12 GiB，无交换。使用 `--wait zero`。两轮对调每张图的系统顺序。部分执行后继续执行会重新核验并跳过已有成功组。只有未进入工具执行的启动失败可在确认清理后用 `--retry-startup`，保留原失败。报告目录必须不存在。
 
-* `runs.csv` 给出单组峰值、按同一窗口积分的均值和 GiB·s、工具与 C/R 的次数和分布、恢复至首个工具反馈、整图时延。page cache 按每个采样点的宿主 cgroup `file − shmem` 估算，含文件支持的 RAM。采样峰值和内核总内存峰值采集方式不同。
-* 只将 TOOL 计入工具时延。C/R 使用完整 SNAPSHOT 与 FORK 事件。整图从第一波开始计时，包含创建、各次恢复、工具、独立评分、终验、父 VM 退出与快照释放。采样时在同波决策结束后统一终验，回放时完成路径可立即终验，剪枝检查保留评分屏障。两系统采用完全相同的物理调度。排除模型服务、离线编图、镜像制备与组前环境检查。
+* `runs.csv` 给出单组峰值、按同一窗口积分的均值和 GiB·s、工具与 C/R 的次数和分布、恢复至首个工具反馈、整图时延。总内存峰值 `peak_gib` 取整组 cgroup 生命周期内的 `memory.peak`。检查 `peak_ambiguous` 和图内采样峰值 `sampled_peak_gib`，避免把无法定位的高水位归因于某条操作。page cache 按图内每个采样点的宿主 cgroup `file − shmem` 估算，含文件支持的 RAM。采样目标间隔 100 ms，可能漏掉短峰值。两类峰值未必同步出现。
+* 只将 TOOL 计入工具时延。C/R 使用完整 SNAPSHOT 与 FORK 事件。父虚机退出发生在保存之后，单独计入 RETIRE。恢复至第一个工具返回另列。整图从进入回放计时，到确认虚机和快照已释放并完成图结构校验为止，包含输入核对、创建、恢复、工具、独立评分、终验、父虚机退出与快照释放。后续 RAM 与 DAX 审计在计时窗外。采样时在同波决策结束后统一终验，回放时完成路径可立即终验，剪枝检查保留评分屏障。两系统采用完全相同的物理调度。排除模型服务、离线编图、镜像制备与组前环境检查。
 * `pairs.csv` 给出每对的 `100 × (I / S − 1)`，负数表示 IDAX 占用或耗时较低。`summary.csv` 按图、任务、策略和任务组汇总配对比值的几何平均，每对等权。不要把并发工具时间相加作为整图墙钟。
+
+## 从 GPT 回执复算逐代开销
+
+需有本批私有 `result.json` 和宿主监控文件。先按上文完成矩阵复算，再执行[逐代分解](../../improvements/gpt/scripts/patr.py)。程序按摘要核对六个数据任务的 PaTR 输入和每组回执，给出每代发布与求解的四路均值、最大值，以及四路发布重叠区间内部的 I/O、CPU 等待和 CPU 累计时间。监控点不足两条时等待统计留空。
+
+~~~bash
+sudo -n /usr/bin/python3 -EB -m improvements.gpt.scripts.patr \
+    "$B" "$B/results/runs.csv" "$B/results/patr-tools.csv"
+~~~
+
+本次 Maven PaTR 两轮时延方向相反，另用独立目录和新制备的同版本镜像做两对补测。以下命令从仓库根目录执行，要求使用上文的宿主与 registry 环境。补测不进入正式 48 对。
+
+~~~bash
+set -euo pipefail
+umask 077
+Q=$(mktemp -d /var/tmp/idax-maven-check-XXXXXXXX)
+chmod 711 "$Q"
+cp IDAX_sandbox/build/standard-kvm-stream/integrated/build-manifest.json "$Q/manifest.json"
+sudo -n evaluation/run.sh init "$Q/seed" --guest 1x4096 --standard-stream buffered --guest-expedited
+sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 /usr/bin/python3 -EB \
+    -m improvements.stream.scripts.prepare "$Q/seed" maven
+sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$Q" --branch-gpt \
+    run --round r1 r2 --tasks maven --strategies patr --output "$Q/report"
+sudo -n /usr/bin/python3 -EB -m improvements.gpt.scripts.patr \
+    "$Q" "$Q/report/runs.csv" "$Q/report/patr-tools.csv" --tasks maven
+~~~
+
+已有回执仅需将矩阵命令的 `run` 换成 `report`，另选不存在的输出目录。公开数据见[四组原值](../../improvements/gpt/results/recheck/runs.csv)和[逐代分解](../../improvements/gpt/results/recheck/patr-tools.csv)。
