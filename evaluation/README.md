@@ -1,5 +1,7 @@
 # 应用采样与回放
 
+[当前测试方法、工作负载特征与性能](../improvements/current/README.md)汇总下方 GPT 批次的证据和限制。
+
 **[GPT 多分支采样和两系统复测](../improvements/gpt/results/ACCEPTANCE.md)** 在 24 张 `gpt-6.1-sol` 图上比较 IDAX 和 TrEnv-X 的同栈基础镜像共享代理，完成两轮换序。全部 48 对的峰值内存几何平均下降 14.66%。用 `evaluation/run.sh view /绝对路径/图.html --branch-gpt` 查看 [GPT 图](workloads/graphs/branch-gpt/digests.csv)与每步决策。见[运行与结果查看](docs/branching.md)、[采样](../improvements/gpt/results/sampling.csv)、[逐组](../improvements/gpt/results/runs.csv)、[配对](../improvements/gpt/results/pairs.csv)与[汇总](../improvements/gpt/results/summary.csv)。
 
 **[Flash 多分支 EPCC 图与两系统实测](docs/branching.md)** 为八项任务各采样三种探索图。BPO 使用提前确定的切点，TVCache 离线合并八条完整轨迹，PaTR 依据过程分扩展、续跑和剪枝。用 `evaluation/run.sh view /绝对路径/图.html --branch` 查看路径和实选参数。见[冻结摘要](workloads/graphs/branch/digests.csv)、[采样核账](../improvements/branching/results/sampling.csv)和[逐图配对](../improvements/branching/results/pairs.csv)。
@@ -12,11 +14,11 @@
 
 **[受控端到端回放](docs/replay.md)** 使用[六个任务的十八张图](workloads/README.md#运行图)，在同一[按需预读构建](setup/README.md#基础镜像按需预读)上比较仅共享基础镜像的 S 和完整 IDAX。一次制备两臂全部镜像，分两轮反序复用，逐次核验初始驻留和回放结果。见[验收](../improvements/readiness/results/ACCEPTANCE.md)和[逐图对照](../improvements/readiness/results/summary.csv)。
 
-[负载筛选](docs/workloads.md)和[选型验收](../improvements/workload-matrix/results/ACCEPTANCE.md)记录历史图集。[首读实验](../improvements/firstread/results/ACCEPTANCE.md)与[仅保留批读优化的内核](setup/README.md#仅保留批读优化的-guest)用于机制复测。
+[早期负载筛选](docs/workloads.md#单轮选型)记录历史图集。[首读实验](../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)与[仅保留批读优化的内核](setup/README.md#仅保留批读优化的-guest)用于机制复测。
 
-[真实 Agent rollout 初测](../improvements/agent-rollout/results/ACCEPTANCE.md)对照上游 A 和标准 KVM 上显式选择的 IDAX C。[原计划](../improvements/agent-rollout/PLAN.md#真实任务初测范围)限定五张图每臂各一次，均显式传 `--wait zero`，内存上限按图设置。核对已有结果可直接[离线复算](../improvements/agent-rollout/results/REPRODUCE.md)。[文件小图](../improvements/standard-kvm/results/CURRENT.md)单独报告。
+[真实 Agent rollout 初测](../improvements/agent-rollout/results/ACCEPTANCE.md)对照上游 A 和标准 KVM 上显式选择的 IDAX C。[原计划](../improvements/agent-rollout/PLAN.md#真实任务初测范围)限定五张图每臂各一次，均显式传 `--wait zero`，内存上限按图设置。核对已有结果可直接[离线复算](../improvements/agent-rollout/results/ACCEPTANCE.md#复算五图)。[文件小图](../improvements/standard-kvm/results/CURRENT.md)单独报告。
 
-[C4 四次发布实验](workloads/README.md#c4-四次发布实验)展示 `record … c4 bpo-release`、`init … --guest 1x4096`、C 的 `--handoff journal` 与 `--handoff discard` 及独立的 `--audit-release`。这些显式选项用于[缓存热度与跨代共享探索](../improvements/cache-reuse/results/ACCEPTANCE.md)，常规图与开关保持原样。
+[C4 四次发布实验](workloads/README.md#c4-四次发布实验)展示 `record … c4 bpo-release`、`init … --guest 1x4096`、C 的 `--handoff journal` 与 `--handoff discard` 及独立的 `--audit-release`。这些显式选项用于[缓存热度与跨代共享探索](../improvements/indexed-handoff/results/ACCEPTANCE.md#缓存热度与归还)，常规图与开关保持原样。
 
 [按写入索引交接](workloads/README.md#按写入索引交接)使用独立构建 `--standard-indexed buffered --guest-expedited`，在同一 guest 上分开选择候选来源和旧页归还。[验收](../improvements/indexed-handoff/results/ACCEPTANCE.md)分别报告交接时间、快照大小、整图成本和后继时延。
 
@@ -56,7 +58,7 @@ evaluation/run.sh test
 
 ## 在实验机准备独立批次
 
-以下短片段示例使用普通 `init` 的 C，需要定制宿主。复现五图时，上游 A 和标准 KVM 的 C 各用独立批次，后者显式传 `--standard-wake buffered --guest-expedited`。见[五图配置与回执](../improvements/agent-rollout/results/REPRODUCE.md)。
+以下短片段示例使用普通 `init` 的 C，需要定制宿主。复现五图时，上游 A 和标准 KVM 的 C 各用独立批次，后者显式传 `--standard-wake buffered --guest-expedited`。见[五图配置与回执](../improvements/agent-rollout/results/ACCEPTANCE.md#复算五图)。
 
 使用[已验证构建](setup/README.md)和已锁定的本地 registry。下列命令共用一个 shell，批次参数用绝对路径。`init` 要求新目录。`prepare` 创建或核对本批镜像缓存，放在计时之外。已有冻结图回放不访问模型。若本机缺少输入，先看[输入准备](workloads/README.md)。
 

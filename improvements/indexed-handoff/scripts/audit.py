@@ -18,9 +18,9 @@ from evaluation.workloads.runner.run import read_graph
 from evaluation.workloads.runner.runtime import load_asb_runtime
 from evaluation.workloads.runner.vm import damon, flush_audit
 from evaluation.workloads.runner.vm.host_source import HANDOFF_MODES
+from . import release
 
 rollout = import_module("improvements.agent-rollout.scripts.audit")
-reuse = import_module("improvements.cache-reuse.scripts.audit")
 read = rollout.read
 RELEASE_ID = "32165cc091cf4166072d0e73eed1d18f0ba599d1f32b39bc5f5c1ff77061e64b"
 ARMS = {HANDOFF_MODES[k]: v for k, v in (
@@ -43,7 +43,7 @@ def arm_name(variant, flags):
 
 
 def graph_for(base, label):
-    if label == reuse.RELEASE:
+    if label == release.RELEASE:
         graph = read_graph(base / "frozen" / (label + ".json"))
         check(graph["digest"] == RELEASE_ID, "different release capture")
         return graph
@@ -52,7 +52,7 @@ def graph_for(base, label):
 
 
 def validate(folder, r, graph, manifest, *, profile=None):
-    reuse.clean(r)
+    release.clean(r)
     cpu, mib, cap = profile or ((1, 4096, 12) if graph["task"] == "c4" else (2, 8192, 30.5))
     work = workload(graph["task"], vcpu=cpu, memory_mib=mib)
     target = read(folder.parents[2] / "target.json")
@@ -199,7 +199,7 @@ def is_proof(sub, label, r):
     diagnostic = any("release_restored" in e or "release_cache" in e for e in r["events"])
     check(diagnostic == sub.startswith("proof"), "wrong release audit scope")
     if diagnostic:
-        check(label == reuse.RELEASE and r["variant"] in ("S", "C"), "invalid diagnostic graph")
+        check(label == release.RELEASE and r["variant"] in ("S", "C"), "invalid diagnostic graph")
     return diagnostic
 
 
@@ -213,9 +213,9 @@ def proof(r, name):
         sizes = [(None, t["size"], v["size"]) for t, v in zip(rows[::2], rows[1::2], strict=True)]
         check(sum(t for _, t, v in sizes) == 729885789 and sum(v for _, t, v in sizes) == 87575480,
               "wrong release split")
-    samples = list(reuse.census(r, name, "proof", sizes))
+    census_files = release.census(r, name, sizes)
     count, size, digest = restored[0].split()
-    return dict(records=count, bytes=size, payload_sha256=digest, census_files=len(samples))
+    return dict(records=count, bytes=size, payload_sha256=digest, census_files=census_files)
 
 
 def cuts(r, counters):
@@ -258,10 +258,9 @@ def timing(r, graph, details):
     data["tool_mean_ms"] = mean(durations)
     data["tool_p50_ms"] = metrics.percentile(durations, .50)
     data["tool_p95_ms"] = metrics.percentile(durations, .95)
-    if graph in (reuse.FULL, reuse.RELEASE):
+    if graph in (release.FULL, release.RELEASE):
         # Preserve the delivery and prefix boundaries used by the C4 heat study.
-        c4 = reuse.timing(r, None, graph, None, 1, 4096, None)
-        data.update({k: c4[k] for k in ("prefix_s", "prefix_tool_s", "delivery_ms", "delivery_root_mib")})
+        data.update(release.timing(r["events"]))
     for key in ("visited_inodes", "candidate_pages", "installed", "incremental", "journal_candidate",
                 "journal_resident", "journal_resolved", "journal_errors", "ranges_ms", "guest_handoff_ms",
                 *TRANSFER, *("discard_" + k for k in DISCARD_DELTAS)):

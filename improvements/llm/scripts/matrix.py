@@ -8,8 +8,8 @@ from evaluation.workloads.runner.metrics import dump
 from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, AGENT_TASKS, AGENT_WIDTHS, EXPLORE_TASKS
 from evaluation.workloads.runner.run import check_inputs
 from improvements.readiness.scripts.audit import aggregates, tables
+from improvements.readiness.scripts.cold import phases
 from improvements.readiness.scripts.run import execute, ROUNDS
-from improvements.tail.scripts.audit import phases
 
 STRATEGIES = tuple(AGENT_WIDTHS)
 QUIET = 20

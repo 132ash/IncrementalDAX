@@ -10,7 +10,7 @@
 2. [runtime](runtime.py) 通过 [AgentSandboxBench](../../AgentSandboxBench/README.md) 管理服务、VM 和快照句柄。[vm](vm/) 负责持久 shell、设备读回、DAX 来源和 RAM 链核验。
 3. [decisions](decisions.py) 核对分叉和前缀复用。[metrics](metrics.py) 核对完整事件并提取切点。[audit](audit.py) 在清理前检查策略和回执。计量边界见[复算说明](../../../improvements/standard-kvm/results/EVIDENCE.md#保存与交接)。
 
-[逐波统计](waves.py)对齐 VM 事件与 cgroup 监控序列，在波次边界插值并切分内存积分。[保留根分析](retained.py)按波复核索引和来源范围。命令见[离线复算](../../checkpoint/README.md#离线复算)，批次顺序与配对规则见[五图核验](../../../improvements/agent-rollout/results/REPRODUCE.md)。
+[逐波统计](waves.py)对齐 VM 事件与 cgroup 监控序列，在波次边界插值并切分内存积分。[保留根分析](retained.py)按波复核索引和来源范围。命令见[离线复算](../../checkpoint/README.md#离线复算)，批次顺序与配对规则见[五图核验](../../../improvements/agent-rollout/results/ACCEPTANCE.md#复算五图)。
 
 ## EPCC 八任务的调度与核验
 
@@ -46,11 +46,11 @@
 
 启动记录在 `result.json` 的 `lifecycle` 中。`start_request_ns` 记录服务启动请求，`start_phases_ns.shell` 包含 `shell_phases_ns` 中的上传、启动、就绪握手三个子段，汇总时只算一次。持久 Shell 的 HTTP 监听器直接使用绑定端口，不查询 guest 主机名，原有网络隔离、令牌及 Bash 身份检查保留。
 
-100 ms 轻监控在内核支持时记录本次 cgroup 的 `pressure_us.io` 和 `pressure_us.cpu`。在同一阶段内取相邻样本的 `some` 或 `full` 累计微秒差。缺失值保留为空，不能把 PSI 与 CPU 时间相加推算墙钟。读写总量仍取首末边界。详见[长尾诊断与复算](../../../improvements/tail/results/ACCEPTANCE.md)。
+100 ms 轻监控在内核支持时记录本次 cgroup 的 `pressure_us.io` 和 `pressure_us.cpu`。在同一阶段内取相邻样本的 `some` 或 `full` 累计微秒差。缺失值保留为空，不能把 PSI 与 CPU 时间相加推算墙钟。读写总量仍取首末边界。详见[长尾诊断与复算](../../../improvements/readiness/results/ACCEPTANCE.md#冷启动与工具长尾)。
 
 ### 首读构建与反馈校验
 
-[首读实验](../../../improvements/firstread/results/ACCEPTANCE.md)使用同一套索引交接开关。`standard-kvm-firstread` 启用批读和共享映射窗口实验，`standard-kvm-bulk` 只保留批读改动。当前 [readahead 构建](../../setup/README.md#基础镜像按需预读)保留 firstread 内核，替换 Firecracker。按构建标识和内核摘要区分回执。
+[首读实验](../../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)使用同一套索引交接开关。`standard-kvm-firstread` 启用批读和共享映射窗口实验，`standard-kvm-bulk` 只保留批读改动。当前 [readahead 构建](../../setup/README.md#基础镜像按需预读)保留 firstread 内核，替换 Firecracker。按构建标识和内核摘要区分回执。
 
 [反馈比较](engine.py)仅在命令等于受控 Retail 四条发布命令之一、正常退出且标准输出未截断时，识别完整统计行之前的 DuckDB 终端进度条。统计行须包含阶段、表数、行数、字节数及完整 SHA-256，任何字段不同仍会停止回放。私有回执保存原始输出供独立复核。EPCC 版 Retail 在发布命令内关闭进度条。
 

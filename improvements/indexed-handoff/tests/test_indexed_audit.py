@@ -74,11 +74,11 @@ def test_proof_needs_the_entire_release_on_the_final_delivery():
     event = dict(kind="VERIFY", branch_id="r3m15", release_restored="9898 817461269 "
                  "bfa54d6eecd7a3d2a4840eddffb58eedd979627f5c6e88b8a5c8b7cb306a9d7c")
     r = dict(variant="C", events=[event])
-    assert audit.is_proof("proof1", audit.reuse.RELEASE, r)
+    assert audit.is_proof("proof1", audit.release.RELEASE, r)
     with pytest.raises(ValueError, match="scope"):
-        audit.is_proof("timed", audit.reuse.RELEASE, r)
+        audit.is_proof("timed", audit.release.RELEASE, r)
     with pytest.raises(ValueError, match="scope"):
-        audit.is_proof("proof2", audit.reuse.RELEASE, dict(events=[]))
+        audit.is_proof("proof2", audit.release.RELEASE, dict(events=[]))
     assert audit.proof(r, "I")["records"] == "9898"
     event["branch_id"] = "r2m15"
     with pytest.raises(ValueError, match="whole-release"):

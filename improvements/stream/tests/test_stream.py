@@ -2,7 +2,7 @@
 import subprocess
 
 from evaluation.setup import demand_build, firstread_build, indexed_build, standard_build, stream_build
-from improvements.firstread.tests.test_firstread import MOCK, fragment, function
+from improvements.readiness.tests.test_firstread import MOCK, fragment, function
 
 HARNESS = r"""
 #include <errno.h>

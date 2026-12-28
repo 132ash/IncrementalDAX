@@ -12,8 +12,9 @@ from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, AGENT_WIDT
 from evaluation.workloads.runner.run import check_inputs
 from improvements.llm.scripts.matrix import QUIET, phase_rows
 from improvements.readiness.scripts.audit import tables
+from improvements.readiness.scripts.cold import backing
+from improvements.readiness.scripts.firstread import read
 from improvements.readiness.scripts.run import ROUNDS, execute
-from improvements.tail.scripts.audit import backing, read
 
 GRAPHS = ("sqlite-agent-patr", "hf-agent-patr", "hf-agent-bpo", "hf-agent-tvcache")
 CAPS = {g: AGENT_CAPS[g] for g in GRAPHS}

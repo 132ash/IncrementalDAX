@@ -4,7 +4,7 @@
 
 **24 张 GPT 图的两系统复测通过。** 两轮换序共 48 对。IDAX 相对 TrEnv-X 的同栈基础镜像共享代理，峰值内存几何平均下降 14.66%，整图时延下降 4.75%。六个数据任务 36 对峰值全部下降。Django 和 Xarray 的内存收益有限。工具时延仍有长尾。
 
-[回放结果](#配对回放结果) · [镜像制备](preparation.csv) · [96 组原值](runs.csv) · [48 对变化](pairs.csv) · [分组汇总](summary.csv) · [PaTR 逐代分解](patr-tools.csv)
+[测试讨论与工作负载特征](../../current/README.md) · [回放结果](#配对回放结果) · [镜像制备](preparation.csv) · [96 组原值](runs.csv) · [48 对变化](pairs.csv) · [分组汇总](summary.csv) · [PaTR 逐代分解](patr-tools.csv)
 
 ## 目的与范围
 

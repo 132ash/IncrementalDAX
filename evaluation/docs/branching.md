@@ -1,5 +1,7 @@
 # 八个任务的多分支 EPCC 采样与配对回放
 
+当前测试的分母、可调参数和解释边界见[当前测试讨论](../../improvements/current/README.md)。
+
 [任务](../workloads/README.md) · [GPT 图清单](../workloads/graphs/branch-gpt/digests.csv) · [采样核账](../../improvements/gpt/results/sampling.csv) · [单组原值](../../improvements/gpt/results/runs.csv) · [逐图配对](../../improvements/gpt/results/pairs.csv) · [汇总](../../improvements/gpt/results/summary.csv) · [验收](../../improvements/gpt/results/ACCEPTANCE.md)
 
 两批回放均比较 TrEnv-X 的**同栈基础镜像共享代理 S** 和 **IDAX I**。I 的运行命令为 C 加 `--handoff indexed`。每个任务有三张独立采样的图。两系统重放同一张图，比较的单位是任务、策略、轮次都相同的一对。三种策略的工作量、搜索预算和保存次数不同，跨策略比较总耗时无法分离任务量与调度的影响。[早期 EPCC 图](agent.md)另存为 `agent-*`，旧结果保持原口径。

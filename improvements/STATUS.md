@@ -1,44 +1,30 @@
-# IDAX 优化生效清单
+# IDAX 构建与生效开关
 
-2026-12-28 · [阶段索引](README.md) · [小图对照与复算](standard-kvm/results/CURRENT.md) · [真实任务验收](agent-rollout/results/ACCEPTANCE.md) · [原计划](agent-rollout/PLAN.md) · [论文评测口径](../docs/evaluation/README.md)
+[当前测试](current/README.md) · [构建与环境](../evaluation/setup/README.md) · [回放命令](../evaluation/docs/branching.md) · [历史来源](REFERENCES.md)
 
 ## 当前选择
 
-[GPT 两系统复测](gpt/results/ACCEPTANCE.md)沿用 stream 和下述 S/I 配置。两轮 48 对的峰值几何平均下降 14.66%，仍有工具长尾。见[逐图汇总](gpt/results/summary.csv)。GPT 在线采样显式添加 `--model gpt-6.1-sol`，禁止回退。图清单、查看和矩阵执行用 `--branch-gpt` 选择该批。原 `branch-*` 采样默认使用 Flash，旧图、内核、VMM 与系统开关均保持不变。
+[GPT 批次](gpt/results/ACCEPTANCE.md)与 [Flash 批次](branching/results/ACCEPTANCE.md)均使用标准 KVM 的 `stream` 构建。图分别用 `--branch-gpt` 与 `--branch` 指定。短名仍指向 Flash。采样在上游 A 上进行，回放只读冻结输入。
 
-[Flash 多分支实验](branching/results/ACCEPTANCE.md)单独使用 `branch-bpo`、`branch-tvcache` 和 `branch-patr`。沿用下述 stream 构建与开关，对比同栈 S 和 I。三种采样与回放策略改变应用层执行图，内核、VMM 和常规默认保持原样。图与结果独立于早期 `agent-*` 实验，见[复现指引](../evaluation/docs/branching.md)。
-
-[主实验](../evaluation/docs/README.md)固定 stream，显式使用 `--guest 1x4096 --standard-stream buffered --guest-expedited`。I 为 C 加 `--handoff indexed`，TrEnv-X 为同栈 S 代理。两者逐组独立准备运行环境，共用封存后备。A 使用上游安装。原生 Firecracker + XFS reflink 和 E2B 待接入。历史构建与关闭组件的对照只供复算和诊断。
-
-**常规集成默认 C 未改变。** 旧层按需 DAX 只读共享，新写走私有 ext4 缓存和块写层。保存时冻结、写回、封层，确认根后主动交接，后继按代次重绑。标准 KVM 的新组合需要显式选择，完整功能对应臂 C。
-
-| 场景 | 批次选择和安装 | 结论 |
+| 使用场景 | 实际配置 | 范围 |
 | --- | --- | --- |
-| 上游对照 A | 普通 `init`，`replay … A`，`build/fair/upstream` | AgentENV 原安装，Unsafe，持久刷盘保证未知 |
-| [EPCC 八任务](llm/results/ACCEPTANCE.md)，显式实验 | A 上 `sample` 选择 `agent-bpo`、`agent-tvcache` 或 `agent-patr`，原两轮性能对照采用下行 readahead 安装与开关 | [采样与配对回放](../evaluation/docs/agent.md)。默认不联网，重放使用冻结参数与零模型等待。两轮保持图的位置，交换两臂先后 |
-| [受控端到端复测](readiness/results/ACCEPTANCE.md)，显式实验 | `init BATCH --guest 1x4096 --standard-readahead buffered --guest-expedited`，S 对 C 加 `--handoff indexed` | [两轮配对](../evaluation/docs/replay.md)统一开启基底按需预读，复用制备镜像。标准宿主，12 GiB，等待归零。普通 init 不变 |
-| [交接页重读](stream/results/ACCEPTANCE.md)，显式实验 | 在上述配置将 `--standard-readahead` 换为 [`--standard-stream`](../evaluation/setup/README.md#交接页重读与大读预填)，S 和 C 同构建 | SQLite PATR 的重复提示减少，DistilBERT 仍有冷读长尾。首次验证四图，另有下行三图复核。衍生的 `--standard-demand` 增加两臂绝对耗时，仅留作负面对照 |
-| [逐组复核](latency/results/ACCEPTANCE.md)，保留 stream | `--standard-readaround buffered --guest-expedited` 在 stream 上仅替换 VMM，基础镜像使用 `MADV_SEQUENTIAL` | C4 绝对耗时增加，放弃顺序策略。仅供复现实验，不进入主表。主表两臂保留 `MADV_NORMAL` |
-| 五图初测 IDAX | `init BATCH --standard-wake buffered --guest-expedited`，`build/standard-kvm-wake/integrated` | [五图初测](agent-rollout/results/ACCEPTANCE.md)合计用时少 17.03%，内存积分低 50.49%。制备成本较高，17/72 次恢复较慢。保留显式选择 |
-| 同构建消融 S / M | 在上述完整 wake 配置下，S 关闭增量 DAX 与交接，M 只关闭交接，均保留增量封层和父 RAM 写时复制 | [六任务选型](workload-matrix/results/ACCEPTANCE.md)列出验证范围。[跨代共享](../evaluation/docs/cache-reuse.md)的逐页物理归因待验证 |
-| 回放规格与定向归还，显式实验 | `init` 可在构建参数前加 `--guest 1x4096` 或边界规格 `2x768`。完整 wake 上的 C 可选 `--handoff journal` 或 `--handoff discard`，登记写入，后者再定向归还。常规 C 保持 mode 0、归还关闭 | [四次发布](cache-reuse/results/ACCEPTANCE.md)两轮峰值与积分下降，后继更慢。全库重读时整图变慢。保留实验入口，未修改默认值 |
-| [写入索引与独立归还](indexed-handoff/results/ACCEPTANCE.md)，显式实验 | `init BATCH --standard-indexed buffered --guest-expedited`，同一构建的 C 加 `--handoff indexed`。S 继续共享基底，M 只增加按需共享 | [开关对照](../evaluation/workloads/README.md#按写入索引交接)保留常规 C、独立归还、只登记位图和旧 W/T。C4 四次发布中四轮峰值均降低，交付工具均变慢。Ruff 长图单对积分低 13.8%。回退用新批次并省略 `--handoff` |
-| [DAX 首读与多分支探索](firstread/results/ACCEPTANCE.md)，显式实验 | `init BATCH --guest 1x4096 --standard-firstread buffered --guest-expedited`，同一内核比较 S 和 C 加 `--handoff indexed` | [早期首读构建](../evaluation/setup/README.md#首读批量准备-guest)用于复现十八图。大块读的后继工具耗时下降，扩大连续映射窗口两次变慢，保留为实验对照 |
-| [仅保留批读优化](firstread/results/ACCEPTANCE.md#首读对照与取舍)，显式实验 | 同上，将初始化选项换为 `--standard-bulk` | [bulk 构建](../evaluation/setup/README.md#仅保留批读优化的-guest)恢复原映射窗口。仅在两张 C4 图试跑，完整矩阵待验证。常规集成和 indexed 均未变更 |
-| [冷启动与工具长尾](tail/results/ACCEPTANCE.md) | 显式 `--standard-readahead buffered --guest-expedited` 仅改 firstread 的 VMM。通用回放可用 `repeat` 复用封存镜像 | [按需预读](../evaluation/setup/README.md#基础镜像按需预读)同时用于 S 和 C。无 DNS 监听与本 cgroup 压力计数进入通用执行器 |
-| 标准宿主回退 B | 新批次 `init BATCH --host-source off`，`build/unpatched-host/integrated` | 强制关闭私有调用，保留标准预填、共享和版本重绑 |
-| 定制宿主 K | 同一独立安装，显式 `--host-source on` | 历史[裸机基线](standard-kvm/results/BASELINE.md)与[三轮验收](standard-kvm/results/ACCEPTANCE.md#第三步验收)，不与上游 A 混算 |
-| 常规集成 C | [常规配置](../IDAX_sandbox/docs/runbook.md)，评测普通 `init` 选 `opt19-next/integrated` 的 C | 仍要求宿主扩展。标准宿主不能直接套用该配置 |
+| 正式 S 和 I | `init BATCH --guest 1x4096 --standard-stream buffered --guest-expedited` | 组上限 12 GiB、`--wait zero`、各组独立检查冷态，同一 VMM 和基底按需预读 |
+| TrEnv-X 代理 S | `replay … S` | 只共享基底，保留增量封层和父 RAM 写时复制，关闭增量 DAX 和主动交接 |
+| 实验 IDAX I | `replay … C --handoff indexed` | 增量映射、按写入索引交接和定向归还。核对 `handoff_mode=3`、`discard_handoff=Y` |
+| 常规集成 C | [普通安装](../IDAX_sandbox/docs/runbook.md)，未选实验构建 | 仍依赖宿主扩展，常规交接和回退设置见下文 |
+| 上游 AgentENV A | `build/fair/upstream` | 本批只用于在线采样，2 vCPU、8 GiB。掉电恢复承诺未知 |
+
+**已验证的边界。** [逐组检查](latency/results/ACCEPTANCE.md)保留两边相同的按需预读。`readaround` 的顺序提示与 `demand` 的替代策略只作历史对照。[旧版 readahead](readiness/results/ACCEPTANCE.md)和 [stream 对照](stream/results/ACCEPTANCE.md)各有独立分母。原生 Firecracker + XFS reflink、E2B、饱和部署及长期 GC 净收益待验证。历史 `--versions off` 仍会启用 Native GC。
 
 ### 标准 KVM 上的有效组合
 
-核对 [构建清单与目标](../evaluation/workloads/runner/vm/target.py)、[运行策略](../evaluation/workloads/runner/vm/host_source.py)和 [guest 读回](../evaluation/workloads/runner/vm/damon.py)。安装目录均位于 `IDAX_sandbox/build/`。`wake` 是构建简称，历史文件图称为 W。后面的写回片段也有一组名为 W，两者参数不同。
+核对 [构建清单与目标](../evaluation/workloads/runner/vm/target.py)、[运行策略](../evaluation/workloads/runner/vm/host_source.py)和 [guest 读回](../evaluation/workloads/runner/vm/damon.py)。安装目录均位于 `IDAX_sandbox/build/`。`wake` 是构建简称，旧文件图中的 W 与历史写回片段的 W 参数不同。
 
 - **读与恢复**　`host_source=off`、`standard_prefault=ahead`、`restore_order=longest`。顺序窗口内合并单页解析，通过验证的连续段给出读取建议。每 VM 最多预填 128 KiB，RAM 快照下层 buffered，根盘继续 Direct I/O。详见[构建链](../evaluation/setup/README.md#同机读写与保存恢复)。
 - **保存**　按候选稀疏读取页表、按字扫描，跳过已全部报告的空闲页链表。独占 RAM 临时文件可并行回读，失败走完整重算。启用 `IDAX_RAM_STREAM_HASH=on`，保留发布、同步及父退出核验。
 - **交接与控制**　[冷父首次交接](standard-kvm/results/PARENT.md)对确认的基底最多提示 64 段、4 MiB。保留本地 HTTP、envd 和 guest 引导优化。服务端缓冲元数据读写，原生基底未命中时提交不可变层写回。guest 启动读回 `rcupdate.rcu_expedited=1` 和两个 normal 选项为零。见[恢复和冻结证据](standard-kvm/results/LIFECYCLE.md)。
-- **历史层管理**　[五图回执复核](hpdc27/results/ACCEPTANCE.md#五图机制复核)确认 `IDAX_COMPACT_MODE=auto` 和 `IDAX_COMPACT_SELECTIVE=on`，23 次保存均未触发压实。Native GC、旧绑定退役和冻结态清退沿用开启的默认值，未量出 Native GC 净释放量。独立的 `--versions` 实验不在这一组合内。
-- **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。旧 `base` 安装与现用的 `readahead` 安装分开。后者在 firstread 上复用基底预读补丁。当前[长尾复测](readiness/results/ACCEPTANCE.md)保留全部慢样本。
+- **历史层管理**　[五图回执复核](agent-rollout/results/ACCEPTANCE.md#五图机制复核)确认 `IDAX_COMPACT_MODE=auto` 和 `IDAX_COMPACT_SELECTIVE=on`，23 次保存均未触发压实。Native GC、旧绑定退役和冻结态清退沿用开启的默认值，未量出 Native GC 净释放量。独立的 `--versions` 实验不在这一组合内。
+- **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。旧 `base` 和 `readahead` 安装均与正式 `stream` 安装分开。[GPT 计时](current/PERFORMANCE.md)保留全部慢样本。
 
 ### 其他独立实验
 
@@ -49,36 +35,9 @@
 | [写回前检索与分叉后共享](standard-kvm/results/EVIDENCE.md#分叉与历史检索) | `--trace-content`、`--trace-writers`、`--trace-branches` 分批使用，不能把匹配量视为实际节省。`--late-binding` 为独立原型，未完成机制验收 |
 | [历史文件与 pmem 对照](standard-kvm/results/EVIDENCE.md#文件与-pmem-对照) | 保留普通文件、pmem 与 OverlayFS 的机制核验记录。Shale 属于同期工作，不纳入本次论文对照 |
 
-## 评测工具
-
-[HPDC ’27 评测指导](../evaluation/docs/README.md)中的多图并发调度和 Native GC 开关对照仍待接入。`--versions off` 仍启用 Native GC。
-
-[宿主运行时](../evaluation/AgentSandboxBench/README.md)保留 `light` 和 `off`，已移除暂停式校准、旧缓存补丁和独立的 Shale 原型。普通文件和 pmem 诊断改由 [checkpoint/files](../evaluation/checkpoint/files/README.md) 维护。新增的[六个复算命令](../evaluation/checkpoint/README.md#离线复算)只处理回执，沿用原来的构建和测量边界。见[整理验收](repository-cleanup/results/ACCEPTANCE.md)。
-
 ## 历史写回与交接配置
 
-以下组名只用于 [opt19-next 诊断和片段](standard-kvm/results/EVIDENCE.md#保存与交接)。标准 KVM 当前组合请用上方表格。
-
-| 组 | 生效范围 | 目的与结论 |
-| --- | --- | --- |
-| A | 上游 AgentENV + OverlayBD 对照，在线采样固定使用 A | 6.18 内核、Unsafe。与集成组只比较同机可恢复成本，断电语义未知 |
-| S | 手选，仅基底 DAX，保持增量封层与父 RAM CoW | 隔离增量读映射的效果 |
-| M | 手选，允许合格增量按需 DAX，关主动交接 | 大图 Ruff 在等额录制等待下相对 S 宿主读量减少 52.50%。作为评估主动交接是否值得的基线 |
-| C | 常规集成默认，在 M 上加全量主动交接 | 同一 Ruff 大图比 M 多花 31.87% 创建时间。评估开销时保留 C 对照 |
-| R / W | 仅实验构建。`handoff_mode` 默认 0，1 首次修改登记，2 再复用有效写回提示。定版 W 还启用紧凑传输 | [受控图](standard-kvm/results/evidence/opt_controls.csv)四次创建 W 比 C 快 18.60%，仍比 M 慢 13.98%。正式真实片段的提示复用次数很少 |
-| T | 在 W 上显式设置 `discard_handoff=Y`，默认关闭 | DAX 安装成功后暂持旧页，同步通知 VMM，暂停后重验。Django 单项检查的 1,315 页重复正文由 5.14 MiB 降至 0。Ruff 组合版正式交接中的定向等待为 1.08 s |
-| B | 在 W 上显式设置 guest `vm.dirty_background_bytes=100663296`，取代默认 10% 后台水位 | Ruff 单项诊断中冻结内少写 791.93 MiB，前后合计多写 44.07 MiB。适用于重写入候选，保留独立开关 |
-| TB | 实验套件定版组，组合 T 和 B | 相对 W，Django / Ruff 两次完整创建合计下降 20.44% / 17.80%，整图墙钟下降 1.96% / 1.48%。Django 的 RAM 新增反升 0.74%，Ruff 的内存积分上升 5.64% |
-| D | [历史计划](standard-kvm/OWNERSHIP.md)，无可用开关 | [普通写回路径](standard-kvm/results/EXT4.md)未找到可独占撤写的窗口。现行 T 需要成功写回和 DAX 安装 |
-
-每个正式组仅一份有效记录。上述大图、受控图、诊断和真实片段分开解释。TB 采用了不同的写回时机与安装页集合，整体差值不能按单项拆分。详见[逐切点结果](standard-kvm/results/evidence/handoff_cuts.csv)与[未覆盖项](standard-kvm/results/EVIDENCE.md#保存与交接)。
-
-### 如何确认历史片段的配置
-
-1. [构建选择](../evaluation/workloads/runner/vm/target.py)区分常规安装和实验安装。历史片段目标设置 `fair=true`、`branching_zero=true`、`optimization_build="opt19-next"`。A 用 `build/fair/upstream`，其余组用同一实验集成构建。`opt19-next` 的 VMM 含额外 MMIO 和位图，关 T 后仍有这部分代码。
-2. [后端](../evaluation/workloads/runner/backends.py)决定 S / M / C，实验中 W / T / B / TB 均由 C 加[显式选项](../evaluation/checkpoint/run.py)构成。统一入口 `suite` 的第五组是 TB。全图 `replay` 只接受 A、S、M、C。早期 A-drop、P、Z、Q 和只换内核的后端已退出注册表。
-3. 核对 [receipts](standard-kvm/results/evidence/handoff_receipts.csv) 的构建摘要、镜像、反馈、compact 和 dirty 参数，再看 [guest](standard-kvm/results/evidence/handoff_guest.csv) 的开关及链末计数。`reuse` 表示实际复用，`missed` 表示未登记尝试次数。能力可用或设置开关均不能直接当作命中。
-4. [实测取舍](standard-kvm/results/EVIDENCE.md#历史选型)中仍属可选的策略包括空闲回收、脏区间细分、紧凑传输、交接时间预算、流式 RAM 摘要、额外零值打包与预同步。空闲回收在早期 Ruff 降低平均内存 11.98%，首工具 P95 增加 1.59 s。整页覆盖保留原默认，受控试验少复制 83.34 MiB，含同步的总时间未见改善。试过的尾页过滤、变更 inode 提示和连续区间门槛缺少稳定整体收益，已移除对应试验脚本。
+旧 opt19-next 的 W、T、B、TB 及后续实验开关按[片段证据](standard-kvm/results/EVIDENCE.md#保存与交接)和[索引与归还对照](indexed-handoff/results/ACCEPTANCE.md)解释。各代的单字母缩写不可跨批复用。原开关表可用 `git show fc7d9fe3:improvements/STATUS.md` 查看。
 
 ## 常规读写、存储与恢复
 

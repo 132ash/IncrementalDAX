@@ -10,7 +10,8 @@ from evaluation.workloads.runner.backends import READAHEAD_BUILD
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import dump
 from evaluation.workloads.runner.policy import EXPLORE_CAPS, EXPLORE_STRATEGIES, EXPLORE_TASKS
-from improvements.tail.scripts.audit import backing, phases, read, rollout
+from .cold import backing, phases
+from .firstread import read, rollout
 from .run import CPUS, CROSSED, RECHECKS, ROUNDS, intervals, quiet, schedule
 
 METRICS = ("peak_gib", "avg_gib", "gib_s", "tool_mean_ms", "tool_p95_ms", "child_ms",

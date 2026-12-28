@@ -93,7 +93,7 @@ sudo -n "${pin[@]}" /usr/bin/python3 -EB -m "$prepare" "$base/new/seed" hf sqlit
 sudo -n /usr/bin/python3 -EB -m "$matrix" "$base" run
 sudo -n "$run" repeat "$base/new/seed" "$base/new/probe"
 for arm in S C; do
-    sudo -n "${pin[@]}" /usr/bin/python3 -EB -m improvements.tail.scripts.probe "$base/new/probe" hf-agent-bpo "$arm"
+    sudo -n "${pin[@]}" /usr/bin/python3 -EB -m improvements.readiness.scripts.probe "$base/new/probe" hf-agent-bpo "$arm"
 done
 sudo -n "${pin[@]}" /usr/bin/python3 -EB -m "$prepare" "$base/demand/seed" hf sqlite --source "$base/ref/seed"
 sudo -n /usr/bin/python3 -EB -m "$matrix" "$base" demand
@@ -152,5 +152,5 @@ PY
 - 清理后从私有回执重生成本阶段 9 张表、EPCC 8 张成本表和受控基准 10 张表，逐字节一致。原阶段的复算条件保持不变。
 
 ~~~bash
-/usr/bin/python3 -EB -m pytest -q -p no:cacheprovider improvements/stream/tests improvements/readiness/tests improvements/llm/tests improvements/firstread/tests improvements/indexed-handoff/tests evaluation/workloads/tests/test_standard_target.py
+/usr/bin/python3 -EB -m pytest -q -p no:cacheprovider improvements/stream/tests improvements/readiness/tests improvements/llm/tests improvements/indexed-handoff/tests evaluation/workloads/tests/test_standard_target.py
 ~~~

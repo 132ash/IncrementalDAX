@@ -1,10 +1,12 @@
 # 论文评测证据
 
+[GPT 两系统复测](../../improvements/current/PERFORMANCE.md)的 48 对峰值内存几何平均下降 14.66%。[测试方式与任务限制](../../improvements/current/README.md)说明哪些读写行为由研究者指定。
+
 [论文主线](../design/08-paper-narrative.md#evaluation)研究跨代文件共享能节省多少资源，以及工具和检查点时延是否受影响。[主实验方案](../../evaluation/docs/README.md#选择对照系统)统一定义五个系统、24 张图、每组干净起点与[五类指标](../../evaluation/docs/README.md#每组的五类指标)。**五系统主表尚未完成。** TrEnv-X 用同栈仅共享基底的 S 代理。早期上游 AgentENV 的结果、同栈 S/I 的局部复测和待接入的原生 Firecracker、E2B 不能拼接成一张主表。
 
 ## 八任务回放与慢样本
 
-[八任务实验](../../improvements/llm/results/ACCEPTANCE.md)用 `readahead` 比较完整 IDAX（I）与 S。[EPCC 采样](../../evaluation/docs/agent.md#轨迹的来源)时模型依据 VM 反馈选择工具参数，研究者限定工具、分叉和评分。计时重放[同一套图](../../evaluation/workloads/README.md#epcc-八任务运行图)，模型等待归零。下表是[两轮配对几何平均变化](../../improvements/llm/results/aggregate.csv)，负值表示 I 较小。各轮复用同一轨迹。
+[早期固定拓扑八任务实验](../../improvements/llm/results/ACCEPTANCE.md)用 `readahead` 比较完整 IDAX（I）与 S。[EPCC 采样](../../evaluation/docs/agent.md#轨迹的来源)时模型依据 VM 反馈选择工具参数，研究者限定工具、分叉和评分。计时重放[同一套图](../../evaluation/workloads/README.md#epcc-八任务运行图)，模型等待归零。下表是[两轮配对几何平均变化](../../improvements/llm/results/aggregate.csv)，负值表示 I 较小。各轮复用同一轨迹。
 
 | 任务 | 配对 | 峰值内存 | 平均驻留 | 内存积分 | 工具均值 | 整图 | 工具均值回退超过 5% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -24,7 +26,7 @@
 
 [最新逐组复核](../../improvements/latency/results/ACCEPTANCE.md#本次逐组复核结果)在 stream 上测了 DistilBERT BPO、C4 BPO、SQLite PATR，共六对。工具均值回退超过 5% 为 0/6，最差 +3.77%。峰值内存、宿主文件缓存均值、保存、恢复和整图的几何平均变化分别为 −19.20%、−20.15%、−17.99%、+4.07%、−4.99%。BPO 的额外耗时集中在并发恢复请求。扩大基础镜像预读使两边的绝对时间都上升，主实验保留 stream。两轮不足以估计长尾发生率。
 
-[受控六任务](../../improvements/readiness/results/ACCEPTANCE.md)使用固定手工参数，见[与采样图的逐图比较](../../improvements/llm/results/comparison.csv)。[缓存热度](../../improvements/cache-reuse/results/ACCEPTANCE.md)、[写入索引与独立归还](../../improvements/indexed-handoff/results/ACCEPTANCE.md)和[负载筛选](../../improvements/workload-matrix/results/ACCEPTANCE.md)另有专用输入。复核各阶段须区分[构建和开关](../../improvements/STATUS.md)、图摘要、等待和资源预算。
+[受控六任务](../../improvements/readiness/results/ACCEPTANCE.md)使用固定手工参数，见[与采样图的逐图比较](../../improvements/llm/results/comparison.csv)。[缓存热度](../../improvements/indexed-handoff/results/ACCEPTANCE.md#缓存热度与归还)、[写入索引与独立归还](../../improvements/indexed-handoff/results/ACCEPTANCE.md)和[负载筛选](../../evaluation/docs/workloads.md#单轮选型)另有专用输入。复核各阶段须区分[构建和开关](../../improvements/STATUS.md)、图摘要、等待和资源预算。
 
 ## 机制与整图成本
 
@@ -33,7 +35,7 @@
 | 要核对的问题 | 数据和分母 | 结论边界 |
 | --- | --- | --- |
 | 回收后能否重建共享 | [受控页帧对照](../../improvements/standard-kvm/results/evidence/opt_pfns.csv#L50-L68)按两路读者共同访问的同源页计数。[真实后继](../../improvements/standard-kvm/results/EVIDENCE.md#文件生命周期)另列尾页和无观测项 | 物理页帧可随回收变化。重读时需重新核对两路映射 |
-| 写入是否隔离，保存后如何共享 | [恢复与隔离](../../improvements/agent-rollout/results/ACCEPTANCE.md#正确性与恢复)按分支核对旧根、父退出和反馈。[封层与交接](../../improvements/hpdc27/results/ACCEPTANCE.md#五图机制复核)按保存点核对 | 交接次数不能换算成物理共享页数。按需映射与主动交接的单项代价见[历史同栈配对](../../improvements/standard-kvm/results/evidence/opt_comparisons.csv) |
+| 写入是否隔离，保存后如何共享 | [恢复与隔离](../../improvements/agent-rollout/results/ACCEPTANCE.md#正确性与恢复)按分支核对旧根、父退出和反馈。[封层与交接](../../improvements/agent-rollout/results/ACCEPTANCE.md#五图机制复核)按保存点核对 | 交接次数不能换算成物理共享页数。按需映射与主动交接的单项代价见[历史同栈配对](../../improvements/standard-kvm/results/evidence/opt_comparisons.csv) |
 | 压实能否保住共享 | [历史 F2 和 F3](../design/07-evaluation-results.md#L141-L160)分别测小文件残留和新旧分支共存时的驻留页。[版本回收](../../improvements/standard-kvm/results/EVIDENCE.md#版本回收)另测块释放和搬迁 | 五图的 23 次保存均未触发压实，无法用来估算收益 |
 | 执行相同任务的成本 | [五张冻结图](../../evaluation/workloads/README.md#五张冻结图)按[整图](../../improvements/agent-rollout/results/tables/graphs.csv)逐一配对。按[计时边界](../../improvements/agent-rollout/results/tables/boundaries.csv)另算每臂每题一次制备 | 每图每臂一次、零模型等待。两组构建与策略有多项差异 |
 | 内存用量和压力 | [内存表](../../improvements/agent-rollout/results/tables/memory.csv)对整组 `memory.current` 积分，峰值取 `memory.peak`。[资源表](../../improvements/agent-rollout/results/tables/resources.csv)另列扫描、重读和 OOM | cgroup 记账无法确定哪些页物理共享 |
@@ -48,7 +50,7 @@
 
 **单机容量和持续吞吐仍待验证。** 上述两批的构建、对照和负载不同，不能拼成一条扩展曲线。判断同机能多跑多少分支，需要在相同 CPU、内存预算、恢复承诺和反馈时限下，观察并发增加时的尾延迟、每秒按时完成且反馈等价的分支数，以及满足时限的最大并发数。峰值和内存时间积分都不能直接换算成容量。
 
-[统一命令](../../evaluation/README.md) · [五图复算](../../improvements/agent-rollout/results/REPRODUCE.md) · [单轮验收](../../improvements/agent-rollout/results/ACCEPTANCE.md)
+[统一命令](../../evaluation/README.md) · [五图复算](../../improvements/agent-rollout/results/ACCEPTANCE.md#复算五图) · [单轮验收](../../improvements/agent-rollout/results/ACCEPTANCE.md)
 
 ## 历史回归输入
 

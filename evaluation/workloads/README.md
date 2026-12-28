@@ -1,5 +1,7 @@
 # 八个工作负载与二十四张 EPCC 运行图
 
+各任务的固定行为、模型选择与后继读量见[八个任务的读写特征](../../improvements/current/WORKLOADS.md)。
+
 ## 多分支探索
 
 [GPT 多分支采样与回放](../../improvements/gpt/results/ACCEPTANCE.md)覆盖八个任务和下表三种策略。已完成同栈 S 与 IDAX 的两轮换序对照，见[96 组原值](../../improvements/gpt/results/runs.csv)、[48 对变化](../../improvements/gpt/results/pairs.csv)和[逐图汇总](../../improvements/gpt/results/summary.csv)。用 `evaluation/run.sh view /绝对路径/图.html --branch-gpt` 查看 [GPT 图](graphs/branch-gpt/digests.csv)。[采样表](../../improvements/gpt/results/sampling.csv)单独记录 `gpt-6.1-sol` 的轨迹与费用。在线采样显式指定 `--model gpt-6.1-sol`，全程禁用其他模型回退。短名回放仍读取原 Flash 图，GPT 回放须传完整图路径或在多分支矩阵中指定 `--branch-gpt`。
@@ -95,7 +97,7 @@ out=$(mktemp -d)
 "$run" view "$out/rollouts.html"
 ~~~
 
-两臂同用 [`--standard-readahead buffered --guest-expedited`](../setup/README.md#基础镜像按需预读)，每 VM 1 vCPU、4 GiB，整图上限 12 GiB。S 仅共享基础镜像的 DAX 映射，保留封层与 RAM 写时复制。I 用 C 加 `--handoff indexed`，启用增量 DAX、索引交接和定向归还。此前的[十八对首读数据](../../improvements/firstread/results/pairs.csv)使用 `--standard-firstread`。复测该批或单独评估 [bulk](../setup/README.md#仅保留批读优化的-guest) 时，需为相应构建重新制备。
+两臂同用 [`--standard-readahead buffered --guest-expedited`](../setup/README.md#基础镜像按需预读)，每 VM 1 vCPU、4 GiB，整图上限 12 GiB。S 仅共享基础镜像的 DAX 映射，保留封层与 RAM 写时复制。I 用 C 加 `--handoff indexed`，启用增量 DAX、索引交接和定向归还。此前的[十八图首读实验](../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)使用 `--standard-firstread`。复测该批或单独评估 [bulk](../setup/README.md#仅保留批读优化的-guest) 时，需为相应构建重新制备。
 
 ### 重复冷启动
 
@@ -115,7 +117,7 @@ done
 
 新批次保留原构建、规格和镜像目录，使用独立的运行层、VM、cgroup 和结果目录。原始批次的 `prepared-caches` 在最后一轮结束前必须保留。两个批次使用同一挂载点。每次回放仍校验镜像身份、FLUSH 和计时前后备零驻留，禁止在复测批次内重新制备。更换构建、重启宿主或更换输入后重新初始化和制备。
 
-`repeat` 本身不保证设备空闲。[制备后的首图](../../improvements/tail/results/ACCEPTANCE.md)可能受同盘写入影响。保留首图并标注顺序，分开报告制备和回放。图内不加等待、驱逐或额外预热。设备诊断与正式计时分开。
+`repeat` 本身不保证设备空闲。[制备后的首图](../../improvements/readiness/results/ACCEPTANCE.md#冷启动与工具长尾)可能受同盘写入影响。保留首图并标注顺序，分开报告制备和回放。图内不加等待、驱逐或额外预热。设备诊断与正式计时分开。
 
 ### 主实验录制与冻结
 
@@ -142,7 +144,7 @@ SFT 检索使用固定的问题哈希校准子集，分数衡量样本检索效�
 
 ## 历史图集
 
-[原摘要](graphs/digests.csv)和[选型验收](../../improvements/workload-matrix/results/ACCEPTANCE.md)保持原样。下面的旧图名、预算和采样方式继续用于历史结果复现。原 C4、SQLite 和 HF 使用不同的生成与求解流程。
+[原摘要](graphs/digests.csv)保留不变。见[早期选型](../docs/workloads.md#单轮选型)。下面的旧图名、预算和采样方式继续用于历史结果复现。原 C4、SQLite 和 HF 使用不同的生成与求解流程。
 
 表中链接指向可执行的冻结图，数字为物理 TOOL 次数。用 `evaluation/run.sh view /绝对路径/legacy.html --legacy` 生成[离线查看器](view.py)，在浏览器按任务切换运行图。每列是一波并发路径，悬停在节点上可读父快照、命中和评分。评分、验证、产物摘要和缓存命中单独计数。预算是整组 cgroup 的 GiB 上限，每个 VM 配置 2 vCPU 和 8 GiB RAM。运行时显式传入预算。
 
@@ -157,7 +159,7 @@ SFT 检索使用固定的问题哈希校准子集，分数衡量样本检索效�
 
 ### 五张冻结图
 
-原有 Django TVCache、Django PATR、Ruff BPO、Ruff PATR 长图和 Xarray BPO 沿用原始文件及摘要。复现这五张图的历史结果见[原批次说明](../../improvements/agent-rollout/results/REPRODUCE.md)。其余四张代码任务图由已有轨迹重新排程，另九张为在上游 AgentENV 中执行的受控工具流程。三类来源应分别标注。
+原有 Django TVCache、Django PATR、Ruff BPO、Ruff PATR 长图和 Xarray BPO 沿用原始文件及摘要。复现这五张图的历史结果见[原批次说明](../../improvements/agent-rollout/results/ACCEPTANCE.md#复算五图)。其余四张代码任务图由已有轨迹重新排程，另九张为在上游 AgentENV 中执行的受控工具流程。三类来源应分别标注。
 
 - **Django** 保留低写入对照。TVCache 跨 4、8、8 三批复用两个开场动作，PATR 从四路起步，按迁移正反例和回归测试打分。[BPO](django.py) 从两张图恢复完整路径，在第 1、2、7 轮切分，保留 24 个终态，含原轨迹的失败。
 - **Ruff** 从没有 `target/` 的仓库开始，先离线构建。BPO 在第 1、2、4、6 轮保存。PATR 长图按阶段得分至多保留两路，各扩展两路，要求添加回归用例。[TVCache](ruff.py) 在 Cargo 构建和复现 E251 后各保存一次，两批各两路。只有实际执行过阶段检查的路径运行这三条检查，避免其他路线继承额外的测试二进制。
@@ -221,7 +223,7 @@ S 只对基础镜像启用 DAX，仍保留增量封层和父代 RAM 写时复制
 
 ### C4 四次发布实验
 
-[受控变体](tasks/c4_release.py)沿用 C4 的镜像、首行轮换和原始输入。将有序记录分四批，每批同时发布训练块与验证块，保存后父进程退出，保留四个根。最后一波每根派生两路，分别按 8、15 MiB 上限交付该根的累计验证集分片目录。训练块保留给后续训练，交付不读其正文。这个可选 BPO 实验只在批次外部冻结，不改十八张标准图。见[实验设计](../docs/cache-reuse.md)和[配对结果](../../improvements/cache-reuse/results/ACCEPTANCE.md)。
+[受控变体](tasks/c4_release.py)沿用 C4 的镜像、首行轮换和原始输入。将有序记录分四批，每批同时发布训练块与验证块，保存后父进程退出，保留四个根。最后一波每根派生两路，分别按 8、15 MiB 上限交付该根的累计验证集分片目录。训练块保留给后续训练，交付不读其正文。这个可选 BPO 实验只在批次外部冻结，不改十八张标准图。见[实验设计](../docs/cache-reuse.md)和[配对结果](../../improvements/indexed-handoff/results/ACCEPTANCE.md#缓存热度与归还)。
 
 沿用上面的 `run`、`base` 和 `pin`。先用原规格的上游 A 录制一次，所有回放共用导出图。
 

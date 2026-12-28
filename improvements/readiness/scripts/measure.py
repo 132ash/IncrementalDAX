@@ -10,8 +10,8 @@ from evaluation.workloads.runner.policy import EXPLORE_CAPS, graph_path
 from evaluation.workloads.runner.run import read_graph
 from evaluation.workloads.runner.vm.host_source import check_base_policy
 from evaluation.workloads.runner.waves import memory_window
-from improvements.firstread.scripts.audit import indexed, measure, read, rollout
-from improvements.tail.scripts.audit import backing, pressure
+from .cold import backing, pressure
+from .firstread import indexed, measure, read, rollout
 
 
 def counters(r, samples):

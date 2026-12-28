@@ -1,6 +1,6 @@
 # 真实 Agent rollout 单轮验收
 
-2026-12-22 · Codex · 执行基线 `59ddc6f713b0f02bca11ddf08ec2885fec746179` · [计划](../PLAN.md) · [耗时拆分](#差异来自哪里) · [内存折线图](#内存占用随时间的变化) · [复算说明](REPRODUCE.md) · [开关](../../STATUS.md)
+2026-12-22 · Codex · 执行基线 `59ddc6f713b0f02bca11ddf08ec2885fec746179` · [计划](../PLAN.md) · [耗时拆分](#差异来自哪里) · [内存折线图](#内存占用随时间的变化) · [复算说明](#复算五图) · [开关](../../STATUS.md)
 
 **初测通过。10 次整图尝试得到 5 个有效对，0 次失败、排除或补跑。** 同一冻结轨迹下，显式选择的 IDAX C 比上游 AgentENV A 少用 200.39 秒，内存积分低 50.49%。两张 Ruff 图贡献了时间差的 92.58% 和积分差的 98.60%。保留显式组合，常规 C 默认不变。每图每臂仅一次，不据此判断稳定收益。
 
@@ -115,7 +115,7 @@ A 的最大峰值出现在 Ruff BPO 和 Ruff PATR 长图，C 的最大峰值出�
 
 蓝线为 AgentENV A，橙线为 IDAX C。横轴从各自回放开始计秒，纵轴是整个服务 cgroup 的 `memory.current`，含文件缓存。下方两行色带标明各自的波次，**比较同一波时请对照波号**。圆点标记实际结束时刻，结束后不补零。虚线标出整组内存上限，紫色短线标出观测到 `pgscan` 增长的采样点。
 
-历史图片保留在 `ba5f5826`，可按[复算说明](REPRODUCE.md#重绘内存曲线)读取或重绘。曲线来自本批 21,283 条定时和事件样本，未平滑。约 100 ms 的定时采样可能错过瞬时峰值，峰值仍以表中的 `memory.peak` 为准。
+历史图片保留在 `ba5f5826`，重绘工具与命令可从 `fc7d9fe3` 读取。曲线来自本批 21,283 条定时和事件样本，未平滑。约 100 ms 的定时采样可能错过瞬时峰值，峰值仍以表中的 `memory.peak` 为准。
 
 ### Ruff PATR 长图
 
@@ -145,4 +145,20 @@ A 在第 4、5 波多次贴近 30.5 GiB 上限，C 峰值为 18.22 GiB。两臂�
 
 [回执摘要](tables/receipts.csv)逐次关联图、构建、镜像、制备、冷态、result 和监控原始序列。私有批次 `idax-rollout-61xH1wjX` 在工作区外，仅保留核验和复算输入。每图服务正常退出，最后的沙箱和快照句柄均为零，无强停。逐对检查进程、cgroup、映射、文件描述符、挂载、临时服务链接和 ublk，保存证据后删除运行层，同任务最后一对后删除对应缓存。开批前已有的一个其他用户 ublk 设备保留。末次检查无本批残留，磁盘可用约 105 GiB。
 
-仅新增本阶段[离线脚本](../scripts/)、[测试](../tests/)和结果，更新索引及指引，未改运行器、冻结工作负载或执行计划。统一入口 `evaluation/run.sh test` 通过 17 项，`evaluation/run.sh check` 核对五图和四条片段。阶段测试通过 6 项。耗时拆分和绘图复用原有十份回执，未增加回放。18 张公开表及 5 幅折线图均已逐字节复核，已检查链接和变更清单。详见[复算说明](REPRODUCE.md)。原计划 SHA-256 仍为 `d05631a602c726eb68454f19cfaa7b240dc7e73de6e143cc648fed113c4acfdb`。
+仅新增本阶段[离线脚本](../scripts/)、[测试](../tests/)和结果，更新索引及指引，未改运行器、冻结工作负载或执行计划。统一入口 `evaluation/run.sh test` 通过 17 项，`evaluation/run.sh check` 核对五图和四条片段。阶段测试通过 6 项。耗时拆分和绘图复用原有十份回执，未增加回放。18 张公开表及 5 幅折线图均已逐字节复核，已检查链接和变更清单。详见[复算说明](#复算五图)。原计划 SHA-256 仍为 `d05631a602c726eb68454f19cfaa7b240dc7e73de6e143cc648fed113c4acfdb`。
+
+## 五图机制复核
+
+2026-12-23 按[五图回执摘要](tables/receipts.csv)逐一匹配 C 的结果，并对照[保存记录](tables/capture.csv)。仅计 SNAPSHOT。23 个保存点均原位封层并安装了只读页，其中 22 个安装过增量页。Ruff BPO 的 `trunk4` 只装了基底页。自动选择性压实已开启，实际触发 0/23。没有测量 Native GC 净释放量或后继物理共享页数。复核没有追加计时。
+
+## 复算五图
+
+从仓库根运行第一条命令可从[逐波表](tables/waves.csv)复算。这批比较上游 A 和早期 C，和 GPT 的 S/I 对照分开。持有旧回执时再将 `batch` 设为该批目录，按后面几行核对五图并重建公开表。
+
+~~~bash
+/usr/bin/python3 -EB -m improvements.agent-rollout.scripts.summary
+/usr/bin/python3 -EB -m improvements.agent-rollout.scripts.audit "$batch" django-tvcache
+out=$(mktemp -d)/tables
+/usr/bin/python3 -EB -m improvements.agent-rollout.scripts.report "$batch" "$out"
+diff -ru improvements/agent-rollout/results/tables "$out"
+~~~

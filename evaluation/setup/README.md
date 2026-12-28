@@ -89,7 +89,7 @@ source IDAX_sandbox/scripts/env.sh
 
 `evaluation/run.sh init BATCH --host-source on` 要求私有来源接口，`off` 从首次初始化起跳过它的全部调用，含探测。两组都需要标准只读槽与预填能力。准备缓存分开。普通 init 仍选择原构建。原版 L1 的源码、配置、启动和结果见[独立复核](../../improvements/standard-kvm/results/EVIDENCE.md#宿主接口)。
 
-[裸机 K 基线](../../improvements/standard-kvm/results/BASELINE.md)使用该独立构建。原宿主 B 须先核对启动身份、[冻结制品和图](../../improvements/standard-kvm/results/MEASUREMENTS.md)，再用同一构建显式 off。Xarray 与 Ruff 比较均使用 `--wait zero --cap 30.5`。
+[裸机 K 基线](../../improvements/standard-kvm/results/BASELINE.md)使用该独立构建。原宿主 B 须先核对启动身份、[冻结制品和图](../../improvements/standard-kvm/results/BASELINE.md#基线复算)，再用同一构建显式 off。Xarray 与 Ruff 比较均使用 `--wait zero --cap 30.5`。
 
 ### 标准 KVM 候选
 
@@ -105,7 +105,7 @@ source IDAX_sandbox/scripts/env.sh
 | `--standard-fast MODE` | `standard-kvm-fast/integrated` | 在恢复版上分别验证[单页读取、短提示和恢复排序](#标准-kvm-读与恢复优化) |
 | `--host-source off` | `unpatched-host/integrated` | 回退到 B 的原 VMM 和 guest，继续禁用宿主私有接口 |
 
-**只构建缺少的阶段。** [构建器](standard_build.py)要求 K/B 锁定的 `unpatched-host` 安装、对应的 `opt19-next` 源树与内核配置。若首次构建 VMM 或复核 K/B 文件诊断时缺少配套模块，从[基线私有归档](../../improvements/standard-kvm/results/MEASUREMENTS.md#私有批次)的 `lock/file_rq.ko` 恢复到 `IDAX_sandbox/build/opt19-next/file_rq/file_rq.ko`。核对 SHA-256 为 `14690c3afd86c73e73c6d0da3eb9229987dc285563ec0d6b3bec0798d3013876`。已有文件不匹配时保留现场，另用独立目录恢复。K/B 复核使用同一归档的 `lock/fixture`，避免调用通用 `file-build` 重建锁定模块。
+**只构建缺少的阶段。** [构建器](standard_build.py)要求 K/B 锁定的 `unpatched-host` 安装、对应的 `opt19-next` 源树与内核配置。若首次构建 VMM 或复核 K/B 文件诊断时缺少配套模块，从[基线私有归档](../../improvements/standard-kvm/results/BASELINE.md#基线复算)的 `lock/file_rq.ko` 恢复到 `IDAX_sandbox/build/opt19-next/file_rq/file_rq.ko`。核对 SHA-256 为 `14690c3afd86c73e73c6d0da3eb9229987dc285563ec0d6b3bec0798d3013876`。已有文件不匹配时保留现场，另用独立目录恢复。K/B 复核使用同一归档的 `lock/fixture`，避免调用通用 `file-build` 重建锁定模块。
 
 ~~~bash
 source IDAX_sandbox/scripts/env.sh
@@ -230,7 +230,7 @@ source IDAX_sandbox/scripts/env.sh
 
 在 `IDAX_sandbox/build/standard-kvm-firstread/objects` 独立生成 slim 内核对象，重放索引交接补丁，再应用[首读补丁](../../idaxfs/linux/idax/standard-kvm/firstread.patch)。只替换内核并重新构建配套探针。保留父本服务、VMM 和工具盘。构建校验配置、各输入与制品摘要，拒绝覆盖已有 `integrated` 安装。
 
-复现[早期首读实验](../../improvements/firstread/results/ACCEPTANCE.md)时新建独立批次，选择 `--guest 1x4096 --standard-firstread buffered --guest-expedited`。同构建 S 只共享基础镜像，C 加 `--handoff indexed` 启用写索引与定向归还。用 `--standard-indexed` 新建另一批次可复测首读优化前的同一策略。两种构建均使用宿主标准预填接口，禁用私有调用。批量准备仅是访问提示，失败后按原路径取数。
+复现[早期首读实验](../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)时新建独立批次，选择 `--guest 1x4096 --standard-firstread buffered --guest-expedited`。同构建 S 只共享基础镜像，C 加 `--handoff indexed` 启用写索引与定向归还。用 `--standard-indexed` 新建另一批次可复测首读优化前的同一策略。两种构建均使用宿主标准预填接口，禁用私有调用。批量准备仅是访问提示，失败后按原路径取数。
 
 ### 基础镜像按需预读
 
@@ -244,7 +244,7 @@ source IDAX_sandbox/scripts/env.sh
 
 使用 `--guest 1x4096 --standard-readahead buffered --guest-expedited` 初始化新批次。在原交接 VMM 上复用[基础镜像补丁](../../IDAX_sandbox/src/firecracker-standard/base.patch)。只有完整、只读的第 0 层基底映射使用 `MADV_NORMAL`，由宿主在实际缺页时决定预读。增量窗口、guest 内核、保存与持久化边界保持不变。S 和 C 均在每台 VM 读回 `base_normal=1`、`base_failed=0`。旧 `--standard-base` 属于另一套构建。
 
-按需预读可能增加读取字节和驻留量。比较时同时报告读请求数、读取量、峰值、I/O 等待和端到端时间。见[冷启动与工具长尾](../../improvements/tail/results/ACCEPTANCE.md)。[EPCC 八任务](../docs/agent.md#性能回放)与[受控六任务](../docs/replay.md)的两轮对照均显式选用该构建。前者另用 A 的 2 vCPU、8 GiB 安装采样，模型请求由宿主发出。沿用同一后端的制备文件，用新批次回放，要求每次开始时后备文件驻留为零。
+按需预读可能增加读取字节和驻留量。比较时同时报告读请求数、读取量、峰值、I/O 等待和端到端时间。见[冷启动与工具长尾](../../improvements/readiness/results/ACCEPTANCE.md#冷启动与工具长尾)。[EPCC 八任务](../docs/agent.md#性能回放)与[受控六任务](../docs/replay.md)的两轮对照均显式选用该构建。前者另用 A 的 2 vCPU、8 GiB 安装采样，模型请求由宿主发出。沿用同一后端的制备文件，用新批次回放，要求每次开始时后备文件驻留为零。
 
 ### 交接页重读与大读预填
 
@@ -270,4 +270,4 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -EB -m evaluation.setup.bulk_build
 ```
 
-安装位置为 `IDAX_sandbox/build/standard-kvm-bulk/integrated`。将新批次的初始化选项改为 `--guest 1x4096 --standard-bulk buffered --guest-expedited`，回放参数沿用主实验。该组合仅在两张 C4 诊断用图上做了成本试跑。[本次验收](../../improvements/firstread/results/ACCEPTANCE.md#首读对照与取舍)区分三种内核和实际覆盖范围。
+安装位置为 `IDAX_sandbox/build/standard-kvm-bulk/integrated`。将新批次的初始化选项改为 `--guest 1x4096 --standard-bulk buffered --guest-expedited`，回放参数沿用主实验。该组合仅在两张 C4 诊断用图上做了成本试跑。[本次验收](../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)区分三种内核和实际覆盖范围。

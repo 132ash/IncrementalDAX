@@ -1,32 +1,23 @@
-# 旧路径和原文
+# 历史材料与只读计划
 
-[真实任务测试](agent-rollout/PLAN.md)单独保留。已完成的阶段合并到 `standard-kvm/`，当前入口见[阶段索引](README.md)。从仓库根按旧路径读取合并前的计划、报告和表格。
+[当前讨论](current/README.md) · [保留的结果](README.md) · [生效开关](STATUS.md)
+
+## 本轮清理
+
+清理前的完整树保留在 `fc7d9fe3`。需要旧版指导、原始批次表或一次性工具时，在该提交下按原路径读取。已锁定计划及其路径映射不变。
+
+| 原阶段或文件 | 仍有效的内容 |
+| --- | --- |
+| `workload-matrix`、`hpdc27` | [早期选型和缓存读回](../evaluation/docs/workloads.md#单轮选型)、[五图机制复核](agent-rollout/results/ACCEPTANCE.md#五图机制复核) |
+| `cache-reuse`、`indexed-handoff/results/first/` | [交接、热度与全量重读反例](indexed-handoff/results/ACCEPTANCE.md#缓存热度与归还)、[发布核算](indexed-handoff/scripts/release.py) |
+| `firstread`、`tail` | [首读与冷态取舍](readiness/results/ACCEPTANCE.md#首读对照与取舍)、[计量](readiness/scripts/firstread.py)、[冷态监控](readiness/scripts/cold.py)、[诊断](readiness/scripts/probe.py)、[回归](readiness/tests/) |
+| `repository-cleanup`、五图绘图和旧复算指引 | [五图复算](agent-rollout/results/ACCEPTANCE.md#复算五图)、[基线复算](standard-kvm/results/BASELINE.md#基线复算)、[统一工具](../evaluation/README.md) |
 
 ~~~bash
-git ls-tree -r --name-only 74da178f -- improvements/
-git show 74da178f:improvements/version-reclamation/results/ACCEPTANCE.md
-git show 74da178f:improvements/evidence/results/ACCEPTANCE.md
+git ls-tree -r --name-only fc7d9fe3 -- improvements/
+git show fc7d9fe3:improvements/REFERENCES.md
+git show fc7d9fe3:improvements/workload-matrix/results/pairs.csv
 ~~~
-
-## 路径对照
-
-| 原目录或入口 | 当前位置 |
-| --- | --- |
-| `handoff/scripts/behavior.py`、`page-cache-ownership/scripts/analyze.py` | [行为分析](../evaluation/checkpoint/behavior.py)和[所有权报告](../evaluation/checkpoint/ownership_report.py)，仍用 `evaluation/run.sh behavior` 和 `ownership-report` |
-| `evidence/graphs.csv`、`file-lifecycle/results/graph.csv`、Xarray 测试内的常量 | [五图摘要](../evaluation/workloads/graphs/digests.csv)，由[入口测试](../evaluation/workloads/tests/test_entrypoint.py)独立对照 |
-| `standard-kvm/results/{lifecycle,parent}/recompute.py` | [恢复与冻结](standard-kvm/scripts/lifecycle.py)、[父机等待](standard-kvm/scripts/parent.py)和[计时核算](standard-kvm/scripts/file_costs.py)。原批次锁仍保留当时的文件名 |
-| `unpatched-host` | [宿主对照](standard-kvm/scripts/host_report.py)、[配对配置](standard-kvm/scripts/paired.py)、[宿主能力](../evaluation/setup/kvm_probe.py)和[调用追踪](../evaluation/checkpoint/probes/kvm_trace.py) |
-| `file-lifecycle`、`version-reclamation` | [保留根](../evaluation/workloads/runner/retained.py)、[文件写入](../evaluation/checkpoint/edges.py)、[布局](../evaluation/checkpoint/layout.py)、[回收核账](standard-kvm/scripts/account.py) |
-| `post-fork-sharing`、`history-reuse`、`late-block-binding` | [同父分支](../evaluation/checkpoint/branch_report.py)、[写入者](../evaluation/checkpoint/writer_report.py)、[写回时序](standard-kvm/scripts/writeback.py)、[普通写回基线](standard-kvm/scripts/history.py) |
-| `standard-kvm/scripts/measure.py`、`grouping.py` | [封层内容](../evaluation/checkpoint/content_report.py)和[布局分组](../evaluation/checkpoint/grouping.py)。六个[离线命令](../evaluation/checkpoint/README.md#离线复算)通过 `evaluation/run.sh` 调用 |
-| `evaluation/file_io/` | [文件与 pmem 诊断](../evaluation/checkpoint/files/README.md)，仍用 `file-build`、`file-io`、`file-pmem` |
-| `agent-rollout/scripts/report.py` 中的逐波计算 | [计时与内存积分](../evaluation/workloads/runner/waves.py)和[通用测试](../evaluation/workloads/tests/test_waves.py)。批次审计和出表仍在[原阶段](agent-rollout/results/REPRODUCE.md) |
-| `shale-comparison` | [文件诊断](standard-kvm/scripts/file_io.py)与[应用分支核算](standard-kvm/scripts/file_workloads.py) |
-| 旧阶段的 `tests/`、`results/` | [阶段回归](standard-kvm/tests/)、[检查点回归](../evaluation/checkpoint/tests/)和[工作负载回归](../evaluation/workloads/tests/)、[结论与复算](standard-kvm/results/EVIDENCE.md)、[共用证据](standard-kvm/results/evidence/) |
-
-旧一次性驱动、无现行调用方的原型、图表和展开报告保留在历史提交。若要按旧命令完整复核，用对应版本的独立工作树，避免混用旧批次脚本和当前代码。
-
-本轮清理前的文件可用 `git show 59ddc6f7:仓库内路径` 回查，包括 `evaluation/shale/` 的原型、`AgentSandboxBench` 的旧校准器与补丁、`docs/vs-agentenv/` 的图文及旧设计分稿。现在使用[论文主线](../docs/design/08-paper-narrative.md)、[源码差异](../docs/implementation/01-codebase-guide.md#与原生-agentenv-的差异)和[历史回归输入](../docs/evaluation/README.md#历史回归输入)。本轮迁移范围见[整理验收](repository-cleanup/results/ACCEPTANCE.md)。
 
 ## 只读计划
 
@@ -44,7 +35,7 @@ git show 74da178f:improvements/evidence/results/ACCEPTANCE.md
 
 ## 历史派生文件与验证夹具
 
-`ba5f5826` 保留了[早期五图的可重绘图片](agent-rollout/results/REPRODUCE.md#重绘内存曲线)、旧版 AgentENV 夹具、已退役的 Xarray 训练输入和旧资源准备包装。当前资源入口为 [prepare.py](../IDAX_sandbox/scripts/prepare.py)。原 `results/after/` 和 `results/paper-eval/` 中的唯一汇总表分别归入[标准 KVM](standard-kvm/results/comparison.csv)和[同栈验证](../IDAX_sandbox/results/paper_eval_summary.csv)，数据未改。
+`ba5f5826` 保留五图内存曲线、早期夹具与资源准备包装。当前入口为 [prepare.py](../IDAX_sandbox/scripts/prepare.py)。历史汇总见[标准 KVM](standard-kvm/results/comparison.csv)和[同栈验证](../IDAX_sandbox/results/paper_eval_summary.csv)。
 
 ## 已结束的计划
 

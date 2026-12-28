@@ -1,6 +1,6 @@
 # 定制宿主 K 的零等待基线
 
-2026-12-21 · [输入、失败与复算](MEASUREMENTS.md) · [逐次数据](baseline.csv) · [验收](ACCEPTANCE.md)
+2026-12-21 · [输入、失败与复算](#基线复算) · [逐次数据](baseline.csv) · [验收](ACCEPTANCE.md)
 
 若从延迟块绑定计划跳转至此，请查看[普通写回与块绑定基线](EVIDENCE.md#普通写回与块绑定)。
 
@@ -74,3 +74,14 @@ K 的 ept 外部追踪共 1,410 次私有调用。成功退出的 VMM 合计 1,4
 正式图分支中同一波四路 FORK 的三轮中位数分别为 491.61、959.50 和 543.69 ms，每路提示 144 次。追踪样本中预填占用显著，正式图首波本身也有较大波动。分段可能嵌套，不能把中位数相加或把整图差异归给单一阶段。该诊断单列，未混入三轮基线。
 
 换核后的对照按[七项主指标和附加成本](ACCEPTANCE.md#第三步验收)用原值复算，K 与 B、O 跨启动分别报告。
+
+## 基线复算
+
+保留[逐次数据](baseline.csv)及[换核对照](comparison.csv)。使用测量时的 `lock-zero.json`、`locked-inputs/` 和 `lock/` 中的原制品。K 和 B 使用同一独立构建与零等待。先由[核验器](../scripts/after.py)检查原锁、输入、图和夹具。给定两批私有回执目录 `D`（换核后）及 `K`（定制宿主）后执行下列命令。
+
+~~~bash
+out=$(mktemp -d)
+/usr/bin/python3 -EB -m improvements.standard-kvm.scripts.compare "$D" "$K" "$out/tables"
+~~~
+
+K0 两个微测在释放后停止，保留原退出码 143。上游 A 初次准备时遇到目录权限问题，前两次执行又因工具退出码与容器参考不一致分别停在第 7、8 个工具。核验后只有 A3 完整，独立审核不进入 K 性能表。旧版环境清单、参考核对与分支差异按 `fc7d9fe3` 的 `improvements/standard-kvm/results/MEASUREMENTS.md` 回查。

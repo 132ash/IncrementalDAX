@@ -9,8 +9,9 @@ from evaluation.workloads.runner.metrics import dump
 from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR
 from evaluation.workloads.runner.run import check_inputs
 from improvements.llm.scripts.matrix import phase_rows
+from improvements.readiness.scripts.cold import backing
+from improvements.readiness.scripts.firstread import read, rollout
 from improvements.stream.scripts.prepare import compare_vmm
-from improvements.tail.scripts.audit import backing, read, rollout
 from .matrix import GRAPHS, order, validated
 
 SWEEPS = (("normal", "r1"), ("seq", "r1"), ("seq", "r2"), ("normal", "r2"))
