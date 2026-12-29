@@ -271,3 +271,18 @@ source IDAX_sandbox/scripts/env.sh
 ```
 
 安装位置为 `IDAX_sandbox/build/standard-kvm-bulk/integrated`。将新批次的初始化选项改为 `--guest 1x4096 --standard-bulk buffered --guest-expedited`，回放参数沿用主实验。该组合仅在两张 C4 诊断用图上做了成本试跑。[本次验收](../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)区分三种内核和实际覆盖范围。
+
+### 每次保存清除 guest 普通文件缓存
+
+[清除版构建](clear_build.py)校验以上 stream 安装与源码。三组使用同一份 `standard-kvm-clear/integrated`，相对 stream 只换 guest 内核及配套诊断模块。首次安装前执行以下两条命令，已有安装时跳过。构建器不覆盖安装，退出时删除临时对象树。
+
+~~~bash
+source IDAX_sandbox/scripts/env.sh
+/usr/bin/python3 -EBu -m evaluation.setup.clear_build
+~~~
+
+用 `evaluation/run.sh init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 新建独立批次。原 S 和 `C --handoff indexed` 保持 `native_cache.clear_cache=N`。仅 `replay BATCH GRAPH S --clear-cache` 显式启用 Y。沿用 DAMON 和原空闲页报告。清除只作用于 guest，不能与处理宿主封存文件的 `--reclaim` 混用。
+
+[内核入口](../../idaxfs/linux/idax/standard-kvm/clear.patch)位于冻结、封层、根确认后的 `checkpoint_flush`。[扫描](../../idaxfs/linux/idax/standard-kvm/clear.inc)遍历根盘和工具盘上普通文件的真实 folio，跳过共享映射条目、影子和非磁盘文件系统。沿用内核 `mapping_evict_folio` 的引用与脏页检查，不强制解映射，不另加同步。锁定、写回中、固定、不可回收或无法为复查分配记录的页保留。按成功范围记录 inode 与偏移，原空闲页报告完成后、RAM 导出前复查其中重新驻留的普通页，随即释放临时引用。复查之后与 VMM 暂停之间仍有短窗口，逐页判断还需独立[诊断](../checkpoint/probes/clear.patch)。
+
+[回执核验](../workloads/runner/audit.py)从 `native_cache.clear_counts` 读取本路径的清除次数及每次的尝试、清除、跳过、复查时重新驻留页数、扫描清除耗时和复查耗时。前四项按 4 KiB 页计，后两项按 ns 计，已包含在 `capture.stages.report_free_ioctl_ns` 和 SNAPSHOT 内。最多保留一条父链的 24 次清除，超出时直接报错。按实际保存节点去重，包含单路续跑的切点。任一后继的继承记录不同或缺失即拒收。

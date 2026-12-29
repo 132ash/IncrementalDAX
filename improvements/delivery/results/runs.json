@@ -1,0 +1,446 @@
+[
+  {
+    "digest": "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "result_sha256": "599c7a768d3e4834ba81f130ebe94a04f1a6ade73575fab80f0343cbc5de2e72",
+    "arm": "S",
+    "seconds": 52.611666492,
+    "peak_gib": 7.216808319091797,
+    "avg_gib": 3.200137141042563,
+    "gib_s": 168.3645479931937,
+    "peak_lo_ms": 50674.702825,
+    "peak_hi_ms": 50777.1835,
+    "restore_mean_ms": 314.29781183333336,
+    "cap_hits": 0,
+    "oom": 0,
+    "calls": 20,
+    "passed": 4,
+    "read_mib": 4896.017578125,
+    "write_mib": 7144.9560546875,
+    "ram_mib": 1440.9765625,
+    "round": "r1",
+    "backing": "eeed4b993723707f7acee4f91fd622b1bcc682c022e4bfe8bb341d61628e41a1",
+    "artifacts": {
+      "alpha-publish": {
+        "files": 21,
+        "bytes": 319895765
+      },
+      "beta-publish": {
+        "files": 24,
+        "bytes": 365204051
+      },
+      "beta-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      },
+      "alpha-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      }
+    },
+    "stages": {
+      "setup": {
+        "seconds": 1.551739795,
+        "avg_gib": 0.3073848669402519,
+        "sampled_peak_gib": 0.5453414916992188
+      },
+      "develop": {
+        "seconds": 36.186208777,
+        "avg_gib": 2.302590966363847,
+        "sampled_peak_gib": 4.2381591796875
+      },
+      "save_and_retire": {
+        "seconds": 1.884027714,
+        "avg_gib": 4.381674645784599,
+        "sampled_peak_gib": 4.907142639160156
+      },
+      "delivery": {
+        "seconds": 12.989690206,
+        "avg_gib": 5.874684580565904,
+        "sampled_peak_gib": 7.215343475341797
+      }
+    },
+    "cuts": {
+      "setup": {
+        "ram_mib": 226.87890625,
+        "after_submit_ms": 0.188227,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.168946,
+        "snapshot_ms": 546.086934,
+        "export_ms": 292.981874,
+        "sync_ms": 149.146368
+      },
+      "alpha": {
+        "ram_mib": 956.61328125,
+        "after_submit_ms": 0.181746,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.112207,
+        "snapshot_ms": 1261.388004,
+        "export_ms": 702.29084,
+        "sync_ms": 424.645647
+      },
+      "beta": {
+        "ram_mib": 257.484375,
+        "after_submit_ms": 21472.152045,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.119877,
+        "snapshot_ms": 629.124255,
+        "export_ms": 267.123049,
+        "sync_ms": 140.763119
+      }
+    },
+    "consumers": {
+      "alpha-restore": {
+        "tool_ms": 9786.254775,
+        "root_read_mib": 135.23828125
+      },
+      "beta-publish": {
+        "tool_ms": 1706.402617,
+        "root_read_mib": 240.4296875
+      },
+      "alpha-publish": {
+        "tool_ms": 978.580996,
+        "root_read_mib": 5.88671875
+      },
+      "beta-restore": {
+        "tool_ms": 8563.599855,
+        "root_read_mib": 302.765625
+      }
+    },
+    "candidate_save_span_ms": 1261.388004,
+    "candidate_ram_mib": 1214.09765625
+  },
+  {
+    "digest": "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "result_sha256": "e6078c286d933f9167c805e0b66a620a19c9c7bafe06f274bdf76c7a08d98360",
+    "arm": "I",
+    "seconds": 51.113947916,
+    "peak_gib": 6.903110504150391,
+    "avg_gib": 2.8438473039154584,
+    "gib_s": 145.36026297339177,
+    "peak_lo_ms": 50570.159022,
+    "peak_hi_ms": 50635.996392,
+    "restore_mean_ms": 243.66675866666668,
+    "cap_hits": 0,
+    "oom": 0,
+    "calls": 20,
+    "passed": 4,
+    "read_mib": 3740.228515625,
+    "write_mib": 6923.8017578125,
+    "ram_mib": 1282.44921875,
+    "round": "r1",
+    "backing": "eeed4b993723707f7acee4f91fd622b1bcc682c022e4bfe8bb341d61628e41a1",
+    "artifacts": {
+      "alpha-publish": {
+        "files": 21,
+        "bytes": 319895765
+      },
+      "beta-publish": {
+        "files": 24,
+        "bytes": 365204051
+      },
+      "alpha-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      },
+      "beta-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      }
+    },
+    "stages": {
+      "setup": {
+        "seconds": 1.460613704,
+        "avg_gib": 0.296778209507912,
+        "sampled_peak_gib": 0.5464096069335938
+      },
+      "develop": {
+        "seconds": 36.633100401,
+        "avg_gib": 2.2073509141311876,
+        "sampled_peak_gib": 3.99334716796875
+      },
+      "save_and_retire": {
+        "seconds": 2.093434215,
+        "avg_gib": 4.131121821293804,
+        "sampled_peak_gib": 4.6153717041015625
+      },
+      "delivery": {
+        "seconds": 10.926799596,
+        "avg_gib": 5.071608090001569,
+        "sampled_peak_gib": 6.903106689453125
+      }
+    },
+    "cuts": {
+      "setup": {
+        "ram_mib": 227.0234375,
+        "after_submit_ms": 0.185007,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.449632,
+        "snapshot_ms": 448.364095,
+        "export_ms": 189.909939,
+        "sync_ms": 149.975463
+      },
+      "alpha": {
+        "ram_mib": 923.99609375,
+        "after_submit_ms": 0.174269,
+        "increment_mib": 108.1015625,
+        "handoff_ms": 87.514065,
+        "snapshot_ms": 1534.265033,
+        "export_ms": 815.88906,
+        "sync_ms": 436.34867
+      },
+      "beta": {
+        "ram_mib": 131.4296875,
+        "after_submit_ms": 21714.458133,
+        "increment_mib": 108.28515625,
+        "handoff_ms": 68.963642,
+        "snapshot_ms": 492.425899,
+        "export_ms": 128.284653,
+        "sync_ms": 93.868021
+      }
+    },
+    "consumers": {
+      "beta-restore": {
+        "tool_ms": 9295.762308,
+        "root_read_mib": 0.5390625
+      },
+      "beta-publish": {
+        "tool_ms": 4187.504034,
+        "root_read_mib": 0.4296875
+      },
+      "alpha-restore": {
+        "tool_ms": 8115.709198,
+        "root_read_mib": 0.14453125
+      },
+      "alpha-publish": {
+        "tool_ms": 1366.786956,
+        "root_read_mib": 0.26953125
+      }
+    },
+    "candidate_save_span_ms": 1534.265033,
+    "candidate_ram_mib": 1055.42578125
+  },
+  {
+    "digest": "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "result_sha256": "b5048971f4e56b8ec45b3dd97c9b113334a4571747d79e69ff096d7c5fafb007",
+    "arm": "I",
+    "seconds": 51.140779426,
+    "peak_gib": 6.862590789794922,
+    "avg_gib": 2.93815262227092,
+    "gib_s": 150.2594151754806,
+    "peak_lo_ms": 50668.809606,
+    "peak_hi_ms": 50690.344825,
+    "restore_mean_ms": 286.64289133333335,
+    "cap_hits": 0,
+    "oom": 0,
+    "calls": 20,
+    "passed": 4,
+    "read_mib": 5181.822265625,
+    "write_mib": 6871.419921875,
+    "ram_mib": 1253.859375,
+    "round": "r2",
+    "backing": "eeed4b993723707f7acee4f91fd622b1bcc682c022e4bfe8bb341d61628e41a1",
+    "artifacts": {
+      "beta-publish": {
+        "files": 24,
+        "bytes": 365204051
+      },
+      "alpha-publish": {
+        "files": 21,
+        "bytes": 319895765
+      },
+      "beta-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      },
+      "alpha-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      }
+    },
+    "stages": {
+      "setup": {
+        "seconds": 1.611385208,
+        "avg_gib": 0.30341418550106236,
+        "sampled_peak_gib": 0.5466499328613281
+      },
+      "develop": {
+        "seconds": 37.456210397,
+        "avg_gib": 2.3863999640448066,
+        "sampled_peak_gib": 4.171573638916016
+      },
+      "save_and_retire": {
+        "seconds": 1.833138319,
+        "avg_gib": 4.026748442911823,
+        "sampled_peak_gib": 4.509193420410156
+      },
+      "delivery": {
+        "seconds": 10.240045502,
+        "avg_gib": 5.176091455685798,
+        "sampled_peak_gib": 6.862586975097656
+      }
+    },
+    "cuts": {
+      "setup": {
+        "ram_mib": 227.00390625,
+        "after_submit_ms": 0.180567,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.377479,
+        "snapshot_ms": 559.002126,
+        "export_ms": 299.108407,
+        "sync_ms": 153.048565
+      },
+      "alpha": {
+        "ram_mib": 878.06640625,
+        "after_submit_ms": 0.17242,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.302078,
+        "snapshot_ms": 1296.741475,
+        "export_ms": 724.381769,
+        "sync_ms": 400.499713
+      },
+      "beta": {
+        "ram_mib": 148.7890625,
+        "after_submit_ms": 22863.561623,
+        "increment_mib": 93.28515625,
+        "handoff_ms": 58.994545,
+        "snapshot_ms": 510.295157,
+        "export_ms": 172.662225,
+        "sync_ms": 95.287081
+      }
+    },
+    "consumers": {
+      "beta-restore": {
+        "tool_ms": 7846.205916,
+        "root_read_mib": 0.546875
+      },
+      "beta-publish": {
+        "tool_ms": 3053.624716,
+        "root_read_mib": 0.43359375
+      },
+      "alpha-restore": {
+        "tool_ms": 7388.459811,
+        "root_read_mib": 0.32421875
+      },
+      "alpha-publish": {
+        "tool_ms": 3086.014417,
+        "root_read_mib": 0.3671875
+      }
+    },
+    "candidate_save_span_ms": 1296.741475,
+    "candidate_ram_mib": 1026.85546875
+  },
+  {
+    "digest": "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "result_sha256": "f4c20a1326cb5e8169200a1d4ee4ab4d725f8a83448a09416c86f93747235efb",
+    "arm": "S",
+    "seconds": 48.939982313,
+    "peak_gib": 7.749092102050781,
+    "avg_gib": 2.8847238856806214,
+    "gib_s": 141.17833594309826,
+    "peak_lo_ms": 47894.33245,
+    "peak_hi_ms": 47996.912817,
+    "restore_mean_ms": 284.9326448333333,
+    "cap_hits": 0,
+    "oom": 0,
+    "calls": 20,
+    "passed": 4,
+    "read_mib": 4399.337890625,
+    "write_mib": 7313.7607421875,
+    "ram_mib": 1516.8671875,
+    "round": "r2",
+    "backing": "eeed4b993723707f7acee4f91fd622b1bcc682c022e4bfe8bb341d61628e41a1",
+    "artifacts": {
+      "alpha-publish": {
+        "files": 21,
+        "bytes": 319895765
+      },
+      "beta-publish": {
+        "files": 24,
+        "bytes": 365204051
+      },
+      "beta-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      },
+      "alpha-restore": {
+        "files": 9898,
+        "bytes": 817461269
+      }
+    },
+    "stages": {
+      "setup": {
+        "seconds": 1.468056627,
+        "avg_gib": 0.29725298167217273,
+        "sampled_peak_gib": 0.5460968017578125
+      },
+      "develop": {
+        "seconds": 36.508086143,
+        "avg_gib": 2.18354099722727,
+        "sampled_peak_gib": 3.8216552734375
+      },
+      "save_and_retire": {
+        "seconds": 1.9585685,
+        "avg_gib": 4.420309093588985,
+        "sampled_peak_gib": 4.969394683837891
+      },
+      "delivery": {
+        "seconds": 9.005271043,
+        "avg_gib": 5.8152131689199065,
+        "sampled_peak_gib": 7.748847961425781
+      }
+    },
+    "cuts": {
+      "setup": {
+        "ram_mib": 226.95703125,
+        "after_submit_ms": 0.180055,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.129673,
+        "snapshot_ms": 517.839195,
+        "export_ms": 300.977201,
+        "sync_ms": 114.778405
+      },
+      "alpha": {
+        "ram_mib": 1026.23828125,
+        "after_submit_ms": 0.180438,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.117398,
+        "snapshot_ms": 1418.611513,
+        "export_ms": 849.064377,
+        "sync_ms": 461.4449
+      },
+      "beta": {
+        "ram_mib": 263.671875,
+        "after_submit_ms": 21714.511915,
+        "increment_mib": 0.0,
+        "handoff_ms": 0.130444,
+        "snapshot_ms": 608.216236,
+        "export_ms": 256.407072,
+        "sync_ms": 176.636509
+      }
+    },
+    "consumers": {
+      "alpha-restore": {
+        "tool_ms": 7476.303534,
+        "root_read_mib": 96.79296875
+      },
+      "alpha-publish": {
+        "tool_ms": 1027.745263,
+        "root_read_mib": 96.69140625
+      },
+      "beta-publish": {
+        "tool_ms": 1403.479444,
+        "root_read_mib": 240.38671875
+      },
+      "beta-restore": {
+        "tool_ms": 6939.973456,
+        "root_read_mib": 348.78515625
+      }
+    },
+    "candidate_save_span_ms": 1418.611513,
+    "candidate_ram_mib": 1289.91015625
+  }
+]

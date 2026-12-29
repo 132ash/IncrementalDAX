@@ -8,6 +8,9 @@
 
 | 需要核对的内容 | 入口 |
 | --- | --- |
+| 开放式八任务在原版 S、每次保存清理的 S 和 I 上，分叉后能少占多少物理副本 | [进度与卡点](current/PROGRESS.md) · [执行约束](current/ADJUSTMENTS.md) · [Codex 采样与冻结](rollouts/CODEX.md) · [本轮验收](rollouts/results/codex/ACCEPTANCE.md) · [八题接口](rollouts/TASKS.md) · [三组回放](rollouts/REPLAY.md)。Codex 首项中断，完整轨迹 0/24，暂无性能数据 |
+| 各候选在分叉后生成的分片都会被完整读取，保存和交付成本怎样变化 | [C4 双方案交付验收](delivery/results/ACCEPTANCE.md) · [冻结命令](../evaluation/workloads/graphs/sessions/c4-delivery.json) · [分阶段结果](delivery/results/runs.json) · [页级观测](delivery/results/pages.json) |
+| 同题的两个自由 shell 分支，继承页失效后能否重新共享 | [Maven 离线开发验收](refill/results/ACCEPTANCE.md) · [冻结命令](../evaluation/workloads/graphs/sessions/maven-offline-smoke.json) · [页级结果](refill/results/pages.json) · [独立计时](refill/results/cost.json) |
 | 当前 GPT 的图、采样与实测 | [验收](gpt/results/ACCEPTANCE.md) · [采样](gpt/results/sampling.csv) · [逐组原值](gpt/results/runs.csv) · [汇总](gpt/results/summary.csv) · [本次整理与复算](current/results/ACCEPTANCE.md) |
 | 同一探索规则下的独立 Flash 对照 | [Flash 验收](branching/results/ACCEPTANCE.md) · [共用回放器](branching/scripts/matrix.py) · [来源核账](branching/scripts/provenance.py) |
 | 预制镜像、逐组冷态、延迟和预读取舍 | [stream](stream/results/ACCEPTANCE.md) · [慢样本](latency/results/ACCEPTANCE.md) · [准备与核验](readiness/results/ACCEPTANCE.md) |

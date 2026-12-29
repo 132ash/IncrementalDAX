@@ -47,7 +47,7 @@ def offset(pfn):
     raise ValueError('guest PFN outside 8 GiB RAM')
 
 
-def regions(vm):
+def regions(vm, *, gib=8):
     # Unlike a /proc/maps heuristic this works after a RAM discard splits
     # a private file mapping into two file VMAs and one anonymous VMA.
     from host_sandbox_monitor import UnixHTTP
@@ -60,8 +60,9 @@ def regions(vm):
         spans = json.loads(response.read(1 << 20))
     finally:
         connection.close()
-    if [(s['offset'], s['size']) for s in spans] != [(0, 3*GIB), (3*GIB, 5*GIB)]:
-        raise ValueError('expected 8 GiB Firecracker RAM, 1 GiB MMIO gap')
+    if (gib not in (4, 8) or [(s['offset'], s['size']) for s in spans] != [(0, 3*GIB), (3*GIB, (gib-3)*GIB)]
+            or any(s['base_host_virt_addr'] % PAGE for s in spans)):
+        raise ValueError(f'expected {gib} GiB Firecracker RAM, 1 GiB MMIO gap')
     return spans
 
 

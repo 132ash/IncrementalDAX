@@ -1,0 +1,658 @@
+[
+  {
+    "arm": "S",
+    "graph": "84bb715542fc23629d1f3e291b0edfe4e864c6f101c17e72d1e28f25151bb319",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+    "result_sha256": "fbf950508d6056b60b4fd22848643beadc785e772d4ed98933407006b6619c09",
+    "during": false,
+    "parent": {
+      "written": 157779,
+      "tail": 4111,
+      "excluded": 21,
+      "eligible": 153647,
+      "ordinary": 153647,
+      "evicted": 0,
+      "unknown": 0
+    },
+    "children": {
+      "alpha": {
+        "demand": 12121,
+        "hot_read": 11667,
+        "tool_evicted": 126911,
+        "refill": 7152,
+        "tool_refill": 7152,
+        "dax": 0,
+        "dax_refill": 0,
+        "tool_dax": 0,
+        "dax_copy": 0,
+        "at_sample": 0,
+        "ordinary_frames": 0,
+        "dax_frames": 0
+      },
+      "beta": {
+        "demand": 12128,
+        "hot_read": 10629,
+        "tool_evicted": 133897,
+        "refill": 7036,
+        "tool_refill": 7036,
+        "dax": 0,
+        "dax_refill": 0,
+        "tool_dax": 0,
+        "dax_copy": 0,
+        "at_sample": 12041,
+        "ordinary_frames": 12041,
+        "dax_frames": 0
+      }
+    },
+    "both": 12115,
+    "union": 12134,
+    "ordinary": {
+      "pages": 12115,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 12115
+    },
+    "both_refilled": {
+      "pages": 5916,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 5916
+    },
+    "lost_after_cut": {
+      "pages": 5916,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 5916
+    },
+    "absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_refilled": {
+      "pages": 5916,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 5916
+    },
+    "one_refilled": {
+      "pages": 2344,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 2344
+    },
+    "refill_and_inherited": {
+      "pages": 1230,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 1230
+    },
+    "tool_refill_and_inherited": {
+      "pages": 1230,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 1230
+    },
+    "both_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_lost_after_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_copied": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_dax_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_read_before_loss": 5038,
+    "both_read_before_dax_copy": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "one_dax_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_dax_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    }
+  },
+  {
+    "arm": "M",
+    "graph": "84bb715542fc23629d1f3e291b0edfe4e864c6f101c17e72d1e28f25151bb319",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+    "result_sha256": "aab995ea0b172aab1b0e10c7d3104742a6550ccf19b5ca967f0a883b92d06a1f",
+    "during": false,
+    "parent": {
+      "written": 157779,
+      "tail": 4111,
+      "excluded": 21,
+      "eligible": 153647,
+      "ordinary": 153647,
+      "evicted": 0,
+      "unknown": 0
+    },
+    "children": {
+      "alpha": {
+        "demand": 12578,
+        "hot_read": 11832,
+        "tool_evicted": 75972,
+        "refill": 0,
+        "tool_refill": 0,
+        "dax": 2871,
+        "dax_refill": 2871,
+        "tool_dax": 2871,
+        "dax_copy": 2096,
+        "at_sample": 0,
+        "ordinary_frames": 0,
+        "dax_frames": 2871
+      },
+      "beta": {
+        "demand": 12291,
+        "hot_read": 11775,
+        "tool_evicted": 59806,
+        "refill": 0,
+        "tool_refill": 0,
+        "dax": 1370,
+        "dax_refill": 1370,
+        "tool_dax": 1370,
+        "dax_copy": 1206,
+        "at_sample": 10202,
+        "ordinary_frames": 10202,
+        "dax_frames": 1370
+      }
+    },
+    "both": 12170,
+    "union": 12699,
+    "ordinary": {
+      "pages": 12170,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 12170
+    },
+    "both_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "lost_after_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "one_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "refill_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_refill_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax": {
+      "pages": 890,
+      "same": 890,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_refilled": {
+      "pages": 890,
+      "same": 890,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_lost_after_cut": {
+      "pages": 890,
+      "same": 890,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_copied": {
+      "pages": 837,
+      "same": 837,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_dax_refilled": {
+      "pages": 890,
+      "same": 890,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_read_before_loss": 763,
+    "both_read_before_dax_copy": {
+      "pages": 757,
+      "same": 757,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "one_dax_refilled": {
+      "pages": 1943,
+      "same": 0,
+      "distinct": 1575,
+      "unknown": 368
+    },
+    "dax_and_inherited": {
+      "pages": 1575,
+      "same": 0,
+      "distinct": 1575,
+      "unknown": 0
+    },
+    "tool_dax_and_inherited": {
+      "pages": 1575,
+      "same": 0,
+      "distinct": 1575,
+      "unknown": 0
+    }
+  },
+  {
+    "arm": "S",
+    "graph": "84bb715542fc23629d1f3e291b0edfe4e864c6f101c17e72d1e28f25151bb319",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+    "result_sha256": "d4a1ea19bd55b3e76918091c920e6d9651f36561acea70529b9e45157025841f",
+    "during": true,
+    "parent": {
+      "written": 157779,
+      "tail": 4111,
+      "excluded": 21,
+      "eligible": 153647,
+      "ordinary": 153647,
+      "evicted": 0,
+      "unknown": 0
+    },
+    "children": {
+      "alpha": {
+        "demand": 12123,
+        "hot_read": 11806,
+        "tool_evicted": 82885,
+        "refill": 2022,
+        "tool_refill": 2022,
+        "dax": 0,
+        "dax_refill": 0,
+        "tool_dax": 0,
+        "dax_copy": 0,
+        "at_sample": 0,
+        "ordinary_frames": 0,
+        "dax_frames": 0
+      },
+      "beta": {
+        "demand": 12132,
+        "hot_read": 11686,
+        "tool_evicted": 66450,
+        "refill": 702,
+        "tool_refill": 702,
+        "dax": 0,
+        "dax_refill": 0,
+        "tool_dax": 0,
+        "dax_copy": 0,
+        "at_sample": 11231,
+        "ordinary_frames": 11231,
+        "dax_frames": 0
+      }
+    },
+    "both": 12122,
+    "union": 12133,
+    "ordinary": {
+      "pages": 12122,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 12122
+    },
+    "both_refilled": {
+      "pages": 495,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 495
+    },
+    "lost_after_cut": {
+      "pages": 495,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 495
+    },
+    "absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_refilled": {
+      "pages": 495,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 495
+    },
+    "one_refilled": {
+      "pages": 1731,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 1731
+    },
+    "refill_and_inherited": {
+      "pages": 1499,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 1499
+    },
+    "tool_refill_and_inherited": {
+      "pages": 1499,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 1499
+    },
+    "both_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_lost_after_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_copied": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_dax_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_read_before_loss": 221,
+    "both_read_before_dax_copy": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "one_dax_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_dax_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    }
+  },
+  {
+    "arm": "M",
+    "graph": "84bb715542fc23629d1f3e291b0edfe4e864c6f101c17e72d1e28f25151bb319",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+    "result_sha256": "ece60a4eff36b32ab2020e0a8feba8f12a2f82ab6666fc8c63fc4e154c3a0b2f",
+    "during": true,
+    "parent": {
+      "written": 157779,
+      "tail": 4111,
+      "excluded": 21,
+      "eligible": 153647,
+      "ordinary": 153647,
+      "evicted": 0,
+      "unknown": 0
+    },
+    "children": {
+      "alpha": {
+        "demand": 12819,
+        "hot_read": 9275,
+        "tool_evicted": 145361,
+        "refill": 0,
+        "tool_refill": 0,
+        "dax": 10951,
+        "dax_refill": 10951,
+        "tool_dax": 10951,
+        "dax_copy": 7499,
+        "at_sample": 0,
+        "ordinary_frames": 0,
+        "dax_frames": 10951
+      },
+      "beta": {
+        "demand": 12908,
+        "hot_read": 11269,
+        "tool_evicted": 112242,
+        "refill": 0,
+        "tool_refill": 0,
+        "dax": 2944,
+        "dax_refill": 2944,
+        "tool_dax": 2944,
+        "dax_copy": 1327,
+        "at_sample": 9019,
+        "ordinary_frames": 9019,
+        "dax_frames": 2944
+      }
+    },
+    "both": 12418,
+    "union": 13309,
+    "ordinary": {
+      "pages": 12418,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 12418
+    },
+    "both_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "lost_after_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "one_refilled": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "refill_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_refill_and_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_inherited": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax": {
+      "pages": 2382,
+      "same": 2382,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_refilled": {
+      "pages": 2382,
+      "same": 2382,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_lost_after_cut": {
+      "pages": 2382,
+      "same": 2382,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "dax_absent_at_cut": {
+      "pages": 0,
+      "same": 0,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_dax_copied": {
+      "pages": 1247,
+      "same": 1247,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "tool_both_dax_refilled": {
+      "pages": 2382,
+      "same": 2382,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "both_read_before_loss": 1213,
+    "both_read_before_dax_copy": {
+      "pages": 381,
+      "same": 381,
+      "distinct": 0,
+      "unknown": 0
+    },
+    "one_dax_refilled": {
+      "pages": 8250,
+      "same": 0,
+      "distinct": 8109,
+      "unknown": 141
+    },
+    "dax_and_inherited": {
+      "pages": 8109,
+      "same": 0,
+      "distinct": 8109,
+      "unknown": 0
+    },
+    "tool_dax_and_inherited": {
+      "pages": 8109,
+      "same": 0,
+      "distinct": 8109,
+      "unknown": 0
+    }
+  }
+]

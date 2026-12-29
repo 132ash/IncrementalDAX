@@ -4,10 +4,11 @@ import asyncio
 import csv
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 
 from evaluation.workloads.runner.engine import Engine, graph_id, validate
-from evaluation.workloads.runner.events import check
+from evaluation.workloads.runner.events import canonical, check
 from evaluation.workloads.runner.host import ready
 from evaluation.workloads.runner.metrics import verify_events
 from evaluation.workloads.runner.policy import (
@@ -17,16 +18,90 @@ from evaluation.workloads.runner.policy import (
 from evaluation.workloads.runner.runtime import load_asb_runtime
 from evaluation.workloads.runner.vm.host_source import HANDOFF_MODES, check_handoff
 from evaluation.workloads.inputs import NAMES, OFFLINE, workload
+from evaluation.workloads.rollout import TRACE, WIDTHS as ROLLOUT_WIDTHS
 
-
-WIDTHS = {**AGENT_WIDTHS, **BRANCH_WIDTHS}
+WIDTHS = {**AGENT_WIDTHS, **BRANCH_WIDTHS, **ROLLOUT_WIDTHS}
+API_KEYS = ("EPCC_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY")
 
 
 def read_graph(path):
     graph = json.loads(path.read_bytes())
+    check("record_type" not in graph, "an upstream trajectory is not a replay graph")
     validate(graph)
     check(graph["input"] == workload(graph["task"]), "image or workload changed")
     return graph
+
+
+def read_trajectory(path):
+    """Check one immutable upstream log without compiling any replay operations."""
+    data = path.read_bytes()
+    raw = json.loads(data)
+    check(raw.get("origin") == "codex-cli" and raw.get("record_type") == TRACE
+          and raw.get("strategy") in ROLLOUT_WIDTHS and data == canonical(raw) + b"\n",
+          "expected a canonical upstream Codex trajectory")
+    validate(raw)
+    check(raw["input"] == workload(raw["task"]), "image or workload changed")
+    return raw
+
+
+def next_codex_sample(base, label):
+    """Apply the registered order even when invoking sample directly."""
+    from .main_report import cleanup_verified
+    from evaluation.workloads.rollout_inventory import check_registration, registration
+
+    check_registration(base, codex=True)
+    labels = [row["graph"] for row in registration(codex=True)]
+    done = labels[:labels.index(label)]
+    upstream = base / "upstream"
+    check({p.name for p in (upstream / "sample").glob("*")} == set(done),
+          "sample out of order or prior attempt not archived")
+    for name in done:
+        folder = upstream / "sample" / name
+        result = json.loads((folder / "result.json").read_bytes())
+        previous = read_trajectory(folder / "trajectory.json")
+        check(result["status"] == "PASS" and result["variant"] == "A" and cleanup_verified(result)
+              and name == previous["task"] + "-" + previous["strategy"]
+              and result["graph_id"] == previous["digest"]
+              and (upstream / "costs" / (name + ".jsonl")).is_file(),
+              "incomplete or live upstream sample")
+    # An interrupted command may have changed the VM even if it returned
+    # no feedback. Check dispatch events as well as completed operations.
+    prior = list((upstream / "failed").glob(label + "-*"))
+    ledger = upstream / "costs" / (label + ".jsonl")
+    entries = [json.loads(s) for s in ledger.read_bytes().splitlines()] if ledger.exists() else []
+    check(sum(e["event"] == "start" for e in entries) == len(prior),
+          "missing failed attempt or CLI ledger")
+    for attempt in prior:
+        failed = json.loads((attempt / "result.json").read_bytes())
+        feedback = attempt / "feedback.jsonl"
+        check(failed["status"] == "FAIL" and failed["variant"] == "A" and cleanup_verified(failed)
+              and (not feedback.exists() or not feedback.stat().st_size)
+              and not (attempt / "trajectory.json").exists(), "cannot rerun an executed or live attempt")
+        if failed["rollout_started"]:
+            events = json.loads((attempt / "failed-events.json").read_bytes())
+            check(all(e["kind"] in ("START", "WAIT", "RETIRE") for e in events),
+                  "cannot repeat a dispatched operation")
+
+
+def approved_rollout(path, graph):
+    """Bind a full graph or a derived solo path to the audited frozen batch."""
+    from evaluation.workloads.rollout_inventory import approved
+
+    check(not any(os.environ.get(key) for key in API_KEYS),
+          "remove model credentials before replay")
+    check(path.is_absolute() and path.resolve(strict=True) == path, "expected a local frozen graph")
+    base = path.parent.parent
+    paths = approved(base)
+    if graph["strategy"] == "rollout-single":
+        # validate() has already regenerated the projection from this source.
+        original = graph["source"]
+        label = original["task"] + "-" + original["strategy"]
+        source = base / "frozen" / (label + ".json")
+        check(path == base / "solo" / (label + "-solo-" + graph["leaf"] + ".json")
+              and source in paths and read_graph(source) == original, "foreign solo projection")
+    else:
+        check(path in paths and read_graph(path) == graph, "unapproved rollout")
+    return paths
 
 
 def first_tools(graph):
@@ -89,15 +164,28 @@ def check_inputs(directory=GRAPHS, caps=CAPS, *, model=None):
     return inventory
 
 
-async def execute(args):
+async def execute(args, queue=None):
     if args.replay:
+        from .backends import CLEAR_BUILD
         graph = read_graph(args.replay)
         check(graph["task"] == args.task, "different task")
+        target = json.loads(args.target.read_bytes()) if args.target is not None else {}
+        if getattr(args, "clear_cache", False) or target.get("optimization_build") == CLEAR_BUILD:
+            check(graph["strategy"].startswith("rollout-"), "clear experiments require audited rollout inputs")
         if graph["strategy"] in EXPLORE_STRATEGIES and args.cap is None:
             args.cap = EXPLORE_CAPS[f"{args.task}-{graph['strategy']}"]
         if args.audit_release:
             check(graph["strategy"] == "bpo-release", "expected C4 release graph")
-        if graph["strategy"] in WIDTHS:
+        if graph["strategy"].startswith("rollout-"):
+            approved_rollout(args.replay, graph)
+            check(target["optimization_build"] == CLEAR_BUILD and target.get("replay_guest_mib") == 4096
+                  and target.get("replay_vcpus") == 1 and target.get("guest_expedited")
+                  and target.get("ram_lower") == "buffered", "wrong rollout guest or build")
+            check(args.wait == "zero" and args.cap in (None, 12) and not args.reclaim
+                  and ((args.arm == "S" and not args.handoff) or (args.arm == "C" and args.handoff == "indexed")),
+                  "expected 12 GiB zero-wait S, S --clear-cache or C --handoff indexed")
+            args.cap = 12
+        elif graph["strategy"] in WIDTHS:
             check(args.wait == "zero", "agent graphs measure frozen tool execution with --wait zero")
             if args.cap is None:
                 args.cap = {**AGENT_CAPS, **BRANCH_CAPS}[f"{args.task}-{graph['strategy']}"]
@@ -118,6 +206,8 @@ async def execute(args):
     work, target, case = await ready(args.target, args.task, args.arm, version_trace=tracing,
                                      replay=bool(args.replay))
     switches = None
+    if args.clear_cache:
+        switches = {"clear_cache": "Y"}
     if args.handoff:
         mode, discard = HANDOFF_MODES[args.handoff]
         switches = dict(handoff_mode=mode, discard_handoff=discard)
@@ -136,8 +226,8 @@ async def execute(args):
     if args.sample in WIDTHS:
         from evaluation.workloads.agent import sampler as agent_sampler
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
-                     input=work, origin="epcc-tools", waves=[])
-        sampler = agent_sampler(graph, args.target.parent, model=args.model)
+                     input=work, origin="codex-cli" if args.sample in ROLLOUT_WIDTHS else "epcc-tools", waves=[])
+        sampler = agent_sampler(graph, args.target.parent, model=args.model, queue=queue)
     elif args.sample:
         from evaluation.workloads.search import Search, provider
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
@@ -198,7 +288,10 @@ async def execute(args):
         check(list(readbacks(result)), "missing guest readbacks")
     if args.trace_layout or content or "version_mode" in target or "host_source" in target:
         from .ram_verify import verify_run
-        verify_run(args.target.parent, args.out, result)
+        if graph["strategy"] not in ROLLOUT_WIDTHS or any(p["save"] for w in graph["waves"] for p in w["paths"]):
+            verify_run(args.target.parent, args.out, result)
+        else:
+            check(not any(e["kind"] in ("SNAPSHOT", "FORK") for e in result["events"]), "unplanned save")
         if "version_mode" in target or "host_source" in target:
             from .audit import retire
             retire(args.target.parent, result)
@@ -219,6 +312,7 @@ if __name__ == "__main__":
     parser.add_argument("--wait", choices=("recorded", "zero"), default="recorded")
     parser.add_argument("--reclaim", action="store_true")
     trace = parser.add_mutually_exclusive_group()
+    trace.add_argument("--clear-cache", action="store_true", help="clear eligible guest file pages at each S checkpoint")
     trace.add_argument("--handoff", choices=tuple(HANDOFF_MODES),
                        help="C replay on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround. All indexed builds "
                             "support indexed, indexed-only and resident-discard")
@@ -241,6 +335,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.model and args.sample not in BRANCH_WIDTHS:
         parser.error("--model is restricted to multi-branch sampling")
+    if args.clear_cache and (not args.replay or args.arm != "S" or args.reclaim):
+        parser.error("clear-cache requires an S replay without host cache advice")
     if args.handoff and (not args.replay or args.arm != "C" or args.reclaim):
         parser.error("handoff variants require a C replay without cache advice")
     if args.audit_release and (not args.replay or args.task != "c4" or args.arm not in ("S", "C")
@@ -267,4 +363,26 @@ if __name__ == "__main__":
         parser.error("patr-long requires ruff and size 4")
     if args.sample and args.arm != "A" or args.reclaim and args.arm in "AS":
         parser.error("sample on A, reclaim only on incremental DAX")
-    asyncio.run(execute(args))
+    if args.sample:
+        from evaluation.workloads.request_queue import CODEX_STATE, RequestQueue, sampling_lease
+
+        codex = args.sample in ROLLOUT_WIDTHS
+        lease = sampling_lease(CODEX_STATE) if codex else sampling_lease()
+        with lease as state:
+            queue = None
+            if codex:
+                from evaluation.workloads.codex_provider import verify_probe
+                base = args.target.parent.parent
+                label = args.task + "-" + args.sample
+                check(base.is_absolute() and base == base.resolve(strict=True)
+                      and args.target == base / "upstream/target.json" and not (base / "frozen").exists()
+                      and args.out == base / "upstream/sample" / label and not args.out.exists(),
+                      "wrong or already completed sampling batch")
+                check(not any(os.environ.get(k) for k in API_KEYS),
+                      "remove API credentials before Codex sampling")
+                next_codex_sample(base, label)
+                verify_probe(base)
+                queue = RequestQueue(state)
+            asyncio.run(execute(args, queue))
+    else:
+        asyncio.run(execute(args))

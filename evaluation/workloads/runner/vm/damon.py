@@ -5,7 +5,7 @@ import re
 import tomllib
 import uuid
 
-from ..backends import COMBINED_BUILDS, DERIVATIVES, READ_MODES, REPORT_BUILD, GUEST_LIMITS, HOST_BUILD, LATE_BUILD, STANDARD_BUILDS, STANDARD_GUEST, VERSION_BUILD
+from ..backends import CLEAR_BUILD, COMBINED_BUILDS, DERIVATIVES, READ_MODES, REPORT_BUILD, GUEST_LIMITS, HOST_BUILD, LATE_BUILD, STANDARD_BUILDS, STANDARD_GUEST, VERSION_BUILD
 from ..events import check, identity
 from .host_source import EXPEDITED_BUILDS
 
@@ -149,6 +149,8 @@ async def sample_guest(backend, sid, memory_mib, root=None):
         observe = ('dirty_gaps', 'gap_counts', 'full_overwrite', 'demand_batch',
                    'handoff_mode', 'handoff_counts', 'handoff_cost', 'count_writes',
                    'discard_handoff', 'discard_sample', 'discard_timeout', 'discard_reuse', 'discard_counts')
+    if target.get('optimization_build') == CLEAR_BUILD:
+        observe += ('clear_cache', 'clear_counts')
     if target.get('standard_prefault') in STANDARD_GUEST:
         observe += ('standard_prefault',)
     if target.get('standard_prefault') in READ_MODES:

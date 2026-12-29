@@ -1,7 +1,7 @@
 """Check effective capture and guest switches. Retire only verified disposable RAM links."""
 from pathlib import Path
 import re
-from evaluation.workloads.runner.backends import BRANCH_VARIANTS, INDEXED_BUILDS, PUBLISH_BUILDS, get_profile
+from evaluation.workloads.runner.backends import BRANCH_VARIANTS, CLEAR_BUILD, INDEXED_BUILDS, PUBLISH_BUILDS, get_profile
 from evaluation.workloads.runner.events import check
 from .policy import COMPACT
 from .ram_verify import validate_timing
@@ -35,7 +35,58 @@ def check_policy(receipt, policy, *, extra=None):
         validate_timing(event, stream=streaming)
 
 
+def clear_samples(receipt):
+    """Recover each actual save once, including a root observed only via children."""
+    flags = receipt["switches"]
+    enabled = "clear_cache" in flags
+    if _server_build(receipt) != CLEAR_BUILD:
+        check(not enabled, "guest clear switch on unsupported build")
+        return {}
+    if enabled:
+        check(receipt["variant"] == "S" and flags == {"clear_cache": "Y"}
+              and not receipt["reclaim"], "invalid guest cache clearing arm")
+    # The original capability probe runs at cold create, before any switch.
+    cold = receipt["guest_capabilities"]
+    check(cold and all(sample["native_cache"]["clear_cache"] == "N"
+                       and sample["native_cache"]["clear_counts"] == "0" for sample in cold),
+          "unexpected cold guest cache policy")
+    fields = ("attempted", "cleared", "skipped", "resident", "scan_ns", "confirm_ns")
+    lineage, saves, observed = {}, {}, {}
+    for event in receipt["events"]:
+        branch = event.get("branch_id")
+        if event["kind"] == "START":
+            lineage[branch] = ()
+        elif event["kind"] == "FORK":
+            lineage[branch] = lineage[event["parent_branch_id"]]
+        elif event["kind"] == "SNAPSHOT" and enabled:
+            check(branch not in saves, "repeated guest clear cut")
+            saves[branch] = event["dax"]["capture"]["stages"]["report_free_ioctl_ns"]
+            lineage[branch] += (branch,)
+        for key in ("guest_capabilities", "exit_guest_capabilities"):
+            if key not in event:
+                continue
+            cache = event[key]["native_cache"]
+            check(cache["clear_cache"] == ("Y" if enabled else "N"), "wrong clear switch readback")
+            lines = cache["clear_counts"].splitlines()
+            history = lineage[branch]
+            check(len(lines) == len(history) + 1 and lines[0] == str(len(history)),
+                  "wrong number of guest clear passes")
+            for cut, line in zip(history, lines[1:]):
+                nums = line.split()
+                check(len(nums) == len(fields) and all(re.fullmatch("[0-9]+", n) for n in nums),
+                      "invalid guest clear counters")
+                row = dict(zip(fields, map(int, nums)))
+                check(row["attempted"] == row["cleared"] + row["skipped"]
+                      and row["resident"] <= row["cleared"] and min(row["scan_ns"], row["confirm_ns"]) > 0
+                      and row["scan_ns"] + row["confirm_ns"] <= saves[cut],
+                      "guest clear accounting mismatch")
+                check(observed.setdefault(cut, row) == row, "inherited guest clear counters changed")
+    check(saves.keys() == observed.keys(), "missing guest clear history")
+    return observed
+
+
 def readbacks(receipt):
+    clear_samples(receipt)
     # The older checkpoint diagnostics have their own sampling and fault
     # injection rules. Keep their checks independent of the replay switches.
     flags = receipt["switches"]

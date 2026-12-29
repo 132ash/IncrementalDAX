@@ -6,7 +6,7 @@ from pathlib import Path
 
 from evaluation.workloads.inputs import workload
 from evaluation.workloads.runner.backends import (
-    BRANCH_VARIANTS, DEMAND_BUILD, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD, get_profile,
+    BRANCH_VARIANTS, CLEAR_BUILD, DEMAND_BUILD, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD, get_profile,
 )
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.host import ready
@@ -29,7 +29,7 @@ def config(seed):
                     replay_vcpus=1, replay_guest_mib=4096, image_cache_root=str(seed / "prepared-caches"),
                     runtime_root=str(seed / "runtime"))
     check(required.items() <= cfg.items() and "repeat_of" not in cfg
-          and cfg["optimization_build"] in (READAHEAD_BUILD, STREAM_BUILD, DEMAND_BUILD, READAROUND_BUILD),
+          and cfg["optimization_build"] in (READAHEAD_BUILD, STREAM_BUILD, CLEAR_BUILD, DEMAND_BUILD, READAROUND_BUILD),
           "unexpected seed")
     return cfg
 

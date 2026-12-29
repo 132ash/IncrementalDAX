@@ -37,7 +37,7 @@ def schedule(round_name):
     return order if round_name == "r1" else order[::-1]
 
 
-def seed_info(base, caps=EXPLORE_CAPS, *, expected_build=READAHEAD_BUILD, graph_paths=None):
+def seed_info(base, caps=EXPLORE_CAPS, *, expected_build=READAHEAD_BUILD, graph_paths=None, arms="SC"):
     manifest = json.loads((base / "manifest.json").read_bytes())
     flags = manifest["standard_kvm"]
     if (flags["build"] != expected_build or not flags["base"] or not flags["firstread"]
@@ -56,7 +56,7 @@ def seed_info(base, caps=EXPLORE_CAPS, *, expected_build=READAHEAD_BUILD, graph_
     images = {read_graph(paths[g] if g in paths else graph_path(g))["input"]["spec"]["image"]["reference"]
               for g in caps}
     prepared = []
-    for arm in "SC":
+    for arm in arms:
         backend = BRANCH_VARIANTS[arm]
         seen = set()
         for pointer in sorted((seed / "prepared-caches" / backend).glob("*.json")):
@@ -117,7 +117,7 @@ def settle(base, required):
 
 
 def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None,
-            expected_build=READAHEAD_BUILD, graph_paths=None):
+            expected_build=READAHEAD_BUILD, graph_paths=None, clear=False):
     if not base.is_absolute() or base.is_relative_to(RUN.parents[1]):
         raise ValueError("use a private absolute directory outside the repository")
     if graph_paths is not None:
@@ -125,7 +125,12 @@ def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None,
             path = graph_paths.get(graph)
             if graph not in caps or not path or not path.is_absolute() or path.name != graph + ".json":
                 raise ValueError("missing or mismatched replay graph path")
-    build, images = seed_info(base, caps, expected_build=expected_build, graph_paths=graph_paths)
+    if clear:
+        from evaluation.workloads.runner.backends import CLEAR_BUILD
+        if expected_build != CLEAR_BUILD or any(a != "S" for _, a in order):
+            raise ValueError("guest cache clearing requires the explicit S build")
+    arms = "SMC" if any(arm == "M" for _, arm in order) else "SC"
+    build, images = seed_info(base, caps, expected_build=expected_build, graph_paths=graph_paths, arms=arms)
     batch = base / name
     subprocess.run([RUN, "repeat", base / "seed", batch], check=True)
     ready = dict(build=build, prepared=images, order=order, cpus=CPUS, node=0,
@@ -135,6 +140,8 @@ def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None,
         source = graph if graph_paths is None else graph_paths[graph]
         cmd = ["numactl", "--physcpubind=" + CPUS, "--membind=0", RUN, "replay", batch,
                source, arm, "--wait", "zero", "--cap", str(caps[graph])]
+        if clear:
+            cmd += ["--clear-cache"]
         if arm == "C":
             cmd += ["--handoff", "indexed"]
         print(name, index, graph, arm, "free GiB", round(shutil.disk_usage(base).free/2**30, 1), flush=True)

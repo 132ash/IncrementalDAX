@@ -1,0 +1,51 @@
+--- a/probe.c
++++ b/probe.c
+@@ -96,9 +96,16 @@
+ #include "writeback.h"
+ #endif
+ 
++/* The clear arm runs synchronously in one checkpoint task. A cache
++ * removal in another task or in an interrupt remains ordinary eviction. */
++static struct task_struct *clear_owner;
++
+ static void cache(void *tag, struct folio *f)
+ {
+ 	struct inode *inode = f->mapping->host;
++	if ((unsigned long)tag == '-' && READ_ONCE(clear_owner) == current &&
++	    in_task())
++		tag = (void *)'d';
+ 	if (relevant(inode))
+ 		append(event(inode, (unsigned long)tag, f->index, folio_nr_pages(f), folio_pfn(f)));
+ }
+@@ -170,6 +177,11 @@
+ 
+ 	switch (kind) {
+ #ifdef IDAX_OWNERSHIP
++	case '[':
++		append((struct record) { .kind = '[', .extra = current->pid });
++		WRITE_ONCE(clear_owner, current);
++		op->row = (struct record) { .kind = ']', .extra = current->pid };
++		return 0;
+ 	case 'w': {
+ 		struct address_space *m = (void *)regs_get_kernel_argument(regs, 1);
+ 		struct folio *folio = (void *)regs_get_kernel_argument(regs, 5);
+@@ -264,6 +276,11 @@
+ 	struct operation *op = (void *)ri->data;
+ 	long rc = regs_return_value(regs);
+ 
++	if (op->row.kind == ']') {
++		WRITE_ONCE(clear_owner, NULL);
++		append(op->row);
++		return 0;
++	}
+ 	if (op->row.kind == 'w') {
+ 		if ((int)rc <= 0)
+ 			return 0;
+@@ -308,6 +325,7 @@
+ #ifdef IDAX_OWNERSHIP
+ 	PROBE("idax_cache_write_end", 'w'), PROBE("handoff_invalidate", 'V'),
+ 	PROBE("ext4_bio_write_folio", 'b'), PROBE("idax_handoff_presync", 'S'),
++	PROBE("idax_clear_cache", '['),
+ 	PROBE("freeze_super", 'Z'), PROBE("freeze_super_memory", 'Z'),
+ #endif
+ };

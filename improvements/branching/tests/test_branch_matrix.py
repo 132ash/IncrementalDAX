@@ -19,7 +19,8 @@ def test_inventory_and_replay_resolve_the_same_catalog(tmp_path, monkeypatch, gp
         assert model == (matrix.DEFAULT_MODEL if gpt else matrix.BRANCH_MODEL)
         return {label: dict(digest="sample")}
 
-    def seed(base, caps, *, expected_build, graph_paths):
+    def seed(base, caps, *, expected_build, graph_paths, arms):
+        assert arms == "SC"
         assert graph_paths == ({label: directory / (label + ".json")} if gpt else None)
         return "test", []
 

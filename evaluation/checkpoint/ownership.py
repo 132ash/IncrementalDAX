@@ -27,7 +27,7 @@ for path in sorted(glob.glob('/testbed/tests/migrations/__pycache__/test_optimiz
 class Capture:
     """One consumer per VMM. The foreground reads only the producer cursor."""
 
-    def __init__(self, p, pages, cursor, marker):
+    def __init__(self, p, pages, cursor, marker, *, gib=8):
         from host_sandbox_monitor import identity
 
         binding = p.b.session.binding
@@ -35,7 +35,8 @@ class Capture:
         check(binding.owned(vm["pid"]), "not an owned VMM")
         proc = binding.proc_root / str(vm["pid"])
         self.path = p.e.out / (p.name + ".events")
-        self.ring = stream.Stream(proc, pages, stream.regions(vm), cursor, self.path)
+        check(all(stream.offset(i) < gib * stream.GIB for i in pages), "ring outside guest RAM")
+        self.ring = stream.Stream(proc, pages, stream.regions(vm, gib=gib), cursor, self.path)
         self.stop = threading.Event()
         self.digest = sha256()
         self.error = None
@@ -102,14 +103,14 @@ class FileEvents(Observe):
         await super().start(p)
         await self.start_stream(p)
 
-    async def start_stream(self, p):
+    async def start_stream(self, p, *, gib=8):
         if p.parent:
             cursor, marker, pages = self.frozen[p.parent]
         else:
             pages = await stream.install(p.b, p.sid, module=self.module, rows=self.rows)
             check(sha256(self.module.read_bytes()).hexdigest() == self.module_digest, "probe changed")
             cursor, marker = 0, None
-        self.active[p.name] = Capture(p, pages, cursor, marker)
+        self.active[p.name] = Capture(p, pages, cursor, marker, gib=gib)
 
     # The engine calls these hooks for commands only. WAIT, guest probes
     # and post-application checks stay outside the half-open action windows.

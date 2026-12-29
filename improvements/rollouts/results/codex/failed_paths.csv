@@ -1,0 +1,9 @@
+attempt,graph,branch,parent,decisions,dispatched_tools,completed_tools,missing_tool_feedback,failed_tools,hints,adopted,tools_before_submit,submit_prompt_tokens,submit_output_tokens,artifact_present,score,passed
+1,maven-rollout-tvcache,t0,,12,11,11,0,0,0,0,11,11241,218,1,4,True
+1,maven-rollout-tvcache,t1,,14,13,13,0,1,0,0,13,12031,51,1,4,True
+1,maven-rollout-tvcache,t2,,4,4,4,0,1,0,0,,,,,,
+1,maven-rollout-tvcache,t3,,4,4,4,0,1,0,0,,,,,,
+1,maven-rollout-tvcache,t4,,3,3,3,0,0,0,0,,,,,,
+1,maven-rollout-tvcache,t5,,4,4,4,0,0,0,0,,,,,,
+1,maven-rollout-tvcache,t6,,4,4,3,1,1,0,0,,,,,,
+1,maven-rollout-tvcache,t7,,4,4,3,1,0,0,0,,,,,,

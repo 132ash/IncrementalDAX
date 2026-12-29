@@ -1,4 +1,4 @@
-"""Host-side EPCC JSON decisions, metered across sampling attempts of one graph."""
+"""Host-side EPCC decisions, metered across sampling attempts of one graph."""
 import asyncio
 import fcntl
 import json
@@ -8,6 +8,7 @@ import time
 from functools import partial
 from pathlib import Path
 
+from .request_queue import HTTP_CONCURRENCY
 from .runner.events import canonical, identity
 
 
@@ -24,6 +25,7 @@ FALLBACK = "glm-5.3-flash"
 BRANCH_MODEL = "deepseek-v4-flash"
 BRANCH_RESPONSE = "deepseek-flash"
 MAX_OUTPUT = 1536
+SHELL_OUTPUT = 4096
 TIMEOUT = 60
 # Input, output, cache read, cache creation in USD per million tokens.
 # Debit the maximum (daytime) multiplier for Flash, even across a tariff boundary.
@@ -73,7 +75,115 @@ def _payload(model, prompt):
                              reasoning={"effort": "low"}, max_output_tokens=MAX_OUTPUT)
 
 
-def _answer(data, model):
+def shell_answer(text):
+    """Keep multiline Bash verbatim, without JSON escaping or extracting prose."""
+    first, _, command = text.partition("\n")
+    if text in ("submit", "adopt"):
+        return {text: True}
+    if first not in ("inspect", "prepare", "attempt"):
+        raise ValueError("invalid shell header")
+    if not command.strip() or len(command.encode()) > 16384 or "\x00" in command or "```" in command:
+        raise ValueError("invalid shell body")
+    return dict(role=first, command=command)
+
+
+def rejection(response):
+    """Classify errors locally. Never persist a provider's free-form text."""
+    status = response.status_code
+    if status in (401, 403):
+        return "authentication"
+    if status == 402:
+        return "billing"
+    try:
+        error = str(response.json().get("error", "")).lower()
+    except (ValueError, AttributeError):
+        error = ""
+    if any(s in error for s in ("quota", "balance", "配额", "额度", "余额", "credit")):
+        return "quota"
+    if any(s in error for s in ("price", "billing", "payment", "计费", "价格")):
+        return "billing"
+    if any(s in error for s in ("auth", "permission", "invalid_api_key")):
+        return "authentication"
+    if status == 400 or any(s in error for s in ("invalid_request", "model_not_found", "context_length")):
+        return "invalid_request"
+    return "rate_limit" if status == 429 else "http_error"
+
+
+def rejected_request(response):
+    """Keep a bounded classification of a 400, never service text, IDs or user data."""
+    try:
+        error = response.json().get("error")
+    except (ValueError, AttributeError):
+        return {"format": "invalid"}
+    if not isinstance(error, dict):
+        return {"format": "unstructured"}
+    fields = {
+        "type": ("invalid_request_error", "server_error", "api_error", "rate_limit_error", "upstream_error"),
+        "code": ("invalid_request_error", "context_length_exceeded", "invalid_value", "invalid_type",
+                 "unsupported_parameter", "unsupported_value", "model_not_found", "insufficient_quota",
+                 "rate_limit_exceeded", "timeout", "content_policy_violation"),
+        "param": ("model", "input", "stream", "store", "reasoning", "reasoning.effort", "max_output_tokens"),
+    }
+    result = {k: error[k] if error[k] in allowed else ("empty" if error[k] == "" else "other")
+              for k, allowed in fields.items() if error.get(k) is not None}
+    message = str(error.get("message", "")).lower()
+    # Some gateways leave both code and param blank. Never log quoted input
+    # or a fragment of the error text, even for a malformed response.
+    for label, phrases in (
+            ("context", ("context length", "context_length", "too many tokens", "context window")),
+            ("parameter", ("invalid parameter", "unsupported parameter", "unknown parameter")),
+            ("timeout", ("timed out", "timeout", "超时")),
+            ("content", ("content policy", "content filter", "safety policy")),
+            ("upstream", ("upstream", "上游")),
+            ("encoding", ("invalid json", "invalid utf", "invalid unicode"))):
+        if any(s in message for s in phrases):
+            result["category"] = label
+            break
+    return result
+
+
+def response_shape(data, reason=None):
+    """An unverified HTTP 200 may explain a stop, but cannot settle a debit."""
+    def tag(item, key, allowed):
+        if not isinstance(item, dict):
+            return "invalid"
+        value = item.get(key)
+        return value if value is None or value in allowed else "other"
+
+    if not isinstance(data, dict):
+        return {"status": "invalid"}
+    statuses = ("completed", "failed", "in_progress", "cancelled", "queued", "incomplete")
+    result = dict(status=tag(data, "status", statuses))
+    usage = data.get("usage")
+    if isinstance(usage, dict):
+        for key in ("input_tokens", "output_tokens"):
+            if type(usage.get(key)) is int and usage[key] >= 0:
+                result[key] = usage[key]
+    output = data.get("output")
+    if isinstance(output, list):
+        kinds = [tag(item, "type", ("reasoning", "message", "function_call")) for item in output]
+        result.update(output_types=kinds, message_count=kinds.count("message"), messages=[])
+        for item, kind in zip(output, kinds):
+            if kind == "message":
+                message = dict(phase=tag(item, "phase", ("commentary", "final_answer")),
+                               status=tag(item, "status", statuses))
+                parts = item.get("content")
+                if isinstance(parts, list):
+                    message.update(part_count=len(parts), part_types=[
+                        tag(part, "type", ("output_text", "refusal")) for part in parts])
+                result["messages"].append(message)
+        if reason == "invalid shell header" and kinds and "message" in kinds:
+            last = next(item for item in reversed(output) if item["type"] == "message")
+            text = last["content"][0]["text"]
+            header, _, body = text.partition("\n")
+            # Distinguish protocol errors without retaining any part of the answer.
+            result.update(header_blank=not header.strip(), multiline=bool(body.strip()),
+                          fenced=header.lstrip().startswith("```"),
+                          padded_action=header.strip() in ("inspect", "prepare", "attempt", "submit", "adopt"))
+    return result
+
+
+def _answer(data, model, *, shell=False):
     expected = BRANCH_RESPONSE if model == BRANCH_MODEL else model
     if data.get("model") != expected or not isinstance(data.get("id"), str) or not data["id"]:
         raise ValueError("unverified model or request")
@@ -88,9 +198,27 @@ def _answer(data, model):
     else:
         if data["status"] != "completed":
             raise ValueError("incomplete answer")
-        text, = [part["text"] for item in data["output"] if item["type"] == "message"
-                 for part in item["content"] if part["type"] == "output_text"]
+        replies = [item for item in data["output"] if item["type"] == "message"]
+        if shell:
+            # A Responses turn can include commentary. Only a unique, completed
+            # final message may supply a command. Never concatenate alternatives.
+            if (not replies or any(item["type"] not in ("reasoning", "message") for item in data["output"])
+                    or any(m.get("role", "assistant") != "assistant" or m.get("status", "completed") != "completed"
+                           for m in replies)
+                    or any(m.get("phase") != "commentary" for m in replies[:-1])
+                    or replies[-1].get("phase") not in ((None, "final_answer") if len(replies) == 1
+                                                       else ("final_answer",))
+                    or len(replies[-1]["content"]) != 1):
+                raise ValueError("unexpected message count")
+            replies = replies[-1:]
+        messages = [part["text"] for item in replies for part in item["content"] if part["type"] == "output_text"]
+        if len(messages) != 1:
+            raise ValueError("unexpected message count")
+        text = messages[0]
         inp, out = usage["input_tokens"], usage["output_tokens"]
+        if shell and (usage.get("total_tokens", inp + out) != inp + out
+                      or data.get("error") or data.get("incomplete_details")):
+            raise ValueError("invalid token receipt")
         details = usage.get("input_tokens_details") or {}
     hits = details.get("cached_tokens", 0)
     if model == BRANCH_MODEL:
@@ -102,10 +230,12 @@ def _answer(data, model):
     if (any(type(n) is not int or n < 0 for n in (inp, out, hits, writes))
             or hits + writes > inp or not inp or not out or (writes and model in (BRANCH_MODEL, FALLBACK))):
         raise ValueError("invalid token receipt")
-    text = text.strip()
-    if text.startswith("```json\n") and text.endswith("```"):
+    if not isinstance(text, str):
+        raise ValueError("invalid message")
+    text = text.rstrip("\n") if shell else text.strip()
+    if not shell and text.startswith("```json\n") and text.endswith("```"):
         text = text[8:-3]
-    decision = json.loads(text)
+    decision = shell_answer(text) if shell else json.loads(text)
     if not isinstance(decision, dict):
         raise ValueError("expected JSON object")
     return decision, dict(model=model, prompt_tokens=inp, completion_tokens=out,
@@ -146,12 +276,21 @@ class AgentProvider:
         self.available = None
         self.prior = prior_usd
         self.connections = None
+        self.queue = None
         self._account()
+
+    def shell_decisions(self, queue):
+        if self.models != [DEFAULT_MODEL] or self.available is not None or queue is None:
+            raise AgentProviderError("shell decisions require a fresh single-model client")
+        self.queue = queue
+        self.cfg.update(max_completion_tokens=SHELL_OUTPUT, decision_format="shell-v1")
+        self.keep_alive(limit=HTTP_CONCURRENCY)
 
     def keep_alive(self, limit=4):
         """Bound simultaneous TLS handshakes and lease one Session per request."""
         import requests
-        if not 1 <= limit <= self.limits["max_inflight_requests"]:
+        if not 1 <= limit <= self.limits["max_inflight_requests"] or (
+                self.queue and (limit != HTTP_CONCURRENCY or self.connections is not None)):
             raise ValueError("invalid HTTP concurrency")
         self.connections = asyncio.Queue()
         for _ in range(limit):
@@ -200,13 +339,30 @@ class AgentProvider:
         session = await self.connections.get()
         try:
             method = getattr(session, fn.__name__)
-            return await loop.run_in_executor(self.http_pool, partial(method, *args, **kwargs))
+            future = loop.run_in_executor(self.http_pool, partial(method, *args, **kwargs))
+            if not self.queue:
+                return await future
+            # Cancelling an asyncio task cannot interrupt the socket in its
+            # HTTP worker. Retain the lease until that worker actually exits.
+            try:
+                return await asyncio.shield(future)
+            except asyncio.CancelledError:
+                self.queue.stopped.set()
+                drain = asyncio.gather(future, return_exceptions=True)
+                while not drain.done():
+                    try:
+                        await asyncio.shield(drain)
+                    except asyncio.CancelledError:
+                        continue
+                raise
         finally:
             self.connections.put_nowait(session)
 
     async def _catalog(self):
         import requests
         async with self.lock:
+            # Another branch may have failed the catalog check while we waited.
+            self._check_running()
             if self.available is not None:
                 return
             try:
@@ -216,7 +372,7 @@ class AgentProvider:
                                                     timeout=15, allow_redirects=False)
                         break
                     except requests.ConnectionError:
-                        if self.connections is None or attempt == 3:
+                        if self.queue or self.connections is None or attempt == 3:
                             raise
                 data = response.json()
                 if response.status_code != 200 or not data["success"] or data["group_ratio"] != {"default": 1}:
@@ -230,61 +386,153 @@ class AgentProvider:
                     raise ValueError
             except (requests.RequestException, AttributeError, ValueError, TypeError, KeyError, TimeoutError):
                 raise AgentProviderError("EPCC pricing could not be verified") from None
-            self._account(dict(event="catalog", models=available, price_id=self.cfg["price_id"],
+            format_fields = {}
+            if self.cfg.get("decision_format") == "shell-v1":
+                format_fields = dict(max_completion_tokens=SHELL_OUTPUT, decision_format="shell-v1",
+                                     http_concurrency=self.cfg["http_concurrency"])
+            self._account(dict(**format_fields, event="catalog", models=available, price_id=self.cfg["price_id"],
                                version_sha256=identity(data.get("pricing_version"))))
             self.available = available
 
+    def _check_running(self):
+        if self.queue and self.queue.halted:
+            raise AgentProviderError("EPCC request queue stopped")
+
     async def decide(self, prompt, request_id):
-        import requests
         start = time.monotonic_ns()
+        # Hold the slot across the entire decision, including rate backoff.
+        async with self.slots:
+            self._check_running()
+            try:
+                return await self._decision(prompt, request_id, start)
+            except BaseException:
+                # Stop before a waiting sibling can take the slot.
+                if self.queue:
+                    self.queue.stopped.set()
+                raise
+
+    def _failure(self, exc, response, data, attempt, index, start):
+        """Record a safe reason and allow only a bounded retry of this same decision."""
+        import requests
+        from .request_queue import retry_delay
+
+        finished = time.time_ns()
+        status = response.status_code if response is not None else None
+        reason = type(exc).__name__
+        if status is not None and status != 200:
+            reason = rejection(response)
+        elif isinstance(exc, ValueError) and str(exc) in (
+                "incomplete answer", "invalid shell header", "invalid shell body",
+                "unexpected message count", "unverified model or request", "invalid token receipt",
+                "invalid message", "credential echo", "no suggestion to adopt"):
+            reason = str(exc)
+        transient = (status in (429, 500, 502, 503, 504)
+                     or status is None and isinstance(exc, (TimeoutError, requests.Timeout, requests.ConnectionError))
+                     and not isinstance(exc, requests.exceptions.SSLError))
+        delay = 0
+        if transient and reason not in ("quota", "billing", "authentication", "invalid_request"):
+            pause = retry_delay(response.headers if response is not None else {}, attempt)
+            self.queue.pause(finished + pause)
+            if attempt < 5 and not self.queue.halted:
+                delay = pause
+        diagnostic = dict(response_shape=response_shape(data, reason)) if status == 200 else {}
+        if status == 400:
+            diagnostic["rejection"] = rejected_request(response)
+        self._account(dict(**diagnostic, event="unknown", reservation=index, status=status, http_peak=self.queue.peak,
+                           error=reason, wait_ns=time.monotonic_ns()-start,
+                           retry_after_ns=delay, finished_ns=finished))
+        if not delay:
+            raise AgentProviderError(f"EPCC decision stopped ({status}, {reason})") from None
+
+    async def _decision(self, prompt, request_id, start):
+        import requests
+
+        queued_ns = time.monotonic_ns() - start
         self.clean([prompt, request_id])
         if self.key in prompt or self.key in request_id:
             raise AgentProviderError("unsafe request")
         await self._catalog()
-        async with self.slots:
-            # Every retry goes through a new reservation. Do not
-            # retry invalid structured decisions or an unverified price.
-            pending = self.available.copy()
-            retries = 4 if self.connections is not None else 0
-            while pending:
-                model = pending.pop(0)
-                if model not in self.available:
+        # Each retry must fund a fresh debit before reaching the HTTP worker.
+        pending = self.available.copy()
+        retries = 4 if self.connections is not None else 0
+        while pending:
+            model = pending.pop(0)
+            if model not in self.available:
+                continue
+            api, body = _payload(model, prompt)
+            shell = self.cfg.get("decision_format") == "shell-v1"
+            limit = self.cfg["max_completion_tokens"]
+            if shell:
+                body["max_output_tokens"] = limit
+            inp = len(canonical(body)) + 512
+            if inp + limit > 128000:
+                raise AgentProviderError("prompt outside the supported pricing tier")
+            held = (inp * max(RATES[model][0], RATES[model][3]) + limit * RATES[model][1])/1e6
+            info = dict(api=api, request_id=request_id, prompt_sha256=identity(prompt))
+            dispatch = {}
+            if self.queue:
+                arrival = time.monotonic_ns()
+                started = await self.queue.admit()
+                self._check_running()
+                dispatch = dict(started_ns=started, inflight=self.queue.active+1, attempt=5-retries,
+                                queued_ns=queued_ns + time.monotonic_ns() - arrival)
+            index = self._account(dict(info, event="reserve", model=model, timeout_s=TIMEOUT, **dispatch),
+                                  usd=held, tokens=inp + limit)
+            status = None
+            r = data = None
+            if self.queue:
+                self.queue.active += 1
+                self.queue.peak = max(self.queue.peak, self.queue.active)
+            try:
+                r = await self._http(requests.post, self.url + "/" + api, json=body, timeout=TIMEOUT,
+                                     allow_redirects=False, headers={"Authorization": "Bearer " + self.key})
+                status = r.status_code
+                if status != 200:
+                    raise ValueError
+                data = r.json()
+                if self.key in json.dumps(data):
+                    raise ValueError("credential echo")
+                answer, meta = _answer(data, model, shell=shell)
+                if shell and "adopt" in answer and "\nAn optional previously executed " not in prompt:
+                    raise ValueError("no suggestion to adopt")
+                self.clean(answer)
+            except asyncio.CancelledError:
+                if self.queue:
+                    self._account(dict(event="unknown", reservation=index, status=None, http_peak=self.queue.peak,
+                                       error="CancelledError", wait_ns=time.monotonic_ns()-start,
+                                       retry_after_ns=0, finished_ns=time.time_ns()))
+                raise
+            except (requests.RequestException, TimeoutError, ValueError, AttributeError,
+                    TypeError, IndexError, KeyError) as exc:
+                if self.queue:
+                    self._failure(exc, r, data, dispatch["attempt"], index, start)
+                    retries -= 1
+                    pending.insert(0, model)
+                    queued_ns = 0
                     continue
-                api, body = _payload(model, prompt)
-                inp = len(canonical(body)) + 512
-                if inp + MAX_OUTPUT > 128000:
-                    raise AgentProviderError("prompt outside the supported pricing tier")
-                held = (inp * max(RATES[model][0], RATES[model][3]) + MAX_OUTPUT * RATES[model][1])/1e6
-                info = dict(api=api, request_id=request_id, prompt_sha256=identity(prompt))
-                index = self._account(dict(info, event="reserve", model=model, timeout_s=TIMEOUT),
-                                      usd=held, tokens=inp + MAX_OUTPUT)
-                status = None
-                try:
-                    r = await self._http(requests.post, self.url + "/" + api, json=body, timeout=TIMEOUT,
-                                         allow_redirects=False, headers={"Authorization": "Bearer " + self.key})
-                    status = r.status_code
-                    if status != 200:
-                        raise ValueError
-                    data = r.json()
-                    if self.key in json.dumps(data):
-                        raise AgentProviderError("credential echo")
-                    answer, meta = _answer(data, model)
-                    self.clean(answer)
-                except (requests.RequestException, TimeoutError, ValueError, AttributeError,
-                        TypeError, IndexError, KeyError) as exc:
-                    self._account(dict(event="unknown", reservation=index, status=status,
-                                       error=type(exc).__name__, wait_ns=time.monotonic_ns()-start))
-                    if retries and (isinstance(exc, requests.RequestException) or status in (200, 429, 500, 502, 504)):
-                        retries -= 1
-                        pending.insert(0, model)
-                    if status in (401, 403, 404, 503) and model in self.available:
-                        self.available.remove(model)
-                    continue
-                meta.update(info, observed_wait_ns=time.monotonic_ns()-start)
-                tokens = meta["prompt_tokens"] + meta["completion_tokens"]
-                self._account(dict(meta, event="receipt", reservation=index), usd=meta["cost_usd"] - held,
-                              tokens=tokens - inp - MAX_OUTPUT)
-                if meta["cost_usd"] > held or tokens > inp + MAX_OUTPUT:
-                    raise AgentProviderError("token usage exceeded reservation")
-                return answer, meta
+                self._account(dict(event="unknown", reservation=index, status=status,
+                                   error=type(exc).__name__, wait_ns=time.monotonic_ns()-start))
+                if retries and (isinstance(exc, requests.RequestException) or status in (200, 429, 500, 502, 504)):
+                    retries -= 1
+                    pending.insert(0, model)
+                if status in (401, 403, 404, 503) and model in self.available:
+                    self.available.remove(model)
+                continue
+            finally:
+                if self.queue:
+                    self.queue.active -= 1
+            meta.update(info, observed_wait_ns=time.monotonic_ns()-start)
+            tokens = meta["prompt_tokens"] + meta["completion_tokens"]
+            finished = dict(finished_ns=time.time_ns(), http_peak=self.queue.peak) if self.queue else {}
+            self._account(dict(meta, event="receipt", reservation=index, **finished), usd=meta["cost_usd"] - held,
+                          tokens=tokens - inp - limit)
+            if meta["completion_tokens"] > limit:
+                # Keep the full receipt and debit, never execute an over-limit reply.
+                raise AgentProviderError("response exceeded the requested output budget")
+            if meta["cost_usd"] > held or tokens > inp + limit or (shell and meta["prompt_tokens"] > inp):
+                raise AgentProviderError("token usage exceeded reservation")
+            # A sibling's fatal error still permits settling an in-flight charge.
+            # Do not dispatch a new shell command after that stop.
+            self._check_running()
+            return answer, meta
         raise AgentProviderError("no verified EPCC decision")

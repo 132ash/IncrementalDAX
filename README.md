@@ -6,6 +6,8 @@
 
 **[当前测试方式、工作负载与结果](improvements/current/README.md)** 汇总 EPCC GPT 采样的 8 个任务和 24 张执行图。两轮换序共 48 对，IDAX 相对仅共享基础镜像的同栈 TrEnv-X 代理，峰值内存几何平均下降 14.66%，整图时延下降 4.75%。六个数据任务的峰值全部下降，两个代码对照收益有限。任务模板预设了部分读写行为，见 [C4 的训练与验证划分](improvements/current/WORKLOADS.md)。
 
+[开放式任务进度与卡点](improvements/current/PROGRESS.md)记录了 Codex CLI 首批采样。Maven TVCache 中断，完整轨迹 0/24，尚无冻结图或性能数据。
+
 [五系统主实验](evaluation/docs/README.md)仍待完成。上述结果只含两个系统，其他批次的独立对照与历史验收见[实验索引](improvements/README.md)。
 
 - [构建与开关](improvements/STATUS.md) · [工作负载](evaluation/workloads/README.md) · [评测入口](evaluation/README.md) · [历次验收](improvements/README.md)

@@ -1,0 +1,5 @@
+graph,reservation,reason,request_id,retry_after_ns,held_tokens,receipt_sha256,cli_exit,reconnect_event,reported_input_tokens,reported_cached_input_tokens,reported_output_tokens
+maven-rollout-tvcache,90,invalid_receipt,t4-4,0,500000,33098b59536e51d1e9bd6602023ba2747ea6b8f7411747d592bc19eb51c7e8fb,0,1,3794,0,225
+maven-rollout-tvcache,100,cancelled,t2-5,0,500000,18868ab14641aea89b7355cb01739d0a3183e3e9114c9dec7fa86e734c0e9b9b,0,0,4863,0,211
+maven-rollout-tvcache,98,cancelled,t5-5,0,500000,39214de875e396b7e01c6d47c4ade321e26c9eef0fbf64f15662b74f2634c5ae,0,0,4554,0,392
+maven-rollout-tvcache,102,cancelled,t3-5,0,500000,477e1ea068eb832dd7c44992348055b638f7c70dc3c07bf8487df80a6deaea55,0,0,4670,0,415

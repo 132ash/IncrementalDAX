@@ -14,7 +14,7 @@ from evaluation.workloads.portable import portable
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.metrics import quality
 from evaluation.workloads.runner.policy import AGENT_CAPS
-from evaluation.workloads.runner.run import read_graph
+from evaluation.workloads.runner.run import read_graph, read_trajectory
 from evaluation.workloads.runner.runtime import load_asb_runtime
 
 rollout = import_module("improvements.agent-rollout.scripts.audit")
@@ -219,16 +219,18 @@ def decisions(label, graph):
                        **{k: p["inference"][k] for k in sorted(epcc.META_KEYS)})
 
 
-def sample(base, label, *, pilot=False):
-    """Validate the upstream environment and reproduce its portable export."""
+def upstream_sample(base, label, *, pilot=False):
+    """Validate a raw trajectory and its upstream VM receipts without exporting it."""
     folder = base / ("upstream/pilot" if pilot else "upstream/sample") / label
-    frozen_dir = base / ("pilot-frozen" if pilot else "frozen")
-    graph = read_graph(folder / "graph.json")
-    frozen = read_graph(frozen_dir / (label + ".json"))
-    task = graph["task"]
-    check(label == task + "-" + graph["strategy"] and graph["origin"] == "epcc-tools"
-          and not graph.get("digests_only") and portable(graph) == frozen
-          and read(frozen_dir / (task + ".input.json")) == graph["input"], "different sample or input")
+    codex = (base / "codex-registration.json").is_file()
+    if codex:
+        check(not pilot and not (folder / "graph.json").exists(), "unexpected graph in Codex batch")
+        graph = read_trajectory(folder / "trajectory.json")
+    else:
+        graph = read_graph(folder / "graph.json")
+    check(label == graph["task"] + "-" + graph["strategy"]
+          and graph["origin"] == ("codex-cli" if codex else "epcc-tools")
+          and not graph.get("digests_only"), "different sample or input")
     result = read(folder / "result.json")
     check(result["status"] == "PASS" and result["graph_id"] == graph["digest"]
           and result["variant"] == "A" and result["build_id"] == rollout.BUILDS["A"]
@@ -244,6 +246,16 @@ def sample(base, label, *, pilot=False):
     load_asb_runtime()
     from zero_residency import audit_zero_residency
     audit_zero_residency(folder, result)
+    return graph, result
+
+
+def sample(base, label, *, pilot=False):
+    """Validate the upstream environment and reproduce its portable export."""
+    graph, result = upstream_sample(base, label, pilot=pilot)
+    frozen_dir = base / ("pilot-frozen" if pilot else "frozen")
+    frozen = read_graph(frozen_dir / (label + ".json"))
+    check(portable(graph) == frozen and read(frozen_dir / (graph["task"] + ".input.json")) == graph["input"],
+          "different sample or input")
     return graph, frozen, result
 
 

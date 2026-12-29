@@ -1,0 +1,294 @@
+[
+  {
+    "arm": "S",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "digest": "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400",
+    "result_sha256": "a9fe08d50da2248788904a49c0b0e8f4f8b31dc8bbaedfbdef6bd038874a7982",
+    "families": {
+      "alpha": {
+        "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+        "parent": {
+          "written": 299305,
+          "tail": 3,
+          "excluded": 221203,
+          "eligible": 78099,
+          "ordinary": 73155,
+          "evicted": 4944,
+          "unknown": 0
+        },
+        "installed": 0,
+        "tools": {
+          "publish": {
+            "demand": 78099,
+            "hot_read": 41064,
+            "refill": 37035,
+            "dax": 0
+          },
+          "restore": {
+            "demand": 78099,
+            "hot_read": 45526,
+            "refill": 32573,
+            "dax": 0
+          }
+        },
+        "both": 78099,
+        "both_missing_at_cut": 4944,
+        "both_refilled": 23873,
+        "refilled_after_cut": 18929,
+        "both_dax": 0,
+        "dax_from_missing": 0,
+        "at_manifest": {
+          "pages": 7650,
+          "same": 6677,
+          "distinct": 967,
+          "unknown": 6
+        },
+        "inherited": {
+          "pages": 6834,
+          "same": 6677,
+          "distinct": 157,
+          "unknown": 0
+        },
+        "refilled": {
+          "pages": 810,
+          "same": 0,
+          "distinct": 810,
+          "unknown": 0
+        },
+        "refilled_after_cut_sample": {
+          "pages": 659,
+          "same": 0,
+          "distinct": 659,
+          "unknown": 0
+        },
+        "dax": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "dax_missing_sample": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        }
+      },
+      "beta": {
+        "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+        "parent": {
+          "written": 89504,
+          "tail": 3,
+          "excluded": 340,
+          "eligible": 89161,
+          "ordinary": 27721,
+          "evicted": 61440,
+          "unknown": 0
+        },
+        "installed": 0,
+        "tools": {
+          "publish": {
+            "demand": 89161,
+            "hot_read": 27657,
+            "refill": 61504,
+            "dax": 0
+          },
+          "restore": {
+            "demand": 89161,
+            "hot_read": 134,
+            "refill": 89027,
+            "dax": 0
+          }
+        },
+        "both": 89161,
+        "both_missing_at_cut": 61440,
+        "both_refilled": 61504,
+        "refilled_after_cut": 64,
+        "both_dax": 0,
+        "dax_from_missing": 0,
+        "at_manifest": {
+          "pages": 14080,
+          "same": 0,
+          "distinct": 14078,
+          "unknown": 2
+        },
+        "inherited": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "refilled": {
+          "pages": 14080,
+          "same": 0,
+          "distinct": 14078,
+          "unknown": 2
+        },
+        "refilled_after_cut_sample": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "dax": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "dax_missing_sample": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        }
+      }
+    }
+  },
+  {
+    "arm": "I",
+    "build": "97247d0af436ff4f2ea913a693414e2ccac2d7574c9efc09f7d0d8efd967844d",
+    "digest": "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400",
+    "result_sha256": "2529044ba10d4da37574eb76452a16504bc7eaf3f96b747148cc20b390a87702",
+    "families": {
+      "alpha": {
+        "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+        "parent": {
+          "written": 299305,
+          "tail": 3,
+          "excluded": 221203,
+          "eligible": 78099,
+          "ordinary": 41861,
+          "evicted": 36238,
+          "unknown": 0
+        },
+        "installed": 8610,
+        "tools": {
+          "publish": {
+            "demand": 78099,
+            "hot_read": 31410,
+            "refill": 206,
+            "dax": 46483
+          },
+          "restore": {
+            "demand": 78099,
+            "hot_read": 18413,
+            "refill": 0,
+            "dax": 59686
+          }
+        },
+        "both": 78099,
+        "both_missing_at_cut": 36238,
+        "both_refilled": 0,
+        "refilled_after_cut": 0,
+        "both_dax": 46306,
+        "dax_from_missing": 36238,
+        "at_manifest": {
+          "pages": 16802,
+          "same": 16548,
+          "distinct": 225,
+          "unknown": 29
+        },
+        "inherited": {
+          "pages": 9787,
+          "same": 9562,
+          "distinct": 225,
+          "unknown": 0
+        },
+        "refilled": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "refilled_after_cut_sample": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "dax": {
+          "pages": 6986,
+          "same": 6986,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "dax_missing_sample": {
+          "pages": 6986,
+          "same": 6986,
+          "distinct": 0,
+          "unknown": 0
+        }
+      },
+      "beta": {
+        "module": "5d423801bf5fd8d1a9ad28df0c86d4588ede4b8ea4aad7f2af5b45959b1df005",
+        "parent": {
+          "written": 89504,
+          "tail": 3,
+          "excluded": 340,
+          "eligible": 89161,
+          "ordinary": 27721,
+          "evicted": 61440,
+          "unknown": 0
+        },
+        "installed": 27721,
+        "tools": {
+          "publish": {
+            "demand": 89161,
+            "hot_read": 0,
+            "refill": 0,
+            "dax": 89161
+          },
+          "restore": {
+            "demand": 89161,
+            "hot_read": 0,
+            "refill": 0,
+            "dax": 89161
+          }
+        },
+        "both": 89161,
+        "both_missing_at_cut": 61440,
+        "both_refilled": 0,
+        "refilled_after_cut": 0,
+        "both_dax": 89161,
+        "dax_from_missing": 61440,
+        "at_manifest": {
+          "pages": 31296,
+          "same": 31296,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "inherited": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "refilled": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "refilled_after_cut_sample": {
+          "pages": 0,
+          "same": 0,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "dax": {
+          "pages": 31296,
+          "same": 31296,
+          "distinct": 0,
+          "unknown": 0
+        },
+        "dax_missing_sample": {
+          "pages": 31296,
+          "same": 31296,
+          "distinct": 0,
+          "unknown": 0
+        }
+      }
+    }
+  }
+]

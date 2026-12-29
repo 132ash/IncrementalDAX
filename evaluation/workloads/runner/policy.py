@@ -2,6 +2,8 @@
 from pathlib import Path
 
 GRAPHS = Path(__file__).resolve().parents[1] / "graphs"
+DELIVERY = GRAPHS / "sessions/c4-delivery.json"
+SMOKE = GRAPHS / "sessions/maven-offline-smoke.json"
 EXPLORATION = GRAPHS / "explore"
 EXPLORE_TASKS = ("c4", "sqlite", "hf", "tokens", "retail", "maven")
 EXPLORE_STRATEGIES = ("explore-bpo", "explore-tvcache", "explore-patr")
@@ -33,6 +35,9 @@ def recordable(task, strategy):
 
 
 def graph_path(label):
+    for session in (SMOKE, DELIVERY):
+        if label == session.stem:
+            return session
     if label in BRANCH_CAPS:
         return BRANCH_DIR / (label + ".json")
     if label in AGENT_CAPS:

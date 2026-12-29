@@ -8,8 +8,8 @@ evaluation/run.sh view OUTPUT.html [--branch|--branch-gpt|--agent|--legacy]
 evaluation/run.sh test
 evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]
 evaluation/run.sh kvm-probe stock|patched
-evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead,stream,demand,readaround} [buffered]]
-  --standard-{handoff,wake,indexed,firstread,bulk,readahead,stream,demand,readaround} buffered also accepts --guest-expedited
+evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead,stream,demand,readaround,clear} [buffered]]
+  --standard-{handoff,wake,indexed,firstread,bulk,readahead,stream,demand,readaround,clear} buffered also accepts --guest-expedited
 evaluation/run.sh late BATCH off|copy|bind|reject|truncate
 evaluation/run.sh inputs BATCH
 evaluation/run.sh prepare BATCH [ARMS [TASK ...]]
@@ -19,8 +19,10 @@ evaluation/run.sh sample BATCH TASK STRATEGY SIZE [--model gpt-6.1-sol]
 evaluation/run.sh record BATCH TASK STRATEGY
 evaluation/run.sh derive OUTPUT_DIR
 evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
+evaluation/run.sh rollout BATCH register|probe|sample|audit [REPORT_DIR]
+evaluation/run.sh freeze BATCH/upstream/sample BATCH/frozen
 evaluation/run.sh catalog OUTPUT_DIR [--agent|--branch|--branch-gpt]
-evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
+evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--clear-cache|--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
   Replay guests default to 2 vCPU and 8192 MiB. Set --guest before the build flags at init for a replay-only batch.
   C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround accepts --handoff journal|discard without reclaim or tracing.
   The indexed, firstread, bulk, readahead, stream, demand and readaround builds also accept --handoff indexed|indexed-only|resident-discard under the same conditions.
@@ -48,6 +50,9 @@ Use absolute paths for all batches, archives, graph files and directories.
 TASK: c4 | sqlite | hf | tokens | retail | maven | django | ruff | xarray. GRAPH: frozen name from check or absolute .json file.
 record: c4 | sqlite | hf | tokens | retail | maven (controlled, on A). Strategies: explore-bpo | explore-tvcache | explore-patr.
 sample: 8 tasks excluding Ruff with branch-bpo 8, branch-tvcache 8 or branch-patr 4 (online).
+        rollout-bpo 8 | rollout-tvcache 8 | rollout-patr 4 use independent shell commands on A (Codex CLI, gpt-6.1-sol high).
+        Register the batch above upstream/ first. One graph at a time, up to four requests including retries.
+        Freezing requires all 24 samples. The clear build requires approved offline rollout inputs.
         Only branch policies accept --model gpt-6.1-sol (GPT only, no model fallback).
         8 tasks excluding Ruff with agent-bpo 8, agent-tvcache 4 or agent-patr 2 (online).
 Legacy sample: django | ruff (online). record: hf | c4 | sqlite (controlled, on A). Strategies: bpo | tvcache | patr. C4 also accepts bpo-release.
@@ -68,11 +73,12 @@ case "$stage" in
     test) [[ $# == 0 ]] || invalid
         exec "${py[@]}" -m pytest -q -p no:cacheprovider \
             evaluation/workloads/tests/test_entrypoint.py evaluation/workloads/tests/test_explore*.py \
-            evaluation/workloads/tests/test_agent*.py evaluation/workloads/tests/test_branch*.py \
-            evaluation/workloads/tests/test_offline_trie.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
+            evaluation/workloads/tests/test_agent*.py evaluation/workloads/tests/test_codex*.py evaluation/workloads/tests/test_branch*.py \
+            evaluation/workloads/tests/test_offline_trie.py evaluation/workloads/tests/test_rollout*.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
     check) [[ $# == 0 ]] || invalid
         exec "${py[@]}" - <<'PY'
-from evaluation.workloads.runner.run import check_inputs
+from evaluation.workloads.runner.run import check_inputs, read_graph
+from evaluation.workloads.runner.policy import DELIVERY, SMOKE
 from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, EXPLORATION, EXPLORE_CAPS
 from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.checkpoint.run import check_fragments
@@ -83,6 +89,8 @@ check_inputs(AGENT_DIR, AGENT_CAPS)
 check_inputs(BRANCH_DIR, BRANCH_CAPS, model=BRANCH_MODEL)
 print("branch-gpt")
 check_inputs(BRANCH_GPT_DIR, BRANCH_CAPS, model=DEFAULT_MODEL)
+for graph in (SMOKE, DELIVERY):
+    print(graph.stem, read_graph(graph)["digest"], "12 GiB")
 check_fragments()
 PY
         ;;
@@ -107,8 +115,8 @@ case "$stage" in
         [[ $# == 0 || ( $# == 1 && ( $1 == --late-binding || $1 == --standard-sequential ) ) ||
              ( $# == 2 && $1 == --versions && $2 =~ ^(off|discard|defer|reuse)$ ) ||
              ( $# == 2 && $1 == --host-source && $2 =~ ^(on|off)$ ) ||
-             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake|indexed|firstread|bulk|readahead|stream|demand|readaround)$ ) ||
-             ( $# == 3 && $1 =~ ^--standard-(handoff|wake|indexed|firstread|bulk|readahead|stream|demand|readaround)$ && $2 == buffered && $3 == --guest-expedited ) ||
+             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake|indexed|firstread|bulk|readahead|stream|demand|readaround|clear)$ ) ||
+             ( $# == 3 && $1 =~ ^--standard-(handoff|wake|indexed|firstread|bulk|readahead|stream|demand|readaround|clear)$ && $2 == buffered && $3 == --guest-expedited ) ||
              ( $# == 2 && $1 == --standard-kvm && $2 =~ ^(off|hints|read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-restore && $2 =~ ^(read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-cold && $2 =~ ^(file|near)$ ) ||
@@ -173,9 +181,17 @@ PY
         exec "${as_root[@]}" evaluation.workloads.runner.host "$target" "$arms" "$@" ;;
     validate) [[ $# == 0 ]] || invalid
         exec "${as_root[@]}" evaluation.workloads.validate "$target" "$root/validation" django ruff ;;
-    sample) [[ -n ${EPCC_API_KEY:-} && ( $# == 3 || ( $# == 5 && $2 =~ ^branch-(bpo|tvcache|patr)$ &&
+    sample)
+        if [[ $# == 3 && $2 =~ ^rollout-(bpo|tvcache|patr)$ ]]; then
+            unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+            login=()
+            if (( EUID )); then login=(sudo -n --preserve-env=HTTPS_PROXY,NO_PROXY); fi
+            exec "${login[@]}" "${py[@]}" -E -m evaluation.workloads.runner.run \
+                "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A
+        fi
+        [[ -n ${EPCC_API_KEY:-} && ( $# == 3 || ( $# == 5 && $2 =~ ^branch-(bpo|tvcache|patr)$ &&
                 $4 == --model && $5 == gpt-6.1-sol ) ) ]] || invalid
-        [[ $1 =~ ^(django|ruff)$ || ( $1 =~ ^(c4|maven|hf|tokens|retail|sqlite|xarray)$ && $2 =~ ^(branch|agent)-(bpo|patr|tvcache)$ ) ]] || invalid
+        [[ $1 =~ ^(django|ruff)$ || ( $1 =~ ^(c4|maven|hf|tokens|retail|sqlite|xarray)$ && $2 =~ ^(branch|agent|rollout)-(bpo|patr|tvcache)$ ) ]] || invalid
         exec sudo -n --preserve-env=EPCC_API_KEY "${py[@]}" -m evaluation.workloads.runner.run \
             "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A "${@:4}" ;;
     record) [[ $# == 2 ]] || invalid
@@ -184,7 +200,16 @@ PY
             "$target" "$1" "$root/record/$1-$2" --record "$2" --arm A --wait zero ;;
     derive) [[ $# == 0 ]] || invalid
         exec "${py[@]}" -m evaluation.workloads.derive "$root" ;;
+    rollout)
+        [[ ( $# == 1 && $1 =~ ^(register|probe|sample)$ ) || ( $# == 2 && $1 == audit && $2 = /* ) ]] || invalid
+        unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+        exec sudo -n --preserve-env=HTTPS_PROXY,NO_PROXY "${py[@]}" -E -m improvements.rollouts.scripts.collect "$root" "codex-$1" "${@:2}" ;;
     freeze) [[ $# == 1 && $1 = /* ]] || invalid
+        if [[ $root == */upstream/sample ]]; then
+            base=${root%/upstream/sample}
+            [[ $1 == "$base/frozen" ]] || invalid
+            exec "${as_root[@]}" improvements.rollouts.scripts.collect "$base" codex-freeze
+        fi
         exec "${as_root[@]}" evaluation.workloads.portable "$root" "$1" ;;
     catalog) [[ $# == 0 || ( $# == 1 && $1 =~ ^--(agent|branch|branch-gpt)$ ) ]] || invalid
         exec "${py[@]}" - "$root" "${1:-}" <<'PYTHON'

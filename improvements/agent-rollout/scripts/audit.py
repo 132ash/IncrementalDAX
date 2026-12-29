@@ -145,7 +145,7 @@ def paths(folder, graph, r):
     vms = {v["sandbox_id"]: v for v in r["evidence"]["vms"]}
     ram.audit_ram(events, vms, waves=True)
     dax_evidence.validate_dax(events, r["backend"], fair=True)
-    if graph["task"] == "xarray" and graph.get("origin") != "epcc-tools":
+    if graph["task"] == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli"):
         xarray.audit(graph)
         graph = xarray.expand(graph)
     raw = rows(folder / "feedback.jsonl")
@@ -200,9 +200,14 @@ def paths(folder, graph, r):
                 if op["kind"] == "WAIT":
                     continue
                 f = feedback.pop(e["event_id"])
+                observed = observable(f["actual"], command=op["command"],
+                                      verbatim=graph["strategy"].startswith("rollout-"))
+                if "replay_expected" in op and graph["strategy"].startswith("rollout-"):
+                    from evaluation.workloads.tasks.rollout.replay import replay_feedback
+                    observed = replay_feedback(graph["task"], observed)
                 check(f["command"] == op["command"] and f["branch"] == branch
                       and not f["actual"].get("timed_out") and f["actual"]["exit_code"] == e["exit_code"]
-                      and identity(observable(f["actual"], command=op["command"])) == e["feedback_id"],
+                      and identity(observed) == e["feedback_id"],
                       "feedback identity")
                 check(e["before"]["diskseq"] == e["after"]["diskseq"] == vms[sid]["diskseq"]
                       and min(metrics.blocks(e, k) for k in ("read", "write")) >= 0, "root I/O identity")
@@ -213,7 +218,11 @@ def paths(folder, graph, r):
                 else:
                     check("restore_to_first_ns" not in e, "extra first tool")
                 if e["kind"] in ("SCORE", "VERIFY"):
-                    check(e["passed"] == int(e["exit_code"] == 0), "pass count")
+                    passed = e["exit_code"] == 0
+                    if graph.get("strategy", "").startswith("rollout-"):
+                        from evaluation.workloads.rollout import verdict
+                        passed = verdict(f["actual"])["passed"]
+                    check(e["passed"] == int(passed), "pass count")
                 observations[n, branch, index] = (e, op.get("action"))
         start_exit = min(e["start_ns"] for e in exits)
         stop_exit = max(e["end_ns"] for e in exits)

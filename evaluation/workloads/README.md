@@ -2,6 +2,24 @@
 
 各任务的固定行为、模型选择与后继读量见[八个任务的读写特征](../../improvements/current/WORKLOADS.md)。
 
+## 开放式 rollout
+
+[八题的交付接口与阶段边界](../../improvements/rollouts/TASKS.md)独立于下方历史图集。`rollout-tvcache 8` 先采两路，后六路可选用匹配的真实前缀。`rollout-bpo 8` 仅在预登记的检查或准备步骤后分叉。`rollout-patr 4` 按每代过程分扩展、续跑和剪枝。保留失败、直接提交、缺少切点和无分叉图。
+
+[Codex CLI 运行指导](../../improvements/rollouts/CODEX.md)固定当前 ChatGPT 登录、`gpt-6.1-sol` 和 `high`。按[本轮采样规则](../../improvements/current/ADJUSTMENTS.md)，先通过 `evaluation/run.sh rollout` 单独登记、探测并采齐 24 项，再由 `evaluation/run.sh freeze` 对整批独立核账和离线构图。[首批缺口](../../improvements/rollouts/results/codex/ACCEPTANCE.md)已单独核账。正式图使用独立目录与绝对路径。[回放](../../improvements/rollouts/REPLAY.md)仅比较原版 S、`S --clear-cache` 和 `C --handoff indexed`。[旧批次验收](../../improvements/rollouts/results/ACCEPTANCE.md)仅供查阅。
+
+## C4 双方案交付
+
+[独立会话图](graphs/sessions/c4-delivery.json)沿用 C4 镜像。父代只查环境。两个独立 Codex 会话各自实现 `compress.py` 和 `decompress.py`，对完整输入生成分片。每份候选同时派生两个 VM，分别核对布局并生成全量 SHA-256 清单、原地恢复并核对所有文件名与内容。[验收代码](tasks/c4_delivery.py)固定交付要求与拓扑，不分配算法或访问范围。
+
+`evaluation/run.sh check` 核验图摘要和输入。按[复现步骤](../../improvements/delivery/results/ACCEPTANCE.md)准备 stream，独立批次分别用 `evaluation/run.sh replay "$batch" c4-delivery S --wait zero --cap 12` 和 `evaluation/run.sh replay "$batch" c4-delivery C --handoff indexed --wait zero --cap 12`。回放不调用模型。图在原有矩阵外，未注册为通用 record 策略。
+
+## Log4j2 离线开发
+
+[独立会话图](graphs/sessions/maven-offline-smoke.json)单列在原有矩阵之外。沿用 Maven 的 Log4j2 镜像，父代完整解包 JDK 与本地仓库，检查 Maven 与 Java 版本后保存并退出。两个独立的 Codex 会话各自从同一快照开始，交付从源码构建的离线日志测试脚本。要求 INFO 级别下只输出一行 `INFO order=42`，标准错误为空。两路均可使用工程与全部依赖，自行编写 shell 命令，包含失败、重试和核验。
+
+`evaluation/run.sh check` 校验这张图的输入和摘要。使用按[本实验配置](../../improvements/refill/results/ACCEPTANCE.md)准备的 stream 批次，以 `evaluation/run.sh replay "$batch" maven-offline-smoke M --wait zero --cap 12` 回放。S、M 分别关闭和开启按需增量映射，两组都关闭主动交接。I 使用 `C --handoff indexed`。各组使用独立批次，正式计量及页级诊断见[验收与复现](../../improvements/refill/results/ACCEPTANCE.md)。没有记录推理等待，回放不会调用模型。
+
 ## 多分支探索
 
 [GPT 多分支采样与回放](../../improvements/gpt/results/ACCEPTANCE.md)覆盖八个任务和下表三种策略。已完成同栈 S 与 IDAX 的两轮换序对照，见[96 组原值](../../improvements/gpt/results/runs.csv)、[48 对变化](../../improvements/gpt/results/pairs.csv)和[逐图汇总](../../improvements/gpt/results/summary.csv)。用 `evaluation/run.sh view /绝对路径/图.html --branch-gpt` 查看 [GPT 图](graphs/branch-gpt/digests.csv)。[采样表](../../improvements/gpt/results/sampling.csv)单独记录 `gpt-6.1-sol` 的轨迹与费用。在线采样显式指定 `--model gpt-6.1-sol`，全程禁用其他模型回退。短名回放仍读取原 Flash 图，GPT 回放须传完整图路径或在多分支矩阵中指定 `--branch-gpt`。

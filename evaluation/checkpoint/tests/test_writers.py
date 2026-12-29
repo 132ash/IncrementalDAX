@@ -63,7 +63,8 @@ def test_independent_roots_restore_their_own_ring_pages(monkeypatch):
 
     restored = {}
 
-    def fake_capture(p, pages, cursor, marker):
+    def fake_capture(p, pages, cursor, marker, *, gib):
+        assert gib == 8
         restored[p.name] = pages, cursor, marker
         return State(meta={})
 

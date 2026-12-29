@@ -122,6 +122,18 @@ def audit_cache(graph):
 
 def audit_policy(graph):
     task = graph.get("task")
+    if graph.get("strategy") == "rollout-single":
+        from evaluation.workloads.suffix import audit
+        return audit(graph)
+    if str(graph.get("strategy", "")).startswith("rollout-"):
+        from evaluation.workloads.rollout import audit
+        return audit(graph)
+    if graph.get("strategy") == "delivery":
+        from evaluation.workloads.tasks.c4_delivery import audit
+        return audit(graph)
+    if graph.get("strategy") == "offline-smoke":
+        from evaluation.workloads.tasks.maven_smoke import audit
+        return audit(graph)
     if str(graph.get("strategy", "")).startswith("branch-"):
         from evaluation.workloads.branching import audit
         return audit(graph)

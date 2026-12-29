@@ -275,3 +275,75 @@ def test_xarray_replays_the_two_frozen_cuts_and_only_the_original_tools():
     graph["digest"] = graph_id(graph)
     with pytest.raises(ValueError, match="topology"):
         validate(graph)
+
+
+def test_two_independent_maven_sessions():
+    from evaluation.workloads.runner.engine import graph_id
+    from evaluation.workloads.runner.metrics import quality, verify_events
+    from evaluation.workloads.tasks.maven_smoke import audit
+    graph = read_graph(graph_path("maven-offline-smoke"))
+    assert graph["digests_only"] and graph["digest"] == "84bb715542fc23629d1f3e291b0edfe4e864c6f101c17e72d1e28f25151bb319"
+    stats = quality(graph)
+    assert (stats["calls"], stats["forks"], stats["saves"]) == (31, 2, 1)
+    events = []
+    for wave in graph["waves"]:
+        for path in wave["paths"]:
+            for i, op in enumerate(path["ops"]):
+                observed = op.get("alternate", op)
+                events.append(dict(index=i, kind=op["kind"], branch_id=path["id"],
+                                   exit_code=observed["status"], feedback_id=observed["expected"]))
+    sigpipe, = [e for e in events if e["exit_code"] == 141]
+    verify_events(graph, dict(events=events))
+    sigpipe["exit_code"] = 0
+    with pytest.raises(ValueError, match="off-graph"):
+        verify_events(graph, dict(events=events))
+    graph["waves"][1]["paths"][0]["ops"][-1]["command"] = "true"
+    graph["digest"] = graph_id(graph)
+    with pytest.raises(ValueError, match="verdict"):
+        audit(graph)
+
+
+def test_smoke_keeps_error_text_and_checks_wc():
+    from evaluation.workloads.tasks.maven_smoke import feedback
+    stamp = "2026-12-28T04:30:22.123456Z"
+    error = " main ERROR Log4j API could not find a logging provider.\n"
+    size = len(stamp + error)
+    output = f"result 0\n{size} smoke.out\n 0 smoke.err\n{size} total\n{stamp}{error}"
+    view = dict(stdout=output, stdout_truncated=False, stderr="unchanged")
+    normal = feedback(view)
+    assert normal["stdout"].endswith("<timestamp>" + error)
+    assert "<length> smoke.out" in normal["stdout"] and normal["stderr"] == view["stderr"]
+    assert feedback(dict(view, stdout=output.replace(str(size) + " total", "99 total"))) != normal
+    assert feedback(dict(view, stdout=stamp + " unrelated\n"))["stdout"].startswith(stamp)
+    assert feedback(dict(view, stdout_truncated=True))["stdout"] == output
+
+
+def test_delivery_checks_both_consumers_of_each_candidate():
+    from evaluation.workloads.runner.metrics import quality
+    from evaluation.workloads.tasks.c4_delivery import audit
+    graph = read_graph(graph_path("c4-delivery"))
+    assert graph["digests_only"] and graph["digest"] == "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400"
+    stats = quality(graph)
+    assert (stats["frontier"], stats["calls"], stats["forks"], stats["saves"]) == ("1 2 4", 20, 6, 3)
+    leaf = graph["waves"][-1]["paths"][-1]
+    leaf["parent"] = "alpha"
+    with pytest.raises(ValueError, match="lineage"):
+        audit(graph)
+    leaf["parent"] = "beta"
+    leaf["ops"][-1]["command"] = "true"
+    with pytest.raises(ValueError, match="verification"):
+        audit(graph)
+
+
+def test_delivery_only_masks_the_ls_parent_timestamp_in_the_initial_probe():
+    from evaluation.workloads.tasks.c4_delivery import feedback
+    graph = read_graph(graph_path("c4-delivery"))
+    command = graph["waves"][1]["paths"][1]["ops"][0]["command"]
+    listing = "drwxr-xr-x 21 root root   4096 Dec 28 14:14 ..\n800M\tc4_sample\n"
+    view = dict(stdout=listing, stdout_truncated=False)
+    normal = feedback(view, command)
+    assert normal["stdout"] == listing.replace("Dec 28 14:14", "<boot-time>")
+    assert feedback(dict(view, stdout=listing.replace("14:14", "15:07")), command) == normal
+    assert feedback(dict(view, stdout=listing.replace("800M", "900M")), command) != normal
+    assert feedback(view, "ls -la") == view
+    assert feedback(dict(view, stdout_truncated=True), command)["stdout"] == listing

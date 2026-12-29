@@ -3,7 +3,7 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 
-from ..backends import (AHEAD_BUILD, COLD_BUILD, COLD_MODES, COMBINED_BUILDS, DEMAND, DERIVATIVES, FAST_BUILD, FAST_MODES, HOST_BUILD, IDAX, INDEXED_BUILDS, RESTORE_BUILD, STATIC,
+from ..backends import (AHEAD_BUILD, CLEAR_BUILD, COLD_BUILD, COLD_MODES, COMBINED_BUILDS, DEMAND, DERIVATIVES, FAST_BUILD, FAST_MODES, HOST_BUILD, IDAX, INDEXED_BUILDS, RESTORE_BUILD, STATIC,
                         RAM_BUILDS, READ_MODES, REPORT_BUILD, SEQUENTIAL_BUILD, SPARSE_BUILD, STANDARD_BUILD, STANDARD_BUILDS, STANDARD_GUEST, STANDARD_VMM)
 
 WAKE_BUILDS = ('standard-kvm-wake', *INDEXED_BUILDS)
@@ -22,10 +22,17 @@ def _buffered_wake(target):
             and target.get("ram_lower") == "buffered" and target.get("guest_expedited") is True)
 
 
+def check_clear(target, flags):
+    """Guest checkpoint eviction is exclusive to the S control on this build."""
+    if (target.get("backend") != STATIC or target.get("optimization_build") != CLEAR_BUILD
+            or not _buffered_wake(target) or flags != {"clear_cache": "Y"}):
+        raise ValueError("guest clearing requires S on buffered expedited clear without other controls")
+
+
 def check_handoff(target, flags):
     """Only the indexed guest supports modes 3 and disposal with the resident scan."""
     if target.get("backend") != IDAX or not _buffered_wake(target):
-        raise ValueError("handoff experiments require C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround")
+        raise ValueError("handoff experiments require C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, clear, demand or readaround")
     if (set(flags) != {"handoff_mode", "discard_handoff"}
             or (flags["handoff_mode"], flags["discard_handoff"]) not in HANDOFF_MODES.values()):
         raise ValueError("unknown handoff experiment")
@@ -57,7 +64,7 @@ def policy(target, backend):
     if "guest_expedited" in target and (
             target["guest_expedited"] is not True or ram != "buffered"
             or build not in EXPEDITED_BUILDS or "handoff" not in DERIVATIVES.get(build, ())):
-        raise ValueError("guest expedited RCU requires buffered handoff, wake, indexed, firstread, bulk, readahead, stream, demand or readaround")
+        raise ValueError("guest expedited RCU requires buffered handoff, wake, indexed, firstread, bulk, readahead, stream, clear, demand or readaround")
     if build in (RESTORE_BUILD, COLD_BUILD, FAST_BUILD, SEQUENTIAL_BUILD, *RAM_BUILDS):
         if target.get("restore_order") != "longest":
             raise ValueError("restore experiment requires longest-first ordering")

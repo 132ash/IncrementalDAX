@@ -36,7 +36,7 @@ _METER = re.compile(
 )
 
 
-def observable(result, *, command=None):
+def observable(result, *, command=None, verbatim=False):
     """Normalize timing noise. Raw stdout and stderr stay in the private receipt."""
     view = {
         k: result.get(k)
@@ -51,6 +51,11 @@ def observable(result, *, command=None):
             "stderr",
         )
     }
+    if verbatim:
+        for stream in ("stdout", "stderr"):
+            if view[stream + "_truncated"]:
+                view[stream + "_bytes"] = result[stream + "_bytes"]
+        return view
     if (command and view["exit_code"] == 0 and not view["stdout_truncated"]
             and view["stdout"].startswith("\r") and "retail.duckdb" in command):
         from evaluation.workloads.tasks.explore import retail
@@ -92,6 +97,8 @@ def validate(graph):
             names.add(path["id"])
             for op in path["ops"]:
                 check(op["kind"] in ("TOOL", "SCORE", "WAIT", "VERIFY", "ARTIFACT"), "bad action")
+                if "replay_expected" in op:
+                    check(graph.get("strategy", "").startswith("rollout-"), "unexpected timing fallback")
                 if op["kind"] != "WAIT":
                     if graph.get("digests_only"):
                         check(
@@ -157,11 +164,17 @@ class PathRun:
             if hasattr(self.e.probe, "prepare"):
                 work = self.e.probe.prepare(work)
             self.sid = await self.b.create(work)
-            for key, value in self.e.switches.items():
+            from .backends import CLEAR_BUILD, STATIC
+            switches = self.e.switches
+            target = self.b.session.target
+            if not switches and target.get("optimization_build") == CLEAR_BUILD and target.get("backend") == STATIC:
+                # Both S variants incur exactly one independent write/readback.
+                switches = {"clear_cache": "N"}
+            for key, value in switches.items():
                 check(
                     (
                         key in ("count_writes", "full_overwrite", "handoff_changed_only",
-                                "dirty_gaps", "demand_batch", "discard_handoff")
+                                "dirty_gaps", "demand_batch", "discard_handoff", "clear_cache")
                         and value in ("Y", "N")
                     )
                     or (key == "handoff_mode" and value in ("0", "2", "3"))
@@ -208,13 +221,22 @@ class PathRun:
             raw = dict(result)
             row["exit_code"] = result["exit_code"]
             row["guest_cpu_s"] = result.get("guest_tool_cpu_s")
-            check(not result.get("timed_out"), "tool timed out")
             if self.first and kind == "TOOL":
                 row["restore_to_first_ns"] = self.e.now() - self.start_ns
                 self.first = False
             if self.e.probe:
                 await self.e.probe.after(self, op, row, result)
-            observed = observable(result, command=op["command"])
+            observed = observable(result, command=op["command"],
+                                  verbatim=self.e.graph.get("strategy", "").startswith("rollout-"))
+            if self.e.replay and self.e.graph.get("strategy") == "delivery":
+                from ..tasks import c4_delivery
+                observed = c4_delivery.feedback(observed, op["command"])
+            if self.e.replay and self.e.graph.get("strategy") == "offline-smoke":
+                from ..tasks.maven_smoke import feedback
+                observed = feedback(observed)
+            if self.e.replay and self.e.graph.get("strategy", "").startswith("rollout-") and "replay_expected" in op:
+                from ..tasks.rollout.replay import replay_feedback
+                observed = replay_feedback(self.e.graph["task"], observed)
             row["feedback_id"] = identity(observed)
             with (self.e.out / "feedback.jsonl").open("ab") as f:
                 f.write(
@@ -229,12 +251,14 @@ class PathRun:
                     )
                     + b"\n"
                 )
+            check(not result.get("timed_out"), "tool timed out")
             if self.e.replay:
-                if self.e.graph.get("task") == "xarray" and "alternate" in op:
+                if "alternate" in op and (self.e.graph.get("task") == "xarray"
+                                          or self.e.graph.get("strategy") == "offline-smoke"):
                     if result["exit_code"] == op["alternate"]["status"]:
                         op = dict(op, **op["alternate"])
                 check(
-                    op["expected"] == row["feedback_id"]
+                    op.get("replay_expected", op["expected"]) == row["feedback_id"]
                     and op.get("status", result["exit_code"]) == result["exit_code"],
                     f"first divergence at {self.name} {row['event_id']} {op['command'][:120]}",
                 )
@@ -243,6 +267,9 @@ class PathRun:
             if kind in ("SCORE", "VERIFY"):
                 check(result["exit_code"] not in (124, 126, 127), "missing test dependency")
                 row["passed"] = int(result["exit_code"] == 0)
+                if self.e.graph.get("strategy", "").startswith("rollout-"):
+                    from ..rollout import verdict
+                    row["passed"] = int(verdict(result)["passed"])
             if kind == "VERIFY":
                 row["guest_capabilities"] = await sample_guest(
                     self.b, self.sid, self.e.checks.memory_mib, self.e.checks.root(row)
@@ -313,6 +340,10 @@ class Engine:
             from .version_usage import VersionUsage
             self.version_usage = VersionUsage()
         self.switches = switches or {}
+        if "clear_cache" in self.switches:
+            from .vm.host_source import check_clear
+            check(self.replay and not self.reclaim, "guest clearing requires standalone replay")
+            check_clear(backend.session.target, self.switches)
         if self.switches.keys() & {"handoff_mode", "discard_handoff"}:
             check(self.replay and not self.reclaim, "handoff requires replay without cache advice")
             check_handoff(backend.session.target, self.switches)
@@ -421,10 +452,11 @@ class Engine:
             self.graph["waves"].append(self.current)
 
     async def playback(self):
+        check("record_type" not in self.graph, "cannot execute an upstream trajectory")
         validate(self.graph)
         graph = self.graph
         verdict = ["ARTIFACT", "VERIFY"]
-        if graph.get("task") == "xarray" and graph.get("origin") != "epcc-tools":
+        if graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli"):
             from evaluation.workloads.xarray import expand
             graph = expand(graph)
             # Xarray's recorded tests belong to the trace. Its only finalizer is the diff.
@@ -437,6 +469,11 @@ class Engine:
 
             return play
 
+        def after_scores(path):
+            # An early or final PaTR submission still awaits all peers' scores.
+            return path.get("decision") == "prune" or (
+                graph["strategy"] in ("rollout-patr", "rollout-single") and path.get("decision") == "finish")
+
         for wave in graph["waves"]:
             if self.wait == "recorded":
                 await asyncio.gather(
@@ -448,7 +485,7 @@ class Engine:
             jobs = []
             for p in wave["paths"]:
                 ops = p["ops"]
-                if p.get("decision") == "prune":
+                if after_scores(p):
                     check(
                         [o["kind"] for o in ops[-len(verdict):]] == verdict, "missing prune verdict"
                     )
@@ -458,9 +495,10 @@ class Engine:
             # Pruning is decided only once the whole frontier has been scored.
             if hasattr(self.probe, "frontier"):
                 self.probe.frontier(self, wave)
-            for path, p in zip(paths, wave["paths"]):
-                if p.get("decision") == "prune":
-                    await stream(p["ops"][-len(verdict):])(path)
+            async with asyncio.TaskGroup() as group:
+                for path, p in zip(paths, wave["paths"]):
+                    if after_scores(p):
+                        group.create_task(stream(p["ops"][-len(verdict):])(path))
             await self.close_wave(paths, [p["id"] for p in wave["paths"] if p["save"]], wave["release"])
 
     async def run(self, work, plan):
@@ -495,7 +533,9 @@ class Engine:
                           terminal_branch=self.terminal_branch)
                 validate_dax(self.rows, self.backend.session.profile["name"], fair=True)
             if not self.replay:
-                (self.out / "graph.json").write_bytes(canonical(self.graph) + b"\n")
+                name = "trajectory.json" if self.graph.get("origin") == "codex-cli" else "graph.json"
+                with (self.out / name).open("xb") as stream:
+                    stream.write(canonical(self.graph) + b"\n")
             return dict(
                 status="PASS",
                 run_id=self.run_id,
@@ -523,7 +563,12 @@ class Engine:
                     await self.backend.delete_snapshot(snap)
 
     def failure_diagnostics(self):
-        if 'host_source' in getattr(self.backend.session, 'target', {}):
+        rollout = self.graph.get("strategy", "").startswith("rollout-")
+        if rollout or 'host_source' in getattr(self.backend.session, 'target', {}):
             # Preserve both sides of any generation collision for offline auditing.
             (self.out / 'failed-events.json').write_bytes(canonical(self.rows))
+        if rollout and not self.replay:
+            current = getattr(self, "current", None)
+            partial = dict(graph=self.graph, unfinished_wave=current if current not in self.graph["waves"] else None)
+            (self.out / "partial.json").write_bytes(canonical(partial))
         return self.rows[-3:]

@@ -1,4 +1,4 @@
-"""EPCC decisions on live VM observations under a fixed checkpoint scheduler."""
+"""Model decisions on live VM observations under a fixed checkpoint scheduler."""
 import asyncio
 import copy
 from importlib import import_module
@@ -102,11 +102,17 @@ class Decisions:
         engine.graph.update(tokens=self.provider.tokens, estimated_usd=self.provider.cost)
 
 
-def sampler(graph, root, *, model=None):
+def sampler(graph, root, *, model=None, queue=None):
     from .agent_provider import AgentProvider, BRANCH_MODEL
     from .runner.policy import BRANCH_WIDTHS
     from .isolation import isolate_service
+    from .rollout import Rollout, WIDTHS
     label = graph["task"] + "-" + graph["strategy"]
+    if graph["strategy"] in WIDTHS:
+        from .codex_provider import client
+        check(graph["origin"] == "codex-cli" and model is None and queue is not None,
+              "rollout requires the registered Codex CLI queue")
+        return Rollout(graph, client(root, label, queue))
     folder = root / "costs"
     folder.mkdir(mode=0o700, exist_ok=True)
     prior = folder / "prior.json"

@@ -1,0 +1,4 @@
+graph,attempt,request_id,reservation,prompt_tokens,completion_tokens,limit,reserved_usd,usage_usd
+c4-rollout-patr,1,g0p1-1,7,351,1952,1536,0.00143392,0.001364985
+c4-rollout-patr,1,g0p0-1,29,351,2048,1536,0.00143392,0.001429785
+c4-rollout-patr,1,g0p3-2,33,1125,1926,1536,0.00177375,0.001308309

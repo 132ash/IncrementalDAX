@@ -1,0 +1,57 @@
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -31,6 +31,14 @@
+  * as mm/truncate.c while switching an ordinary mapping to native entries. */
+ extern void workingset_update_node(struct xa_node *node);
+ 
++extern bool idax_clear_enabled;
++extern int idax_clear_counts_get(char *, const struct kernel_param *);
++module_param_named(clear_cache, idax_clear_enabled, bool, 0644);
++static const struct kernel_param_ops clear_counts_ops = {
++    .get = idax_clear_counts_get,
++};
++module_param_cb(clear_counts, &clear_counts_ops, NULL, 0444);
++
+ static bool demand_batch = true;
+ module_param(demand_batch, bool, 0644);
+ #include "standard_stream.h"
+--- a/mm/page_reporting.c
++++ b/mm/page_reporting.c
+@@ -459,6 +459,7 @@
+ }
+ 
+ static DEFINE_MUTEX(page_reporting_mutex);
++#include "idax_clear.inc"
+ 
+ /* Advance the normal reporting work at a frozen checkpoint boundary. */
+ static unsigned int checkpoint_flush_passes;
+@@ -467,6 +468,7 @@
+ {
+         struct page_reporting_dev_info *prdev;
+         unsigned int request, pass = 0;
++        bool clear = READ_ONCE(idax_clear_enabled);
+         int err = kstrtouint(val, 0, &request);
+ 
+         if (err || request != 1)
+@@ -478,12 +480,21 @@
+                 err = -ENODEV;
+                 goto out;
+         }
++        if (clear) {
++                if (clear_depth == ARRAY_SIZE(clear_history)) {
++                        err = -EOVERFLOW;
++                        goto out;
++                }
++                idax_clear_cache();
++        }
+         __page_reporting_request(prdev);
+         do {
+                 flush_delayed_work(&prdev->work);
+                 pass++;
+         } while (atomic_read(&prdev->state) != PAGE_REPORTING_IDLE && pass < 16);
+         WRITE_ONCE(checkpoint_flush_passes, pass);
++        if (clear)
++                confirm_clear();
+  out:
+         mutex_unlock(&page_reporting_mutex);
+         return err;

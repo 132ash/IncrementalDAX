@@ -2,6 +2,12 @@
 
 [当前测试方法、工作负载特征与性能](../improvements/current/README.md)汇总下方 GPT 批次的证据和限制。
 
+**[开放式 rollout](workloads/README.md#开放式-rollout)** 用[Codex CLI 入口](../improvements/rollouts/CODEX.md)采集八题三策略。按[本轮执行约束](../improvements/current/ADJUSTMENTS.md)先收齐全部 24 份轨迹，再在无凭据的隔离环境中核账、构图和冻结。整批通过后才能[诊断和计时](../improvements/rollouts/REPLAY.md)。[首批 1 项中断、23 项未采](../improvements/rollouts/results/codex/ACCEPTANCE.md)。旧 EPCC 批次[已清理](../improvements/rollouts/results/ACCEPTANCE.md)。
+
+**[C4 双方案交付](workloads/README.md#c4-双方案交付)** 让两路 agent 自由选择压缩实现，每份交付物分别用于生成校验清单和原地恢复。[分阶段对照](../improvements/delivery/results/ACCEPTANCE.md)将第一次分叉前的成本和候选保存、四路交付分开。
+
+**[两路独立 shell 的 Log4j2 任务](workloads/README.md#log4j2-离线开发)** 使用现有 Maven 镜像。两路共享同一个离线开发环境，自主决定访问哪些文件。用 [S、M、I 三组回放](../improvements/refill/results/ACCEPTANCE.md)区分父代主动交接和分叉后的按需重建。
+
 **[GPT 多分支采样和两系统复测](../improvements/gpt/results/ACCEPTANCE.md)** 在 24 张 `gpt-6.1-sol` 图上比较 IDAX 和 TrEnv-X 的同栈基础镜像共享代理，完成两轮换序。全部 48 对的峰值内存几何平均下降 14.66%。用 `evaluation/run.sh view /绝对路径/图.html --branch-gpt` 查看 [GPT 图](workloads/graphs/branch-gpt/digests.csv)与每步决策。见[运行与结果查看](docs/branching.md)、[采样](../improvements/gpt/results/sampling.csv)、[逐组](../improvements/gpt/results/runs.csv)、[配对](../improvements/gpt/results/pairs.csv)与[汇总](../improvements/gpt/results/summary.csv)。
 
 **[Flash 多分支 EPCC 图与两系统实测](docs/branching.md)** 为八项任务各采样三种探索图。BPO 使用提前确定的切点，TVCache 离线合并八条完整轨迹，PaTR 依据过程分扩展、续跑和剪枝。用 `evaluation/run.sh view /绝对路径/图.html --branch` 查看路径和实选参数。见[冻结摘要](workloads/graphs/branch/digests.csv)、[采样核账](../improvements/branching/results/sampling.csv)和[逐图配对](../improvements/branching/results/pairs.csv)。
@@ -31,7 +37,7 @@
 | 复算每组资源与时延 | `main-report OUTPUT_DIR BATCH [BATCH ...]` | [五类指标](docs/README.md#每组的五类指标) · [主实验报表](workloads/runner/main_report.py) |
 | 核对输入、准备镜像 | `test`、`check`、`init`、`inputs`、`prepare`、`repeat`、`validate` | [EPCC 图](workloads/README.md#epcc-八任务运行图) · [十八张受控图](workloads/README.md#运行图) · [复用制备镜像](workloads/README.md#重复冷启动) · [构建与依赖](setup/README.md) · [安装与开关](../improvements/STATUS.md) |
 | 核对实验机 KVM 能力 | `kvm-probe stock` 或 `kvm-probe patched` | [空 VM 探测](setup/README.md#宿主-kvm-接口实验)，独立于回放 |
-| 采样、冻结或重放整张图 | `sample`、`record`、`derive`、`freeze`、`view`、`replay` | [负载与采样](workloads/README.md) · [执行器](workloads/runner/README.md) |
+| 采样、冻结或重放整张图 | `rollout`、`sample`、`record`、`derive`、`freeze`、`view`、`replay` | [负载与采样](workloads/README.md) · [执行器](workloads/runner/README.md) |
 | 分析保存和后继恢复 | `diagnose`、`ownership`、`lifecycle`、`late` | [短片段与页探针](checkpoint/README.md) · [独立构建](setup/README.md) |
 | 测普通文件与 pmem | `file-build`、`file-io`、`file-pmem` | [合成输入、两路读者和独立计时](checkpoint/files/README.md) |
 | 比较同一片段的创建时间、内存和 I/O | `suite`、`report` | [定版后的成本对照](#定版后的成本对照) |

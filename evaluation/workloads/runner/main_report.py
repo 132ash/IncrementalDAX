@@ -10,7 +10,7 @@ from statistics import mean
 from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.workloads.inputs import workload
 from . import audit, ram_verify
-from .backends import BRANCH_VARIANTS, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD
+from .backends import BRANCH_VARIANTS, CLEAR_BUILD, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD
 from .events import check
 from .metrics import G, dump, percentile, verify_events
 from .policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, BRANCH_WIDTHS
@@ -85,7 +85,7 @@ def event_metrics(r, graph):
         if kind == "TOOL":
             # The older EPCC graphs name their release paths cut*. A branch
             # graph may have multiple roots and repeated tools per VM.
-            if graph.get("strategy") in BRANCH_WIDTHS:
+            if graph.get("strategy") in BRANCH_WIDTHS or graph.get("origin") == "codex-session" or graph.get("strategy", "").startswith("rollout-"):
                 part = "restored_tool" if path["parent"] else "root_tool"
             else:
                 part = "prefix" if b.startswith("cut") else "child"
@@ -109,7 +109,10 @@ def event_metrics(r, graph):
             series.setdefault(key, []).append(duration)
             row[key + "_ms"] = duration / 1e6
         details.append(row)
-    check(not any(expected.values()) and feedback == forked.keys(), "incomplete replay")
+    need_first = forked.keys()
+    if graph.get("strategy", "").startswith("rollout-"):
+        need_first = {b for b in forked if any(o["kind"] == "TOOL" for o in paths[b][1]["ops"])}
+    check(not any(expected.values()) and feedback == need_first, "incomplete replay")
     fields = {k: v for name, durations in series.items() for k, v in distribution(name, durations).items()}
     return fields, details
 
@@ -154,19 +157,23 @@ def verify_environment(folder, graph, target, r):
     build = target["optimization_build"]
     env = services["server"]["env"]
     flush, = r["evidence"]["flush_audits"]
-    check(build in (STREAM_BUILD, READAHEAD_BUILD, READAROUND_BUILD) and install == (build, "integrated")
+    check(build in (STREAM_BUILD, READAHEAD_BUILD, READAROUND_BUILD, CLEAR_BUILD) and install == (build, "integrated")
           and target["guest_expedited"] and target["host_source"] == env["IDAX_HOST_SOURCE"] == "off"
           and target["ram_lower"] == services["uvm-ublk-daemon"]["ram_lower"] == "buffered"
           and target["standard_prefault"] == env["IDAX_STANDARD_PREFAULT"] == "ahead"
-          and env["IDAX_INCREMENTAL_DAX"] == env["IDAX_CAPTURE_HANDOFF"] == ("on" if arm == "C" else "off")
+          and env["IDAX_INCREMENTAL_DAX"] == ("on" if arm in ("M", "C") else "off")
+          and env["IDAX_CAPTURE_HANDOFF"] == ("on" if arm == "C" else "off")
           and flush["build_id"] == r["build_id"] and flush["backend"] == r["backend"]
           and flush["vmm_cache"] == effective["vmm_cache"] and flush_audit.observed(flush)
           and r["durable_flush"] is True, "unexpected integrated runtime")
     # A pruned generation-zero PaTR root also supplies a terminal guest sample.
-    kinds = ("FORK", "VERIFY") if graph["strategy"] == "branch-patr" else ("FORK",)
+    kinds = ("FORK", "VERIFY") if graph["strategy"] == "branch-patr" or graph["strategy"].startswith("rollout-") else ("FORK",)
     check({x["branch"] for x in audit.readbacks(r)} ==
           {e["branch_id"] for e in r["events"] if e["kind"] in kinds}, "guest readback coverage")
-    ram_verify.validate_audit(r, json.loads((folder / "ram-verified.json").read_bytes()))
+    if graph["strategy"].startswith("rollout-") and not any(p["save"] for w in graph["waves"] for p in w["paths"]):
+        check(not any(e["kind"] in ("SNAPSHOT", "FORK") for e in r["events"]), "unplanned checkpoint")
+    else:
+        ram_verify.validate_audit(r, json.loads((folder / "ram-verified.json").read_bytes()))
     with (folder / "host-source.jsonl").open() as stream:
         records = [json.loads(line) for line in stream]
     expected = {v["pid"]: v["cold"] for v in vms}
@@ -188,24 +195,31 @@ def cleanup_verified(r):
             and not any(v for k, v in cleanup.items() if k not in ("verified", "credentials_removed")))
 
 
-def measure(folder, graph, target, raw):
+def measure(folder, graph, target, raw, *, clear=False):
     arm = folder.name
     r = json.loads(raw)
+    if clear:
+        check(arm == "S" and target["optimization_build"] == CLEAR_BUILD, "wrong guest clear build or arm")
+    switches = {"clear_cache": "Y"} if clear else {}
+    if arm == "C":
+        switches = {"handoff_mode": "3", "discard_handoff": "Y"}
     check(r["status"] == "PASS" and cleanup_verified(r) and r["rollout_started"]
           and r["graph_id"] == graph["digest"] and r["batch"] == folder.parents[2].name
-          and arm in ("A", "S", "C") and arm == r["variant"] and r["backend"] == BRANCH_VARIANTS[arm]
+          and (arm in ("A", "S", "C") or (arm == "M" and graph["strategy"] == "offline-smoke"))
+          and arm == r["variant"] and r["backend"] == BRANCH_VARIANTS[arm]
           and r["wait"] == "zero" and r["fair"] and not r["reclaim"]
           and r["guest_cache_policy"] == "natural" and r["host_cache_policy"] == "zero-residency-v1"
           and r["require_prepared"] and r["prepared_cache_verified"] and r["image_cache_reused"]
           and r["pre_run_backing_resident_bytes"] == 0 and r["memory_mib"] == 4096
           and target["replay_vcpus"] == 1 and target["replay_guest_mib"] == 4096
           and int(r["memory_limits"]["memory.max"]) == 12 * G and int(r["memory_limits"]["memory.swap.max"]) == 0
-          and r["switches"] == ({"handoff_mode": "3", "discard_handoff": "Y"} if arm == "C" else {}),
-          "expected a verified prepared zero-wait 1x4096 A/S/indexed C replay")
+          and r["switches"] == switches,
+          "expected a verified prepared zero-wait 1x4096 replay")
     check(r["monitor_profile"] == "light" and r["interval_seconds"] == .1
           and not r.get("source_trace") and not r["observer_elapsed_ns"]
-          and not any((folder / name).exists() for name in ("diagnose.json", "disk.json", "fork-timeline.jsonl"))
-          and all("release_cache" not in e and "release_restored" not in e for e in r["events"]),
+          and not any((folder / name).exists() for name in
+                      ("diagnose.json", "disk.json", "fork-timeline.jsonl", "refill.json", "observations.json"))
+          and all(not {"release_cache", "release_restored", "refill_sha256", "observations_sha256"} & e.keys() for e in r["events"]),
           "instrumented replay")
     installation = verify_environment(folder, graph, target, r)
     with (folder / "monitor/host-timeseries.jsonl").open() as stream:

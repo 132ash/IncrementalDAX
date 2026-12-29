@@ -105,3 +105,16 @@ def test_simultaneous_reservations(ledger, monkeypatch):
         return await asyncio.gather(*(api.decide("task", str(i)) for i in range(8)), return_exceptions=True)
     assert all(isinstance(v, AgentProviderError) for v in asyncio.run(run()))
     assert len(calls) == 1 and 3.999 < api.cost < 4
+
+
+def test_output_limit_applies_even_with_unused_prompt_reservation(ledger, monkeypatch):
+    from evaluation.workloads.agent_provider import MAX_OUTPUT
+    data = receipt()
+    data["usage"]["output_tokens"] = MAX_OUTPUT + 1
+    monkeypatch.setattr(requests, "post", lambda *a, **kw: response(data))
+    api = AgentProvider(ledger, "rollout", branch=True)
+    with pytest.raises(AgentProviderError, match="output budget"):
+        asyncio.run(api.decide("request", "p1"))
+    rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert rows[-1]["event"] == "receipt" and rows[-1]["completion_tokens"] == MAX_OUTPUT + 1
+    assert api.cost == pytest.approx(rows[-1]["cost_usd"])

@@ -227,9 +227,32 @@ def forks(receipt):
         )
 
 
+def _rollout_barriers(graph, events):
+    """A submitted or pruned PaTR path still waits for all scores in its wave."""
+    source = graph["source"] if graph.get("strategy") == "rollout-single" else graph
+    if source.get("strategy") != "rollout-patr":
+        return
+    by_branch = defaultdict(list)
+    for event in events:
+        if event["kind"] in ("SCORE", "ARTIFACT", "VERIFY", "SNAPSHOT", "RETIRE"):
+            check(type(event.get("start_ns")) is int and type(event.get("end_ns")) is int
+                  and 0 <= event["start_ns"] <= event["end_ns"], "missing PaTR event timing")
+            by_branch[event["branch_id"]].append(event)
+    for wave in graph["waves"]:
+        rows = [e for p in wave["paths"] for e in by_branch[p["id"]]]
+        scores = [e["end_ns"] for e in rows if e["kind"] == "SCORE"]
+        verdicts = [e for e in rows if e["kind"] in ("ARTIFACT", "VERIFY")]
+        closing = [e["start_ns"] for e in rows if e["kind"] in ("SNAPSHOT", "RETIRE")]
+        check(len(scores) == len(wave["paths"]) and all(e["start_ns"] >= max(scores) for e in verdicts),
+              "PaTR verdict before score barrier")
+        done = max(scores + [e["end_ns"] for e in verdicts])
+        check(all(t >= done for t in closing), "PaTR save or retirement before verdicts")
+
+
 def verify_events(graph, receipt, *, page_trace=False):
     """Compare per-path receipts without imposing a total order on concurrent branches."""
-    if graph.get("task") == "xarray" and graph.get("origin") != "epcc-tools":
+    if (graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli")
+            or graph.get("strategy") == "offline-smoke"):
         from evaluation.workloads.xarray import matched
         graph = matched(graph, receipt["events"])
     ops = defaultdict(list)
@@ -243,6 +266,8 @@ def verify_events(graph, receipt, *, page_trace=False):
             check("pages" not in e and "mapping" not in e, "instrumented performance cell")
     for wave in graph["waves"]:
         for path in wave["paths"]:
-            expected = [(o["kind"], o.get("expected"), o.get("status")) for o in path["ops"]]
+            expected = [(o["kind"], o.get("replay_expected", o.get("expected")), o.get("status"))
+                        for o in path["ops"]]
             check(ops.pop(path["id"], []) == expected, "off-graph feedback for " + path["id"])
     check(not ops, "extra branch")
+    _rollout_barriers(graph, receipt["events"])

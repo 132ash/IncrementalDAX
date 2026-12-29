@@ -4,15 +4,20 @@
 
 ## 当前选择
 
+**开放式 rollout 处于待验证阶段。** [独立采样](rollouts/CODEX.md)使用宿主 Codex CLI 0.177.4、ChatGPT 登录、`gpt-6.1-sol`、`high`。[首批核账](rollouts/results/codex/ACCEPTANCE.md)确认 Maven TVCache 发生 CLI 内部重连，1 项中断、23 项未采。修正后的重连配置仅通过离线测试。专用构建 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 只供已通过整批核验的新图。S 默认 `native_cache.clear_cache=N`，D 显式使用 `S --clear-cache`，I 保持 `C --handoff indexed` 且清除关闭。仅 D 在每次实际保存的一致性确认后、RAM 导出前清理可回收的 guest 普通文件页。[构建与计数](../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [配对和复算](rollouts/REPLAY.md)。旧 EPCC 半成品已清理。整批未冻结，三组仅核对安装与离线逻辑，暂无开关读回或性能数据。
+
 [GPT 批次](gpt/results/ACCEPTANCE.md)与 [Flash 批次](branching/results/ACCEPTANCE.md)均使用标准 KVM 的 `stream` 构建。图分别用 `--branch-gpt` 与 `--branch` 指定。短名仍指向 Flash。采样在上游 A 上进行，回放只读冻结输入。
 
 | 使用场景 | 实际配置 | 范围 |
 | --- | --- | --- |
 | 正式 S 和 I | `init BATCH --guest 1x4096 --standard-stream buffered --guest-expedited` | 组上限 12 GiB、`--wait zero`、各组独立检查冷态，同一 VMM 和基底按需预读 |
 | TrEnv-X 代理 S | `replay … S` | 只共享基底，保留增量封层和父 RAM 写时复制，关闭增量 DAX 和主动交接 |
+| 按需增量映射 M | `replay … M` | [Maven 单图对照](refill/results/ACCEPTANCE.md)沿用 stream，增量 DAX 开、保存交接关，和 S 都不主动归还父页。仅用于分离机制 |
 | 实验 IDAX I | `replay … C --handoff indexed` | 增量映射、按写入索引交接和定向归还。核对 `handoff_mode=3`、`discard_handoff=Y` |
 | 常规集成 C | [普通安装](../IDAX_sandbox/docs/runbook.md)，未选实验构建 | 仍依赖宿主扩展，常规交接和回退设置见下文 |
 | 上游 AgentENV A | `build/fair/upstream` | 本批只用于在线采样，2 vCPU、8 GiB。掉电恢复承诺未知 |
+
+[C4 双方案交付](delivery/results/ACCEPTANCE.md)用短名 `c4-delivery` 单独回放。沿用上表 stream 的 S 和实验 I，候选快照来自两路独立开发，保留各自版本。没有新增内核开关，原生 TrEnv-X 和单分支对照待验证。
 
 **已验证的边界。** [逐组检查](latency/results/ACCEPTANCE.md)保留两边相同的按需预读。`readaround` 的顺序提示与 `demand` 的替代策略只作历史对照。[旧版 readahead](readiness/results/ACCEPTANCE.md)和 [stream 对照](stream/results/ACCEPTANCE.md)各有独立分母。原生 Firecracker + XFS reflink、E2B、饱和部署及长期 GC 净收益待验证。历史 `--versions off` 仍会启用 Native GC。
 
