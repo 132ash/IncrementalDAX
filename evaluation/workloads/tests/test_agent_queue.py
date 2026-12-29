@@ -97,7 +97,7 @@ def client(tmp_path, monkeypatch, clock):
     monkeypatch.setattr(requests.Session, "request", request)
     api = epcc.AgentProvider(tmp_path / "ledger", "graph", branch=True)
     api.shell_decisions(queue.RequestQueue(tmp_path / "window"))
-    assert api.cfg == provider_config() and api.connections.qsize() == queue.HTTP_CONCURRENCY == 4
+    assert api.cfg == provider_config(open_ended=False) and api.connections.qsize() == queue.HTTP_CONCURRENCY == 4
     with pytest.raises(ValueError):
         api.keep_alive(limit=5)
     return api, sent, replies

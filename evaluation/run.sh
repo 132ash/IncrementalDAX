@@ -50,7 +50,7 @@ Use absolute paths for all batches, archives, graph files and directories.
 TASK: c4 | sqlite | hf | tokens | retail | maven | django | ruff | xarray. GRAPH: frozen name from check or absolute .json file.
 record: c4 | sqlite | hf | tokens | retail | maven (controlled, on A). Strategies: explore-bpo | explore-tvcache | explore-patr.
 sample: 8 tasks excluding Ruff with branch-bpo 8, branch-tvcache 8 or branch-patr 4 (online).
-        rollout-bpo 8 | rollout-tvcache 8 | rollout-patr 4 use independent shell commands on A (Codex CLI, gpt-6.1-sol high).
+        rollout-bpo 8 | rollout-tvcache 8 | rollout-patr 4 use independent shell commands on A (EPCC deepseek-v4-flash high, no token or trajectory budget).
         Register the batch above upstream/ first. One graph at a time, up to four requests including retries.
         Freezing requires all 24 samples. The clear build requires approved offline rollout inputs.
         Only branch policies accept --model gpt-6.1-sol (GPT only, no model fallback).
@@ -73,7 +73,7 @@ case "$stage" in
     test) [[ $# == 0 ]] || invalid
         exec "${py[@]}" -m pytest -q -p no:cacheprovider \
             evaluation/workloads/tests/test_entrypoint.py evaluation/workloads/tests/test_explore*.py \
-            evaluation/workloads/tests/test_agent*.py evaluation/workloads/tests/test_codex*.py evaluation/workloads/tests/test_branch*.py \
+            evaluation/workloads/tests/test_agent*.py evaluation/workloads/tests/test_codex*.py evaluation/workloads/tests/test_flash*.py evaluation/workloads/tests/test_branch*.py \
             evaluation/workloads/tests/test_offline_trie.py evaluation/workloads/tests/test_rollout*.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
     check) [[ $# == 0 ]] || invalid
         exec "${py[@]}" - <<'PY'
@@ -183,9 +183,10 @@ PY
         exec "${as_root[@]}" evaluation.workloads.validate "$target" "$root/validation" django ruff ;;
     sample)
         if [[ $# == 3 && $2 =~ ^rollout-(bpo|tvcache|patr)$ ]]; then
-            unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+            [[ -n ${EPCC_API_KEY:-} ]] || invalid
+            unset DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
             login=()
-            if (( EUID )); then login=(sudo -n --preserve-env=HTTPS_PROXY,NO_PROXY); fi
+            if (( EUID )); then login=(sudo -n --preserve-env=EPCC_API_KEY,HTTPS_PROXY,NO_PROXY); fi
             exec "${login[@]}" "${py[@]}" -E -m evaluation.workloads.runner.run \
                 "$target" "$1" "$root/sample/$1-$2" --sample "$2" --size "$3" --arm A
         fi
@@ -202,13 +203,21 @@ PY
         exec "${py[@]}" -m evaluation.workloads.derive "$root" ;;
     rollout)
         [[ ( $# == 1 && $1 =~ ^(register|probe|sample)$ ) || ( $# == 2 && $1 == audit && $2 = /* ) ]] || invalid
-        unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
-        exec sudo -n --preserve-env=HTTPS_PROXY,NO_PROXY "${py[@]}" -E -m improvements.rollouts.scripts.collect "$root" "codex-$1" "${@:2}" ;;
+        unset DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+        auth=()
+        if [[ $1 == probe || $1 == sample ]]; then
+            [[ -n ${EPCC_API_KEY:-} ]] || invalid
+            auth=(--preserve-env=EPCC_API_KEY,HTTPS_PROXY,NO_PROXY)
+        else
+            unset EPCC_API_KEY
+        fi
+        exec sudo -n "${auth[@]}" "${py[@]}" -E -m improvements.rollouts.scripts.collect "$root" "$1" "${@:2}" ;;
     freeze) [[ $# == 1 && $1 = /* ]] || invalid
         if [[ $root == */upstream/sample ]]; then
             base=${root%/upstream/sample}
             [[ $1 == "$base/frozen" ]] || invalid
-            exec "${as_root[@]}" improvements.rollouts.scripts.collect "$base" codex-freeze
+            unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+            exec "${as_root[@]}" improvements.rollouts.scripts.collect "$base" freeze
         fi
         exec "${as_root[@]}" evaluation.workloads.portable "$root" "$1" ;;
     catalog) [[ $# == 0 || ( $# == 1 && $1 =~ ^--(agent|branch|branch-gpt)$ ) ]] || invalid

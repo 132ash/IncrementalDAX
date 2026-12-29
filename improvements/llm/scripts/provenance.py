@@ -223,13 +223,14 @@ def upstream_sample(base, label, *, pilot=False):
     """Validate a raw trajectory and its upstream VM receipts without exporting it."""
     folder = base / ("upstream/pilot" if pilot else "upstream/sample") / label
     codex = (base / "codex-registration.json").is_file()
-    if codex:
-        check(not pilot and not (folder / "graph.json").exists(), "unexpected graph in Codex batch")
+    flash = (base / "flash-registration.json").is_file()
+    if codex or flash:
+        check(not pilot and not (folder / "graph.json").exists(), "unexpected graph in raw rollout batch")
         graph = read_trajectory(folder / "trajectory.json")
     else:
         graph = read_graph(folder / "graph.json")
     check(label == graph["task"] + "-" + graph["strategy"]
-          and graph["origin"] == ("codex-cli" if codex else "epcc-tools")
+          and graph["origin"] == ("codex-cli" if codex else "epcc-flash" if flash else "epcc-tools")
           and not graph.get("digests_only"), "different sample or input")
     result = read(folder / "result.json")
     check(result["status"] == "PASS" and result["graph_id"] == graph["digest"]

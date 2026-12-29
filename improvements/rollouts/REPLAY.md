@@ -1,6 +1,6 @@
 # 开放式 rollout 的三组离线回放
 
-[执行约束](../current/ADJUSTMENTS.md) · [采样与输入核账](CODEX.md) · [本批缺口](results/codex/ACCEPTANCE.md) · [清除版构建](../../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [逐页诊断口径](results/OBSERVATIONS.md)
+[执行约束](../current/ADJUSTMENTS.md) · [采样与输入核账](TASKS.md#采样入口与范围) · [本批进度](../current/PROGRESS.md) · [清除版构建](../../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [逐页诊断口径](results/OBSERVATIONS.md)
 
 以下是运行与复算说明。命令没有产生本轮测量结果。整批 24 图通过[清单检查](../../evaluation/workloads/rollout_inventory.py)后，才可启动诊断或计时。系统测试端需要仓外批次目录 `B` 下的 `audit/manifest.csv`、`frozen/` 中的 24 张图和八份输入，不需要原始采样、历史模型回答或任何 API 凭据。旧图、残缺图、未核账的完整图及来自另一批次的独跑投影均不可用。
 
@@ -10,7 +10,7 @@
 
 ~~~bash
 set -euo pipefail
-unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY
+unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
 sudo -n /usr/bin/python3 -EB -c '
 import sys
 from pathlib import Path
@@ -25,7 +25,7 @@ sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 \
 ~~~
 
 ~~~bash
-unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY
+unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
 sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 \
     /usr/bin/python3 -EBu -m improvements.rollouts.scripts.suite "$B" run "$B/report"
 ~~~

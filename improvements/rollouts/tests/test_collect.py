@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from evaluation.workloads import codex_provider, flash
 from evaluation.workloads.agent_provider import AgentProvider
 from evaluation.workloads.portable import export
 from evaluation.workloads.request_queue import RequestQueue
@@ -19,9 +20,13 @@ from evaluation.workloads.tests.test_agent_queue import answer, response
 
 
 def batch(base, monkeypatch):
-    for key in collect.KEYS:
+    from evaluation.workloads.tests.test_flash import mock_epcc
+    for key in run.API_KEYS:
         monkeypatch.delenv(key, raising=False)
-    register(base)
+    register(base, flash=True)
+    mock_epcc(monkeypatch, lambda data: pytest.fail("unexpected decision"))
+    probe = flash.client(base / "flash/probe.jsonl", "probe", RequestQueue(base / "queue"), key="fixture-secret")
+    asyncio.run(probe.decide(flash.PROBE, "probe"))
     upstream = base / "upstream"
     upstream.mkdir()
     (upstream / "target.json").write_text("{}")
@@ -30,19 +35,19 @@ def batch(base, monkeypatch):
 
 def test_resume_keeps_old_registration_and_only_changes_concurrency(tmp_path):
     old = tmp_path / "registration.json"
-    rows = [dict(row, http_concurrency=1) for row in registration()]
+    rows = [dict(row, http_concurrency=1) for row in registration(flash=False)]
     original = json.dumps(rows)
     old.write_text(original)
     with pytest.raises(ValueError, match="registration changed"):
-        check_registration(tmp_path)
-    register(tmp_path)
-    register(tmp_path)
+        check_registration(tmp_path, flash=False)
+    register(tmp_path, flash=False)
+    register(tmp_path, flash=False)
     assert old.read_text() == original
-    assert json.loads((tmp_path / "registration-resume.json").read_bytes()) == registration()
+    assert json.loads((tmp_path / "registration-resume.json").read_bytes()) == registration(flash=False)
     rows[-1]["limits"]["max_usd"] += 1
     old.write_text(json.dumps(rows))
     with pytest.raises(ValueError, match="registration changed"):
-        register(tmp_path)
+        register(tmp_path, flash=False)
 
 
 def test_gate_precedes_preparation_and_any_export(tmp_path, monkeypatch):
@@ -51,16 +56,16 @@ def test_gate_precedes_preparation_and_any_export(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("launched a subprocess"))
     with pytest.raises(ValueError, match="missing EPCC credential"):
         collect.collect(tmp_path)
-    with pytest.raises(ValueError, match="missing registered"):
-        collect.freeze(tmp_path)
-    source = upstream / "sample/maven-rollout-bpo/graph.json"
+    with pytest.raises(ValueError, match="isolated"):
+        collect.offline(tmp_path, None)
+    monkeypatch.setattr(codex_provider, "require_offline", lambda: None)
+    with pytest.raises(ValueError, match="0/24"):
+        collect.offline(tmp_path, None)
+    source = upstream / "sample/maven-rollout-bpo/trajectory.json"
     source.parent.mkdir(parents=True)
-    source.write_text('{"task":"maven","strategy":"rollout-bpo"}')
-    with pytest.raises(ValueError, match="incomplete rollout sampling"):
+    source.write_text(json.dumps(dict(task="maven", strategy="rollout-bpo", origin=flash.ORIGIN)))
+    with pytest.raises(ValueError, match="complete batch verification"):
         export(source, tmp_path / "frozen")
-    monkeypatch.setenv("EPCC_API_KEY", "test")
-    with pytest.raises(ValueError, match="remove credentials"):
-        collect.freeze(tmp_path)
     assert not (tmp_path / "frozen").exists()
 
 
@@ -68,6 +73,10 @@ def test_sampling_stages_are_separate_and_stop_on_first_failure(tmp_path, monkey
     upstream = batch(tmp_path, monkeypatch)
     monkeypatch.setenv("EPCC_API_KEY", "test")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "unused")
+    from improvements.rollouts.tests.test_sampling import clean_service
+    from improvements.rollouts.scripts import release
+    monkeypatch.setattr(release, "idle", lambda _: None)
+    monkeypatch.setattr(run, "next_sample", lambda base, label: None)
     attempted = []
     def simulate(args, *, check, env):
         assert check and "DEEPSEEK_API_KEY" not in env
@@ -82,14 +91,14 @@ def test_sampling_stages_are_separate_and_stop_on_first_failure(tmp_path, monkey
         folder = upstream / "sample" / label
         folder.mkdir(parents=True)
         if len(attempted) == 3:
-            receipt = dict(variant="A", status="FAIL", service_cleanup=dict(verified=True, credentials_removed=True))
+            receipt = dict(variant="A", status="FAIL", service_cleanup=clean_service())
             (folder / "result.json").write_text(json.dumps(receipt))
             raise subprocess.CalledProcessError(1, args)
     monkeypatch.setattr(collect, "verified", lambda s: None)
     monkeypatch.setattr(subprocess, "run", simulate)
     with pytest.raises(subprocess.CalledProcessError):
         collect.collect(tmp_path)
-    assert attempted == [r["graph"] for r in registration()[:3]]
+    assert attempted == [r["graph"] for r in registration(flash=True)[:3]]
     assert (upstream / "failed" / (attempted[-1] + "-1") / "result.json").exists()
     assert len(list((upstream / "sample").iterdir())) == 2
     assert not (tmp_path / "frozen").exists()
@@ -124,13 +133,14 @@ def test_recompute_real_client_journal_with_a_retry(tmp_path, monkeypatch):
     assert not group["stopped"] and group["held_usd"] == pytest.approx(entries[2]["usd"])
 
 
-def test_release_only_complete_unreferenced_task_layers(tmp_path, monkeypatch):
+@pytest.mark.parametrize("epcc", [False, True])
+def test_release_only_complete_unreferenced_task_layers(tmp_path, monkeypatch, epcc):
     from improvements.rollouts.scripts import release
     from improvements.rollouts.tests.test_sampling import clean_service
 
     monkeypatch.setattr(release, "sampling_lease", nullcontext)
     monkeypatch.setattr(release, "idle", lambda _: None)
-    register(tmp_path, codex=True)
+    register(tmp_path, codex=not epcc, flash=epcc)
     u = tmp_path / "upstream"
     runtime = u / "runtime"
     cache = u / "prepared-caches"
@@ -146,7 +156,7 @@ def test_release_only_complete_unreferenced_task_layers(tmp_path, monkeypatch):
     pointer.write_text(json.dumps(prepared))
     (root / "prepared.json").write_bytes(pointer.read_bytes())
     layers = []
-    for i, row in enumerate(registration(codex=True)[:3]):
+    for i, row in enumerate(registration(codex=not epcc, flash=epcc)[:3]):
         folder = u / "sample" / row["graph"]
         folder.mkdir(parents=True)
         layers.append(runtime / "agentenv-upstream" / f"{i:016x}")
@@ -167,3 +177,31 @@ def test_release_only_complete_unreferenced_task_layers(tmp_path, monkeypatch):
     release.release_completed(tmp_path, "maven")
     assert not any(p.exists() for p in layers + [root, pointer])
     assert (u / "released/maven.json").is_file() and (folder / "trajectory.json").exists()
+
+
+def test_flash_retry_preserves_request_and_separates_unverified_usage(tmp_path, monkeypatch):
+    import requests
+    from evaluation.workloads import agent_provider as api
+    from evaluation.workloads.tests.test_flash import reply
+    from improvements.rollouts.scripts.billing import flash_ledger
+
+    catalog = response(data=dict(success=True, group_ratio={"default": 1}, data=[dict(
+        model_name=api.BRANCH_MODEL, billing_mode="tiered_expr", billing_expr=api.BRANCH_PRICING[api.BRANCH_MODEL],
+        enable_groups=["default"])]))
+    final = reply(1, "inspect", "pwd")
+    final["reasoning_effort"] = "high"
+    replies = iter([catalog, response(429, after=0), response(data=final)])
+    monkeypatch.setattr(requests.Session, "request", lambda *a, **kw: next(replies))
+    client = flash.client(tmp_path / "flash/probe.jsonl", "probe", RequestQueue(tmp_path / "window"),
+                          key="fixture-secret")
+    asyncio.run(client.decide(flash.PROBE, "probe"))
+    flash.verify_probe(tmp_path)
+    entries = list(map(json.loads, client.ledger.read_bytes().splitlines()))
+    row, errors = {}, []
+    group, = flash_ledger("probe", entries, set(), [], row, errors)
+    assert not group["stopped"] and row["retries"] == row["provider_unknown"] == 1
+    assert row["verified_tokens"] == 130000 and row["effort_confirmed"] == 1
+    assert errors[0]["reason"] == "rate_limit" and "held_usd" not in errors[0]
+    entries[2]["body_sha256"] = "a" * 64
+    with pytest.raises(ValueError, match="changed retry"):
+        flash_ledger("probe", entries, set(), [], {}, [])

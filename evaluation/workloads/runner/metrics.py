@@ -251,7 +251,7 @@ def _rollout_barriers(graph, events):
 
 def verify_events(graph, receipt, *, page_trace=False):
     """Compare per-path receipts without imposing a total order on concurrent branches."""
-    if (graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli")
+    if (graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash")
             or graph.get("strategy") == "offline-smoke"):
         from evaluation.workloads.xarray import matched
         graph = matched(graph, receipt["events"])

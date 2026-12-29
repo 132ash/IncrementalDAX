@@ -7,6 +7,7 @@ from collections import Counter
 
 from .agent_provider import DEFAULT_MODEL, META_KEYS, SHELL_OUTPUT, _price, branch_config
 from .branching import wait
+from . import flash
 from .request_queue import HTTP_CONCURRENCY
 from .runner.events import canonical, check, feedback, identity
 from .runner.policy import AGENT_TASKS, BRANCH_DIR, BRANCH_GPT_DIR, DELIVERY, SMOKE
@@ -22,20 +23,30 @@ CUTS = (3, 7, 11)
 CUT_ROLES = ("inspect", "prepare")
 OFFSPRING = (2, 1, 1, 0)
 TRACE = "upstream-trace-v1"
+TRACE_ORIGINS = ("codex-cli", flash.ORIGIN)
+FLASH_FEEDBACK = 12288
 
 
-def provider_config():
+def provider_config(*, open_ended=True):
+    if open_ended:
+        return flash.config()
     return dict(branch_config(DEFAULT_MODEL), http_concurrency=HTTP_CONCURRENCY, max_completion_tokens=SHELL_OUTPUT,
                 decision_format="shell-v1")
 
 
-def limits(strategy):
-    bounds = dict(stages=STAGES[strategy].copy(), timeout=900, visible_bytes=HISTORY, max_usd=4,
-                  max_tokens=20000000)
+def limits(strategy, *, open_ended=True):
+    if open_ended:
+        bounds = dict(timeout=900, visible_bytes=FLASH_FEEDBACK, termination="submit")
+    else:
+        bounds = dict(stages=STAGES[strategy].copy(), timeout=900, visible_bytes=HISTORY, max_usd=4,
+                      max_tokens=20000000)
     if strategy == "rollout-bpo":
-        bounds.update(cut_after=list(CUTS), cut_roles=list(CUT_ROLES), siblings=2)
+        bounds.update(cut_after="first-prep-after-attempt-1-2-3" if open_ended else list(CUTS),
+                      cut_roles=list(CUT_ROLES), siblings=2)
     elif strategy == "rollout-patr":
         bounds.update(offspring=list(OFFSPRING), tie="path index")
+        if open_ended:
+            bounds.update(generations=4, score_after="attempt-or-submit")
     else:
         bounds.update(pilots=PILOTS, suggestions=SUGGESTIONS)
     return bounds
@@ -209,9 +220,11 @@ def validate_score(v):
     return v
 
 
-def observation(op):
+def observation(op, *, open_ended=False):
     value = op["feedback"]
     check(re.fullmatch("[0-9a-f]{64}", value["shell_state_id"]), "missing persistent shell identity")
+    if open_ended:
+        return dict(role=op["role"], command=op["command"], result=feedback(value, FLASH_FEEDBACK))
     return dict(command=op["command"], result=feedback(value, HISTORY))
 
 
@@ -237,11 +250,29 @@ def terminal_failure(statuses):
 
 def contract(origin):
     """Use the same pure prompt and receipt checks online and during offline audit."""
+    if origin == flash.ORIGIN:
+        return flash.config(), flash.prompt, flash.check_receipt
     if origin == "codex-cli":
         from . import codex_provider, codex_ledger
         return codex_provider.provider_config(), codex_provider.prompt, codex_ledger.check_receipt
     check(origin == "epcc-tools", "unrecognized rollout source")
-    return provider_config(), prompt, check_receipt
+    return provider_config(open_ended=False), prompt, check_receipt
+
+
+def milestone(strategy, name, attempts):
+    if strategy == "rollout-patr":
+        return int(name[1]) + 1
+    return min(4, attempts + 1) if strategy == "rollout-bpo" else 1
+
+
+def boundary(strategy, name, turns, attempts):
+    """Only observed actions trigger a barrier. Neither time nor turn count ends a path."""
+    role = turns[-1]["role"]
+    if strategy == "rollout-patr" and milestone(strategy, name, attempts) < 4 and role == "attempt":
+        return "score"
+    if (strategy == "rollout-bpo" and name.startswith("trunk") and role in CUT_ROLES
+            and len(turns) > 1 and turns[-2]["role"] == "attempt" and 1 <= attempts <= 3):
+        return "cut"
 
 
 class Rollout:
@@ -249,20 +280,21 @@ class Rollout:
         self.strategy = graph["strategy"]
         cfg, self.prompt, self.check_receipt = contract(graph["origin"])
         check(provider.cfg == cfg, "wrong rollout client configuration")
-        self.codex = graph["origin"] == "codex-cli"
-        if self.codex:
+        self.open_ended = graph["origin"] == flash.ORIGIN
+        self.traced = graph["origin"] in TRACE_ORIGINS
+        if self.traced:
             # The waves in this log record actual VM lifetimes, including
             # independent TVCache pilot sessions. They cannot be replayed.
             graph["record_type"] = TRACE
         self.spec = task_spec(graph["task"])
         self.provider = provider
         self.seen = set()
-        self.budget = sum(STAGES[self.strategy])
+        self.budget = None if self.open_ended else sum(STAGES[self.strategy])
         self.turns, self.endings, self.scores = {}, {}, {}
         self.history, self.used = {None: []}, {None: 0}
         self.catalog = {}
         graph.update(provider=provider.cfg, errors={}, contract=identity(self.spec), turns=self.turns,
-                     endings=self.endings, scores=self.scores, limits=limits(self.strategy),
+                     endings=self.endings, scores=self.scores, limits=limits(self.strategy, open_ended=self.open_ended),
                      prior=old_inputs(graph["task"], graph["input"]))
 
     async def path(self, path, *, stop, cut=False):
@@ -271,10 +303,11 @@ class Rollout:
         history = self.history[name] = self.history[parent].copy()
         used = self.used[name] = self.used[parent]
         prefix = []
-        while used < stop:
-            stage = stage_at(self.strategy, used)
+        attempts = sum(item.get("role") == "attempt" for item in history)
+        while self.open_ended or used < stop:
+            stage = milestone(self.strategy, name, attempts) if self.open_ended else stage_at(self.strategy, used)
             offered = hint(self.catalog, prefix)
-            query = self.prompt(self.spec, history, stage, self.budget - used, offered)
+            query = self.prompt(self.spec, history, stage, None if self.open_ended else self.budget - used, offered)
             request_id = f"{name}-{len(turns)+1}"
             # Only the client may retry. An unresolved provider request
             # aborts this graph and cancels siblings in Engine.wave.
@@ -292,13 +325,17 @@ class Rollout:
                 return
             await path.exec(command)
             op = path.path["ops"][-1]
-            if self.codex:
+            if self.traced:
                 # An adopted command inherits the offered action. Whether a
                 # suggestion was shown remains a property of the ledger only.
                 op["role"] = role
-            history.append(observation(op))
+            history.append(observation(op, open_ended=self.open_ended))
             prefix.append(action_key(op))
-            if cut and at_cut(used, role):
+            attempts += role == "attempt"
+            if self.open_ended:
+                if boundary(self.strategy, name, turns, attempts):
+                    return
+            elif cut and at_cut(used, role):
                 return
         if used == self.budget:
             self.endings[name] = "budget"
@@ -355,10 +392,11 @@ class Rollout:
         parents = [None] * WIDTHS[self.strategy]
         engine.graph["progress"] = {}
         stop = 0
-        for gen, size in enumerate(STAGES[self.strategy]):
+        for gen in range(4):
             if not parents:
                 break
-            stop += size
+            if not self.open_ended:
+                stop += STAGES[self.strategy][gen]
             async def run(p):
                 await self.path(p, stop=stop)
                 score = verdict(await p.exec(self.spec["check"], "SCORE"))
@@ -392,7 +430,7 @@ def logical_paths(g):
     return [p for w in g["waves"] for p in w["paths"]]
 
 
-def check_codex_format(g, frozen, tv):
+def check_trace_format(g, frozen, tv):
     """Never propagate private prompts, event logs or extra VM operations."""
     keys = {"schema", "origin", "task", "strategy", "capacity", "input", "provider", "limits",
             "contract", "prior", "waves", "turns", "scores", "endings", "errors", "tokens",
@@ -414,7 +452,7 @@ def check_codex_format(g, frozen, tv):
         path.add("decision")
     check(g.keys() == keys and all(w.keys() == {"paths", "release"}
           and all(p.keys() == path for p in w["paths"]) for w in g["waves"]),
-          "unexpected Codex trajectory fields")
+          "unexpected Codex trajectory fields" if g["origin"] == "codex-cli" else "unexpected Flash trajectory fields")
 
 
 def audit(g):
@@ -423,11 +461,13 @@ def audit(g):
     spec, turns = task_spec(task), g["turns"]
     frozen, tv = bool(g.get("digests_only")), strategy == "rollout-tvcache"
     codex = g["origin"] == "codex-cli"
+    open_ended = g["origin"] == flash.ORIGIN
+    traced = codex or open_ended
     cfg, make_prompt, verify = contract(g["origin"])
-    if codex:
-        check_codex_format(g, frozen, tv)
+    if traced:
+        check_trace_format(g, frozen, tv)
     check(task in AGENT_TASKS and g["capacity"] == WIDTHS[strategy]
-          and g["contract"] == identity(spec) and g["limits"] == limits(strategy)
+          and g["contract"] == identity(spec) and g["limits"] == limits(strategy, open_ended=open_ended)
           and g["provider"] == cfg
           and (frozen or g["prior"] == old_inputs(task, g["input"])), "wrong rollout contract")
     paths = logical_paths(g)
@@ -453,13 +493,14 @@ def audit(g):
         check(g["catalog_digest"] == identity(catalog), "changed suggestions")
     else:
         audit_schedule(g)
-    seen, used, histories = set(), {None: 0}, {None: []}
+    seen, used, histories, trials = set(), {None: 0}, {None: []}, {None: 0}
     cost = tokens = 0
     for path in paths:
         name, parent = path["id"], path.get("parent")
         check(("decision" in path) == (strategy == "rollout-patr"), "unexpected pruning decision")
         ops = iter(path["ops"])
         count = used[parent]
+        attempts = trials[parent]
         previous = histories[name] = histories[parent].copy()
         prefix = []
         def take(kind, command=None):
@@ -467,11 +508,11 @@ def audit(g):
             if o and kind == "TOOL":
                 command = o["command"]
             keys = {"kind", "command", "stdin", "timeout", "expected", "status" if frozen else "feedback"}
-            if codex and kind == "TOOL":
+            if traced and kind == "TOOL":
                 keys.add("role")
-                check(o and o.get("role") == role, "changed Codex action")
+                check(o and o.get("role") == role, "changed Codex action" if codex else "changed Flash action")
             if o and "replay_expected" in o:
-                check(not codex and frozen and task == "maven" and kind == "TOOL"
+                check(not traced and frozen and task == "maven" and kind == "TOOL"
                       and re.fullmatch("[a-f0-9]{64}", o["replay_expected"]), "invalid timing digest")
                 keys.add("replay_expected")
             check(o and (o["kind"], o["command"], o["stdin"], o["timeout"]) == (kind, command, "", 900)
@@ -489,9 +530,9 @@ def audit(g):
             offered = hint(catalog, prefix) if tv and name not in ("t0", "t1") else None
             check(not stop and set(t) == {"adopt", "inference", "hint", "stage", "role"}
                   and type(t["adopt"]) is bool and (not t["adopt"] or offered and role != "submit")
-                  and t["stage"] == stage_at(strategy, count)
+                  and t["stage"] == (milestone(strategy, name, attempts) if open_ended else stage_at(strategy, count))
                   and t["hint"] == (identity(offered) if offered else None), "invalid suggestion or stage")
-            if not (frozen and (codex or tv)):
+            if not (frozen and (traced or tv)):
                 check(next(ops, None) == wait(meta, i), "missing decision wait")
             if role == "submit":
                 op, command = None, None
@@ -502,23 +543,33 @@ def audit(g):
                 command = op["command"]
                 answer = dict(adopt=True) if t["adopt"] else dict(role=role, command=command)
             check(interpret(answer, offered) == (role, command), "changed shell decision")
-            query = None if frozen else make_prompt(spec, previous, t["stage"], sum(STAGES[strategy])-count, offered)
+            left = None if open_ended else sum(STAGES[strategy])-count
+            query = None if frozen else make_prompt(spec, previous, t["stage"], left, offered)
             verify(meta, answer, f"{name}-{i}", seen, query)
             if not frozen and op:
-                previous.append(observation(op))
+                previous.append(observation(op, open_ended=open_ended))
             if not codex:
                 cost += meta["cost_usd"]
             tokens += meta["prompt_tokens"] + meta["completion_tokens"]
             count += 1
             if op:
                 prefix.append(action_key(op))
-                if name.startswith("trunk") and at_cut(count, role):
+                attempts += role == "attempt"
+                if open_ended:
+                    stop = boundary(strategy, name, turns[name][max(0, i-2):i], attempts)
+                elif name.startswith("trunk") and at_cut(count, role):
                     stop = "cut"
         used[name] = count
+        trials[name] = attempts
         ending = g["endings"].get(name)
         check((turns[name] or stop) and (stop == "submitted") == (ending == "submitted"), "missing submission")
         if strategy == "rollout-patr":
-            check(len(turns[name]) == 4 or (stop and len(turns[name]) < 4), "wrong generation length")
+            if open_ended:
+                check(stop in ("score", "submitted"), "missing scoring boundary")
+                if stop == "score":
+                    stop = None
+            else:
+                check(len(turns[name]) == 4 or (stop and len(turns[name]) < 4), "wrong generation length")
             op = take("SCORE", spec["check"])
             score = g["progress"][name]
             if not frozen:
@@ -527,6 +578,8 @@ def audit(g):
         elif not tv:
             check(bool(path["save"]) == (stop == "cut"), "misplaced cut")
         if not path.get("save"):
+            if open_ended:
+                check(ending in ("submitted", "prune"), "missing natural termination")
             check(ending == (stop or ("prune" if path.get("decision") == "prune" else "budget"))
                   and (ending != "budget" or count == sum(STAGES[strategy])), "wrong stop reason")
             take("ARTIFACT", spec["artifact"])
@@ -536,11 +589,13 @@ def audit(g):
         else:
             check(not ending, "terminal checkpoint")
         check(next(ops, None) is None, "trailing action")
-    check(type(g["tokens"]) is int and 0 < tokens <= g["tokens"] <= 20000000, "unaccounted model usage")
+    check(type(g["tokens"]) is int and 0 < tokens <= g["tokens"]
+          and (open_ended or g["tokens"] <= 20000000), "unaccounted model usage")
     if codex:
         check(g["estimated_usd"] is None, "unexpected subscription price")
     else:
-        check(0 < cost <= g["estimated_usd"] + 1e-8 and g["estimated_usd"] <= 4, "unaccounted model cost")
+        check(0 < cost <= g["estimated_usd"] + 1e-8 and (open_ended or g["estimated_usd"] <= 4),
+              "unaccounted model cost")
 
 
 def audit_schedule(g):

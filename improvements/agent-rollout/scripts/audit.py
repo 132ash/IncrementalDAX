@@ -145,7 +145,7 @@ def paths(folder, graph, r):
     vms = {v["sandbox_id"]: v for v in r["evidence"]["vms"]}
     ram.audit_ram(events, vms, waves=True)
     dax_evidence.validate_dax(events, r["backend"], fair=True)
-    if graph["task"] == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli"):
+    if graph["task"] == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash"):
         xarray.audit(graph)
         graph = xarray.expand(graph)
     raw = rows(folder / "feedback.jsonl")

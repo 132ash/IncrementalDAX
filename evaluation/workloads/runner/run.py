@@ -18,7 +18,8 @@ from evaluation.workloads.runner.policy import (
 from evaluation.workloads.runner.runtime import load_asb_runtime
 from evaluation.workloads.runner.vm.host_source import HANDOFF_MODES, check_handoff
 from evaluation.workloads.inputs import NAMES, OFFLINE, workload
-from evaluation.workloads.rollout import TRACE, WIDTHS as ROLLOUT_WIDTHS
+from evaluation.workloads import flash
+from evaluation.workloads.rollout import TRACE, TRACE_ORIGINS, WIDTHS as ROLLOUT_WIDTHS
 
 WIDTHS = {**AGENT_WIDTHS, **BRANCH_WIDTHS, **ROLLOUT_WIDTHS}
 API_KEYS = ("EPCC_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY")
@@ -36,21 +37,21 @@ def read_trajectory(path):
     """Check one immutable upstream log without compiling any replay operations."""
     data = path.read_bytes()
     raw = json.loads(data)
-    check(raw.get("origin") == "codex-cli" and raw.get("record_type") == TRACE
+    check(raw.get("origin") in TRACE_ORIGINS and raw.get("record_type") == TRACE
           and raw.get("strategy") in ROLLOUT_WIDTHS and data == canonical(raw) + b"\n",
-          "expected a canonical upstream Codex trajectory")
+          "expected a canonical upstream trajectory")
     validate(raw)
     check(raw["input"] == workload(raw["task"]), "image or workload changed")
     return raw
 
 
-def next_codex_sample(base, label):
+def next_sample(base, label, *, codex=False):
     """Apply the registered order even when invoking sample directly."""
     from .main_report import cleanup_verified
     from evaluation.workloads.rollout_inventory import check_registration, registration
 
-    check_registration(base, codex=True)
-    labels = [row["graph"] for row in registration(codex=True)]
+    check_registration(base, codex=codex, flash=not codex)
+    labels = [row["graph"] for row in registration(codex=codex, flash=not codex)]
     done = labels[:labels.index(label)]
     upstream = base / "upstream"
     check({p.name for p in (upstream / "sample").glob("*")} == set(done),
@@ -60,6 +61,7 @@ def next_codex_sample(base, label):
         result = json.loads((folder / "result.json").read_bytes())
         previous = read_trajectory(folder / "trajectory.json")
         check(result["status"] == "PASS" and result["variant"] == "A" and cleanup_verified(result)
+              and previous["origin"] == ("codex-cli" if codex else flash.ORIGIN)
               and name == previous["task"] + "-" + previous["strategy"]
               and result["graph_id"] == previous["digest"]
               and (upstream / "costs" / (name + ".jsonl")).is_file(),
@@ -69,8 +71,8 @@ def next_codex_sample(base, label):
     prior = list((upstream / "failed").glob(label + "-*"))
     ledger = upstream / "costs" / (label + ".jsonl")
     entries = [json.loads(s) for s in ledger.read_bytes().splitlines()] if ledger.exists() else []
-    check(sum(e["event"] == "start" for e in entries) == len(prior),
-          "missing failed attempt or CLI ledger")
+    check(sum(e["event"] == ("start" if codex else "catalog") for e in entries) == len(prior),
+          "missing failed attempt or sampling ledger")
     for attempt in prior:
         failed = json.loads((attempt / "result.json").read_bytes())
         feedback = attempt / "feedback.jsonl"
@@ -92,6 +94,7 @@ def approved_rollout(path, graph):
     check(path.is_absolute() and path.resolve(strict=True) == path, "expected a local frozen graph")
     base = path.parent.parent
     paths = approved(base)
+    check(graph.get("source", graph).get("origin") == flash.ORIGIN, "expected the current EPCC Flash batch")
     if graph["strategy"] == "rollout-single":
         # validate() has already regenerated the projection from this source.
         original = graph["source"]
@@ -164,7 +167,7 @@ def check_inputs(directory=GRAPHS, caps=CAPS, *, model=None):
     return inventory
 
 
-async def execute(args, queue=None):
+async def execute(args, queue=None, *, sampling_key=None):
     if args.replay:
         from .backends import CLEAR_BUILD
         graph = read_graph(args.replay)
@@ -226,8 +229,8 @@ async def execute(args, queue=None):
     if args.sample in WIDTHS:
         from evaluation.workloads.agent import sampler as agent_sampler
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
-                     input=work, origin="codex-cli" if args.sample in ROLLOUT_WIDTHS else "epcc-tools", waves=[])
-        sampler = agent_sampler(graph, args.target.parent, model=args.model, queue=queue)
+                     input=work, origin=flash.ORIGIN if args.sample in ROLLOUT_WIDTHS else "epcc-tools", waves=[])
+        sampler = agent_sampler(graph, args.target.parent, model=args.model, queue=queue, sampling_key=sampling_key)
     elif args.sample:
         from evaluation.workloads.search import Search, provider
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
@@ -364,14 +367,13 @@ if __name__ == "__main__":
     if args.sample and args.arm != "A" or args.reclaim and args.arm in "AS":
         parser.error("sample on A, reclaim only on incremental DAX")
     if args.sample:
-        from evaluation.workloads.request_queue import CODEX_STATE, RequestQueue, sampling_lease
+        from evaluation.workloads.request_queue import RequestQueue, sampling_lease
 
-        codex = args.sample in ROLLOUT_WIDTHS
-        lease = sampling_lease(CODEX_STATE) if codex else sampling_lease()
-        with lease as state:
-            queue = None
-            if codex:
-                from evaluation.workloads.codex_provider import verify_probe
+        with sampling_lease() as state:
+            queue = sampling_key = None
+            if args.sample in ROLLOUT_WIDTHS:
+                sampling_key = os.environ.pop("EPCC_API_KEY", "").strip()
+                check(sampling_key and not any(c.isspace() for c in sampling_key), "missing EPCC credential")
                 base = args.target.parent.parent
                 label = args.task + "-" + args.sample
                 check(base.is_absolute() and base == base.resolve(strict=True)
@@ -379,10 +381,10 @@ if __name__ == "__main__":
                       and args.out == base / "upstream/sample" / label and not args.out.exists(),
                       "wrong or already completed sampling batch")
                 check(not any(os.environ.get(k) for k in API_KEYS),
-                      "remove API credentials before Codex sampling")
-                next_codex_sample(base, label)
-                verify_probe(base)
+                      "unexpected non-EPCC credentials")
+                next_sample(base, label)
+                flash.verify_probe(base)
                 queue = RequestQueue(state)
-            asyncio.run(execute(args, queue))
+            asyncio.run(execute(args, queue, sampling_key=sampling_key))
     else:
         asyncio.run(execute(args))

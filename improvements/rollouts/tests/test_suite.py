@@ -84,7 +84,11 @@ def test_solo_must_derive_from_the_same_batch(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     paths = [tmp_path / "frozen/maven-rollout-bpo.json"]
     monkeypatch.setattr(rollout_inventory, "approved", lambda base: paths)
-    graph = dict(task="maven", strategy="rollout-bpo", digest="original")
+    graph = dict(task="maven", strategy="rollout-bpo", digest="original", origin="epcc-flash")
+    paths[0].parent.mkdir()
+    paths[0].touch()
+    with pytest.raises(ValueError, match="current EPCC Flash"):
+        run.approved_rollout(paths[0], dict(graph, origin="codex-cli"))
     monkeypatch.setattr(run, "read_graph", lambda path: graph)
     solo = tmp_path / "solo/maven-rollout-bpo-solo-x.json"
     solo.parent.mkdir()

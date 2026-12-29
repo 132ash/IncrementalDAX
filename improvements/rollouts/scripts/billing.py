@@ -3,7 +3,7 @@ from collections import Counter
 from math import fsum
 import re
 
-from evaluation.workloads import agent_provider as epcc
+from evaluation.workloads import agent_provider as epcc, flash
 from evaluation.workloads.model_client import LIMITS
 from evaluation.workloads.request_queue import HTTP_CONCURRENCY
 from evaluation.workloads.runner.events import check, identity
@@ -48,7 +48,8 @@ def queue_attempt(group, batch, schedule):
             prior = retry.pop(key, None)
             if prior:
                 check(row["attempt"] == prior["attempt"] + 1 and all(
-                    row[k] == prior[k] for k in ("prompt_sha256", "tokens", "model", "api", "timeout_s")),
+                    row[k] == prior[k] for k in ("prompt_sha256", "tokens", "model", "api", "timeout_s"))
+                    and row.get("body_sha256") == prior.get("body_sha256"),
                     "changed retry")
             else:
                 check(key not in issued and row["attempt"] == 1, "reissued decision")
@@ -81,7 +82,7 @@ def queue_attempt(group, batch, schedule):
                 resume = max(resume, until)
             else:
                 stopped = True
-        elif row["completion_tokens"] > group["limit"]:
+        elif group.get("limit") is not None and row["completion_tokens"] > group["limit"]:
             stopped = True
 
     group.update(queued_ns=queued, backoff_ns=backoff, retries=group["provider_attempts"]-len(issued),
@@ -202,7 +203,10 @@ def amounts(entries):
 def queue_errors(entries, groups):
     """Expose failed dispatches of the current queue without prompts or provider text."""
     reasons = TRANSPORT | {"CancelledError", "invalid shell header", "invalid shell body",
-                           "invalid_request", "rate_limit", "authentication", "quota", "billing", "http_error"}
+                           "invalid_request", "rate_limit", "authentication", "quota", "billing", "http_error",
+                           "incomplete answer", "unverified model or request", "invalid token receipt",
+                           "invalid message", "credential echo", "unverified thinking mode", "invalid decision",
+                           "invalid probe", "unexpected command", "invalid persistent shell decision"}
     for group, following in zip(groups, [*groups[1:], None], strict=True):
         if not group.get("http_concurrency"):
             continue
@@ -211,6 +215,12 @@ def queue_errors(entries, groups):
             if row["event"] != "unknown":
                 continue
             debit = entries[row["reservation"]]
+            if group["decision_format"] == flash.FORMAT:
+                yield dict(graph=group["graph"], attempt=group["attempt"], reservation=debit["index"],
+                           dispatch=debit["attempt"], status=row["status"],
+                           reason=row["error"] if row["error"] in reasons else "other",
+                           elapsed_ns=row["finished_ns"] - debit["started_ns"], retry_after_ns=row["retry_after_ns"])
+                continue
             yield dict(graph=group["graph"], attempt=group["attempt"], reservation=debit["index"],
                        dispatch=debit["attempt"], status=row["status"],
                        reason=row["error"] if row["error"] in reasons else "other",
@@ -233,3 +243,77 @@ def graph_costs(graph, entries, groups):
           "graph and cumulative ledger differ")
     return dict(models=MODEL, decisions=len(meta), catalogs=len(groups), limit=group["limit"],
                 decision_format=group["decision_format"], over_limit=group["over_limit"], **usage)
+
+
+def flash_usage(entries):
+    receipts = [row for row in entries if row["event"] == "receipt"]
+    calls = sum(row["event"] == "reserve" for row in entries)
+    reasoning = [r["reasoning_tokens"] for r in receipts if r["reasoning_tokens"] is not None]
+    return dict(provider_attempts=calls, provider_receipts=len(receipts), provider_unknown=calls-len(receipts),
+                verified_tokens=sum(r["tokens"] for r in receipts),
+                prompt_tokens=sum(r["prompt_tokens"] for r in receipts),
+                completion_tokens=sum(r["completion_tokens"] for r in receipts),
+                cache_hit_tokens=sum(r["cache_hit_tokens"] for r in receipts),
+                reasoning_tokens=sum(reasoning) if reasoning else None, reasoning_receipts=len(reasoning),
+                effort_confirmed=sum(r["effort_observed"] == flash.EFFORT for r in receipts),
+                estimated_usd=round(fsum(r["cost_usd"] for r in receipts), 12) if receipts else None)
+
+
+def flash_ledger(label, entries, seen, schedule, row, errors):
+    """Audit each request against its pinned profile. No reservations or token ceilings."""
+    check(entries[0] == dict(event="initial", graph=label, tokens=0, usd=0.), "wrong Flash ledger origin")
+    groups, active = [], {}
+    for i, item in enumerate(entries[1:], 1):
+        check(item["index"] == i and item["graph"] == label and type(item["tokens"]) is int,
+              "Flash journal order")
+        kind = item["event"]
+        if kind != "receipt":
+            check(item["tokens"] == 0 and item["usd"] == 0, "unexpected Flash charge")
+        if kind == "catalog":
+            check(not active and item["configuration"] == flash.config() and item["models"] == [epcc.BRANCH_MODEL]
+                  and item["http_concurrency"] == HTTP_CONCURRENCY and item["price_id"] == identity(epcc.BRANCH_PRICING),
+                  "wrong Flash catalog")
+            groups.append(dict(graph=label, attempt=len(groups)+1, start=i, max_inflight=0, decision_format=flash.FORMAT))
+            continue
+        check(groups and kind in ("reserve", "receipt", "unknown"), "unexpected Flash event")
+        if kind == "reserve":
+            check(item["model"] == epcc.BRANCH_MODEL and item["api"] == flash.ENDPOINT
+                  and item["timeout_s"] == flash.TIMEOUT and len(active) < HTTP_CONCURRENCY
+                  and all(re.fullmatch("[a-f0-9]{64}", item[k]) for k in ("prompt_sha256", "body_sha256")),
+                  "wrong Flash dispatch")
+            active[i] = item
+            groups[-1]["max_inflight"] = max(len(active), groups[-1]["max_inflight"])
+            continue
+        debit = active.pop(item["reservation"], None)
+        check(debit, "unmatched Flash settlement")
+        if kind == "unknown":
+            continue
+        meta = flash.metadata(item)
+        flash.check_meta(meta)
+        rid = meta["provider_request_sha256"]
+        check(rid not in seen and all(debit[k] == item[k] for k in
+              ("model", "api", "request_id", "prompt_sha256", "body_sha256"))
+              and item["tokens"] == meta["prompt_tokens"] + meta["completion_tokens"]
+              and item["usd"] == meta["cost_usd"], "reused or mismatched Flash receipt")
+        seen.add(rid)
+    check(groups and not active, "missing Flash settlement or catalog")
+    for g, following in zip(groups, [*groups[1:], None], strict=True):
+        batch = entries[g["start"]:following["start"] if following else None]
+        g.update(flash_usage(batch))
+        queue_attempt(g, batch, schedule)
+    errors.extend(queue_errors(entries, groups))
+    row.update(flash_usage(entries), max_inflight=max(g["max_inflight"] for g in groups))
+    row.update({k: sum(g[k] for g in groups) for k in ("queued_ns", "backoff_ns", "retries")})
+    return groups
+
+
+def flash_costs(graph, entries, groups):
+    usage = flash_usage(entries)
+    meta = [t["inference"] for turns in graph["turns"].values() for t in turns]
+    receipts = [flash.metadata(e) for e in entries[groups[-1]["start"]:] if e["event"] == "receipt"]
+    check(graph["provider"] == flash.config() and graph["origin"] == flash.ORIGIN
+          and len(meta) > 0 and Counter(map(identity, meta)) == Counter(map(identity, receipts))
+          and usage["verified_tokens"] == graph["tokens"] and close(usage["estimated_usd"], graph["estimated_usd"]),
+          "Flash trajectory and ledger differ")
+    return dict(models=epcc.BRANCH_MODEL, decisions=len(meta), catalogs=len(groups),
+                decision_format=flash.FORMAT, **usage)

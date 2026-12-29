@@ -12,7 +12,7 @@ from evaluation.workloads.runner.engine import Engine as Runner, graph_id, valid
 from evaluation.workloads.runner.events import canonical, identity
 from evaluation.workloads.runner.metrics import quality, verify_events
 from evaluation.workloads.runner.policy import AGENT_TASKS
-from evaluation.workloads.runner.run import next_codex_sample, read_graph, read_trajectory
+from evaluation.workloads.runner.run import next_sample, read_graph, read_trajectory
 from evaluation.workloads.suffix import leaves, single
 from evaluation.workloads.tasks.rollout.replay import replay_feedback
 from evaluation.workloads.trie import fold
@@ -435,9 +435,9 @@ def test_codex_export_checks_last_digest_before_compiling_first_trajectory(tmp_p
 
     monkeypatch.setattr("evaluation.workloads.codex_provider.require_offline", lambda: None)
     register(tmp_path, codex=True)
-    next_codex_sample(tmp_path, "maven-rollout-tvcache")
+    next_sample(tmp_path, "maven-rollout-tvcache", codex=True)
     with pytest.raises(ValueError, match="out of order"):
-        next_codex_sample(tmp_path, "maven-rollout-bpo")
+        next_sample(tmp_path, "maven-rollout-bpo", codex=True)
     verified = {}
     for row in registration(codex=True):
         trace = codex_trace(row["task"], row["strategy"], immediate=True)
@@ -455,25 +455,26 @@ def test_codex_export_checks_last_digest_before_compiling_first_trajectory(tmp_p
         assert frozen["sample_digest"] == verified[label] and quality(frozen)["calls"] == 0
 
 
-def test_dispatched_command_without_feedback_stops_codex_retry(tmp_path):
+@pytest.mark.parametrize("codex", [False, True])
+def test_dispatched_command_without_feedback_stops_retry(tmp_path, codex):
     from evaluation.workloads.rollout_inventory import register
 
-    register(tmp_path, codex=True)
+    register(tmp_path, codex=codex, flash=not codex)
     label = "maven-rollout-tvcache"
     prior = tmp_path / "upstream/failed" / (label + "-1")
     prior.mkdir(parents=True)
     ledger = tmp_path / "upstream/costs" / (label + ".jsonl")
     ledger.parent.mkdir()
-    ledger.write_text('{"event":"start"}\n')
+    ledger.write_bytes(canonical(dict(event="start" if codex else "catalog")) + b"\n")
     failed = dict(status="FAIL", variant="A", rollout_started=True,
                   service_cleanup=dict(verified=True, credentials_removed=True))
     (prior / "result.json").write_bytes(canonical(failed))
     events = prior / "failed-events.json"
     events.write_bytes(canonical([dict(kind="START"), dict(kind="TOOL")]))
     with pytest.raises(ValueError, match="dispatched operation"):
-        next_codex_sample(tmp_path, label)
+        next_sample(tmp_path, label, codex=codex)
     events.write_bytes(canonical([dict(kind="START")]))
-    next_codex_sample(tmp_path, label)
+    next_sample(tmp_path, label, codex=codex)
     (prior / "feedback.jsonl").write_text("{}\n")
     with pytest.raises(ValueError, match="cannot rerun"):
-        next_codex_sample(tmp_path, label)
+        next_sample(tmp_path, label, codex=codex)

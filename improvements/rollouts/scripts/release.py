@@ -5,8 +5,8 @@ from pathlib import Path
 import re
 import shutil
 
-from evaluation.workloads.request_queue import CODEX_STATE, sampling_lease
-from evaluation.workloads.rollout_inventory import check_registration, registration
+from evaluation.workloads.request_queue import CODEX_STATE, STATE, sampling_lease
+from evaluation.workloads.rollout_inventory import FLASH_REGISTRATION, check_registration, registration
 from evaluation.workloads.runner.events import canonical, check, identity
 from improvements.llm.scripts.provenance import clean, read, rollout
 
@@ -30,13 +30,14 @@ def idle(directory):
 
 def release_completed(base, task):
     """One image backs the three policies. Never remove input images or another task's cache."""
-    with sampling_lease(CODEX_STATE):
-        check_registration(base, codex=True)
+    flash = (base / FLASH_REGISTRATION).exists()
+    with sampling_lease(STATE if flash else CODEX_STATE):
+        check_registration(base, codex=not flash, flash=flash)
         u = base / "upstream"
         config = read(u / "target.json")
         check(u.resolve() == u and config["runtime_root"] == str(u / "runtime")
               and config["image_cache_root"] == str(u / "prepared-caches"), "unexpected upstream layout")
-        rows = [r for r in registration(codex=True) if r["task"] == task]
+        rows = [r for r in registration(codex=not flash, flash=flash) if r["task"] == task]
         check(len(rows) == 3, "unexpected task")
         receipts, layers, cache_keys = {}, [], set()
         for row in rows:

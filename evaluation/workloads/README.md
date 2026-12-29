@@ -6,7 +6,9 @@
 
 [八题的交付接口与阶段边界](../../improvements/rollouts/TASKS.md)独立于下方历史图集。`rollout-tvcache 8` 先采两路，后六路可选用匹配的真实前缀。`rollout-bpo 8` 仅在预登记的检查或准备步骤后分叉。`rollout-patr 4` 按每代过程分扩展、续跑和剪枝。保留失败、直接提交、缺少切点和无分叉图。
 
-[Codex CLI 运行指导](../../improvements/rollouts/CODEX.md)固定当前 ChatGPT 登录、`gpt-6.1-sol` 和 `high`。按[本轮采样规则](../../improvements/current/ADJUSTMENTS.md)，先通过 `evaluation/run.sh rollout` 单独登记、探测并采齐 24 项，再由 `evaluation/run.sh freeze` 对整批独立核账和离线构图。[首批缺口](../../improvements/rollouts/results/codex/ACCEPTANCE.md)已单独核账。正式图使用独立目录与绝对路径。[回放](../../improvements/rollouts/REPLAY.md)仅比较原版 S、`S --clear-cache` 和 `C --handoff indexed`。[旧批次验收](../../improvements/rollouts/results/ACCEPTANCE.md)仅供查阅。
+[EPCC 运行指南](../../improvements/rollouts/TASKS.md#采样入口与范围)固定 `deepseek-v4-flash`、`thinking.type=enabled` 和 `reasoning_effort=high`。只有宿主采样器使用 `EPCC_API_KEY`。不设 token、轨迹步数、总时长或费用预算。每次决策基于本路与祖先的真实反馈，独立终验，保留失败和退化图。TVCache 八路自主提交，BPO 依据试解后的实际检查或准备保存，PaTR 按实际试解或提交评分。历史 `branch-*` 图使用各自的原配置。
+
+按[本轮规则](../../improvements/current/ADJUSTMENTS.md)，先用 `evaluation/run.sh rollout` 登记、探测并采齐 24 项，再用 `evaluation/run.sh freeze` 隔离核账并离线构图。[回放](../../improvements/rollouts/REPLAY.md)仅比较原版 S、`S --clear-cache` 和 `C --handoff indexed`。见[进度与卡点](../../improvements/current/PROGRESS.md)。
 
 ## C4 双方案交付
 

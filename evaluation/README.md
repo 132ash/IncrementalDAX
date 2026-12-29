@@ -2,7 +2,7 @@
 
 [当前测试方法、工作负载特征与性能](../improvements/current/README.md)汇总下方 GPT 批次的证据和限制。
 
-**[开放式 rollout](workloads/README.md#开放式-rollout)** 用[Codex CLI 入口](../improvements/rollouts/CODEX.md)采集八题三策略。按[本轮执行约束](../improvements/current/ADJUSTMENTS.md)先收齐全部 24 份轨迹，再在无凭据的隔离环境中核账、构图和冻结。整批通过后才能[诊断和计时](../improvements/rollouts/REPLAY.md)。[首批 1 项中断、23 项未采](../improvements/rollouts/results/codex/ACCEPTANCE.md)。旧 EPCC 批次[已清理](../improvements/rollouts/results/ACCEPTANCE.md)。
+**[开放式 rollout](workloads/README.md#开放式-rollout)** 通过 [EPCC 采样入口](../improvements/rollouts/TASKS.md#采样入口与范围)运行 `deepseek-v4-flash`，开启思考，推理强度 `high`，不设 token 或轨迹预算。按[执行约束](../improvements/current/ADJUSTMENTS.md)先收齐八题三策略的 24 份轨迹，再隔离网络和凭据，核账、构图和冻结。整批通过后才能[诊断和计时](../improvements/rollouts/REPLAY.md)。见[当前进度](../improvements/current/PROGRESS.md)。
 
 **[C4 双方案交付](workloads/README.md#c4-双方案交付)** 让两路 agent 自由选择压缩实现，每份交付物分别用于生成校验清单和原地恢复。[分阶段对照](../improvements/delivery/results/ACCEPTANCE.md)将第一次分叉前的成本和候选保存、四路交付分开。
 

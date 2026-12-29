@@ -456,7 +456,7 @@ class Engine:
         validate(self.graph)
         graph = self.graph
         verdict = ["ARTIFACT", "VERIFY"]
-        if graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli"):
+        if graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash"):
             from evaluation.workloads.xarray import expand
             graph = expand(graph)
             # Xarray's recorded tests belong to the trace. Its only finalizer is the diff.
@@ -533,7 +533,7 @@ class Engine:
                           terminal_branch=self.terminal_branch)
                 validate_dax(self.rows, self.backend.session.profile["name"], fair=True)
             if not self.replay:
-                name = "trajectory.json" if self.graph.get("origin") == "codex-cli" else "graph.json"
+                name = "trajectory.json" if "record_type" in self.graph else "graph.json"
                 with (self.out / name).open("xb") as stream:
                     stream.write(canonical(self.graph) + b"\n")
             return dict(

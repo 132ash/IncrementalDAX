@@ -8,7 +8,7 @@
 
 | 需要核对的内容 | 入口 |
 | --- | --- |
-| 开放式八任务在原版 S、每次保存清理的 S 和 I 上，分叉后能少占多少物理副本 | [进度与卡点](current/PROGRESS.md) · [执行约束](current/ADJUSTMENTS.md) · [Codex 采样与冻结](rollouts/CODEX.md) · [本轮验收](rollouts/results/codex/ACCEPTANCE.md) · [八题接口](rollouts/TASKS.md) · [三组回放](rollouts/REPLAY.md)。Codex 首项中断，完整轨迹 0/24，暂无性能数据 |
+| 开放式八任务在原版 S、每次保存清理的 S 和 I 上，分叉后能少占多少物理副本 | [EPCC Flash 采样要求](current/ADJUSTMENTS.md#epcc-采样与离线构图) · [进度与卡点](current/PROGRESS.md) · [实验设计](current/ADJUSTMENTS.md) · [八题接口](rollouts/TASKS.md) · [三组回放](rollouts/REPLAY.md)。`deepseek-v4-flash`、`high`，不设 token 或轨迹预算。新批已通过最小探测，轨迹 0/24。[历史 Codex 批次](rollouts/results/codex/ACCEPTANCE.md)已停止 |
 | 各候选在分叉后生成的分片都会被完整读取，保存和交付成本怎样变化 | [C4 双方案交付验收](delivery/results/ACCEPTANCE.md) · [冻结命令](../evaluation/workloads/graphs/sessions/c4-delivery.json) · [分阶段结果](delivery/results/runs.json) · [页级观测](delivery/results/pages.json) |
 | 同题的两个自由 shell 分支，继承页失效后能否重新共享 | [Maven 离线开发验收](refill/results/ACCEPTANCE.md) · [冻结命令](../evaluation/workloads/graphs/sessions/maven-offline-smoke.json) · [页级结果](refill/results/pages.json) · [独立计时](refill/results/cost.json) |
 | 当前 GPT 的图、采样与实测 | [验收](gpt/results/ACCEPTANCE.md) · [采样](gpt/results/sampling.csv) · [逐组原值](gpt/results/runs.csv) · [汇总](gpt/results/summary.csv) · [本次整理与复算](current/results/ACCEPTANCE.md) |

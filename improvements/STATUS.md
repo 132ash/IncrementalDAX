@@ -4,7 +4,9 @@
 
 ## 当前选择
 
-**开放式 rollout 处于待验证阶段。** [独立采样](rollouts/CODEX.md)使用宿主 Codex CLI 0.177.4、ChatGPT 登录、`gpt-6.1-sol`、`high`。[首批核账](rollouts/results/codex/ACCEPTANCE.md)确认 Maven TVCache 发生 CLI 内部重连，1 项中断、23 项未采。修正后的重连配置仅通过离线测试。专用构建 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 只供已通过整批核验的新图。S 默认 `native_cache.clear_cache=N`，D 显式使用 `S --clear-cache`，I 保持 `C --handoff indexed` 且清除关闭。仅 D 在每次实际保存的一致性确认后、RAM 导出前清理可回收的 guest 普通文件页。[构建与计数](../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [配对和复算](rollouts/REPLAY.md)。旧 EPCC 半成品已清理。整批未冻结，三组仅核对安装与离线逻辑，暂无开关读回或性能数据。
+**开放式 rollout 使用 EPCC Flash。** [统一入口](rollouts/TASKS.md#采样入口与范围)按[执行约束](current/ADJUSTMENTS.md#epcc-采样与离线构图)固定 `deepseek-v4-flash`、开启思考、推理强度 `high`。不设 token 或轨迹预算。八题三策略均已登记，独立决策探测通过，真实轨迹 0/24。见[进度与卡点](current/PROGRESS.md)和[历史 Codex 批次](rollouts/results/codex/ACCEPTANCE.md)。
+
+专用构建 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 只供已通过整批核验的新图。S 默认 `native_cache.clear_cache=N`，D 显式使用 `S --clear-cache`，I 保持 `C --handoff indexed` 且清除关闭。仅 D 在每次实际保存的一致性确认后、RAM 导出前清理可回收的 guest 普通文件页。[构建与计数](../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [配对和复算](rollouts/REPLAY.md)。整批未冻结，三组仅核对安装与离线逻辑，暂无开关读回或性能数据。
 
 [GPT 批次](gpt/results/ACCEPTANCE.md)与 [Flash 批次](branching/results/ACCEPTANCE.md)均使用标准 KVM 的 `stream` 构建。图分别用 `--branch-gpt` 与 `--branch` 指定。短名仍指向 Flash。采样在上游 A 上进行，回放只读冻结输入。
 

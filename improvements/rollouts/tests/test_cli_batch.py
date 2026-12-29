@@ -1,12 +1,13 @@
-"""Check the all-or-nothing Codex gate without invoking a model or a VM."""
+"""Check the all-or-nothing rollout gate without invoking a model or a VM."""
 import asyncio
+from contextlib import nullcontext
 import csv
 import json
 import shutil
 
 import pytest
 
-from evaluation.workloads import codex_provider as cli
+from evaluation.workloads import codex_provider as cli, flash
 from evaluation.workloads.codex_ledger import CodexFailure, CodexProvider
 from evaluation.workloads.portable import export_rollouts
 from evaluation.workloads.request_queue import RequestQueue
@@ -145,14 +146,18 @@ def test_failed_probe_keeps_separate_debit_and_blocks_all_sessions(tmp_path, mon
     assert not (tmp_path / "audit").exists()
 
 
-async def _submit(base, entry, *, first_tools=False):
+async def _submit(base, entry, *, first_tools=False, epcc=False):
     label = entry["graph"]
     folder = base / "upstream/sample" / label
     folder.mkdir(parents=True)
-    client = _client(base, label, first_tools=first_tools)
+    if epcc:
+        client = flash.client(base / "upstream/costs" / (label + ".jsonl"), label,
+                              RequestQueue(base / "queue"), key="fixture-secret")
+    else:
+        client = _client(base, label, first_tools=first_tools)
     engine = Engine(entry["strategy"], task=entry["task"])
     raw = engine.graph
-    raw.update(origin="codex-cli")
+    raw.update(origin=flash.ORIGIN if epcc else "codex-cli")
     await Rollout(raw, client)(engine)
     for path in sampling.segments(raw):
         artifact = next(op for op in path["ops"] if op["kind"] == "ARTIFACT")
@@ -169,15 +174,20 @@ async def _submit(base, entry, *, first_tools=False):
         (folder / (name + ".json")).write_bytes(canonical(data) + b"\n")
 
 
-def test_failed_cli_links_unfinished_dispatch_scores_and_completed_feedback(tmp_path):
-    entry = next(r for r in registration(codex=True) if r["strategy"] == "rollout-patr")
+@pytest.mark.parametrize("epcc", [False, True])
+def test_failed_trace_links_unfinished_dispatch_scores_and_completed_feedback(tmp_path, monkeypatch, epcc):
+    if epcc:
+        from evaluation.workloads.tests.test_flash import mock_epcc
+        answers = iter([("inspect", "ls"), ("inspect", "ls")])
+        mock_epcc(monkeypatch, lambda data: ("submit", None) if data["history"] else next(answers, ("submit", None)))
+    entry = next(r for r in registration(codex=not epcc, flash=epcc) if r["strategy"] == "rollout-patr")
     label, u = entry["graph"], tmp_path / "upstream"
-    asyncio.run(_submit(tmp_path, entry, first_tools=True))
+    asyncio.run(_submit(tmp_path, entry, first_tools=True, epcc=epcc))
     folder = u / "failed" / (label + "-1")
     folder.parent.mkdir()
     (u / "sample" / label).rename(folder)
     result = json.loads((folder / "result.json").read_bytes())
-    result.update(status="FAIL", failure_phase="rollout", rollout_started=True, error="CodexFailure")
+    result.update(status="FAIL", failure_phase="rollout", rollout_started=True, error="AgentProviderError" if epcc else "CodexFailure")
     (folder / "result.json").write_bytes(canonical(result))
     raw = json.loads((folder / "trajectory.json").read_bytes())
     (folder / "trajectory.json").unlink()
@@ -210,7 +220,8 @@ def test_failed_cli_links_unfinished_dispatch_scores_and_completed_feedback(tmp_
     paths = []
     def inspect():
         (folder / "feedback.jsonl").write_bytes(b"".join(canonical(r) + b"\n" for r in records))
-        row, = sampling.failed_rows(tmp_path, label, False, [dict(start=0, cli_calls=6)], paths=paths)
+        group = dict(start=1, decision_format=flash.FORMAT) if epcc else dict(start=0, cli_calls=6)
+        row, = sampling.failed_rows(tmp_path, label, False, [group], paths=paths)
         return row
     row = inspect()
     assert row["partial_paths"] == 4 and row["observed_paths"] == 3 and row["unapplied_decisions"] == 1
@@ -220,7 +231,7 @@ def test_failed_cli_links_unfinished_dispatch_scores_and_completed_feedback(tmp_
     assert row["partial_sha256"] == identity(partial) and row["failed_events_sha256"] == identity(events)
     assert len(paths) == 4 and paths[0]["missing_tool_feedback"] == 1 and paths[0]["passed"] is None
     assert [p["tools_before_submit"] for p in paths] == [None, 1, 0, 0]
-    assert paths[1]["submit_output_tokens"] == 4 and paths[1]["artifact_present"] == 0
+    assert paths[1]["submit_output_tokens"] == (10000 if epcc else 4) and paths[1]["artifact_present"] == 0
     records[0]["actual"]["shell_state_id"] = "b" * 64
     with pytest.raises(ValueError, match="changed failed feedback"):
         inspect()
@@ -300,4 +311,57 @@ def test_no_compilation_until_last_session_passes_and_no_private_replay_dependen
         writer.writeheader()
         writer.writerows(rows)
     with pytest.raises(ValueError, match="usage"):
+        approved(replay)
+
+
+def test_flash_batch_requires_matching_probe_and_all_24_trajectories(tmp_path, monkeypatch):
+    from evaluation.workloads.tests.test_flash import mock_epcc
+    from improvements.rollouts.scripts import collect
+
+    base = tmp_path / "flash-batch"
+    base.mkdir()
+    register(base)
+    entries = registration()
+    assert entries == registration(flash=True)
+    assert all(r["reasoning_effort"] == "high" and r["thinking"] == "enabled"
+               and not {"stages", "max_tokens", "max_usd"} & r["limits"].keys() for r in entries)
+    with pytest.raises(ValueError, match="mix"):
+        register(base, codex=True)
+    provenance.load_asb_runtime()
+    import zero_residency
+    monkeypatch.setattr(zero_residency, "audit_zero_residency", lambda *args: None)
+    monkeypatch.setattr(sampling, "physical_paths", lambda *args: None)
+    mock_epcc(monkeypatch, lambda data: ("submit", None))
+
+    async def sessions():
+        probe = flash.client(base / "flash/probe.jsonl", "probe", RequestQueue(base / "queue"), key="fixture-secret")
+        await probe.decide(flash.PROBE, "probe")
+        for entry in entries[:-1]:
+            await _submit(base, entry, epcc=True)
+    asyncio.run(sessions())
+    with pytest.raises(ValueError, match="missing registered"):
+        sampling.prepare_freeze(base)
+    assert not (base / "frozen").exists()
+    asyncio.run(_submit(base, entries[-1], epcc=True))
+    ledger = base / "flash/probe.jsonl"
+    original = ledger.read_bytes()
+    ledger.write_bytes(original.replace(b'"high"', b'"low"'))
+    with pytest.raises(ValueError, match="catalog"):
+        sampling.prepare_freeze(base)
+    ledger.write_bytes(original)
+    monkeypatch.setattr(collect, "sampling_lease", nullcontext)
+    collect.offline(base, None)
+    collect.offline(base, None)
+    replay = tmp_path / "replay"
+    shutil.copytree(base / "frozen", replay / "frozen")
+    (replay / "audit").mkdir()
+    manifest = replay / "audit/manifest.csv"
+    shutil.copyfile(base / "audit/manifest.csv", manifest)
+    assert len(approved(replay)) == 24
+    with manifest.open() as f:
+        rows = list(csv.DictReader(f))
+    assert all(r["status"] == "frozen" and r["thinking"] == "enabled" and r["reasoning_effort"] == "high"
+               and int(r["reasoning_tokens"]) > 0 and "budget_tokens" not in r for r in rows)
+    manifest.write_text(manifest.read_text().replace(",high,", ",low,", 1))
+    with pytest.raises(ValueError, match="summary"):
         approved(replay)

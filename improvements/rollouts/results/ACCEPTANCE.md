@@ -1,12 +1,57 @@
 # 开放式 rollout 阶段验收
 
-**[当前 Codex CLI 批次验收](codex/ACCEPTANCE.md)** 单独列出真实采样中断、用量和 24 项缺口。以下内容保留 EPCC 阶段的历史记录。
+## EPCC Flash 采样器验收
+
+2026-12-29 · 基线 `4ebf9e49` · [执行约束](../../current/ADJUSTMENTS.md#epcc-采样与离线构图) · [运行指南](../TASKS.md#采样入口与范围) · [进度与卡点](../../current/PROGRESS.md)
+
+**采样器接入和最小探测通过。正式轨迹 0/24，整批尚未冻结。** 本次验证开放式八题三策略能否通过 EPCC 请求 `deepseek-v4-flash`、开启思考并指定 `high`，让模型根据真实反馈持续求解。旧受控图、历史计价和 Codex 失败记录保留原口径。
+
+- [请求与解析](../../../evaluation/workloads/flash.py)只接受完整、唯一、可核验的 JSON 动作，记录请求配置摘要、实际返回型号、思考证据与用量。思考正文不进轨迹。截断、降级、额外工具调用或含糊回执会阻止命令执行。
+- [调度](../../../evaluation/workloads/rollout.py)取消客户端 token 上限、阶段步数和整图费用限制。BPO 以试解后的检查或准备为切点，PaTR 以试解或提交为评分边界，TVCache 按八路实际提交折叠。保留四个在途请求、单次请求故障退避、单命令超时、剪枝和独立终验。
+- [核账](../scripts/billing.py)区分已核实用量和未知请求。导出前检查全部原始轨迹，冻结后从私有回执重新构图并比较摘要。当前回放入口拒绝旧来源。
+
+| 真实探测 | 结果 |
+| --- | --- |
+| 独立请求 | 1 次，峰值 1，重试 0，返回 `deepseek-flash`。唯一动作符合 `inspect` 加 `pwd` 的要求，未执行 |
+| 推理证据 | 请求 `thinking.type=enabled`、`reasoning_effort=high`。回执有思考证据，未回显档位。输入 400，输出 62，输出中含推理 50，缓存命中 0，合计 462 token |
+| 费用 | 按已核实目录中的最高时段倍率估计 0.0001944 美元。实扣未知。未计入任一正式任务 |
+| 隔离复算 | 探测状态 `verified`，24 项全部 `missing`。审计与冻结预检均返回 1，两份缺口报表逐字节一致，未生成回放清单 |
+
+首次复算时，新账本适配器收到多余的目录参数，探测被误判为无效。已修复参数传递，用同一份原始回执复核通过。再次运行登记和探测入口后文件摘要不变，未重复请求模型。
+
+仓外目录为 `/var/tmp/idax-flash-x5U5Q6yE`。登记规范化摘要为 `b5877d9fdf3454cad8936c27709e4d60a477ca2cb002b0e261d4c88dba42cede`，探测账本文件摘要为 `e65ae25360896c27d0502d33feb8809ad6f876de7a5bdf89d2cfc3e110d932dc`。在同一台宿主离线复核本次状态可运行以下命令。
+
+~~~bash
+set -eu
+B=/var/tmp/idax-flash-x5U5Q6yE
+out="$B/recheck-$(date +%s%N)"
+rc=0
+evaluation/run.sh rollout "$B" audit "$out" || rc=$?
+test "$rc" -eq 1
+for name in manifest probe; do
+    sudo -n cmp "$out/$name.csv" "$B/verified-report/$name.csv"
+done
+~~~
+
+`evaluation/run.sh test` 通过 269 项。使用以下命令运行阶段和相关回归，通过 415 项。`evaluation/run.sh check`、入口脚本语法、布局与链接检查通过。除授权修改的当前计划外，其余 19 份计划摘要不变。[Codex 失败批次](codex/ACCEPTANCE.md)的五张表从仓外原件逐字节复现。
+
+~~~bash
+unset EPCC_API_KEY OPENAI_API_KEY DEEPSEEK_API_KEY CODEX_API_KEY
+/usr/bin/python3 -EB -m pytest -q --import-mode=importlib -p no:cacheprovider \
+    improvements evaluation/workloads/tests/test_standard_target.py evaluation/checkpoint/tests/test_writers.py
+~~~
+
+[模拟传输测试](../../../evaluation/workloads/tests/test_flash.py)覆盖每路 24 次工具操作、超出原模型用量和费用门槛后继续提交、长路径回放、截断与歧义拒绝。[整批测试](../tests/test_cli_batch.py)使用模拟 VM 结果，核对最后一项缺失、配置篡改、完整冻结、独立复算、脱离私有目录核验和未完成命令。合成结果只验证程序行为。
+
+本次未启动 VM、快照、正式采样、诊断或计时。已核实本批进程退出，未发现遗留挂载、映射或打开文件。清除回归临时目录、重复报表和空闲队列锁，保留登记、探测及一份可复核的缺口报表。保留新采样器，待真实采齐后核查任务交付、失败后修订和可复现性。整批复核通过之前无法报告共享收益或性能变化。
+
+## 历史 EPCC GPT 批次清理
 
 2026-12-29 · Codex · 工作树基线 `57ee5a8f` · [只读执行约束](../../current/ADJUSTMENTS.md) · [采样与冻结](../TASKS.md) · [三组回放](../REPLAY.md)
 
 **2026-12-29，EPCC 开放式采样已终止并清理。** Django TVCache 两次收到 HTTP 400，整批未冻结，未运行系统对照。按用户要求删除此次续采产生的 18 份原图、4 次失败现场、续采登记、账本增量、导出和临时日志。此次续采共发起 497 次请求，含未核实预扣的预算占用为 0.366916721 美元。清理不撤销已发生的用量，不再从该批次续采或复算。
 
-已核对服务清理回执、进程、挂载、映射、打开文件及后备引用，清除失效的队列状态，仓外释放约 112.7 MiB。保留续采前的登记和历史记录，两个账本已与早期原件逐字节核对。[清单](manifest.csv)、[失败表](failures.csv)与[超限表](overflow.csv)对应 12 月 28 日的历史快照。旧 GPT 和 Flash 冻结图未变。[新批次](../../current/ADJUSTMENTS.md)单独登记，目前仅完成文档调整。
+已核对服务清理回执、进程、挂载、映射、打开文件及后备引用，清除失效的队列状态，仓外释放约 112.7 MiB。保留续采前的登记和历史记录，两个账本已与早期原件逐字节核对。[清单](manifest.csv)、[失败表](failures.csv)与[超限表](overflow.csv)对应 12 月 28 日的历史快照。旧 GPT 和 Flash 冻结图未变。本节数据不计入新的 Flash 采样批次。
 
 ## 历史 EPCC 可用性验证
 

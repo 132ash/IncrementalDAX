@@ -3,16 +3,17 @@ import argparse
 from collections import Counter, defaultdict
 import csv
 import json
+from functools import partial
 from io import StringIO
 from pathlib import Path
 import re
 
-from evaluation.workloads import codex_ledger
+from evaluation.workloads import codex_ledger, flash
 from evaluation.workloads.inputs import workload
 from evaluation.workloads.request_queue import HTTP_CONCURRENCY
 from evaluation.workloads.rollout import action_key, hint, suggestions, terminal_failure, verdict
 from evaluation.workloads.rollout_inventory import (
-    CODEX_REGISTRATION, approved, check_registration, register, registration,
+    CODEX_REGISTRATION, FLASH_REGISTRATION, approved, check_registration, register, registration,
 )
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.policy import AGENT_TASKS
@@ -20,7 +21,7 @@ from evaluation.workloads.tasks.rollout import task_spec
 from evaluation.workloads.trie import expand
 from improvements.branching.scripts.provenance import physical_paths
 from improvements.llm.scripts.provenance import clean, read, rollout, sample, upstream_sample
-from .billing import THROTTLE, amounts, check_schedule, graph_costs, queue_errors, reconcile
+from .billing import flash_costs, flash_ledger, THROTTLE, amounts, check_schedule, graph_costs, queue_errors, reconcile
 
 # The summary may be shared. Do not copy exceptions from private receipts,
 # command lines or API response bodies into it.
@@ -63,7 +64,7 @@ def verify_errors(graph, entries):
     check(requests.keys() == issued | {e["request_id"] for e in errors.values()}, "unreported request")
 
 
-def _failed_cli(folder, label, spec, records, ledger):
+def _failed_trace(folder, label, spec, records, ledger):
     """Match the interrupted VM log to metered decisions and actual shell responses."""
     from evaluation.workloads.branching import wait
     from evaluation.workloads.runner.engine import observable
@@ -71,14 +72,16 @@ def _failed_cli(folder, label, spec, records, ledger):
     trace_file, event_file = folder / "partial.json", folder / "failed-events.json"
     partial, events = read(trace_file), read(event_file)
     raw, unfinished = partial["graph"], partial["unfinished_wave"]
-    check(raw["origin"] == "codex-cli" and raw["task"] + "-" + raw["strategy"] == label
+    epcc = ledger[0]["event"] == "catalog"
+    cfg = ledger[0]["configuration" if epcc else "cfg"]
+    check(raw["origin"] == (flash.ORIGIN if epcc else "codex-cli") and raw["task"] + "-" + raw["strategy"] == label
           and raw["input"] == workload(raw["task"]) and raw["contract"] == identity(spec)
-          and ledger[0]["event"] == "start" and ledger[0]["cfg"] == raw["provider"],
+          and (epcc or ledger[0]["event"] == "start") and cfg == raw["provider"],
           "wrong partial trajectory")
     paths = segments(raw) + (unfinished["paths"] if unfinished else [])
     by_name = {p["id"]: p for p in paths}
     check(len(paths) == len(by_name) and raw["turns"].keys() <= by_name.keys(), "wrong partial paths")
-    metered = Counter(identity(e["meta"]) for e in ledger if e["event"] == "receipt")
+    metered = Counter(identity(flash.metadata(e) if epcc else e["meta"]) for e in ledger if e["event"] == "receipt")
     decisions = Counter(identity(t["inference"]) for ts in raw["turns"].values() for t in ts)
     check(decisions <= metered, "unmetered partial decision")
     catalog = {}
@@ -211,8 +214,8 @@ def failed_rows(base, label, completed, groups, *, paths=None):
     if not attempts:
         return
     check(len(groups) == len(attempts) + int(completed), "missing failed-attempt catalog")
-    cli = "cli_calls" in groups[0]
-    if cli:
+    traced = "cli_calls" in groups[0] or groups[0].get("decision_format") == flash.FORMAT
+    if traced:
         ledger = rollout.rows(u / "costs" / (label + ".jsonl"))
     for i, folder in enumerate(attempts):
         failed = read(folder / "result.json")
@@ -230,14 +233,14 @@ def failed_rows(base, label, completed, groups, *, paths=None):
                      cancelled=int("CancelledError" in failed["error"]),
                      feedback_sha256=rollout.digest(feedback) if feedback.exists() else None,
                      result_sha256=rollout.digest(folder / "result.json"))
-        if cli and failed["rollout_started"]:
+        if traced and failed["rollout_started"]:
             end = groups[i+1]["start"] if i + 1 < len(groups) else len(ledger)
-            totals, details = _failed_cli(folder, label, spec, events, ledger[groups[i]["start"]:end])
+            totals, details = _failed_trace(folder, label, spec, events, ledger[groups[i]["start"]:end])
             if paths is not None:
                 paths.extend(dict(attempt=i+1, **p) for p in details)
             yield dict(**group, **totals)
             continue
-        if cli:
+        if traced:
             check(not events and not (folder / "partial.json").exists() and not (folder / "failed-events.json").exists(),
                   "unexpected failed VM activity")
         tools = [e for e in events if e["command"] not in (spec["check"], spec["artifact"], spec["verify"])]
@@ -304,7 +307,7 @@ def prefix_rows(label, source, frozen):
 
 def path_rows(label, source):
     """One row per actual sampling VM. Ancestor counts are shown separately."""
-    budget = sum(source["limits"]["stages"])
+    bounds = dict(budget=sum(source["limits"]["stages"])) if "stages" in source["limits"] else {}
     paths = segments(source)
     catalog = suggestions(paths[:2], source["turns"]) if source["strategy"] == "rollout-tvcache" else {}
     decisions, tools = {None: 0}, {None: 0}
@@ -338,7 +341,7 @@ def path_rows(label, source):
             offered = hint(catalog, prefix)
             check(offered and seq[-1]["hint"] == identity(offered), "unexpected submission hint")
             origins.append("+".join(offered["origins"]))
-        yield dict(graph=label, branch=name, parent=parent, budget=budget, prior_decisions=decisions[parent],
+        yield dict(graph=label, branch=name, parent=parent, **bounds, prior_decisions=decisions[parent],
                    decisions=len(seq), lineage_decisions=decisions[name], tools=len(actions),
                    lineage_tools=tools[name], failed_tools=sum(o["status"] != 0 for o in prefix),
                    roles=" ".join(t["role"] for t in seq),
@@ -377,15 +380,16 @@ def counts(g, paths, nodes):
         "rollout-tvcache": len(g["endings"]) == 8,
         "rollout-patr": len(g["waves"]) == 4 and saves == 9 and forks == 12 and ends["prune"] == 3,
     }[g["strategy"]]
+    exhaustion = dict(exhausted=ends["budget"]) if "stages" in g["limits"] else {}
     return dict(complete=int(complete and not ends["provider_error"]), replay_tools=physical,
                 sample_fixed=fixed, replay_fixed=fixed - sums["merged_fixed"], **sums,
                 roots=sum(n["parent"] is None for n in nodes), saves=saves, forks=forks,
-                submitted=ends["submitted"], exhausted=ends["budget"], pruned=ends["prune"],
+                submitted=ends["submitted"], **exhaustion, pruned=ends["prune"],
                 provider_errors=ends["provider_error"],
                 distinct_artifacts=len({p["artifact"] for p in paths if p["artifact"] not in (None, "ABSENT")}))
 
 
-def audit(base, label, entries, groups, *, before_freeze=False, codex=False):
+def audit(base, label, entries, groups, *, before_freeze=False, codex=False, epcc=False):
     u = base / "upstream"
     folder, ledger = u / "sample" / label, u / "costs" / (label + ".jsonl")
     if before_freeze:
@@ -395,11 +399,11 @@ def audit(base, label, entries, groups, *, before_freeze=False, codex=False):
         check((base / "frozen" / (label + ".json")).read_bytes() == canonical(frozen) + b"\n",
               "noncanonical export")
     physical_paths(folder, g, result)
-    if codex:
-        check(g["origin"] == "codex-cli" and not (folder / "graph.json").exists()
+    if codex or epcc:
+        check(g["origin"] == (flash.ORIGIN if epcc else "codex-cli") and not (folder / "graph.json").exists()
               and all(v["vcpu"] == 2 and v["memory_mib"] == 8192 for v in result["evidence"]["vms"]),
-              "wrong Codex trajectory or VM")
-        costs = codex_ledger.graph_costs(g, entries, groups)
+              "wrong rollout trajectory or VM")
+        costs = flash_costs(g, entries, groups) if epcc else codex_ledger.graph_costs(g, entries, groups)
     else:
         costs = graph_costs(g, entries, groups)
         verify_errors(g, entries)
@@ -466,7 +470,7 @@ def _cli_ledger(base, label, entries, seen, schedule, row, errors):
 
 
 def _offline(base):
-    if (base / CODEX_REGISTRATION).exists():
+    if any((base / name).exists() for name in (CODEX_REGISTRATION, FLASH_REGISTRATION)):
         from evaluation.workloads.codex_provider import require_offline
         require_offline()
 
@@ -474,12 +478,14 @@ def _offline(base):
 def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incomplete=False):
     """Keep the full denominator even when the batch stopped without a single graph."""
     upstream = base / "upstream"
-    codex = ((base / CODEX_REGISTRATION).exists() or (base / "cli/probe.jsonl").exists()
-             or any((upstream / "sample").glob("*/trajectory.json")))
-    expected = registration(codex=codex)
+    epcc = (base / FLASH_REGISTRATION).exists() or (base / "flash/probe.jsonl").exists()
+    codex = not epcc and ((base / CODEX_REGISTRATION).exists() or (base / "cli/probe.jsonl").exists()
+                          or any((upstream / "sample").glob("*/trajectory.json")))
+    traced = codex or epcc
+    expected = registration(codex=codex, flash=epcc)
     allowed = {r["graph"] for r in expected}
     registered = None
-    if codex or (base / "registration.json").exists() or (base / "registration-resume.json").exists():
+    if traced or (base / "registration.json").exists() or (base / "registration-resume.json").exists():
         try:
             if codex and report_incomplete:
                 from evaluation.workloads.codex_provider import audit_config
@@ -487,10 +493,10 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
                 expected = [{**r, **cfg} for r in expected]
                 check(canonical(read(base / CODEX_REGISTRATION)) == canonical(expected), "changed registration")
             else:
-                check_registration(base, codex=codex)
+                check_registration(base, codex=codex, flash=epcc)
             registered = identity(expected)
         except INVALID_RECEIPT:
-            if not codex or not report_incomplete:
+            if not traced or not report_incomplete:
                 raise
     sidecars = {t + ".input.json" for t in AGENT_TASKS}
     labels = {p.stem for p in (base / "frozen").glob("*.json") if p.name not in sidecars}
@@ -509,11 +515,11 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
         check(labels == samples and costs == labels | failed, "missing sample or receipt")
     # A few pre-existing exports must never cause a report to call portable()
     # on the first available trajectory before all 24 raw sessions pass.
-    if codex and labels and not before_freeze:
+    if traced and labels and not before_freeze:
         _offline(base)
         raw = tables(base, before_freeze=True, report_incomplete=True)
         if not all(r["status"] == "sampled" for r in raw["manifest"]):
-            check(report_incomplete, "incomplete Codex upstream batch")
+            check(report_incomplete, "incomplete upstream batch")
             for r in raw["manifest"]:
                 if r["status"] == "sampled":
                     r["status"] = "blocked_batch"
@@ -522,19 +528,26 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
     seen, schedule = set(), []
     output = dict(sampling=[], paths=[], prefixes=[], sampled_paths=[], failures=[], failed_paths=[], queue_errors=[], overflow=[],
                   rejected=[], rejected_paths=[], rejected_prefixes=[], probe=[], manifest=[])
-    probe_path = base / "cli/probe.jsonl"
+    probe_path = base / ("flash/probe.jsonl" if epcc else "cli/probe.jsonl")
+    fields = (("provider", "model", "response_model", "thinking", "reasoning_effort", "decision_format") if epcc
+              else ("provider", "model", "cli_version", "reasoning_effort"))
+    ledger_check = flash_ledger if epcc else partial(_cli_ledger, base)
     probe_ok = False
-    if codex and (costs or samples or failed or probe_path.exists()):
+    if traced and (costs or samples or failed or probe_path.exists()):
         from evaluation.workloads.codex_provider import verify_probe
         # One independent format check precedes every VM. Its debits share the
         # same queue but are never included in any graph's charges.
-        probe = {k: expected[0][k] for k in ("provider", "model", "cli_version", "reasoning_effort")}
+        probe = {k: expected[0][k] for k in fields}
         output["probe"].append(probe)
         try:
             probe["ledger_sha256"] = rollout.digest(probe_path)
             entries = rollout.rows(probe_path)
-            _cli_ledger(base, "probe", entries, seen, schedule, probe, output["queue_errors"])
-            verify_probe(base)
+            groups = ledger_check("probe", entries, seen, schedule, probe, output["queue_errors"])
+            if epcc:
+                check(len(groups) == 1 and not groups[0]["stopped"], "incomplete Flash probe")
+                flash.verify_probe(base)
+            else:
+                verify_probe(base)
             probe["status"] = "verified"
             probe_ok = True
         except INVALID_RECEIPT:
@@ -546,9 +559,8 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
         row = {k: entry[k] for k in ("task", "strategy", "graph", "input_digest")}
         row.update(registration_digest=registered, sample_digest=None, digest=None, status="missing")
         output["manifest"].append(row)
-        if codex:
-            row.update({k: entry[k] for k in ("provider", "model", "cli_version", "reasoning_effort",
-                                              "http_concurrency")})
+        if traced:
+            row.update({k: entry[k] for k in (*fields, "http_concurrency")})
             if not registered:
                 row.update(status="invalid_registration")
                 continue
@@ -562,8 +574,8 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
         ledger = upstream / "costs" / (label + ".jsonl")
         try:
             entries = rollout.rows(ledger)
-            if codex:
-                groups = _cli_ledger(base, label, entries, seen, schedule, row, output["queue_errors"])
+            if traced:
+                groups = ledger_check(label, entries, seen, schedule, row, output["queue_errors"])
             else:
                 groups, over = reconcile(label, entries, seen, quarantine_overflow=quarantine_overflow,
                                          schedule=schedule)
@@ -604,7 +616,7 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
             continue
         raw_only = before_freeze or label not in labels
         try:
-            summary, paths, nodes = audit(base, label, entries, groups, before_freeze=raw_only, codex=codex)
+            summary, paths, nodes = audit(base, label, entries, groups, before_freeze=raw_only, codex=codex, epcc=epcc)
         except INVALID_RECEIPT:
             if not report_incomplete:
                 raise
@@ -618,16 +630,16 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
                                             "complete", "no_fork", "decisions", "sample_tools", "failed_tools",
                                             "terminals", "passed")})
         row.update(status="frozen")
-        if codex:
+        if traced:
             row.update(result_sha256=summary["result_sha256"], catalog_digest=summary["catalog_digest"])
         output["sampling"].append(summary)
         output["paths"].extend(paths)
         output["prefixes"].extend(nodes)
     try:
         check_schedule(schedule)
-        check(not codex or schedule == sorted(schedule), "different sampling order")
+        check(not traced or schedule == sorted(schedule), "different sampling order")
     except ValueError:
-        if not codex or not report_incomplete:
+        if not traced or not report_incomplete:
             raise
         for row in output["manifest"]:
             if row["status"] in ("sampled", "frozen", "missing_frozen", "failed"):
@@ -640,7 +652,7 @@ def prepare_freeze(base):
     _offline(base)
     data = tables(base, before_freeze=True, quarantine_overflow=True)
     check(all(r["status"] == "sampled" for r in data["manifest"]), "incomplete upstream batch")
-    if (base / CODEX_REGISTRATION).is_file():
+    if any((base / name).is_file() for name in (CODEX_REGISTRATION, FLASH_REGISTRATION)):
         return {r["graph"]: r["sample_digest"] for r in data["manifest"]}
     return [r["graph"] for r in data["manifest"]]
 
@@ -681,15 +693,14 @@ if __name__ == "__main__":
     parser.add_argument("base", type=Path)
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--register", action="store_true", help="record expected inputs before sampling")
-    parser.add_argument("--codex", action="store_true", help="register a fresh Codex CLI batch")
     parser.add_argument("--quarantine-overflow", action="store_true",
                         help="write over-budget samples only to rejected and overflow reports")
     args = parser.parse_args()
-    if args.register == bool(args.output) or args.codex and not args.register:
+    if args.register == bool(args.output):
         parser.error("choose --register or a new report directory")
     try:
         if args.register:
-            register(args.base, codex=args.codex)
+            register(args.base, flash=True)
         else:
             write_audit(args.base, args.output, quarantine_overflow=args.quarantine_overflow)
     except ValueError as error:

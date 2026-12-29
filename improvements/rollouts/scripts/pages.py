@@ -191,7 +191,7 @@ def observe(folder, graph, events, evidence, module, label):
     waves = {p["id"]: i for i, w in enumerate(graph["waves"]) for p in w["paths"]}
     commands = {e["event_id"]: e for e in events if e["kind"] in ("TOOL", "SCORE", "ARTIFACT", "VERIFY")}
     revision = evidence.get("progress_version", 1)
-    check(revision == 2 or (revision == 1 and graph.get("origin") != "codex-cli"),
+    check(revision == 2 or (revision == 1 and graph.get("origin") not in ("codex-cli", "epcc-flash")),
           "missing or unknown feedback timing protocol")
     moved = 0
     for event, sample in evidence["shots"].items():

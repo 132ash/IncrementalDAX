@@ -122,7 +122,8 @@ def rejected_request(response):
         "code": ("invalid_request_error", "context_length_exceeded", "invalid_value", "invalid_type",
                  "unsupported_parameter", "unsupported_value", "model_not_found", "insufficient_quota",
                  "rate_limit_exceeded", "timeout", "content_policy_violation"),
-        "param": ("model", "input", "stream", "store", "reasoning", "reasoning.effort", "max_output_tokens"),
+        "param": ("model", "input", "stream", "store", "reasoning", "reasoning.effort", "max_output_tokens",
+                  "thinking", "reasoning_effort", "response_format"),
     }
     result = {k: error[k] if error[k] in allowed else ("empty" if error[k] == "" else "other")
               for k, allowed in fields.items() if error.get(k) is not None}
@@ -156,9 +157,15 @@ def response_shape(data, reason=None):
     result = dict(status=tag(data, "status", statuses))
     usage = data.get("usage")
     if isinstance(usage, dict):
-        for key in ("input_tokens", "output_tokens"):
+        for key in ("input_tokens", "output_tokens", "prompt_tokens", "completion_tokens"):
             if type(usage.get(key)) is int and usage[key] >= 0:
                 result[key] = usage[key]
+    choices = data.get("choices")
+    if isinstance(choices, list):
+        result["choice_count"] = len(choices)
+        if len(choices) == 1:
+            result["finish_reason"] = tag(choices[0], "finish_reason",
+                                          ("stop", "length", "content_filter", "tool_calls", "function_call"))
     output = data.get("output")
     if isinstance(output, list):
         kinds = [tag(item, "type", ("reasoning", "message", "function_call")) for item in output]
@@ -183,7 +190,7 @@ def response_shape(data, reason=None):
     return result
 
 
-def _answer(data, model, *, shell=False):
+def _answer(data, model, *, shell=False, flash_prompt=None):
     expected = BRANCH_RESPONSE if model == BRANCH_MODEL else model
     if data.get("model") != expected or not isinstance(data.get("id"), str) or not data["id"]:
         raise ValueError("unverified model or request")
@@ -235,10 +242,15 @@ def _answer(data, model, *, shell=False):
     text = text.rstrip("\n") if shell else text.strip()
     if not shell and text.startswith("```json\n") and text.endswith("```"):
         text = text[8:-3]
-    decision = shell_answer(text) if shell else json.loads(text)
+    extra = {}
+    if flash_prompt is not None:
+        from .flash import parse
+        decision, extra = parse(data, flash_prompt)
+    else:
+        decision = shell_answer(text) if shell else json.loads(text)
     if not isinstance(decision, dict):
         raise ValueError("expected JSON object")
-    return decision, dict(model=model, prompt_tokens=inp, completion_tokens=out,
+    return decision, dict(**extra, model=model, prompt_tokens=inp, completion_tokens=out,
                           cache_hit_tokens=hits, cache_write_tokens=writes,
                           cost_usd=_price(model, inp, out, hits, writes),
                           response_sha256=identity(decision), provider_request_sha256=identity(data["id"]))
@@ -247,7 +259,8 @@ def _answer(data, model, *, shell=False):
 class AgentProvider:
     """One sampler owns an event loop. The private journal survives retries and crashes."""
 
-    def __init__(self, ledger, graph, *, model=None, branch=False, http_pool=None, prior_usd=0.0):
+    def __init__(self, ledger, graph, *, model=None, branch=False, http_pool=None, prior_usd=0.0,
+                 flash_queue=None, key=None):
         from .model_client import DEFAULT_PROFILE, LIMITS, Provider, assert_no_secrets
         model = model or DEFAULT_MODEL
         if model not in RATES or not 0 <= prior_usd < LIMITS["max_cost_usd"]:
@@ -260,7 +273,7 @@ class AgentProvider:
         self.clean(graph)
         self.provider = Provider(DEFAULT_PROFILE, LIMITS)
         self.url = self.provider.endpoint.rsplit("/", 1)[0]
-        self.key = os.environ.pop(self.provider.key_variable, "").strip()
+        self.key = (os.environ.pop(self.provider.key_variable, "") if key is None else key).strip()
         if not self.key or any(c.isspace() for c in self.key):
             raise AgentProviderError("missing or invalid EPCC credential")
         self.cfg = dict(provider="epcc", model=model, fallback=FALLBACK,
@@ -277,6 +290,14 @@ class AgentProvider:
         self.prior = prior_usd
         self.connections = None
         self.queue = None
+        self.flash = flash_queue is not None
+        if self.flash:
+            from .flash import config
+            if self.models != [BRANCH_MODEL] or prior_usd:
+                raise AgentProviderError("expected independent Flash sampling")
+            self.queue = flash_queue
+            self.cfg = config()
+            self.keep_alive(HTTP_CONCURRENCY)
         self._account()
 
     def shell_decisions(self, queue):
@@ -299,8 +320,8 @@ class AgentProvider:
         self.cfg.update(http_concurrency=limit)
 
     def _account(self, event=None, *, usd=0., tokens=0):
-        # Debit the upper bound before sending. Refund only on verified receipts.
-        # A lost response, crash or cancellation leaves the reservation in force.
+        # Historical clients reserve a ceiling. Flash journals dispatches
+        # before sending and counts only confirmed usage, with unknowns separate.
         with open(self.ledger, "a+", encoding="utf-8",
                   opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW, 0o600)) as stream:
             fcntl.flock(stream, fcntl.LOCK_EX)
@@ -316,8 +337,8 @@ class AgentProvider:
             self.cost = math.fsum(e["usd"] for e in entries)
             self.tokens = sum(e["tokens"] for e in entries)
             if event:
-                over = (self.cost + usd > self.limits["max_cost_usd"]
-                        or self.tokens + tokens > self.limits["max_total_tokens"])
+                over = not self.flash and (self.cost + usd > self.limits["max_cost_usd"]
+                                           or self.tokens + tokens > self.limits["max_total_tokens"])
                 if over and event["event"] == "reserve":
                     raise AgentProviderError("graph sampling budget exhausted")
                 row = dict(event, graph=self.graph, usd=usd, tokens=tokens, index=len(entries))
@@ -387,7 +408,9 @@ class AgentProvider:
             except (requests.RequestException, AttributeError, ValueError, TypeError, KeyError, TimeoutError):
                 raise AgentProviderError("EPCC pricing could not be verified") from None
             format_fields = {}
-            if self.cfg.get("decision_format") == "shell-v1":
+            if self.flash:
+                format_fields = dict(configuration=self.cfg, http_concurrency=HTTP_CONCURRENCY)
+            elif self.cfg.get("decision_format") == "shell-v1":
                 format_fields = dict(max_completion_tokens=SHELL_OUTPUT, decision_format="shell-v1",
                                      http_concurrency=self.cfg["http_concurrency"])
             self._account(dict(**format_fields, event="catalog", models=available, price_id=self.cfg["price_id"],
@@ -424,7 +447,8 @@ class AgentProvider:
         elif isinstance(exc, ValueError) and str(exc) in (
                 "incomplete answer", "invalid shell header", "invalid shell body",
                 "unexpected message count", "unverified model or request", "invalid token receipt",
-                "invalid message", "credential echo", "no suggestion to adopt"):
+                "invalid message", "credential echo", "no suggestion to adopt", "unverified thinking mode",
+                "invalid decision", "invalid probe", "unexpected command", "invalid persistent shell decision"):
             reason = str(exc)
         transient = (status in (429, 500, 502, 503, 504)
                      or status is None and isinstance(exc, (TimeoutError, requests.Timeout, requests.ConnectionError))
@@ -452,23 +476,32 @@ class AgentProvider:
         if self.key in prompt or self.key in request_id:
             raise AgentProviderError("unsafe request")
         await self._catalog()
-        # Each retry must fund a fresh debit before reaching the HTTP worker.
+        # Journal each dispatch, including retries, before reaching the HTTP worker.
         pending = self.available.copy()
         retries = 4 if self.connections is not None else 0
         while pending:
             model = pending.pop(0)
             if model not in self.available:
                 continue
-            api, body = _payload(model, prompt)
             shell = self.cfg.get("decision_format") == "shell-v1"
-            limit = self.cfg["max_completion_tokens"]
-            if shell:
-                body["max_output_tokens"] = limit
-            inp = len(canonical(body)) + 512
-            if inp + limit > 128000:
-                raise AgentProviderError("prompt outside the supported pricing tier")
-            held = (inp * max(RATES[model][0], RATES[model][3]) + limit * RATES[model][1])/1e6
+            if self.flash:
+                from .flash import ENDPOINT, payload
+                api, body = ENDPOINT, payload(prompt)
+                held, reserved = 0., 0
+            else:
+                api, body = _payload(model, prompt)
+                limit = self.cfg["max_completion_tokens"]
+                if shell:
+                    body["max_output_tokens"] = limit
+                inp = len(canonical(body)) + 512
+                if inp + limit > 128000:
+                    raise AgentProviderError("prompt outside the supported pricing tier")
+                held = (inp * max(RATES[model][0], RATES[model][3]) + limit * RATES[model][1])/1e6
+                reserved = inp + limit
             info = dict(api=api, request_id=request_id, prompt_sha256=identity(prompt))
+            if self.flash:
+                info.update(body_sha256=identity(body))
+            timeout = self.cfg.get("timeout_s", TIMEOUT)
             dispatch = {}
             if self.queue:
                 arrival = time.monotonic_ns()
@@ -476,15 +509,15 @@ class AgentProvider:
                 self._check_running()
                 dispatch = dict(started_ns=started, inflight=self.queue.active+1, attempt=5-retries,
                                 queued_ns=queued_ns + time.monotonic_ns() - arrival)
-            index = self._account(dict(info, event="reserve", model=model, timeout_s=TIMEOUT, **dispatch),
-                                  usd=held, tokens=inp + limit)
+            index = self._account(dict(info, event="reserve", model=model, timeout_s=timeout, **dispatch),
+                                  usd=held, tokens=reserved)
             status = None
             r = data = None
             if self.queue:
                 self.queue.active += 1
                 self.queue.peak = max(self.queue.peak, self.queue.active)
             try:
-                r = await self._http(requests.post, self.url + "/" + api, json=body, timeout=TIMEOUT,
+                r = await self._http(requests.post, self.url + "/" + api, json=body, timeout=timeout,
                                      allow_redirects=False, headers={"Authorization": "Bearer " + self.key})
                 status = r.status_code
                 if status != 200:
@@ -492,7 +525,7 @@ class AgentProvider:
                 data = r.json()
                 if self.key in json.dumps(data):
                     raise ValueError("credential echo")
-                answer, meta = _answer(data, model, shell=shell)
+                answer, meta = _answer(data, model, shell=shell, flash_prompt=prompt if self.flash else None)
                 if shell and "adopt" in answer and "\nAn optional previously executed " not in prompt:
                     raise ValueError("no suggestion to adopt")
                 self.clean(answer)
@@ -525,11 +558,11 @@ class AgentProvider:
             tokens = meta["prompt_tokens"] + meta["completion_tokens"]
             finished = dict(finished_ns=time.time_ns(), http_peak=self.queue.peak) if self.queue else {}
             self._account(dict(meta, event="receipt", reservation=index, **finished), usd=meta["cost_usd"] - held,
-                          tokens=tokens - inp - limit)
-            if meta["completion_tokens"] > limit:
+                          tokens=tokens - reserved)
+            if not self.flash and meta["completion_tokens"] > limit:
                 # Keep the full receipt and debit, never execute an over-limit reply.
                 raise AgentProviderError("response exceeded the requested output budget")
-            if meta["cost_usd"] > held or tokens > inp + limit or (shell and meta["prompt_tokens"] > inp):
+            if not self.flash and (meta["cost_usd"] > held or tokens > reserved or (shell and meta["prompt_tokens"] > inp)):
                 raise AgentProviderError("token usage exceeded reservation")
             # A sibling's fatal error still permits settling an in-flight charge.
             # Do not dispatch a new shell command after that stop.

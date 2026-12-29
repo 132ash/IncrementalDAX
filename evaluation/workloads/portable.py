@@ -10,22 +10,23 @@ from evaluation.workloads.runner.events import canonical, check, identity
 
 from evaluation.workloads.runner.engine import graph_id, validate
 from evaluation.workloads.inputs import workload
+from evaluation.workloads.rollout import TRACE_ORIGINS
 
 
 def portable(graph):
     validate(graph)
-    codex = graph.get("origin") == "codex-cli"
-    if codex:
+    traced = graph.get("origin") in TRACE_ORIGINS
+    if traced:
         from .rollout import TRACE
         check(graph.get("record_type") == TRACE, "expected an original trajectory")
     frozen = copy.deepcopy(graph)
-    if codex:
+    if traced:
         del frozen["record_type"]
     frozen["sample_digest"] = graph["digest"]
     frozen["digests_only"] = True
     for wave in frozen["waves"]:
         for path in wave["paths"]:
-            if codex:
+            if traced:
                 # Upstream logs include an inference receipt marker per
                 # decision. Keep the ledger separate from executable steps.
                 path["ops"] = [o for o in path["ops"] if o["kind"] != "WAIT"]
@@ -46,7 +47,7 @@ def portable(graph):
                         if op["command"].splitlines()[-1] == PROVIDER_QUERY:
                             # Under pipefail the same head output may leave grep with SIGPIPE.
                             op["alternate"] = dict(status=141, expected=identity(dict(view, exit_code=141)))
-                    if not codex and graph["strategy"].startswith("rollout-") and op["kind"] == "TOOL":
+                    if not traced and graph["strategy"].startswith("rollout-") and op["kind"] == "TOOL":
                         from .tasks.rollout.replay import replay_feedback
                         replay = identity(replay_feedback(graph["task"], op["feedback"]))
                         if replay != op["expected"]:
@@ -64,7 +65,7 @@ def portable(graph):
         frozen["layout"] = "offline"
     frozen["digest"] = graph_id(frozen)
     validate(frozen)
-    if codex:
+    if traced:
         from .rollout import action_key, logical_paths
         def actions(data):
             return [(p["id"], [action_key(o) for o in p["ops"] if o["kind"] != "WAIT"])
@@ -75,8 +76,8 @@ def portable(graph):
 
 def export(source, target):
     raw = json.loads(source.read_bytes())
-    check(raw.get("origin") != "codex-cli" and "record_type" not in raw,
-          "Codex trajectories require complete batch verification")
+    check(raw.get("origin") not in TRACE_ORIGINS and "record_type" not in raw,
+          "Raw trajectories require complete batch verification")
     if raw["strategy"].startswith("rollout-"):
         from .rollout_inventory import check_registration, registration
         from .runner.main_report import cleanup_verified
@@ -87,8 +88,8 @@ def export(source, target):
         label = raw["task"] + "-" + raw["strategy"]
         check(source == samples / label / "graph.json" and target == base / "frozen",
               "expected original rollout trace and batch export directory")
-        check_registration(base)
-        expected = {r["graph"] for r in registration()}
+        check_registration(base, flash=False)
+        expected = {r["graph"] for r in registration(flash=False)}
         check({p.name for p in samples.iterdir()} == expected, "incomplete rollout sampling batch")
         for name in expected:
             result = json.loads((samples / name / "result.json").read_bytes())
@@ -102,19 +103,21 @@ def export(source, target):
 def export_rollouts(base, verified):
     """Compile the audited batch, binding every log to its preflight digest."""
     from .codex_provider import require_offline
-    from .rollout_inventory import check_registration, registration
+    from .rollout_inventory import FLASH_REGISTRATION, check_registration, registration
     from .runner.run import read_trajectory
 
     require_offline()
-    check_registration(base, codex=True)
-    labels = [entry["graph"] for entry in registration(codex=True)]
+    flash = (base / FLASH_REGISTRATION).exists()
+    check_registration(base, codex=not flash, flash=flash)
+    labels = [entry["graph"] for entry in registration(codex=not flash, flash=flash)]
     samples = base / "upstream/sample"
     check(len(labels) == 24 and list(verified) == labels
-          and {p.name for p in samples.iterdir()} == set(labels), "incomplete Codex batch")
+          and {p.name for p in samples.iterdir()} == set(labels), "incomplete rollout batch")
     checked = []
     for label in labels:
         raw = read_trajectory(samples / label / "trajectory.json")
-        check(raw["digest"] == verified[label] and label == raw["task"] + "-" + raw["strategy"],
+        check(raw["origin"] == ("epcc-flash" if flash else "codex-cli")
+              and raw["digest"] == verified[label] and label == raw["task"] + "-" + raw["strategy"],
               "trajectory changed after audit")
         checked.append(raw)
     # Do not begin compiling until even the last file has been authenticated.

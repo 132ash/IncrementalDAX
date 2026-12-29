@@ -102,17 +102,20 @@ class Decisions:
         engine.graph.update(tokens=self.provider.tokens, estimated_usd=self.provider.cost)
 
 
-def sampler(graph, root, *, model=None, queue=None):
+def sampler(graph, root, *, model=None, queue=None, sampling_key=None):
     from .agent_provider import AgentProvider, BRANCH_MODEL
     from .runner.policy import BRANCH_WIDTHS
     from .isolation import isolate_service
     from .rollout import Rollout, WIDTHS
     label = graph["task"] + "-" + graph["strategy"]
     if graph["strategy"] in WIDTHS:
-        from .codex_provider import client
-        check(graph["origin"] == "codex-cli" and model is None and queue is not None,
-              "rollout requires the registered Codex CLI queue")
-        return Rollout(graph, client(root, label, queue))
+        from . import flash
+        from .request_queue import HTTP_CONCURRENCY
+        check(graph["origin"] == flash.ORIGIN and model is None and queue is not None,
+              "rollout requires the registered EPCC Flash queue")
+        client = flash.client(root / "costs" / (label + ".jsonl"), label, queue,
+                              pool=isolate_service(HTTP_CONCURRENCY), key=sampling_key)
+        return Rollout(graph, client)
     folder = root / "costs"
     folder.mkdir(mode=0o700, exist_ok=True)
     prior = folder / "prior.json"

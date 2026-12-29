@@ -170,8 +170,8 @@ def test_register_and_block_missing_or_changed_batch(tmp_path):
     import json
     from improvements.rollouts.scripts.sampling import approved, register, prepare_freeze, write_audit
 
-    register(tmp_path)
-    register(tmp_path)
+    register(tmp_path, flash=False)
+    register(tmp_path, flash=False)
     inventory = tmp_path / "registration.json"
     rows = json.loads(inventory.read_bytes())
     assert len({r["graph"] for r in rows}) == 24 and rows[0]["task"] == "maven"
@@ -196,10 +196,10 @@ def test_register_and_block_missing_or_changed_batch(tmp_path):
     rows[0]["limits"]["max_usd"] = 5
     inventory.write_text(json.dumps(rows))
     with pytest.raises(ValueError, match="registration changed"):
-        register(tmp_path)
+        register(tmp_path, flash=False)
     inventory.unlink()
     with pytest.raises(ValueError, match="after sampling"):
-        register(tmp_path)
+        register(tmp_path, flash=False)
 
 
 def serial_ledger():
@@ -233,7 +233,7 @@ def test_unfrozen_sample_audits_raw_evidence_without_export(tmp_path, monkeypatc
     from improvements.llm.scripts import provenance
     from improvements.rollouts.scripts import sampling
 
-    sampling.register(tmp_path)
+    sampling.register(tmp_path, flash=False)
     label, template = serial_ledger()
     folder = tmp_path / "upstream/sample" / label
     folder.mkdir(parents=True)
@@ -433,7 +433,7 @@ def test_replay_host_requires_every_frozen_identity_without_private_data(tmp_pat
     frozen = tmp_path / "frozen"
     frozen.mkdir()
     (tmp_path / "audit").mkdir()
-    spec = registration()
+    spec = registration(flash=False)
     rows = []
     for entry in spec:
         task, strategy = entry["task"], entry["strategy"]

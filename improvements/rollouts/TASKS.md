@@ -27,70 +27,59 @@
 
 ## 采样入口与范围
 
-[执行约束](../current/ADJUSTMENTS.md) · [历史批次清理记录](results/ACCEPTANCE.md) · [回放与复算](REPLAY.md)
+[执行约束](../current/ADJUSTMENTS.md#epcc-采样与离线构图) · [进度与卡点](../current/PROGRESS.md) · [回放与复算](REPLAY.md)
 
-**以下入口仅说明旧 EPCC 实现。该批次已清理，不执行下列命令续采。新批次见[执行约束](../current/ADJUSTMENTS.md)。**
+[登记表](../../evaluation/workloads/rollout_inventory.py)按 Maven、C4、SQLite、DistilBERT、Tokens、Retail、Django、Xarray 排序，每题依次运行 TVCache、BPO、PaTR。八题三策略单独开批。所有决策统一使用 [EPCC 客户端](../../evaluation/workloads/flash.py)的 `deepseek-v4-flash`，显式开启思考并请求 `high`。不设 token、决策次数、工具次数、轨迹总时长或费用上限。单次 HTTP 请求超时 300 秒，单条工具命令超时 900 秒。服务自身的上下文、配额与限流仍然有效。
 
-[登记表生成器](../../evaluation/workloads/rollout_inventory.py)固定八题、三种策略、镜像和输入摘要、工作目录、交付契约摘要及预算。Maven 排第一，每题依次执行 TVCache、BPO、PaTR。每次决策使用相同的 EPCC `gpt-6.1-sol`，只调用 Responses，最多输出 4,096 token。每图含所有失败和重试累计不超过 4 美元和 2,000 万 token。单次 shell 上限 900 秒，记录持久 shell 状态和反馈摘要。历史中保留本路与祖先的每次命令、至多 2,400 字节的反馈和已有过程分。AgentENV A 每台为 2 vCPU、8 GiB，模型请求走宿主，VM 不可访问外网。
+### 登记和在线采样
 
-| [策略](../../evaluation/workloads/rollout.py) | 决策上限与切点 |
-| --- | --- |
-| TVCache | 每路七个阶段，每阶段最多两次决策。先独立完成两路，再冻结其实际执行的连续检查或准备前缀。最多保留前六步可识别的短命令，按重复路数优先，同分沿用先导顺序。后六路仅在操作和反馈前缀完全匹配时看到下一条建议，采纳也要在本路重新执行。旧 GPT、Flash 的固定步骤和两张会话图的手工准备只留来源、重复和分歧记录。 |
-| BPO | 四阶段依次为 2、4、4、4 次决策。全程第 3、7、11 次决策为当阶段首步，执行检查或准备后保存。若直接试解或已提交则缺少该切点，不向后挪。主干完成后从每个实际切点各派生两路，沿用剩余预算。 |
-| PaTR | 初始四路，最多四代，每代上限四次决策。全波评分完成后，未提交者依分数和原顺序分配 2、1、1、0 路，提前结束可能减小后续宽度。终验、保存和退出有独立屏障。 |
-
-### 可重复的操作
-
-旧 [登记器](../../evaluation/workloads/rollout_inventory.py)对新批写 `registration.json`。此前的 `registration-resume.json` 仅用于将单路登记改为四路，已随旧批次清理。下面保留原入口用法，便于查阅历史结果。
+从仓库根目录运行。宿主需要免交互 sudo、bubblewrap、NUMA 0、CPU 8 至 54 的偶数核、KVM、ublk、上游 A 构建和本地只读镜像仓库。通过宿主环境提供 `EPCC_API_KEY`，不要在命令行写入值。若已有同条件登记和通过核验的探测，直接将 `B` 指向该批次，跳过创建目录和新探测。
 
 ~~~bash
+set -eu
 umask 077
-B=$(mktemp -d /var/tmp/idax-rollouts-XXXXXXXX)
-sudo -n evaluation/run.sh init "$B/upstream"
+unset DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+B=$(mktemp -d /var/tmp/idax-flash-XXXXXXXX)
+evaluation/run.sh rollout "$B" register
+evaluation/run.sh rollout "$B" probe
 ~~~
 
-宿主上的 ublk 进程会丢弃绕过目录权限的能力。若 `B` 或 `B/upstream` 由普通用户持有且为 0700，运行前只向 UID 0 临时授予穿越权限，结束后撤销本次添加的 ACL。也可直接使用 root 持有的私有目录。
+登记锁定输入、镜像、题面、接口、阶段判据和请求配置。`probe` 核验计价目录、返回型号 `deepseek-flash`、思考证据、唯一动作及用量。只接受 `inspect` 加 `pwd`，不执行。已有同批回执只复核。服务未回显强度时，保留请求参数和推理用量，回显字段留空。
 
 ~~~bash
-for dir in "$B" "$B/upstream"; do
-    if [[ -O "$dir" && $(stat -c %a "$dir") == 700 && $(id -u) != 0 ]]; then
-        setfacl -m u:root:--x "$dir"
-    fi
-done
-sudo -n /usr/bin/python3 -EB -m improvements.rollouts.scripts.sampling "$B" --register
+set -eu
+setfacl -m u:root:--x "$B"
+if ! sudo -n test -f "$B/upstream/target.json"; then
+    sudo -n evaluation/run.sh init "$B/upstream"
+fi
+evaluation/run.sh rollout "$B" sample
 ~~~
 
-**跳过 RPM、TPM 核验。** 采样、续采、核账和冻结均无需 `$B/epcc-limits.json`。未知的速率和来源摘要留空，不能用并发数或假定的速率填充。确保同凭据未从其他主机或客户端发起请求。按[环境说明](../../evaluation/setup/README.md)启用本地只读镜像服务。
+目录仅为降权后的 ublk 服务增加 root 穿越权限。采集器在制备时移除模型凭据，只将 EPCC 密钥传给宿主采样客户端。每个 A 实例使用 2 vCPU 和 8 GiB。AgentENV 与 guest 在独立网络命名空间中运行，只中继本地镜像仓库。宿主一次采一图，分支与重试共用四个在途请求槽位。临时错误触发全队列退避，同一决策含首发最多五次。回执缺失、截断、思考证据不足、模型或强度不符、多动作、鉴权或额度异常均停查。未经核验的动作不得进入 shell。
+
+[调度器](../../evaluation/workloads/rollout.py)向模型展示本路和祖先的命令、实际反馈及已有过程分。单次反馈可见 12,288 字节，超长时保留首尾并标记截断。让模型自行复现、实现、排错和验证，保留零工具提交、失败和退化图。每条命令只在对应 VM 的持久 shell 中执行，思考原文不进入历史。
+
+- **TVCache** 先完成两条独立路径，后六路只在已有操作和反馈与前缀一致时可选用下一条原命令。八路分别运行到显式提交。
+- **BPO** 主干前三次 `attempt` 后若紧接 `inspect` 或 `prepare`，在该动作完成后保存。跳过的切点不补。每个实际切点派生两路，分别运行到提交。
+- **PaTR** 前三代在本代首次 `attempt` 得到反馈或提交后评分。全波评分后，未提交者按得分及原序分配 2、1、1、0 路。第四代运行到提交，剪枝路径也做终验。
+
+原始轨迹写入 `upstream/sample/<图名>/trajectory.json`，同图的失败和重试共用 `upstream/costs/` 下的账本。每题完成三种策略后，核对引用和清理回执，释放本题的一次性运行层和制备副本。中断时先核实服务、VM、快照、挂载、映射和打开文件已释放，再归档失败。只在原登记和原账本下继续未执行项。已经派发工具时不得从头重采。
+
+### 离线核验与冻结
+
+在线队列清空且进程退出后执行。两条入口均隔离网络、主目录和模型凭据。缺项时可单独运行 `audit`，输出目录必须是批次下尚不存在的直接子目录。缺项会返回非零并列出全部 24 项。冻结预检失败时生成 `gaps-*/`，不得作为回放清单。
 
 ~~~bash
-sudo -n --preserve-env=EPCC_API_KEY /usr/bin/python3 -EBu \
-  -m improvements.rollouts.scripts.collect "$B" sample
+set -eu
+unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+evaluation/run.sh freeze "$B/upstream/sample" "$B/frozen"
+out="$B/recomputed-$(date +%s%N)"
+evaluation/run.sh rollout "$B" audit "$out"
+sudo -n cmp "$B/audit/manifest.csv" "$out/manifest.csv"
 ~~~
 
-[采集器](scripts/collect.py)先检查旧账本和批次登记，再分别调用 `evaluation/run.sh prepare … A` 和 `sample`。制备子进程不接收密钥。已成功的图仅复核。失败时先核实服务清理，保留 `upstream/failed/图名-序号` 和原预扣，并停止整批。没有清理证明的现场保留原位。先核实失败原因、VM 和快照释放，再显式续采。不要通过另起账本消除旧失败。
+[核账](scripts/sampling.py)先验证全部原始轨迹、VM、请求摘要和配置、队列、用量、工具反馈、评分、终验及清理回执。随后[离线构图](../../evaluation/workloads/portable.py)，还原 BPO 和 PaTR 的实际父链，按完整操作及反馈精确折叠 TVCache，复核展开和重折叠。去除模型等待。只有整批通过并独立复算一致才使用 `frozen/` 和 `audit/manifest.csv` 进入[三组回放](REPLAY.md)。
 
-[请求队列](../../evaluation/workloads/request_queue.py)以宿主文件锁排除第二个采样进程。[入口](../../evaluation/workloads/agent.py)的宿主工作线程数、[客户端](../../evaluation/workloads/agent_provider.py)的连接数和请求槽位均为 4。全部分支与重试共用这些槽位。每次首发和重试均按输入保守估计与最大输出预扣。遇到 429、临时 5xx 或连接超时，全队列暂停新请求，遵守 `Retry-After`，未指定时指数退避并加入抖动。多个暂停取最晚截止时间。同一决策串行尝试，含首发最多五次。认证、参数、配额、计价、模型、回执结构或用量异常立即停止。客户端不执行未经校验的命令，不切换模型。取消时等在途工作线程退出，未确认用量继续占用预算。
-
-全部 24 份采样完成、采样进程结束、资源清理后，另起无凭据进程。该阶段不制备、不采样、不运行系统对照。对本次新加的穿越权限，服务使用完相应目录后用 `setfacl -x u:root "$dir"` 撤销，保留既有 ACL。若还要在同一批次回放，保留批次根目录的穿越权限至回放服务退出。
-
-~~~bash
-unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY
-sudo -n /usr/bin/python3 -EBu -m improvements.rollouts.scripts.collect "$B" freeze
-~~~
-
-先对 24 份原始记录核验完整性和预算，才逐图调用 `evaluation/run.sh freeze`。再次由原始记录重建可移植输入，检查逐路展开、重折叠、操作、提示、输入和图摘要、VM 生命周期及费用。已有冻结图须一致。只有 `audit/manifest.csv` 的 24 项都通过，才进入[无模型回放](REPLAY.md)。
-
-### 只复算采样回执
-
-~~~bash
-unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY
-sudo -n /usr/bin/python3 -EB -m improvements.rollouts.scripts.sampling \
-  "$B" "$B/recomputed-sampling" --quarantine-overflow
-~~~
-
-目标目录必须尚不存在。默认拒绝超出当次输出预算的回执。上例允许列出历史超限明细，超限尝试始终不能提供合格图。缺项或失败时仍写全量清单（[历史示例](results/manifest.csv)），进程返回非零。未获得的摘要、排队时间和用量不能填为零。
-
-- [逐图账本](scripts/billing.py)按每次请求的计价和预算约定检查费率、预扣、结算、请求序号、同一决策重试和在途峰值。配置上限为 4，实测峰值可低于 4。早期 JSON 尝试的上限是 1,536，新版 `shell-v1` 为 4,096。未知用量保留全额预扣。`usage_usd` 与 `held_usd` 之和为 `estimated_usd`。实际收费以服务账单为准。
-- [核账输出](scripts/sampling.py)中 `failures.csv` 按失败尝试记录有反馈的命令、终验和异常。超限明细另列于 `overflow.csv`，相关尝试列于 `rejected.csv`。图级费用已包含这些尝试。`max_inflight` 在清单里指最后一次尝试，旧账本只能复原同时未结算的预扣数。新协议逐条核对客户端记录的 `inflight`、`http_peak`、起止时间和暂停，允许请求乱序完成。`queued_ns` 是请求排队时间之和，含退避。`backoff_ns` 按全队列可重试暂停区间的并集计算，不能再加到排队时间上。
-- 缺少冻结输入时，核验通过的原始轨迹标记为 `missing_frozen`。`sampled_paths.csv`只列真实 VM 片段，按 `decisions` 与 `tools` 加总，祖先链累计列不能重复加。`roles` 列出片段内的决策序列，`submit_output_tokens` 只列提交那次响应的全部输出用量，其他片段留空。`queue_errors.csv`只含启用四路队列后未取得合格回执的请求，按图、尝试序号及预扣序号定位。`canonical_bytes` 为预扣时规范化请求体字节数，`elapsed_ns` 量到客户端记账边界，取消时可能含等待在途线程退出的时间。
-- 有合格图时，`sampling.csv` 报决策、实际操作、失败、终验、无分叉和退化情况。`paths.csv` 列出各采样 VM 和祖先链决策数，区分显式采纳、手动输入相同命令与改写。`prefixes.csv` 按实际 VM 片段记操作深度、后继数和逻辑重数。每条折叠边按逻辑路序取首份实际执行，额外各份按自身可见的建议归入 `merged_visible` 或 `merged_unhinted`，框架固定操作归入 `merged_fixed`。没有建议的先导也在分母内。增量文件及页复用按同一图摘要和节点连接[独立诊断](results/OBSERVATIONS.md)。
+- `probe.csv` 单列探测。`manifest.csv` 列出身份、摘要、用量和资格。推理 token 属于输出，缓存命中属于输入。费用采用核验目录中的最高时段倍率估算。无有效回执的调用单列未知，不按零费用结算。
+- `sampled_paths.csv` 记录未冻结片段。异常分别写入 `queue_errors.csv`、`failures.csv` 和 `failed_paths.csv`，区分已派发、已反馈、已提交和已终验。
+- `sampling.csv`、`paths.csv`、`prefixes.csv` 分别按图、片段与切点统计。按题检查真实工具、失败后修订、交付物和终验。结合原始记录核对源码构建及修复前后回归，缺证据处保留未知。祖先累计数不可跨片段求和。
