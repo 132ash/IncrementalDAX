@@ -20,7 +20,7 @@ from evaluation.workloads.runner.ram_verify import validate_audit
 from evaluation.workloads.runner.source_ranges import offsets
 from evaluation.workloads.runner.vm.dax_evidence import validate_dax
 
-from evaluation.checkpoint import edges, grouping as groups
+from evaluation.archive.checkpoint import edges, grouping as groups
 
 
 def mutations(directory, event):

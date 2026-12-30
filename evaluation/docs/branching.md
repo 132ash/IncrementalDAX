@@ -1,8 +1,8 @@
 # 八个任务的多分支 EPCC 采样与配对回放
 
-当前测试的分母、可调参数和解释边界见[当前测试讨论](../../improvements/current/README.md)。
+受控 GPT 批次的分母、可调参数和解释边界见[测试讨论](../../improvements/rollouts/controlled/gpt/README.md)。
 
-[任务](../workloads/README.md) · [GPT 图清单](../workloads/graphs/branch-gpt/digests.csv) · [采样核账](../../improvements/gpt/results/sampling.csv) · [单组原值](../../improvements/gpt/results/runs.csv) · [逐图配对](../../improvements/gpt/results/pairs.csv) · [汇总](../../improvements/gpt/results/summary.csv) · [验收](../../improvements/gpt/results/ACCEPTANCE.md)
+[任务](../workloads/README.md) · [GPT 图清单](../workloads/graphs/branch-gpt/digests.csv) · [采样核账](../../improvements/rollouts/controlled/gpt/results/sampling.csv) · [单组原值](../../improvements/rollouts/controlled/gpt/results/runs.csv) · [逐图配对](../../improvements/rollouts/controlled/gpt/results/pairs.csv) · [汇总](../../improvements/rollouts/controlled/gpt/results/summary.csv) · [验收](../../improvements/rollouts/controlled/gpt/results/ACCEPTANCE.md)
 
 两批回放均比较 TrEnv-X 的**同栈基础镜像共享代理 S** 和 **IDAX I**。I 的运行命令为 C 加 `--handoff indexed`。每个任务有三张独立采样的图。两系统重放同一张图，比较的单位是任务、策略、轮次都相同的一对。三种策略的工作量、搜索预算和保存次数不同，跨策略比较总耗时无法分离任务量与调度的影响。[早期 EPCC 图](agent.md)另存为 `agent-*`，旧结果保持原口径。
 
@@ -10,14 +10,14 @@
 
 | 采样批次 | 图与记录 | 查看参数 | 状态 |
 | --- | --- | --- | --- |
-| GPT | [24 张图](../workloads/graphs/branch-gpt/digests.csv) · [核账](../../improvements/gpt/results/sampling.csv) · [验收](../../improvements/gpt/results/ACCEPTANCE.md) | `--branch-gpt` | `gpt-6.1-sol`，已完成[两轮换序](../../improvements/gpt/results/pairs.csv) |
-| Flash | [24 张图](../workloads/graphs/branch/digests.csv) · [核账](../../improvements/branching/results/sampling.csv) · [验收](../../improvements/branching/results/ACCEPTANCE.md) | `--branch` | `deepseek-v4-flash`，已完成两系统两轮换序 |
+| GPT | [24 张图](../workloads/graphs/branch-gpt/digests.csv) · [核账](../../improvements/rollouts/controlled/gpt/results/sampling.csv) · [验收](../../improvements/rollouts/controlled/gpt/results/ACCEPTANCE.md) | `--branch-gpt` | `gpt-6.1-sol`，已完成[两轮换序](../../improvements/rollouts/controlled/gpt/results/pairs.csv) |
+| Flash | [24 张图](../workloads/graphs/branch/digests.csv) · [核账](../../improvements/rollouts/controlled/branching/results/sampling.csv) · [验收](../../improvements/rollouts/controlled/branching/results/ACCEPTANCE.md) | `--branch` | `deepseek-v4-flash`，已完成两系统两轮换序 |
 
-两批使用同一组任务与分支预算，各自独立进行真实模型推理和 VM 执行。按图摘要识别样本。两批分别汇总。Flash 的[原值](../../improvements/branching/results/runs.csv)、[配对](../../improvements/branching/results/pairs.csv)及[汇总](../../improvements/branching/results/summary.csv)保留原口径。短名沿用 Flash 目录，回放 GPT 单图应传入完整路径，例如 `"$PWD/evaluation/workloads/graphs/branch-gpt/c4-branch-tvcache.json"`。
+两批使用同一组任务与分支预算，各自独立进行真实模型推理和 VM 执行。按图摘要识别样本。两批分别汇总。Flash 的[原值](../../improvements/rollouts/controlled/branching/results/runs.csv)、[配对](../../improvements/rollouts/controlled/branching/results/pairs.csv)及[汇总](../../improvements/rollouts/controlled/branching/results/summary.csv)保留原口径。短名沿用 Flash 目录，回放 GPT 单图应传入完整路径，例如 `"$PWD/evaluation/workloads/graphs/branch-gpt/c4-branch-tvcache.json"`。
 
 ### 最新 GPT 回放结果
 
-48 对的总内存峰值下降 14.66%，宿主页缓存采样峰值下降 19.84%，工具均值下降 5.19%，保存均值下降 12.93%，恢复均值下降 2.34%，整图时间下降 4.75%。六个数据任务 36 对峰值全部下降，两个代码对照 12 对中有 6 对下降。工具 p95 有 8 对回退超过 5%。见[验收与长尾分解](../../improvements/gpt/results/ACCEPTANCE.md#配对回放结果)。GPT 每图仅有一次成功采样和两轮同机回放，不能把两批之间的变化单独归因于模型。
+48 对的总内存峰值下降 14.66%，宿主页缓存采样峰值下降 19.84%，工具均值下降 5.19%，保存均值下降 12.93%，恢复均值下降 2.34%，整图时间下降 4.75%。六个数据任务 36 对峰值全部下降，两个代码对照 12 对中有 6 对下降。工具 p95 有 8 对回退超过 5%。见[验收与长尾分解](../../improvements/rollouts/controlled/gpt/results/ACCEPTANCE.md#配对回放结果)。GPT 每图仅有一次成功采样和两轮同机回放，不能把两批之间的变化单独归因于模型。
 
 ## 决策和共享的来源
 
@@ -36,7 +36,7 @@
 | Django | 迁移操作与优化器源码 | 模型和索引名分别按字面、忽略大小写或不检查 |
 | Xarray | reset_index 及坐标处理源码 | 三种初始坐标集合与三种过滤规则的组合 |
 
-[调度和提示](../workloads/branching.py)在第一次并行探索时把数据算法或补丁组合分成互斥子集，避免同父候选重复。数据任务仍有整数参数可选。C4 首试提示倾向于 8–18 MiB 以覆盖多包传输，允许完整 8–32 MiB 范围。各分支不读取兄弟分支的提案或成绩。选择阶段按分数决定谁继续。独立模型决策、受引导的公共前缀和可重放的工具历史支持对沙箱执行成本的研究。不要据此估计无约束 agent 自然重复的概率、在线策略命中率或开放式代码修复的成功率。
+[调度和提示](../archive/workloads/branching.py)在第一次并行探索时把数据算法或补丁组合分成互斥子集，避免同父候选重复。数据任务仍有整数参数可选。C4 首试提示倾向于 8–18 MiB 以覆盖多包传输，允许完整 8–32 MiB 范围。各分支不读取兄弟分支的提案或成绩。选择阶段按分数决定谁继续。独立模型决策、受引导的公共前缀和可重放的工具历史支持对沙箱执行成本的研究。不要据此估计无约束 agent 自然重复的概率、在线策略命中率或开放式代码修复的成功率。
 
 六个数据任务各有四类算法。TVCache 每组的首次四路试解和 PaTR 首代的四路试解中，每路分到一种算法，模型选择该算法的数值参数。其余步骤按各自候选范围选择。代码任务有九种补丁组合，四路试解时每路有多个选项。
 
@@ -49,9 +49,9 @@
 1. 第一次发布或查看固定为相同配置。第二次由各自的模型在两项菜单中独立选择。第三次按两个研究者指定的布局或查看方向各分四路。模型无法读取其他路径的选择。
 2. 第三批数据就绪后，每组四路先在互斥的求解范围内试解。模型看到实际分数后，必须在同一状态上再试一种不同方法。两组的对照候选集合不相交，排除前一种算法或补丁，每路都能改变真实方案。数据任务仍由模型选择阈值。代码任务由模型选择列出的补丁组合，核验时从标签重建具体条件。
 3. 根据两种试解的结果自行选择最后一批的布局或查看方向，再决定最终算法和参数或补丁，允许保留、修订或收敛。两次试解的差异由探索规则保证，最终选择的差异来自模型。
-4. 八条轨迹都结束后才[构建前缀树](../workloads/trie.py)。键包括完整命令、超时、输入、动作类型、退出状态和反馈摘要，忽略模型等待。同一父状态之下才共用边，分歧后的相同命令各自执行。只在实际分叉处保存，连续单链在同一 VM 执行。末端保留逻辑重数。展开物理路径后再折叠，必须得到相同图。公开图的 `traces` 标明每个物理片段服务哪些原始路径。波宽包含中途已到达终局的节点，末波宽度可以小于八。
+4. 八条轨迹都结束后才[构建前缀树](../workloads/common/graphs/trie.py)。键包括完整命令、超时、输入、动作类型、退出状态和反馈摘要，忽略模型等待。同一父状态之下才共用边，分歧后的相同命令各自执行。只在实际分叉处保存，连续单链在同一 VM 执行。末端保留逻辑重数。展开物理路径后再折叠，必须得到相同图。公开图的 `traces` 标明每个物理片段服务哪些原始路径。波宽包含中途已到达终局的节点，末波宽度可以小于八。
 
-每图有 56 次逻辑 TOOL。两批均合并为每图 36–39 次实际调用，GPT 共 293 次，Flash 共 304 次。复用来自第一步的固定共用、第二步各模型在菜单中做出相同选择和第三步按组引导产生的重复。这里没有容量、淘汰或在线到达，不将合并比例当作在线缓存命中率。[试采对照](../../improvements/branching/results/pilot.csv)采用三个固定步骤和单次试解，在部分任务上仅改变发布布局就能得到不同完整路径。正式比较统一增加了对照试解和前缀决策。试采回执保留，未纳入正式配对。
+每图有 56 次逻辑 TOOL。两批均合并为每图 36–39 次实际调用，GPT 共 293 次，Flash 共 304 次。复用来自第一步的固定共用、第二步各模型在菜单中做出相同选择和第三步按组引导产生的重复。这里没有容量、淘汰或在线到达，不将合并比例当作在线缓存命中率。[试采对照](../../improvements/rollouts/controlled/branching/results/pilot.csv)采用三个固定步骤和单次试解，在部分任务上仅改变发布布局就能得到不同完整路径。正式比较统一增加了对照试解和前缀决策。试采回执保留，未纳入正式配对。
 
 **PaTR 式多代选择。** 四条路径独立起步。每代有一次发布或查看、一次求解和一次过程打分。前 3 代按实际分数从高到低排序，同分按当前波次的原序排。首位展开两条候选，中间两位各继续一条，末位剪枝。每代维持四路，末代全部终验。首次四路以及每次一分为二时分配探索子集。两条续跑路径也通过保存和恢复前进，保留同一父级的执行状态。三个被剪枝的候选也做产物和终验检查，统计完整路径时只算四个末代终局。这是短程、固定并发预算的过程分实验。
 
@@ -66,8 +66,8 @@ out=$(mktemp -d)
 "$run" check
 "$run" view "$out/gpt.html" --branch-gpt
 "$run" view "$out/branches.html" --branch
-/usr/bin/python3 -EB -m improvements.branching.scripts.view improvements/gpt/results "$out/gpt-results.html" --branch-gpt
-/usr/bin/python3 -EB -m improvements.branching.scripts.view improvements/branching/results "$out/flash-results.html"
+/usr/bin/python3 -EB -m improvements.rollouts.controlled.branching.scripts.view improvements/rollouts/controlled/gpt/results "$out/gpt-results.html" --branch-gpt
+/usr/bin/python3 -EB -m improvements.rollouts.controlled.branching.scripts.view improvements/rollouts/controlled/branching/results "$out/flash-results.html"
 ~~~
 
 仅在授权在线采样时运行下一段。示例选择 GPT。复现 Flash 采样时去掉 `--model gpt-6.1-sol`，用 `--branch` 建清单。两个批次各用独立目录。按[准备说明](../setup/README.md)启用本机只读镜像服务并准备 A。保持批次目录和账本私有。每图 4 美元和 2,000 万 token 的上限覆盖该图所有尝试。价格目录不符时停止。连接失败会在预算内重新预扣，无法核实用量的请求保留全额预扣。采样结果冻结前要检查实际响应模型、结构化参数、评分和父路径反馈。服务密钥只传给采样进程。采样 VM 为 2 vCPU、8 GiB，模型客户端在宿主独立线程池，VM 禁止外网。
@@ -91,7 +91,7 @@ for task in "${tasks[@]}"; do
     done
 done
 sudo -n "$run" catalog "$B/frozen" --branch-gpt
-sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.provenance "$B" "$B/source-tables"
+sudo -n /usr/bin/python3 -EB -m improvements.rollouts.controlled.branching.scripts.provenance "$B" "$B/source-tables"
 ~~~
 
 GPT 通过 Responses 接口请求 `gpt-6.1-sol`，核对同名响应、结构化参数、完成状态和用量。四个并发连接，禁止回退到别的模型。C4 BPO 的独立探测已在该图账本中预扣，常规重采样无需重复探测。
@@ -113,8 +113,8 @@ chmod 711 "$B"
 cp IDAX_sandbox/build/standard-kvm-stream/integrated/build-manifest.json "$B/manifest.json"
 sudo -n "$run" init "$B/seed" --guest 1x4096 --standard-stream buffered --guest-expedited
 sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 /usr/bin/python3 -EB \
-    -m improvements.stream.scripts.prepare "$B/seed" c4 retail django sqlite hf tokens maven xarray
-matrix=(sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$B" --branch-gpt)
+    -m evaluation.setup.experiment.prepare "$B/seed" c4 retail django sqlite hf tokens maven xarray
+matrix=(sudo -n /usr/bin/python3 -EB -m improvements.rollouts.controlled.branching.scripts.matrix "$B" --branch-gpt)
 "${matrix[@]}" run --round r1 --tasks c4
 "${matrix[@]}" run --round r1 --tasks retail django
 "${matrix[@]}" run --round r1
@@ -122,7 +122,7 @@ matrix=(sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$
 "${matrix[@]}" report --round r1 r2 --output "$B/results"
 ~~~
 
-[运行入口](../../improvements/branching/scripts/matrix.py)每组新建独立批次，执行前连续 20 个一秒区间满足既有宿主门槛，逐次核验镜像后备零驻留。没有全局清缓存、组内预热或人为等待。每 VM 1 vCPU、4 GiB，整组 cgroup 上限 12 GiB，无交换。使用 `--wait zero`。两轮对调每张图的系统顺序。部分执行后继续执行会重新核验并跳过已有成功组。只有未进入工具执行的启动失败可在确认清理后用 `--retry-startup`，保留原失败。报告目录必须不存在。
+[运行入口](../../improvements/rollouts/controlled/branching/scripts/matrix.py)每组新建独立批次，执行前连续 20 个一秒区间满足既有宿主门槛，逐次核验镜像后备零驻留。没有全局清缓存、组内预热或人为等待。每 VM 1 vCPU、4 GiB，整组 cgroup 上限 12 GiB，无交换。使用 `--wait zero`。两轮对调每张图的系统顺序。部分执行后继续执行会重新核验并跳过已有成功组。只有未进入工具执行的启动失败可在确认清理后用 `--retry-startup`，保留原失败。报告目录必须不存在。
 
 * `runs.csv` 给出单组峰值、按同一窗口积分的均值和 GiB·s、工具与 C/R 的次数和分布、恢复至首个工具反馈、整图时延。总内存峰值 `peak_gib` 取整组 cgroup 生命周期内的 `memory.peak`。检查 `peak_ambiguous` 和图内采样峰值 `sampled_peak_gib`，避免把无法定位的高水位归因于某条操作。page cache 按图内每个采样点的宿主 cgroup `file − shmem` 估算，含文件支持的 RAM。采样目标间隔 100 ms，可能漏掉短峰值。两类峰值未必同步出现。
 * 只将 TOOL 计入工具时延。C/R 使用完整 SNAPSHOT 与 FORK 事件。父虚机退出发生在保存之后，单独计入 RETIRE。恢复至第一个工具返回另列。整图从进入回放计时，到确认虚机和快照已释放并完成图结构校验为止，包含输入核对、创建、恢复、工具、独立评分、终验、父虚机退出与快照释放。后续 RAM 与 DAX 审计在计时窗外。采样时在同波决策结束后统一终验，回放时完成路径可立即终验，剪枝检查保留评分屏障。两系统采用完全相同的物理调度。排除模型服务、离线编图、镜像制备与组前环境检查。
@@ -130,10 +130,10 @@ matrix=(sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$
 
 ## 从 GPT 回执复算逐代开销
 
-需有本批私有 `result.json` 和宿主监控文件。先按上文完成矩阵复算，再执行[逐代分解](../../improvements/gpt/scripts/patr.py)。程序按摘要核对六个数据任务的 PaTR 输入和每组回执，给出每代发布与求解的四路均值、最大值，以及四路发布重叠区间内部的 I/O、CPU 等待和 CPU 累计时间。监控点不足两条时等待统计留空。
+需有本批私有 `result.json` 和宿主监控文件。先按上文完成矩阵复算，再执行[逐代分解](../../improvements/rollouts/controlled/gpt/scripts/patr.py)。程序按摘要核对六个数据任务的 PaTR 输入和每组回执，给出每代发布与求解的四路均值、最大值，以及四路发布重叠区间内部的 I/O、CPU 等待和 CPU 累计时间。监控点不足两条时等待统计留空。
 
 ~~~bash
-sudo -n /usr/bin/python3 -EB -m improvements.gpt.scripts.patr \
+sudo -n /usr/bin/python3 -EB -m improvements.rollouts.controlled.gpt.scripts.patr \
     "$B" "$B/results/runs.csv" "$B/results/patr-tools.csv"
 ~~~
 
@@ -147,11 +147,11 @@ chmod 711 "$Q"
 cp IDAX_sandbox/build/standard-kvm-stream/integrated/build-manifest.json "$Q/manifest.json"
 sudo -n evaluation/run.sh init "$Q/seed" --guest 1x4096 --standard-stream buffered --guest-expedited
 sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 /usr/bin/python3 -EB \
-    -m improvements.stream.scripts.prepare "$Q/seed" maven
-sudo -n /usr/bin/python3 -EB -m improvements.branching.scripts.matrix "$Q" --branch-gpt \
+    -m evaluation.setup.experiment.prepare "$Q/seed" maven
+sudo -n /usr/bin/python3 -EB -m improvements.rollouts.controlled.branching.scripts.matrix "$Q" --branch-gpt \
     run --round r1 r2 --tasks maven --strategies patr --output "$Q/report"
-sudo -n /usr/bin/python3 -EB -m improvements.gpt.scripts.patr \
+sudo -n /usr/bin/python3 -EB -m improvements.rollouts.controlled.gpt.scripts.patr \
     "$Q" "$Q/report/runs.csv" "$Q/report/patr-tools.csv" --tasks maven
 ~~~
 
-已有回执仅需将矩阵命令的 `run` 换成 `report`，另选不存在的输出目录。公开数据见[四组原值](../../improvements/gpt/results/recheck/runs.csv)和[逐代分解](../../improvements/gpt/results/recheck/patr-tools.csv)。
+已有回执仅需将矩阵命令的 `run` 换成 `report`，另选不存在的输出目录。公开数据见[四组原值](../../improvements/rollouts/controlled/gpt/results/recheck/runs.csv)和[逐代分解](../../improvements/rollouts/controlled/gpt/results/recheck/patr-tools.csv)。

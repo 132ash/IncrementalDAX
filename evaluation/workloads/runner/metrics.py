@@ -228,13 +228,16 @@ def forks(receipt):
 
 
 def _rollout_barriers(graph, events):
-    """A submitted or pruned PaTR path still waits for all scores in its wave."""
+    """No terminal check or save may influence the current PaTR generation."""
     source = graph["source"] if graph.get("strategy") == "rollout-single" else graph
     if source.get("strategy") != "rollout-patr":
         return
+    from evaluation.workloads.common.sampling.flash import MAVEN_SCHEDULE
+    frontier = source.get("schedule") == MAVEN_SCHEDULE
     by_branch = defaultdict(list)
     for event in events:
-        if event["kind"] in ("SCORE", "ARTIFACT", "VERIFY", "SNAPSHOT", "RETIRE"):
+        if (event["kind"] in ("SCORE", "ARTIFACT", "VERIFY", "SNAPSHOT", "RETIRE")
+                or frontier and event["kind"] in ("TOOL", "WAIT", "START", "FORK")):
             check(type(event.get("start_ns")) is int and type(event.get("end_ns")) is int
                   and 0 <= event["start_ns"] <= event["end_ns"], "missing PaTR event timing")
             by_branch[event["branch_id"]].append(event)
@@ -243,9 +246,16 @@ def _rollout_barriers(graph, events):
         scores = [e["end_ns"] for e in rows if e["kind"] == "SCORE"]
         verdicts = [e for e in rows if e["kind"] in ("ARTIFACT", "VERIFY")]
         closing = [e["start_ns"] for e in rows if e["kind"] in ("SNAPSHOT", "RETIRE")]
-        check(len(scores) == len(wave["paths"]) and all(e["start_ns"] >= max(scores) for e in verdicts),
-              "PaTR verdict before score barrier")
-        done = max(scores + [e["end_ns"] for e in verdicts])
+        if frontier:
+            check(not scores, "unregistered PaTR scoring")
+            # An immediate submission can have no TOOL or WAIT in a frozen graph.
+            barrier = max((e["end_ns"] for e in rows if e["kind"] in ("TOOL", "WAIT", "START", "FORK")),
+                          default=0)
+        else:
+            check(len(scores) == len(wave["paths"]), "PaTR verdict before score barrier")
+            barrier = max(scores)
+        check(all(e["start_ns"] >= barrier for e in verdicts), "PaTR verdict before score barrier")
+        done = max([barrier, *(e["end_ns"] for e in verdicts)])
         check(all(t >= done for t in closing), "PaTR save or retirement before verdicts")
 
 
@@ -253,7 +263,7 @@ def verify_events(graph, receipt, *, page_trace=False):
     """Compare per-path receipts without imposing a total order on concurrent branches."""
     if (graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash")
             or graph.get("strategy") == "offline-smoke"):
-        from evaluation.workloads.xarray import matched
+        from evaluation.workloads.tasks.xarray.legacy import matched
         graph = matched(graph, receipt["events"])
     ops = defaultdict(list)
     for e in receipt["events"]:

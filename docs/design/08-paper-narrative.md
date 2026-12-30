@@ -50,7 +50,7 @@ flowchart LR
 
 **运行时，修改页转为私有。** [ext4 混合页缓存](../../idaxfs/linux/idax/native_cache.c)允许同一文件里同时存在只读共享页与私有缓冲页。部分写保留未覆盖字节，符合条件的[整页覆盖](../../idaxfs/linux/idax/native_cache.c#L898-L951)可跳过旧读。B 通过私有缓存看到新值，写回后由私有上层覆盖旧值。未改页仍可沿用祖先来源。A 的版本始终不受 B 写入影响。
 
-**检查点时，先确定新版本，再交接驻留页。** [捕获协议](../../IDAX_sandbox/src/agentenv/broker_capture.rs#L325-L458)冻结文件系统，完成必要写回，封存上层并等待 guest 确认新根。使用[写入索引](../../improvements/indexed-handoff/results/ACCEPTANCE.md)时，写入和可写映射故障登记候选页，页移除和布局失效撤销相应记录。[交接](../../idaxfs/linux/idax/native_candidates.inc)沿已封存的位图查找候选，无须遍历文件缓存。安装时仍须逐项核对来源、代次与目标页，跳过不安全的页。替换成功后，[定向归还](../../idaxfs/linux/idax/native_discard.inc)单独检查旧 RAM 页是否可释放。漏记或跳过的页仍可走普通 RAM 快照与后续按需读取。
+**检查点时，先确定新版本，再交接驻留页。** [捕获协议](../../IDAX_sandbox/src/agentenv/broker_capture.rs#L325-L458)冻结文件系统，完成必要写回，封存上层并等待 guest 确认新根。使用[写入索引](../../improvements/standard-kvm/results/indexed-handoff/ACCEPTANCE.md)时，写入和可写映射故障登记候选页，页移除和布局失效撤销相应记录。[交接](../../idaxfs/linux/idax/native_candidates.inc)沿已封存的位图查找候选，无须遍历文件缓存。安装时仍须逐项核对来源、代次与目标页，跳过不安全的页。替换成功后，[定向归还](../../idaxfs/linux/idax/native_discard.inc)单独检查旧 RAM 页是否可释放。漏记或跳过的页仍可走普通 RAM 快照与后续按需读取。
 
 **恢复时，磁盘与 RAM 必须对应同一次保存。** 即使文件数据已交接，原 guest 内存地址也可能在暂停前被复用。[VMM 暂停后](../../IDAX_sandbox/src/firecracker/dirty_ranges.inc#L1-L46)结合脏位和页表复核丢弃候选。确认零值时用 `ZERO` 覆盖父层，未变更且非候选的页可用 `HOLE` 继承，无法确认的候选导出正文。[后继恢复](../../IDAX_sandbox/src/agentenv/broker.rs#L633-L718)重新绑定只读来源，验证冻结事务与根代次后解冻，各自使用独立写层。
 
@@ -72,7 +72,7 @@ IDAX 分开决定**哪些数据需要搬迁、哪些映射可以撤销、哪些�
 
 [主实验](../../evaluation/docs/README.md#选择对照系统)显式选择标准 KVM 构建。仅共享基础镜像的 S 与完整 IDAX（I）使用相同的 guest 和 VMM，统一启用 RAM 下层缓冲 I/O、加速 RCU 与基底按需预读。I 通过 `C --handoff indexed` 启用增量映射、按写入索引交接和定向归还。实际构建、开关读回与常规安装的区别见[开关清单](../../improvements/STATUS.md#当前选择)。
 
-[stream](../../improvements/stream/results/ACCEPTANCE.md)优化已安装交接页的对齐 4 KiB 重读。确认命中后跳过重复解析，后续 filemap 仍要取得并验证条目。回访已读页时重置顺序预测，减少反复提示。读过的标记可以被后继继承，不能证明宿主页仍驻留，因此也可能错失有用的预读。大读、私有页和不合格范围沿用相应的原路径。
+[stream](../../improvements/rollouts/runtime/stream/results/ACCEPTANCE.md)优化已安装交接页的对齐 4 KiB 重读。确认命中后跳过重复解析，后续 filemap 仍要取得并验证条目。回访已读页时重置顺序预测，减少反复提示。读过的标记可以被后继继承，不能证明宿主页仍驻留，因此也可能错失有用的预读。大读、私有页和不合格范围沿用相应的原路径。
 
 ## Evaluation
 

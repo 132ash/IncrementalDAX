@@ -1,0 +1,162 @@
+{
+  "base_graph_sha256": "2c84691d0711d6deffde912577aa2e4ecb7a2bcd37c694f603d4eb6e0492916d",
+  "build_id": "0ff3a448c960dfacf6ac724b4d816c2548a397ba717c545e4dc19c04fe4b9548",
+  "clock_profile": "maven-diagnostics-v2",
+  "common_suffix_commands": 0,
+  "distinct_suffixes": true,
+  "graph_sha256": "4433ded3f92196e77f2b71b232dca4dc3003d1cec9fe850bb46aca971609e4c0",
+  "nonzero_tools": 10,
+  "normalized": 9,
+  "operations": {
+    "ARTIFACT": 2,
+    "TOOL": 72,
+    "VERIFY": 2
+  },
+  "raw_reply_differences_between_replays": 9,
+  "replays": [
+    {
+      "changed_operations": [
+        [
+          "b0p0",
+          1
+        ],
+        [
+          "b0p0",
+          5
+        ],
+        [
+          "b0p0",
+          14
+        ],
+        [
+          "b0p0",
+          19
+        ],
+        [
+          "b0p0",
+          20
+        ],
+        [
+          "b0p0",
+          22
+        ],
+        [
+          "b0p1",
+          1
+        ],
+        [
+          "b0p1",
+          9
+        ],
+        [
+          "b0p1",
+          13
+        ]
+      ],
+      "checks": {
+        "b0p0": {
+          "debug": true,
+          "info": true,
+          "script": true,
+          "stderr": true
+        },
+        "b0p1": {
+          "debug": true,
+          "info": true,
+          "script": true,
+          "stderr": true
+        }
+      },
+      "different_from_sample": 9,
+      "events": {
+        "ARTIFACT": 2,
+        "FORK": 2,
+        "RELEASE": 1,
+        "RETIRE": 3,
+        "SNAPSHOT": 1,
+        "START": 1,
+        "TOOL": 72,
+        "VERIFY": 2
+      },
+      "feedback": 76,
+      "result_sha256": "2007a131b67e5a2463a63f28d461216e1c3dff970df85f92ef59a511755f3fbd",
+      "terminals_passed": 2
+    },
+    {
+      "changed_operations": [
+        [
+          "b0p0",
+          1
+        ],
+        [
+          "b0p0",
+          5
+        ],
+        [
+          "b0p0",
+          14
+        ],
+        [
+          "b0p0",
+          19
+        ],
+        [
+          "b0p0",
+          20
+        ],
+        [
+          "b0p0",
+          22
+        ],
+        [
+          "b0p1",
+          1
+        ],
+        [
+          "b0p1",
+          9
+        ],
+        [
+          "b0p1",
+          13
+        ]
+      ],
+      "checks": {
+        "b0p0": {
+          "debug": true,
+          "info": true,
+          "script": true,
+          "stderr": true
+        },
+        "b0p1": {
+          "debug": true,
+          "info": true,
+          "script": true,
+          "stderr": true
+        }
+      },
+      "different_from_sample": 9,
+      "events": {
+        "ARTIFACT": 2,
+        "FORK": 2,
+        "RELEASE": 1,
+        "RETIRE": 3,
+        "SNAPSHOT": 1,
+        "START": 1,
+        "TOOL": 72,
+        "VERIFY": 2
+      },
+      "feedback": 76,
+      "result_sha256": "d438c0e6694c63ad8c55544e4e6d577128240d91512d609e96e470a9850b08dd",
+      "terminals_passed": 2
+    }
+  ],
+  "resolver_options": "attempts:0",
+  "sample_sha256": "4acbdb44aefc3c82c1d7b6ee405f7ebeb253859e6e3e66b7d534a8ab3840c89b",
+  "tools_by_path": {
+    "b0p0": 30,
+    "b0p1": 29,
+    "trunk0": 13
+  },
+  "verified": true
+}

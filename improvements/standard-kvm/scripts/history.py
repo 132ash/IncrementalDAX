@@ -6,7 +6,7 @@ from itertools import chain
 import json
 from pathlib import Path
 
-from evaluation.checkpoint import ownership_report as analysis
+from evaluation.archive.checkpoint import ownership_report as analysis
 from evaluation.checkpoint.pages import RECORD as SAMPLE
 from evaluation.checkpoint.probes import census as w
 from evaluation.checkpoint.probes.records import archive, reread
@@ -16,7 +16,7 @@ from evaluation.checkpoint.run import fragment
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import dump
 
-from evaluation.checkpoint.edges import demand_offsets
+from evaluation.archive.checkpoint.edges import demand_offsets
 
 PUBLISHED = Path(__file__).resolve().parents[1] / "results/evidence"
 DELAYED = w.DIRTY | w.BH_DIRTY | w.DELAY | w.VALID | w.EXCLUSIVE

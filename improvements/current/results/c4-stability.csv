@@ -1,0 +1,6 @@
+graph,branch,operation,rules,review
+c4-rollout-bpo,trunk0,2,exact,guest-inventory
+c4-rollout-bpo,trunk0,3,exact,codec-throughput
+c4-rollout-bpo,trunk0,4,exact,guest-limits
+c4-rollout-bpo,trunk0,5,exact,codec-throughput
+c4-rollout-bpo,b0p1,2,exact,stdout/binary

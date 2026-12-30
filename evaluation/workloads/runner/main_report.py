@@ -7,14 +7,14 @@ import json
 from pathlib import Path
 from statistics import mean
 
-from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
-from evaluation.workloads.inputs import workload
+from evaluation.workloads.common.sampling.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
+from evaluation.workloads.inputs import LEGACY_GUEST, ROLLOUT_GUEST, guest_size, workload
 from . import audit, ram_verify
 from .backends import BRANCH_VARIANTS, CLEAR_BUILD, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD
 from .events import check
 from .metrics import G, dump, percentile, verify_events
 from .policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, BRANCH_WIDTHS
-from .run import check_inputs
+from .run import FORK_SCOPES, check_inputs
 from .runtime import load_asb_runtime
 from .vm import damon, flush_audit, host_source
 from .waves import memory_bins, memory_window
@@ -117,12 +117,23 @@ def event_metrics(r, graph):
     return fields, details
 
 
+def _guest_size(graph, target):
+    # Only old single-fork receipts predate the explicit replay size.
+    if graph.get("scope") in FORK_SCOPES and not {"replay_guest_mib", "replay_vcpus"} & target.keys():
+        check(guest_size(graph["input"]["spec"]) == LEGACY_GUEST, "expected explicit 1x4096 fork guest")
+        return LEGACY_GUEST
+    check((target.get("replay_vcpus"), target.get("replay_guest_mib")) == ROLLOUT_GUEST,
+          "expected 1x4096 replay")
+    return ROLLOUT_GUEST
+
+
 def verify_environment(folder, graph, target, r):
     """Recheck the runtime evidence and the post-PASS proofs kept after VM retirement."""
     load_asb_runtime()
     from zero_residency import audit_zero_residency
     audit_zero_residency(folder, r)
-    expected = workload(graph["task"], vcpu=1, memory_mib=4096)
+    cpu, mib = _guest_size(graph, target)
+    expected = workload(graph["task"], vcpu=cpu, memory_mib=mib)
     spec = json.loads((folder / "prepared-cache.json").read_bytes())["spec"]
     check(json.loads((folder / "request.json").read_bytes())["workload"] == expected
           and r["input_digest"] == expected["input_digest"] and r["image"] == expected["spec"]["image"]
@@ -138,12 +149,12 @@ def verify_environment(folder, graph, target, r):
                                              "lower_direct_io", "vmm_direct"))
           and not effective["ksm"] and not effective["allow_internet_access"]
           and len(vms) == sum(len(w["paths"]) for w in graph["waves"])
-          and all(v["vcpu"] == 1 and v["memory_mib"] == 4096 for v in vms)
+          and all(v["vcpu"] == cpu and v["memory_mib"] == mib for v in vms)
           and {(v["pid"], v["sandbox_id"]) for v in vms} == {(v["pid"], v["sandbox_id"]) for v in ksm}
           and all(v["ksm_mergeable"] == v["ksm_merge_any"] == "no" and not int(v["ksm_merging_pages"])
                   for v in ksm), "unexpected VM settings")
-    guest = damon.GuestChecks(vms, r["guest_capabilities"], 4096, arm == "A",
-                              check_exits=True, expedited=arm != "A", vcpu=1)
+    guest = damon.GuestChecks(vms, r["guest_capabilities"], mib, arm == "A",
+                              check_exits=True, expedited=arm != "A", vcpu=cpu)
     for event in r["events"]:
         if event["kind"] not in ("RETAIN", "RELEASE"):
             guest.visit(event)
@@ -210,11 +221,10 @@ def measure(folder, graph, target, raw, *, clear=False):
           and r["wait"] == "zero" and r["fair"] and not r["reclaim"]
           and r["guest_cache_policy"] == "natural" and r["host_cache_policy"] == "zero-residency-v1"
           and r["require_prepared"] and r["prepared_cache_verified"] and r["image_cache_reused"]
-          and r["pre_run_backing_resident_bytes"] == 0 and r["memory_mib"] == 4096
-          and target["replay_vcpus"] == 1 and target["replay_guest_mib"] == 4096
+          and r["pre_run_backing_resident_bytes"] == 0 and r["memory_mib"] == _guest_size(graph, target)[1]
           and int(r["memory_limits"]["memory.max"]) == 12 * G and int(r["memory_limits"]["memory.swap.max"]) == 0
           and r["switches"] == switches,
-          "expected a verified prepared zero-wait 1x4096 replay")
+          "expected a verified prepared zero-wait replay")
     check(r["monitor_profile"] == "light" and r["interval_seconds"] == .1
           and not r.get("source_trace") and not r["observer_elapsed_ns"]
           and not any((folder / name).exists() for name in

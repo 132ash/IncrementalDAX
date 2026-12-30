@@ -23,9 +23,9 @@ Prettier 的分支额外共享 early/late inspect 段，所以 TVCache 更少执
 最小输入核验不需要启动 VM：
 
 ```bash
-python3 moti/experiments/exp3-RL-fork/workloads/prettier-6604-rl-fork/plan.py
-python3 moti/experiments/exp3-RL-fork/workloads/xarray-6992-rl-fork/plan.py
-python3 moti/experiments/exp3-RL-fork/workloads/sphinx-7590-rl-fork/plan.py
+python3 moti/experiments/exp3-RL-fork/frozen_trace.py prettier-6604-rl-fork
+python3 moti/experiments/exp3-RL-fork/frozen_trace.py xarray-6992-rl-fork
+python3 moti/experiments/exp3-RL-fork/frozen_trace.py sphinx-7590-rl-fork
 ```
 
 AgentENV 从固定镜像冷启动并上传 workload；TrEnv-X 将 workload 烘焙进任务专用模板，controller 还会在 root 启动时上传当前冻结 manifest。两侧固定为 2 vCPU / 4096 MiB。主比较用 AgentENV balloon reporting 关闭组；切换设备配置需先执行 `set-balloon.sh off`。

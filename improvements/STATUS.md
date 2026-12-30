@@ -1,27 +1,39 @@
 # IDAX 构建与生效开关
 
-[当前测试](current/README.md) · [构建与环境](../evaluation/setup/README.md) · [回放命令](../evaluation/docs/branching.md) · [历史来源](REFERENCES.md)
+当前实验用 [test1-e2e](../evaluation/test1-e2e/README.md) 和[清除版构建](../evaluation/setup/README.md#test1-e2e-的构建和制备)。`evaluation/run.sh e2e verify maven` 在仓内核对 Maven 主表和文件页表。[C4 工程图](../evaluation/test1-e2e/c4/README.md)另行核验，尚无三组内存对照。按[改动范围](../evaluation/workloads/README.md#测试分工)选择离线检查。公共采样与回放用 `evaluation/run.sh test rollout`，跨历史阶段核对用 `evaluation/run.sh test history`。
+
+[阶段索引](README.md) · [目录对照](REFERENCES.md#一级目录合并) · [历史机制与批次](rollouts/README.md) · [工程验证](current/results/ACCEPTANCE.md) · [受控 GPT 测试](rollouts/controlled/gpt/README.md) · [构建与环境](../evaluation/setup/README.md) · [当前回放命令](../evaluation/workloads/REPLAY.md) · [历史来源](REFERENCES.md)
 
 ## 当前选择
 
-**开放式 rollout 使用 EPCC Flash。** [统一入口](rollouts/TASKS.md#采样入口与范围)按[执行约束](current/ADJUSTMENTS.md#epcc-采样与离线构图)固定 `deepseek-v4-flash`、开启思考、推理强度 `high`。不设 token 或轨迹预算。八题三策略均已登记，独立决策探测通过，真实轨迹 0/24。见[进度与卡点](current/PROGRESS.md)和[历史 Codex 批次](rollouts/results/codex/ACCEPTANCE.md)。
+**新 rollout 从采样到回放统一为每台 1 vCPU、4 GiB。** 上游 `init "$B/upstream" --guest 1x4096`，工程与正式回放均采用[零模型等待](../evaluation/workloads/REPLAY.md#模型等待与单机规格)。旧 2 vCPU、8 GiB 采样批只读核账，重新采样需独立登记。
 
-专用构建 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 只供已通过整批核验的新图。S 默认 `native_cache.clear_cache=N`，D 显式使用 `S --clear-cache`，I 保持 `C --handoff indexed` 且清除关闭。仅 D 在每次实际保存的一致性确认后、RAM 导出前清理可回收的 guest 普通文件页。[构建与计数](../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [配对和复算](rollouts/REPLAY.md)。整批未冻结，三组仅核对安装与离线逻辑，暂无开关读回或性能数据。
+**开放式 rollout 使用统一的 [native-rollout-v2](../evaluation/workloads/SAMPLING.md#响应和动作怎样核验)。** 所有新登记和独立验证都使用 EPCC `deepseek-v4-flash`，开启思考并请求 `high`。每次接受一个原生 `shell_decision`，使用持久 Bash 防护。仅对未执行的格式错误自动复核。VM 内固定解析器选项，派发与反馈逐项核对。[反馈规则](../evaluation/workloads/REPLAY.md#反馈一致性)在登记时锁定，完整工具流按限定格式比较。截断流、交付物和终验严格匹配。旧批只按原协议离线复核。
 
-[GPT 批次](gpt/results/ACCEPTANCE.md)与 [Flash 批次](branching/results/ACCEPTANCE.md)均使用标准 KVM 的 `stream` 构建。图分别用 `--branch-gpt` 与 `--branch` 指定。短名仍指向 Flash。采样在上游 A 上进行，回放只读冻结输入。
+**[单图工程批](../evaluation/workloads/SAMPLING.md#单图工程验证)** 显式登记 `--pilot c4-fork` 或 `--pilot maven-fork`。C4 在交付脚本首次出现时保存，Maven 在首次构建命令返回后保存。均恢复两路，新批采样和回放每台 1 vCPU、4 GiB，固定 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited`，只做 [S 双次无模型回放](../evaluation/workloads/REPLAY.md#单图工程回放)。[C4 工程验收](current/results/ACCEPTANCE.md)使用 `rollout BATCH tool-diagnostics` 从原轨迹独立导出，恢复实测 shell 上限后每轮 24 份反馈精确匹配、4 份按工程规则匹配。上一版 Maven 需显式复算 `maven-diagnostics-v2` 才通过，保留原始差异。
+
+**新登记的 [Maven 三图](../evaluation/workloads/SAMPLING.md#maven-三策略)采用 `maven-frontier-v1`。** `--pilot maven` 在原生协议上增加 TVCache 分路建议、BPO 至多三处候选和单胜者 PaTR，按 3/3 核账。预登记进程上限、Maven 默认参数与每流 512 KiB 捕获上限，模型可见窗口保持 12 KiB。`--pilot c4` 仍要求 3/3，省略选项仍要求 24/24，均沿用原调度。[旧 Maven 试点](current/results/ACCEPTANCE.md#旧版-maven-三策略试点)仅复算，完整轨迹 0/3。
+
+正式对照的专用构建 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 只供已通过整批核验的新图。S 默认 `native_cache.clear_cache=N`，D 显式使用 `S --clear-cache`，I 保持 `C --handoff indexed` 且清除关闭。仅 D 在每次实际保存的一致性确认后、RAM 导出前清理可回收的 guest 普通文件页。[构建与计数](../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [配对和复算](../evaluation/workloads/REPLAY.md)。本轮 Maven 原图 3/3 冻结。额外的 `maven-module-tree-v5` 仅重建 TVCache，受控树在深度 1、2、3 分叉。BPO 和 PaTR 沿用同批原图。加上已记录的诊断字段核对后，9 组页诊断、18 组整图与 54 组独跑完成。六对整图的新增 RAM 镜像均减少，峰值下降 12.4% 至 17.9%。系统验证与原始失败分列在[三图验收](../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md#maven-三策略与多深度前缀树)。
+
+新增的 [Maven 文件页分析](../evaluation/test1-e2e/maven/batches/tdBcsxQa/PAGE_CACHE.md)只复算已有回执。BPO 三组同点确认跨父快照复用，D 的兄弟分支还会重建被清除的页。各次运行的物理页观测和无探针整图计时分开报告，构建与开关不变。
+
+[Maven 早晚分叉](../evaluation/test1-e2e/maven/batches/nZFxdK9O/ACCEPTANCE.md)是独立的单图对照。显式使用 [`prefix-deep`](../evaluation/workloads/SAMPLING.md#从准备到交付的八路分叉) 从 t4 派生八路，三组沿用上述清除版构建与开关。`tvcache-run` 只测这一张图。两轮中 I 的峰值相对 S 降低 25.82%–29.06%，相对 D 降低 10.62%–10.69%。保留最近待采进度的 [`--latest`](../evaluation/checkpoint/rollout/OBSERVATIONS.md) 仅用于附加诊断。后续 TVCache [结构检查](../evaluation/workloads/TVCACHE.md)同时要求早、晚分叉。
+
+[GPT 批次](rollouts/controlled/gpt/results/ACCEPTANCE.md)与 [Flash 批次](rollouts/controlled/branching/results/ACCEPTANCE.md)均使用标准 KVM 的 `stream` 构建。图分别用 `--branch-gpt` 与 `--branch` 指定。短名仍指向 Flash。采样在上游 A 上进行，回放只读冻结输入。
 
 | 使用场景 | 实际配置 | 范围 |
 | --- | --- | --- |
 | 正式 S 和 I | `init BATCH --guest 1x4096 --standard-stream buffered --guest-expedited` | 组上限 12 GiB、`--wait zero`、各组独立检查冷态，同一 VMM 和基底按需预读 |
 | TrEnv-X 代理 S | `replay … S` | 只共享基底，保留增量封层和父 RAM 写时复制，关闭增量 DAX 和主动交接 |
-| 按需增量映射 M | `replay … M` | [Maven 单图对照](refill/results/ACCEPTANCE.md)沿用 stream，增量 DAX 开、保存交接关，和 S 都不主动归还父页。仅用于分离机制 |
+| 按需增量映射 M | `replay … M` | [Maven 单图对照](rollouts/sharing/refill/results/ACCEPTANCE.md)沿用 stream，增量 DAX 开、保存交接关，和 S 都不主动归还父页。仅用于分离机制 |
 | 实验 IDAX I | `replay … C --handoff indexed` | 增量映射、按写入索引交接和定向归还。核对 `handoff_mode=3`、`discard_handoff=Y` |
 | 常规集成 C | [普通安装](../IDAX_sandbox/docs/runbook.md)，未选实验构建 | 仍依赖宿主扩展，常规交接和回退设置见下文 |
-| 上游 AgentENV A | `build/fair/upstream` | 本批只用于在线采样，2 vCPU、8 GiB。掉电恢复承诺未知 |
+| 上游 AgentENV A | `build/fair/upstream` | 新 rollout 采样和前缀检查每台 1 vCPU、4 GiB。掉电恢复承诺未知 |
 
-[C4 双方案交付](delivery/results/ACCEPTANCE.md)用短名 `c4-delivery` 单独回放。沿用上表 stream 的 S 和实验 I，候选快照来自两路独立开发，保留各自版本。没有新增内核开关，原生 TrEnv-X 和单分支对照待验证。
+[C4 双方案交付](rollouts/sharing/delivery/results/ACCEPTANCE.md)用短名 `c4-delivery` 单独回放。沿用上表 stream 的 S 和实验 I，候选快照来自两路独立开发，保留各自版本。没有新增内核开关，原生 TrEnv-X 和单分支对照待验证。
 
-**已验证的边界。** [逐组检查](latency/results/ACCEPTANCE.md)保留两边相同的按需预读。`readaround` 的顺序提示与 `demand` 的替代策略只作历史对照。[旧版 readahead](readiness/results/ACCEPTANCE.md)和 [stream 对照](stream/results/ACCEPTANCE.md)各有独立分母。原生 Firecracker + XFS reflink、E2B、饱和部署及长期 GC 净收益待验证。历史 `--versions off` 仍会启用 Native GC。
+**已验证的边界。** [逐组检查](rollouts/runtime/latency/results/ACCEPTANCE.md)保留两边相同的按需预读。`readaround` 的顺序提示与 `demand` 的替代策略只作历史对照。[旧版 readahead](rollouts/runtime/readiness/results/ACCEPTANCE.md)和 [stream 对照](rollouts/runtime/stream/results/ACCEPTANCE.md)各有独立分母。原生 Firecracker + XFS reflink、E2B、饱和部署及长期 GC 净收益待验证。历史 `--versions off` 仍会启用 Native GC。
 
 ### 标准 KVM 上的有效组合
 
@@ -31,7 +43,7 @@
 - **保存**　按候选稀疏读取页表、按字扫描，跳过已全部报告的空闲页链表。独占 RAM 临时文件可并行回读，失败走完整重算。启用 `IDAX_RAM_STREAM_HASH=on`，保留发布、同步及父退出核验。
 - **交接与控制**　[冷父首次交接](standard-kvm/results/PARENT.md)对确认的基底最多提示 64 段、4 MiB。保留本地 HTTP、envd 和 guest 引导优化。服务端缓冲元数据读写，原生基底未命中时提交不可变层写回。guest 启动读回 `rcupdate.rcu_expedited=1` 和两个 normal 选项为零。见[恢复和冻结证据](standard-kvm/results/LIFECYCLE.md)。
 - **历史层管理**　[五图回执复核](agent-rollout/results/ACCEPTANCE.md#五图机制复核)确认 `IDAX_COMPACT_MODE=auto` 和 `IDAX_COMPACT_SELECTIVE=on`，23 次保存均未触发压实。Native GC、旧绑定退役和冻结态清退沿用开启的默认值，未量出 Native GC 净释放量。独立的 `--versions` 实验不在这一组合内。
-- **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。旧 `base` 和 `readahead` 安装均与正式 `stream` 安装分开。[GPT 计时](current/PERFORMANCE.md)保留全部慢样本。
+- **不在当前组合**　`cold`、`window`、`base`、`holes`、`placement` 和 `handoff-placement` 只留历史实现及回归，需要复查时另行构建。按需 guest 文件后备与原位提交已撤回。旧 `base` 和 `readahead` 安装均与正式 `stream` 安装分开。[GPT 计时](rollouts/controlled/gpt/PERFORMANCE.md)保留全部慢样本。
 
 ### 其他独立实验
 
@@ -44,7 +56,7 @@
 
 ## 历史写回与交接配置
 
-旧 opt19-next 的 W、T、B、TB 及后续实验开关按[片段证据](standard-kvm/results/EVIDENCE.md#保存与交接)和[索引与归还对照](indexed-handoff/results/ACCEPTANCE.md)解释。各代的单字母缩写不可跨批复用。原开关表可用 `git show fc7d9fe3:improvements/STATUS.md` 查看。
+旧 opt19-next 的 W、T、B、TB 及后续实验开关按[片段证据](standard-kvm/results/EVIDENCE.md#保存与交接)和[索引与归还对照](standard-kvm/results/indexed-handoff/ACCEPTANCE.md)解释。各代的单字母缩写不可跨批复用。原开关表可用 `git show fc7d9fe3:improvements/STATUS.md` 查看。
 
 ## 常规读写、存储与恢复
 

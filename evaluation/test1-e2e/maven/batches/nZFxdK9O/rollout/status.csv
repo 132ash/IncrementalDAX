@@ -1,0 +1,4 @@
+graph,digest,selected,diagnostics,timing,solo_paths
+maven-rollout-tvcache,096a7263533c78954188f2c1011f2cfcdd15357a602536eb42e33fc21bb46fb6,1,verified,verified,0
+maven-rollout-bpo,9e49a6c2568dcf3e10863264106c3e6de0bb10bc295784d18cfe3591dd29987d,0,excluded,excluded,0
+maven-rollout-patr,6c49b3e637a0a61a79c1974edaa3cb7cdbe56a3dcc93a3d31aa0218e766f08a2,0,excluded,excluded,0

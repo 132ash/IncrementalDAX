@@ -2,7 +2,7 @@
 import json
 
 from ..events import check
-from ...tasks.c4_release import RELEASES, LIMITS
+from evaluation.workloads.tasks.c4.c4_release import RELEASES, LIMITS
 
 # Newly mapped private ranges have no PTEs. mincore checks the file cache
 # without accessing the payload. A non-owner can get a fabricated all-ones

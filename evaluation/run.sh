@@ -3,9 +3,16 @@
 set -euo pipefail
 usage() {
     cat <<'USAGE'
+evaluation/run.sh e2e verify [maven]
+evaluation/run.sh e2e BASE prepare maven|c4|full
+evaluation/run.sh e2e BASE run|report OUTPUT_DIR
+evaluation/run.sh e2e BASE prefix-run|prefix-deep|prefix-export
+evaluation/run.sh e2e BASE tvcache-run|tvcache-report OUTPUT_DIR
+evaluation/run.sh e2e BASE tree OUTPUT.html
 evaluation/run.sh check
 evaluation/run.sh view OUTPUT.html [--branch|--branch-gpt|--agent|--legacy]
-evaluation/run.sh test
+evaluation/run.sh test [guest|rollout|c4|maven|history|all]
+  Default: smoke tests. Select one scope for a change. History and all are opt-in.
 evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]
 evaluation/run.sh kvm-probe stock|patched
 evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead,stream,demand,readaround,clear} [buffered]]
@@ -19,11 +26,15 @@ evaluation/run.sh sample BATCH TASK STRATEGY SIZE [--model gpt-6.1-sol]
 evaluation/run.sh record BATCH TASK STRATEGY
 evaluation/run.sh derive OUTPUT_DIR
 evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
-evaluation/run.sh rollout BATCH register|probe|sample|audit [REPORT_DIR]
+evaluation/run.sh rollout BATCH register [--pilot maven-fork|c4-fork|maven|c4]
+evaluation/run.sh rollout BATCH probe|sample|audit [REPORT_DIR]
+evaluation/run.sh rollout BATCH log4j|maven-diagnostics|guest-files|tool-diagnostics
+evaluation/run.sh rollout CHECK_BATCH client-check|maven-check|client-report
 evaluation/run.sh freeze BATCH/upstream/sample BATCH/frozen
 evaluation/run.sh catalog OUTPUT_DIR [--agent|--branch|--branch-gpt]
 evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--clear-cache|--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
-  Replay guests default to 2 vCPU and 8192 MiB. Set --guest before the build flags at init for a replay-only batch.
+  Rollout upstream and --standard-clear guests use 1 vCPU and 4096 MiB. Rollout replay requires --wait zero.
+  Other historical experiments retain their own guest defaults and explicit --guest overrides.
   C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround accepts --handoff journal|discard without reclaim or tracing.
   The indexed, firstread, bulk, readahead, stream, demand and readaround builds also accept --handoff indexed|indexed-only|resident-discard under the same conditions.
   C4 bpo-release S/C: [--audit-release] for an independent diagnostic run.
@@ -52,7 +63,8 @@ record: c4 | sqlite | hf | tokens | retail | maven (controlled, on A). Strategie
 sample: 8 tasks excluding Ruff with branch-bpo 8, branch-tvcache 8 or branch-patr 4 (online).
         rollout-bpo 8 | rollout-tvcache 8 | rollout-patr 4 use independent shell commands on A (EPCC deepseek-v4-flash high, no token or trajectory budget).
         Register the batch above upstream/ first. One graph at a time, up to four requests including retries.
-        Freezing requires all 24 samples. The clear build requires approved offline rollout inputs.
+        New batches use native-rollout-v2. Freeze all registered samples (maven-fork or c4-fork 1, maven or c4 3, full 24).
+        Single-fork graphs are for replay checks only. The clear build requires approved offline rollout inputs.
         Only branch policies accept --model gpt-6.1-sol (GPT only, no model fallback).
         8 tasks excluding Ruff with agent-bpo 8, agent-tvcache 4 or agent-patr 2 (online).
 Legacy sample: django | ruff (online). record: hf | c4 | sqlite (controlled, on A). Strategies: bpo | tvcache | patr. C4 also accepts bpo-release.
@@ -68,19 +80,54 @@ stage=${1:-help}
 shift || :
 case "$stage" in
     help|-h|--help) usage; exit 0 ;;
+    e2e) exec bash evaluation/test1-e2e/run.sh "$@" ;;
     kvm-probe) [[ $# == 1 && ( $1 == stock || $1 == patched ) ]] || invalid
         exec "${py[@]}" -m evaluation.setup.kvm_probe "$1" ;;
-    test) [[ $# == 0 ]] || invalid
-        exec "${py[@]}" -m pytest -q -p no:cacheprovider \
-            evaluation/workloads/tests/test_entrypoint.py evaluation/workloads/tests/test_explore*.py \
-            evaluation/workloads/tests/test_agent*.py evaluation/workloads/tests/test_codex*.py evaluation/workloads/tests/test_flash*.py evaluation/workloads/tests/test_branch*.py \
-            evaluation/workloads/tests/test_offline_trie.py evaluation/workloads/tests/test_rollout*.py evaluation/checkpoint/tests/test_checkpoint_run.py ;;
+    test)
+        (( $# <= 1 )) || invalid
+        pytest=("${py[@]}" -E -m pytest -q -p no:cacheprovider --import-mode=importlib)
+        tests=evaluation/workloads/tests
+        batch=$tests/sampling/test_cli_batch.py
+        pilot=$batch::test_flash_batch_requires_matching_probe_and_all_registered_trajectories
+        smoke=(
+            evaluation/AgentSandboxBench/tests/test_native_rollout.py::ShellTests::test_guard_preserves_shell_and_returns_real_failures
+            "$tests/sampling/test_flash.py::test_native_probe_and_full_history_are_pinned_to_one_function"
+            "$tests/graphs/test_rollout.py::test_interrupted_tool_is_private_and_has_no_fabricated_feedback"
+            "$tests/graphs/test_offline_trie.py::test_eight_samples_nested_forks_and_no_suffix_join"
+            "$batch::test_pilot_requires_explicit_registration_and_preserves_order"
+            evaluation/checkpoint/tests/test_checkpoint_run.py::test_parent_exit_waits_snapshot_identity_and_release_order
+        )
+        guest=(
+            "$batch::test_old_native_guest_can_only_be_audited_offline"
+            "$tests/replay/test_replay_guest.py::test_rollout_registration_sampling_and_replay_share_the_guest"
+            "$tests/replay/test_replay_guest.py::test_restore_rejects_resource_drift_with_unchanged_boot_args"
+            "$tests/graphs/test_rollout.py::test_engineering_replay_guest_and_archived_receipts"
+        )
+        case ${1-} in
+            '') [[ $# == 0 ]] || invalid
+                exec "${pytest[@]}" "${smoke[@]}" ;;
+            guest) exec "${pytest[@]}" "${guest[@]}" ;;
+            rollout) exec "${pytest[@]}" "${smoke[@]}" "${guest[@]}" "$pilot[maven]" "$pilot[c4-fork]" \
+                "$tests/sampling/test_collect.py::test_native_review_drains_four_requests_and_keeps_valid_siblings" \
+                "$tests/graphs/test_rollout.py::test_dispatched_command_without_feedback_stops_retry[epcc]" \
+                "$tests/replay/test_consistency.py::test_runner_preserves_raw_evidence_and_stops_on_first_difference" \
+                "$tests/runner/test_branch_clear.py::test_cache_clear_is_exclusive_to_the_prepared_s_guest" ;;
+            c4) exec "${pytest[@]}" "$pilot[c4]" "$pilot[c4-fork]" \
+                "$tests/graphs/test_rollout_tasks.py::test_c4_checks_are_isolated_and_oversize_is_a_failed_attempt" \
+                "$tests/replay/test_consistency.py::test_c4_observes_real_scripts_only" ;;
+            maven) exec "${pytest[@]}" "$pilot[maven]" "$pilot[maven-fork]" \
+                "$tests/graphs/test_rollout_tasks.py::test_maven_run_checks_arguments_and_stderr" \
+                evaluation/workloads/tasks/maven/tests ;;
+            history) exec "${pytest[@]}" evaluation/archive improvements ;;
+            all) exec "${pytest[@]}" evaluation improvements ;;
+            *) invalid ;;
+        esac ;;
     check) [[ $# == 0 ]] || invalid
         exec "${py[@]}" - <<'PY'
 from evaluation.workloads.runner.run import check_inputs, read_graph
 from evaluation.workloads.runner.policy import DELIVERY, SMOKE
 from evaluation.workloads.runner.policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, EXPLORATION, EXPLORE_CAPS
-from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
+from evaluation.workloads.common.sampling.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.checkpoint.run import check_fragments
 
 check_inputs()
@@ -104,7 +151,7 @@ case "$stage" in
         for batch in "$@"; do [[ $batch = /* ]] || invalid; done
         exec "${py[@]}" -m evaluation.workloads.runner.main_report "$root" "$@" ;;
     view) [[ $root == *.html && ( $# == 0 || ( $# == 1 && $1 =~ ^--(branch|branch-gpt|agent|legacy)$ ) ) ]] || invalid
-        exec "${py[@]}" -m evaluation.workloads.view "$root" "$@" ;;
+        exec "${py[@]}" -m evaluation.archive.workloads.view "$root" "$@" ;;
     init)
         guest=
         if [[ ${1:-} == --guest ]]; then
@@ -127,6 +174,10 @@ from pathlib import Path
 from evaluation.workloads.runner.backends import AHEAD_BUILD, COMBINED_BUILD, COMBINED_BUILDS, TUNING, REPORT_BUILD, SPARSE_BUILD, COLD_BUILD, FAST_BUILD, HOST_BUILD, LATE_BUILD, RESTORE_BUILD, SEQUENTIAL_BUILD, STANDARD_BUILD, STANDARD_VMM, VERSION_BUILD
 root = Path(sys.argv[1]).resolve()
 mode, flag, expedited, guest = sys.argv[2:]
+if flag == "--standard-clear" or (not flag and root.name == "upstream"):
+    if guest and guest != "1x4096":
+        sys.exit("rollout batches require --guest 1x4096")
+    guest = "1x4096"
 ordered = {"--standard-restore": RESTORE_BUILD, "--standard-cold": COLD_BUILD, "--standard-fast": FAST_BUILD}
 new = {"--standard-sequential": SEQUENTIAL_BUILD, "--standard-sparse": SPARSE_BUILD, "--standard-ahead": AHEAD_BUILD,
        "--standard-report": REPORT_BUILD, "--standard-combined": COMBINED_BUILD}
@@ -180,7 +231,7 @@ PY
         "${py[@]}" -c 'import sys; from evaluation.workloads.inputs import NAMES; sys.exit(not set(sys.argv[1:]) <= NAMES.keys())' "$@" || invalid
         exec "${as_root[@]}" evaluation.workloads.runner.host "$target" "$arms" "$@" ;;
     validate) [[ $# == 0 ]] || invalid
-        exec "${as_root[@]}" evaluation.workloads.validate "$target" "$root/validation" django ruff ;;
+        exec "${as_root[@]}" evaluation.archive.workloads.validate "$target" "$root/validation" django ruff ;;
     sample)
         if [[ $# == 3 && $2 =~ ^rollout-(bpo|tvcache|patr)$ ]]; then
             [[ -n ${EPCC_API_KEY:-} ]] || invalid
@@ -200,31 +251,33 @@ PY
         exec "${as_root[@]}" evaluation.workloads.runner.run \
             "$target" "$1" "$root/record/$1-$2" --record "$2" --arm A --wait zero ;;
     derive) [[ $# == 0 ]] || invalid
-        exec "${py[@]}" -m evaluation.workloads.derive "$root" ;;
+        exec "${py[@]}" -m evaluation.archive.workloads.derive "$root" ;;
     rollout)
-        [[ ( $# == 1 && $1 =~ ^(register|probe|sample)$ ) || ( $# == 2 && $1 == audit && $2 = /* ) ]] || invalid
+        [[ ( $# == 1 && $1 =~ ^(register|probe|sample|log4j|maven-diagnostics|guest-files|tool-diagnostics|client-check|maven-check|client-report)$ ) ||
+           ( $# == 3 && $1 == register && $2 == --pilot && $3 =~ ^(maven-fork|c4-fork|maven|c4)$ ) ||
+           ( $# == 2 && $1 == audit && $2 = /* ) ]] || invalid
         unset DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
         auth=()
-        if [[ $1 == probe || $1 == sample ]]; then
+        if [[ $1 == probe || $1 == sample || $1 == client-check || $1 == maven-check ]]; then
             [[ -n ${EPCC_API_KEY:-} ]] || invalid
             auth=(--preserve-env=EPCC_API_KEY,HTTPS_PROXY,NO_PROXY)
         else
             unset EPCC_API_KEY
         fi
-        exec sudo -n "${auth[@]}" "${py[@]}" -E -m improvements.rollouts.scripts.collect "$root" "$1" "${@:2}" ;;
+        exec sudo -n "${auth[@]}" "${py[@]}" -E -m evaluation.workloads.common.sampling.collect "$root" "$1" "${@:2}" ;;
     freeze) [[ $# == 1 && $1 = /* ]] || invalid
         if [[ $root == */upstream/sample ]]; then
             base=${root%/upstream/sample}
             [[ $1 == "$base/frozen" ]] || invalid
             unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
-            exec "${as_root[@]}" improvements.rollouts.scripts.collect "$base" freeze
+            exec "${as_root[@]}" evaluation.workloads.common.sampling.collect "$base" freeze
         fi
-        exec "${as_root[@]}" evaluation.workloads.portable "$root" "$1" ;;
+        exec "${as_root[@]}" evaluation.workloads.common.graphs.portable "$root" "$1" ;;
     catalog) [[ $# == 0 || ( $# == 1 && $1 =~ ^--(agent|branch|branch-gpt)$ ) ]] || invalid
         exec "${py[@]}" - "$root" "${1:-}" <<'PYTHON'
 import sys
 from pathlib import Path
-from evaluation.workloads.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
+from evaluation.workloads.common.sampling.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.workloads.runner.policy import AGENT_CAPS, BRANCH_CAPS, EXPLORE_CAPS
 from evaluation.workloads.runner.run import catalog
 caps, model = {
@@ -259,7 +312,7 @@ PYTHON
     edges-report|retained-report)
         [[ $# == 2 && $1 = /* && $2 = /* ]] || invalid
         if [[ $stage == edges-report ]]; then
-            exec "${py[@]}" -m evaluation.checkpoint.edges "$root" "$@"
+            exec "${py[@]}" -m evaluation.archive.checkpoint.edges "$root" "$@"
         fi
         exec "${py[@]}" -m evaluation.workloads.runner.retained "$root" "$@" ;;
     layout-report|content-report|writer-report|branch-report)
@@ -271,7 +324,7 @@ PYTHON
         fi
         module=${stage/-/_}
         if [[ $stage == layout-report ]]; then module=layout; fi
-        exec "${py[@]}" -m "evaluation.checkpoint.$module" "$root" "$@" ;;
+        exec "${py[@]}" -m "evaluation.archive.checkpoint.$module" "$root" "$@" ;;
     file-build) [[ $# == 0 && -f $target && ! -e $root/fixture ]] || invalid
         source IDAX_sandbox/scripts/env.sh
         "${py[@]}" - "$target" <<'PY'
@@ -301,12 +354,12 @@ PY
         done
         exec "${as_root[@]}" evaluation.checkpoint.files.pmem "$root" "$@" ;;
     ownership-report) [[ $# == 1 && $1 = /* ]] || invalid
-        exec "${as_root[@]}" evaluation.checkpoint.ownership_report "$root" "$1" ;;
+        exec "${as_root[@]}" evaluation.archive.checkpoint.ownership_report "$root" "$1" ;;
     suite) [[ $# == 0 ]] || invalid
         exec "${as_root[@]}" evaluation.checkpoint.suite "$root" ;;
     report) [[ $# -ge 1 && $1 = /* ]] || invalid
         exec "${as_root[@]}" evaluation.checkpoint.report "$root" --dest "$@" ;;
     behavior) [[ $# == 1 && $1 = /* ]] || invalid
-        exec "${as_root[@]}" evaluation.checkpoint.behavior "$root" "$1" ;;
+        exec "${as_root[@]}" evaluation.archive.checkpoint.behavior "$root" "$1" ;;
     *) invalid ;;
 esac

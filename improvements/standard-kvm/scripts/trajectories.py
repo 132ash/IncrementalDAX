@@ -14,7 +14,7 @@ import subprocess
 from idaxfs.performance.scripts.agent_io_reconcile import reconcile
 
 from evaluation.workloads.runner.events import check
-from evaluation.checkpoint.content_report import PAGE, connected
+from evaluation.archive.checkpoint.content_report import PAGE, connected
 
 TARGETS = {
     "prettier-6604": {"src/language-js/needs-parens.js": ("core_verify", (2,))},

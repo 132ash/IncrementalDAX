@@ -40,7 +40,7 @@ Guest 侧所有根挂载、驻留页枚举、交接与诊断均通过字符设�
 
 ### 1.3 按写入索引交接与独立归还
 
-[实验 guest](../../evaluation/setup/README.md#索引交接-guest) 沿用原有 ranges 和 handoff 接口。由[回放参数](../../evaluation/workloads/README.md#按写入索引交接)同时设置并读回两个 `native_cache` 模块参数。默认值分别为 0 和 N，常规构建不自动开启实验。
+[实验 guest](../../evaluation/setup/README.md#索引交接-guest) 沿用原有 ranges 和 handoff 接口。由[回放参数](../../evaluation/archive/workloads/README.md#按写入索引交接)同时设置并读回两个 `native_cache` 模块参数。默认值分别为 0 和 N，常规构建不自动开启实验。
 
 - [`handoff_mode`](../../idaxfs/linux/idax/native_handoff.inc) 决定如何发现候选。0 用驻留集合，2 维护逐页版本与写回提示，3 维护当代写入位图。非零模式要求有 ext4 钩子，启用后禁止中途切换。位图记录成功缓冲写覆盖的坐标和可写映射故障的候选坐标。写故障可能早于实际改写，重复登记合并到同一位。文件布局失效或 inode 退出会撤销当代文件登记。
 - [文件页移除钩子](../../idaxfs/linux/patches/linux-indexed.patch)在普通页退出文件缓存时撤销当代对应位，空窗口和空文件记录立即释放。再次写入会重新登记。封存的位图只读，冻结后离开的页由安装点跳过。模式 3 的 `handoff_counts` 中 `reject` 统计实际清掉的位，旧模式 2 在同一位置统计被拒绝的写回提示。

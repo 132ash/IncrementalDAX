@@ -1,0 +1,174 @@
+{
+  "base_graph_sha256": "ef9f38db41fff998a6b42ea06fb98f5b19833d1eadaf44d1badaf481790af8bc",
+  "build_id": "0ff3a448c960dfacf6ac724b4d816c2548a397ba717c545e4dc19c04fe4b9548",
+  "common_suffix_commands": 0,
+  "comparison_rules": {
+    "stdout/codec-throughput": 2,
+    "stdout/guest-files": 1,
+    "stdout/verified-listing-date": 1
+  },
+  "distinct_artifacts": 2,
+  "distinct_suffixes": true,
+  "graph_sha256": "27b0a4726b78d10f41272147773bba9dc7d4d104afd597e38db33243315a711b",
+  "guest_profile": "tool-diagnostics-v2",
+  "input_digest": "12e77cc3a0ef38404d6867896305ce0c61305d261971db64125b12739a0f6038",
+  "memory_mib": 8192,
+  "nonzero_tools": 4,
+  "normalized": 4,
+  "operations": {
+    "ARTIFACT": 2,
+    "TOOL": 24,
+    "VERIFY": 2
+  },
+  "protocol": "native-rollout-v2",
+  "raw_reply_differences_between_replays": 4,
+  "replays": [
+    {
+      "changed_by_rule": {
+        "stdout/codec-throughput": 2,
+        "stdout/guest-files": 1,
+        "stdout/verified-listing-date": 1
+      },
+      "changed_operations": [
+        [
+          "b0p1",
+          2
+        ],
+        [
+          "trunk0",
+          2
+        ],
+        [
+          "trunk0",
+          3
+        ],
+        [
+          "trunk0",
+          5
+        ]
+      ],
+      "checks": {
+        "b0p0": {
+          "compressor": true,
+          "decoder": true,
+          "layout": true,
+          "restore": true
+        },
+        "b0p1": {
+          "compressor": true,
+          "decoder": true,
+          "layout": true,
+          "restore": true
+        }
+      },
+      "different_from_sample": 4,
+      "events": {
+        "ARTIFACT": 2,
+        "FORK": 2,
+        "RELEASE": 1,
+        "RETIRE": 3,
+        "SNAPSHOT": 1,
+        "START": 1,
+        "TOOL": 24,
+        "VERIFY": 2
+      },
+      "exact": 24,
+      "feedback": 28,
+      "first_divergence": null,
+      "first_raw_difference": [
+        "trunk0",
+        2
+      ],
+      "matched_by_rules": 4,
+      "result_sha256": "048909837be80b4e84c5efc83fbaffb4ed29d47900bd5bd9747e77f775781051",
+      "terminals_passed": 2,
+      "truncated_operations": []
+    },
+    {
+      "changed_by_rule": {
+        "stdout/codec-throughput": 2,
+        "stdout/guest-files": 1,
+        "stdout/verified-listing-date": 1
+      },
+      "changed_operations": [
+        [
+          "b0p1",
+          2
+        ],
+        [
+          "trunk0",
+          2
+        ],
+        [
+          "trunk0",
+          3
+        ],
+        [
+          "trunk0",
+          5
+        ]
+      ],
+      "checks": {
+        "b0p0": {
+          "compressor": true,
+          "decoder": true,
+          "layout": true,
+          "restore": true
+        },
+        "b0p1": {
+          "compressor": true,
+          "decoder": true,
+          "layout": true,
+          "restore": true
+        }
+      },
+      "different_from_sample": 4,
+      "events": {
+        "ARTIFACT": 2,
+        "FORK": 2,
+        "RELEASE": 1,
+        "RETIRE": 3,
+        "SNAPSHOT": 1,
+        "START": 1,
+        "TOOL": 24,
+        "VERIFY": 2
+      },
+      "exact": 24,
+      "feedback": 28,
+      "first_divergence": null,
+      "first_raw_difference": [
+        "trunk0",
+        2
+      ],
+      "matched_by_rules": 4,
+      "result_sha256": "84a28c715a84424102d481eb30d013182541c2e5999d65fc6da5bb84b4aec788",
+      "terminals_passed": 2,
+      "truncated_operations": []
+    }
+  ],
+  "resolver_options": "attempts:0",
+  "sample_sha256": "f7feda3cb58a43b174c1073846392eb627dd2059fd129d62387d925e79fd609d",
+  "scripts_after_last_tool": {
+    "b0p0": {
+      "compress": true,
+      "decompress": true
+    },
+    "b0p1": {
+      "compress": true,
+      "decompress": true
+    },
+    "trunk0": {
+      "compress": true,
+      "decompress": true
+    }
+  },
+  "shell_limit": 31849,
+  "task": "c4",
+  "tools_by_path": {
+    "b0p0": 9,
+    "b0p1": 9,
+    "trunk0": 6
+  },
+  "vcpu": 2,
+  "verified": true
+}

@@ -9,19 +9,11 @@ import json
 import re
 from pathlib import Path
 
+from frozen_trace import trie_segment_count
+
 
 EXPERIMENT = Path(__file__).resolve().parent
 GROUPS = (("AgentENV w/o balloon", "agentenv-balloon-off"), ("TrEnv-X", "trenvx"))
-
-
-def trie_segment_count(trace: dict[str, list[str]]) -> int:
-    prefixes = set()
-    for path in trace.values():
-        prefix: tuple[str, ...] = ()
-        for segment in path:
-            prefix += (segment,)
-            prefixes.add(prefix)
-    return len(prefixes)
 
 
 def expected_segments(trace: dict[str, list[str]], scenario: str) -> int:

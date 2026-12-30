@@ -94,6 +94,9 @@ case "$system:$workload:$action" in
     ;;
 esac
 
+if [[ $action == build-kernel ]]; then
+  target="$script_dir/exp1-single-app-smoke/systems/trenvx/build-kernel.sh"
+fi
 [[ -x $target ]] || { echo "private script is not executable: $target" >&2; exit 1; }
 if [[ $dry_run == 1 ]]; then
   printf '%s\n' "$target"

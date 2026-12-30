@@ -36,6 +36,11 @@ _METER = re.compile(
 )
 
 
+def rollout_shell(graph):
+    """An independent rollout check uses the same literal feedback and scoring as the full run."""
+    return graph.get("strategy", "").startswith("rollout-") or graph.get("record_type") == "rollout-check"
+
+
 def observable(result, *, command=None, verbatim=False):
     """Normalize timing noise. Raw stdout and stderr stay in the private receipt."""
     view = {
@@ -52,13 +57,19 @@ def observable(result, *, command=None, verbatim=False):
         )
     }
     if verbatim:
+        if "subshell" in result:
+            view["subshell"] = result["subshell"]
+        if "c4_scripts" in result:
+            view["c4_scripts"] = result["c4_scripts"]
         for stream in ("stdout", "stderr"):
-            if view[stream + "_truncated"]:
+            if stream + "_sha256" in result:
+                view[stream + "_sha256"] = result[stream + "_sha256"]
+            if view[stream + "_truncated"] or stream + "_sha256" in result:
                 view[stream + "_bytes"] = result[stream + "_bytes"]
         return view
     if (command and view["exit_code"] == 0 and not view["stdout_truncated"]
             and view["stdout"].startswith("\r") and "retail.duckdb" in command):
-        from evaluation.workloads.tasks.explore import retail
+        from evaluation.workloads.tasks.retail import explore as retail
         if any(command == retail.prepare(stage) for stage in range(4)):
             view["stdout"] = _METER.sub("", view["stdout"])
     for stream in ("stdout", "stderr"):
@@ -163,6 +174,24 @@ class PathRun:
             work = self.e.work
             if hasattr(self.e.probe, "prepare"):
                 work = self.e.probe.prepare(work)
+            source = self.e.graph.get("source", self.e.graph)
+            if source.get("scope") == "maven-fork" or source.get("protocol"):
+                # AgentENV still forwards DNS in internet-disabled VMs. Pin
+                # glibc's resolver in the guest shell only. A warm upstream
+                # cache must not turn an unknown host into a refused socket.
+                row["resolver_options"] = "attempts:0"
+                work = dict(work, env=dict(work.get("env", {}), RES_OPTIONS=row["resolver_options"]))
+            if "shell_limit" in source and self.e.replay:
+                row["shell_limit"] = source["shell_limit"]
+                work = dict(work, shell_limit=row["shell_limit"])
+            if source.get("schedule"):
+                from evaluation.workloads.common.sampling.flash import MAVEN_SCHEDULE, maven_settings
+                settings = maven_settings()
+                check(source["schedule"] == MAVEN_SCHEDULE and all(
+                    source["limits"][k] == v for k, v in settings.items()), "changed Maven process defaults")
+                row["shell_limit"] = settings["process_limit"]
+                row["shell_env_id"] = identity(settings["shell_env"])
+                work = dict(work, shell_limit=row["shell_limit"], env={**work["env"], **settings["shell_env"]})
             self.sid = await self.b.create(work)
             from .backends import CLEAR_BUILD, STATIC
             switches = self.e.switches
@@ -213,10 +242,37 @@ class PathRun:
             if self.e.probe:
                 await self.e.probe.before(self, op, row)
             row["before"] = self.b.root_io(self.sid)
-            result = await self.b.exec(
-                self.sid,
-                dict(command=op["command"], timeout=op["timeout"], persistent=True, output_limit=LIMIT),
-            )
+            step = dict(command=op["command"], timeout=op["timeout"], persistent=True, output_limit=LIMIT)
+            source = self.e.graph.get("source", self.e.graph)
+            if kind == "TOOL" and source.get("shell_policy"):
+                step["guard"] = True
+            if source.get("protocol"):
+                step["digest"] = True
+                if source.get("schedule"):
+                    step["output_limit"] = source["limits"]["feedback_policy"]["capture_bytes"]
+            if kind == "TOOL" and source.get("scope") == "c4-fork":
+                step["c4_scripts"] = True
+            reader = getattr(self.e, "runtime_reader", None)
+            if reader and op.get("expected") in reader.get("available", {}):
+                step["root_space"] = True
+            if not self.e.replay and (source.get("scope") == "maven-fork" or source.get("protocol")):
+                # Persist intent before the RPC. An unmatched entry cannot authorize a retry.
+                with (self.e.out / "dispatch.jsonl").open("ab") as log:
+                    log.write(canonical(dict(event=row["event_id"], branch=self.name, **op)) + b"\n")
+            try:
+                result = await self.b.exec(self.sid, step)
+            except BaseException as error:
+                if not self.e.replay and rollout_shell(self.e.graph):
+                    # Only the private unfinished wave may contain a command. Event rows
+                    # are printed on failure. No reply means no completed op or status.
+                    from .vm.transport import ShellExited
+                    self.path["interrupted"] = dict(
+                        event=row["event_id"], kind=kind, command=op["command"],
+                        timeout=op["timeout"], stdin=op["stdin"],
+                        shell_diagnostics=error.shell_diagnostics if isinstance(error, ShellExited) else None,
+                    )
+                    row["interrupted_sha256"] = identity(self.path["interrupted"])
+                raise
             row["after"] = self.b.root_io(self.sid)
             raw = dict(result)
             row["exit_code"] = result["exit_code"]
@@ -226,18 +282,13 @@ class PathRun:
                 self.first = False
             if self.e.probe:
                 await self.e.probe.after(self, op, row, result)
-            observed = observable(result, command=op["command"],
-                                  verbatim=self.e.graph.get("strategy", "").startswith("rollout-"))
+            observed = observable(result, command=op["command"], verbatim=rollout_shell(self.e.graph))
             if self.e.replay and self.e.graph.get("strategy") == "delivery":
-                from ..tasks import c4_delivery
+                from evaluation.workloads.tasks.c4 import c4_delivery
                 observed = c4_delivery.feedback(observed, op["command"])
             if self.e.replay and self.e.graph.get("strategy") == "offline-smoke":
-                from ..tasks.maven_smoke import feedback
+                from evaluation.workloads.tasks.maven.maven_smoke import feedback
                 observed = feedback(observed)
-            if self.e.replay and self.e.graph.get("strategy", "").startswith("rollout-") and "replay_expected" in op:
-                from ..tasks.rollout.replay import replay_feedback
-                observed = replay_feedback(self.e.graph["task"], observed)
-            row["feedback_id"] = identity(observed)
             with (self.e.out / "feedback.jsonl").open("ab") as f:
                 f.write(
                     canonical(
@@ -251,8 +302,21 @@ class PathRun:
                     )
                     + b"\n"
                 )
-            check(not result.get("timed_out"), "tool timed out")
-            if self.e.replay:
+            if self.e.replay and source.get("protocol"):
+                from evaluation.workloads.common.replay.replay import GUEST_RULE, verify_operation
+                guest = None
+                if op.get("replay_rules") == [GUEST_RULE]:
+                    guest = self.b.session.target["backend"], self.e.checks.root(row)["isolation"]["token"]
+                elif step.get("root_space"):
+                    guest = result.get("root_available_kib")
+                verify_operation(self.e.out, self.e.graph, op, observed, row, guest=guest,
+                                 runtime=getattr(self.e, "runtime_reader", None))
+            elif self.e.replay:
+                if "replay_expected" in op and self.e.graph.get("strategy", "").startswith("rollout-"):
+                    from evaluation.workloads.common.replay.replay import compare_feedback
+                    observed = compare_feedback(self.e.graph, observed)
+                row["feedback_id"] = identity(observed)
+                check(not result.get("timed_out"), "tool timed out")
                 if "alternate" in op and (self.e.graph.get("task") == "xarray"
                                           or self.e.graph.get("strategy") == "offline-smoke"):
                     if result["exit_code"] == op["alternate"]["status"]:
@@ -260,15 +324,17 @@ class PathRun:
                 check(
                     op.get("replay_expected", op["expected"]) == row["feedback_id"]
                     and op.get("status", result["exit_code"]) == result["exit_code"],
-                    f"first divergence at {self.name} {row['event_id']} {op['command'][:120]}",
+                    f"first divergence at {self.name} {row['event_id']}",
                 )
             else:
+                row["feedback_id"] = identity(observed)
+                check(not result.get("timed_out"), "tool timed out")
                 op.update(expected=row["feedback_id"], feedback=observed)
             if kind in ("SCORE", "VERIFY"):
                 check(result["exit_code"] not in (124, 126, 127), "missing test dependency")
                 row["passed"] = int(result["exit_code"] == 0)
-                if self.e.graph.get("strategy", "").startswith("rollout-"):
-                    from ..rollout import verdict
+                if rollout_shell(self.e.graph):
+                    from evaluation.workloads.common.sampling.rollout import verdict
                     row["passed"] = int(verdict(result)["passed"])
             if kind == "VERIFY":
                 row["guest_capabilities"] = await sample_guest(
@@ -333,6 +399,11 @@ class Engine:
     ):
         self.backend, self.out, self.graph = backend, Path(out), graph
         self.collect, self.wait, self.replay = run, wait, run is None
+        self.runtime_reader = None
+        source = graph.get("source", graph)
+        if self.replay and source.get("schedule") and self.out.parent.parent.name == "replay":
+            from evaluation.workloads.tasks.maven.jvm import load
+            self.runtime_reader = load(self.out.parents[3], source)
         self.reclaim, self.probe = reclaim, probe
         self.source_trace = source_trace
         self.version_usage = None
@@ -457,7 +528,7 @@ class Engine:
         graph = self.graph
         verdict = ["ARTIFACT", "VERIFY"]
         if graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash"):
-            from evaluation.workloads.xarray import expand
+            from evaluation.workloads.tasks.xarray.legacy import expand
             graph = expand(graph)
             # Xarray's recorded tests belong to the trace. Its only finalizer is the diff.
             verdict = ["ARTIFACT"]
@@ -514,9 +585,9 @@ class Engine:
             # A replay may change only the batch's explicitly requested vCPU/RAM pair.
             expected = self.graph["input"]
             target = self.backend.session.target
-            if "replay_guest_mib" in target:
-                from evaluation.workloads.inputs import workload
-                check(self.replay and expected == workload(self.graph["task"]), "unknown recorded input")
+            if self.replay and "replay_guest_mib" in target:
+                from evaluation.workloads.inputs import recorded_workload, workload
+                check(expected == recorded_workload(self.graph), "unknown recorded input")
                 expected = workload(self.graph["task"], memory_mib=target["replay_guest_mib"],
                                     vcpu=target["replay_vcpus"])
             check(expected == work, "different environment")

@@ -5,12 +5,108 @@ from struct import pack, pack_into
 
 import pytest
 
-from evaluation.checkpoint.pages import discard_counts, inspect
-from evaluation.checkpoint.tests.test_ram import GIB, PAGE, ZERO, layer
+from evaluation.checkpoint import pages, ram
+
+PAGE = 4096
+GIB = 1 << 30
+ZERO = 1 << 55
+MAGIC = bytes.fromhex("4c534d5400010200657e63d29444084ca2d2c8ec4fcfae8a")
 
 BASE = 512 * PAGE
 DATA = [bytes([i]) * PAGE for i in range(7)]
 GUARD = b"\xa5" * PAGE
+
+
+def layer(repo, body, segments):
+    directory = repo / "managed-layers"
+    directory.mkdir(exist_ok=True)
+    index = PAGE + len(body)
+    data = bytearray(index + 2 * PAGE)
+    data[PAGE:index] = body
+    for pos, flags, start, count in ((0, 7, 0, 0), (index + PAGE, 6, index, 256)):
+        pack_into("<24sIIQQQ", data, pos, MAGIC, 390, flags, start, count, 8 * GIB)
+    for i in range(256):
+        begin, length, physical = segments[i] if i < len(segments) else ((1 << 50) - 1, 0, 0)
+        pack_into("<QQ", data, index + 16 * i, begin | length << 50, physical)
+    digest = sha256(data).hexdigest()
+    (directory / f"sha256_{digest}.overlaybd.commit").write_bytes(data)
+    return dict(digest="sha256:" + digest, size=len(data))
+def test_visible_parent_zero_and_exact_body_copies(tmp_path):
+    target = sha256(b"data/0/64").digest() * 128
+    old = sha256(b"data/2017/0").digest() * 128
+    warm = sha256(b"warm/1/2").digest() * 128
+    high = 3 * GIB // 512
+    base = layer(tmp_path, old + target, [(16, 8, 8), (24, 8, 16)])
+    parent = layer(tmp_path, b"", [(8, 8, ZERO | 8)])
+    delta = layer(tmp_path, target * 2 + bytes(PAGE) + warm, [
+        (8, 3, 8), (11, 5, 11), (24, 3, ZERO | 16), (27, 5, ZERO | 16),
+        (48, 8, 16), (56, 8, 24), (high, 8, 32),
+    ])
+    gpas = [PAGE, 2 * PAGE, 3 * PAGE, 7 * PAGE] + [-1] * 38 + [4 * GIB]
+    rows = ram.inspect(tmp_path, [base, parent, delta], gpas)
+    assert len(rows) == 43
+    assert rows[0]["ram_parent"] == "zero"
+    assert rows[0]["ram_target_bytes"] == PAGE
+    assert rows[0]["ram_copies"] == 2 and rows[0]["ram_other_copies"] == 1
+    assert rows[1]["ram_record"] == "hole" and rows[1]["ram_content"] == "old"
+    assert rows[1]["ram_parent"] == "payload" and rows[1]["ram_export_bytes"] == 0
+    assert rows[2]["ram_record"] == "zero" and rows[2]["ram_content"] == "zeros"
+    assert rows[2]["ram_parent_content"] == "other" and rows[2]["ram_export_bytes"] == 0
+    assert rows[3]["ram_content"] == "zeros" and rows[3]["ram_export_bytes"] == PAGE
+    assert rows[4]["ram_record"] == "unknown" and rows[4]["ram_other_copies"] is None
+    assert rows[42]["ram_target_bytes"] == PAGE and rows[42]["ram_other_copies"] == 0
+
+
+def test_compare_to_export_before_writer_retirement(tmp_path):
+    folder = tmp_path / "firecracker-work/managed-snapshots/writer/1/mem_overlaybd"
+    folder.mkdir(parents=True)
+    path = folder / "ram-export.json"
+    ranges = [dict(image_offset=PAGE, length=PAGE, zeroed=True, discarded=True),
+              dict(image_offset=PAGE * 3, length=PAGE, zeroed=False, discarded=True)]
+    info = dict(memory_size=8 * GIB, zeroed_enabled=True, ranges=ranges,
+                detected_zero_pages=1, zero_pages=1)
+    path.write_text(json.dumps(info))
+    published = ram.capture(tmp_path, "writer")
+    base = layer(tmp_path, bytes(PAGE), [(8, 8, 8)])
+    delta = layer(tmp_path, b"X" * PAGE, [(8, 8, ZERO | 8), (24, 8, 8)])
+    gpas = [PAGE, 2 * PAGE, 3 * PAGE] + [-1] * 40
+    rows = ram.inspect(tmp_path, [base, delta], gpas, export=published)
+    assert [row["ram_range"] for row in rows[:3]] == ["zero", "hole", "payload"]
+    assert rows[2]["ram_discarded"] and rows[2]["ram_target_bytes"] == 0
+    with pytest.raises(ValueError, match="disagrees"):
+        ram.inspect(tmp_path, [base, delta], gpas, export=[])
+    ranges[1]["image_offset"] = PAGE
+    path.write_text(json.dumps(info))
+    with pytest.raises(ValueError, match="invalid writer"):
+        ram.capture(tmp_path, "writer")
+
+
+@pytest.mark.parametrize("bad", [[1], [3 * GIB], [9 * GIB], [PAGE, PAGE], [-2], [True]])
+def test_reject_mmio_aliases_and_unaligned_samples(tmp_path, bad):
+    with pytest.raises(ValueError):
+        ram.inspect(tmp_path, [{}, {}], bad + [-1] * (43 - len(bad)))
+
+
+@pytest.mark.parametrize("segments", [
+    [(0, 7, ZERO)], [(0, 8, 8), (3, 8, ZERO)], [(0, 8, 16)], [(0, 8, (1 << 56) | 8)],
+])
+def test_reject_truncated_overlapping_or_foreign_entries(tmp_path, segments):
+    bad = layer(tmp_path, bytes(PAGE), segments)
+    with pytest.raises(ValueError):
+        ram.inspect(tmp_path, [bad, bad], [-1] * 43)
+
+
+def test_check_digest_and_extent_of_ancestors(tmp_path):
+    item = layer(tmp_path, bytes(PAGE), [(8, 8, 8)])
+    gpas = [-1] * 43
+    with pytest.raises(ValueError, match="size"):
+        ram.inspect(tmp_path, [dict(item, size=2 * PAGE), item], gpas)
+    path, = (tmp_path / "managed-layers").iterdir()
+    with path.open("r+b") as f:
+        f.seek(PAGE)
+        f.write(b"x")
+    with pytest.raises(ValueError, match="digest"):
+        ram.inspect(tmp_path, [item, item], gpas)
 
 
 def disk(repo, layers):
@@ -57,7 +153,7 @@ def test_original_body_explicit_zero_inherit_other_and_zero_payload(tmp_path):
     raw = (trace(1, 1, 3 | 128 | 256) + trace(2, 2, 31, 128)
            + trace(3, 3, 3, 256, sector=2**64-1) + trace(4, 4, 15, 384, err=110)
            + trace(0, 5, 3, 512))
-    rows = inspect(bundle, save, export, raw, 128)
+    rows = pages.inspect(bundle, save, export, raw, 128)
     assert all(r["source_match"] and r["source_sha256"] == r["original_sha256"] for r in rows)
     assert rows[0]["writeback_hint"] and rows[0]["before_sync"]
     assert rows[0]["ram_parent"] == "zero" and rows[0]["ram_discarded"] is False
@@ -77,7 +173,7 @@ def test_guard_requires_durable_new_body_and_restored_verification(tmp_path, fla
     high = 3 * GIB // PAGE
     top = layer(tmp_path, data, [(high * 8, 8, 8)])
     bundle, save = disk(tmp_path, [top])
-    row, = inspect(bundle, save, [(high, high + 1, False, True)],
+    row, = pages.inspect(bundle, save, [(high, high + 1, False, True)],
                    trace(1, 4 * GIB // PAGE, flags), 1)
     assert row["sentinel_ok"] is ok and row["reused"]
     assert row["ram_content"] == ("sentinel" if data == GUARD else "target")
@@ -88,12 +184,12 @@ def test_unknown_source_and_digest_mismatch_are_distinct(tmp_path):
     bundle, save = disk(tmp_path, [top])
     raw = (trace(igen=8) + trace(ordinal=1, body=DATA[2])
            + trace(ordinal=2, sector=8) + trace(ordinal=3))
-    rows = inspect(bundle, save, [(1, 2, False, False)], raw, 1)
+    rows = pages.inspect(bundle, save, [(1, 2, False, False)], raw, 1)
     assert [r["source_match"] for r in rows] == [None, False, False, True]
     assert rows[2]["sector_match"] is False
     assert rows[3]["sampled_location_count"] == 4 and rows[3]["ram_target_bytes"] is None
     save["dax"]["capture"]["bindings"][0]["offset"] += PAGE
-    row, = inspect(bundle, save, [(1, 2, False, False)], trace(), 1)
+    row, = pages.inspect(bundle, save, [(1, 2, False, False)], trace(), 1)
     assert row["source_match"] is False and row["source_sha256"] == row["original_sha256"]
 
 
@@ -101,13 +197,13 @@ def test_disagreeing_ranges_and_corrupt_ram_fail_closed(tmp_path):
     top = layer(tmp_path, DATA[1], [(8, 8, 8)])
     bundle, save = disk(tmp_path, [top])
     with pytest.raises(ValueError, match="disagrees"):
-        inspect(bundle, save, [(1, 2, True, True)], trace(), 1)
+        pages.inspect(bundle, save, [(1, 2, True, True)], trace(), 1)
     path, = (tmp_path / "managed-layers").iterdir()
     with path.open("r+b") as stream:
         stream.seek(PAGE)
         stream.write(b"!")
     with pytest.raises(ValueError, match="digest"):
-        inspect(bundle, save, [], trace(), 1)
+        pages.inspect(bundle, save, [], trace(), 1)
 
 
 @pytest.mark.parametrize("raw", [trace()[:-1], trace() * 2, trace() + trace(ordinal=1, epoch=2),
@@ -115,14 +211,14 @@ def test_disagreeing_ranges_and_corrupt_ram_fail_closed(tmp_path):
                                  trace(pfn=3 * GIB // PAGE)])
 def test_reject_malformed_guest_trace(tmp_path, raw):
     with pytest.raises(ValueError):
-        inspect(tmp_path, {}, [], raw, 1)
+        pages.inspect(tmp_path, {}, [], raw, 1)
 
 
 def test_counter_abi(tmp_path):
     value = " ".join(map(str, range(21)))
-    counts = discard_counts(value + "\n")
+    counts = pages.discard_counts(value + "\n")
     assert [counts[k] for k in ("acked", "wait_ns", "peak_held", "samples", "lost")] == [4, 12, 15, 19, 20]
     for bad in (value + " 0", value[:-3], value.replace("0", "-1")):
         with pytest.raises(ValueError):
-            discard_counts(bad)
-    assert inspect(tmp_path, {}, [], b"", 128) == []
+            pages.discard_counts(bad)
+    assert pages.inspect(tmp_path, {}, [], b"", 128) == []

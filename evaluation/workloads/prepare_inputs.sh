@@ -10,7 +10,7 @@ for name in django; do
 import json,sys
 from evaluation.workloads.inputs import NAMES,PLATFORM,TASKS
 name=sys.argv[1]
-manifest=json.loads((TASKS/NAMES[name]/'manifest.json').read_bytes())
+manifest=json.loads((TASKS/name/NAMES[name]/'manifest.json').read_bytes())
 print(manifest['image']['reference'],NAMES[name].split('-')[-1],PLATFORM[name])
 PY
 )
@@ -30,13 +30,13 @@ fi
 ruff=$(/usr/bin/python3 -B -c 'from evaluation.workloads.inputs import PLATFORM; print(PLATFORM["ruff"])')
 ref=localhost:15000/opt17/ruff@sha256:$ruff
 if ! skopeo inspect --tls-verify=false --raw "docker://$ref" >/dev/null 2>&1; then
-    bash evaluation/workloads/ruff_image.sh "$dest"
+    bash evaluation/workloads/tasks/ruff/ruff_image.sh "$dest"
 fi
 skopeo inspect --tls-verify=false --raw "docker://$ref" | sha256sum -c <(echo "$ruff  -")
 /usr/bin/python3 -B - "$dest" <<'PY'
 from pathlib import Path
 import sys
-from evaluation.workloads.checks import reference
+from evaluation.archive.workloads.checks import reference
 for name in ('django','ruff'):
     reference(name,Path(sys.argv[1]))
 PY

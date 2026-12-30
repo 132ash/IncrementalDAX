@@ -4,7 +4,7 @@
 
 **先找产物，再找消费者。** 一次安装留下的依赖树若被四个后继加载，比四个叶子各自写出更大的临时目录更能检验增量共享。还要查父 RAM 快照是否已经覆盖这些读请求。以下把选题线索、共读机会和实测收益分开。
 
-当前测试见[八任务 GPT 图](../../improvements/current/WORKLOADS.md)。早期[六题十八图](../workloads/README.md#运行图)的筛选依据见[单轮选型](#单轮选型)。设计新对照见[缓存热度变化与跨代共享](cache-reuse.md)。下文的五图缺口与候选表保留早期选型依据。标准 C4 各路读取同一份语料并输出分片目录，另有[四次发布变体](../workloads/README.md#c4-四次发布实验)观察换阶段后不再读取的正文和跨根共同需求。
+受控测试见[八任务 GPT 图](../../improvements/rollouts/controlled/gpt/WORKLOADS.md)。早期[六题十八图](../archive/workloads/README.md#运行图)的筛选依据见[单轮选型](#单轮选型)。设计新对照见[缓存热度变化与跨代共享](cache-reuse.md)。下文的五图缺口与候选表保留早期选型依据。标准 C4 各路读取同一份语料并输出分片目录，另有[四次发布变体](../archive/workloads/README.md#c4-四次发布实验)观察换阶段后不再读取的正文和跨根共同需求。
 
 ## 从五张冻结图定位缺口
 
@@ -26,7 +26,7 @@
 
 ## 早期补图候选
 
-**第一组沿用现有任务定义。** 依次考察 Ruff TVCache（宽 8）、Django BPO（宽 8）、Ruff 普通 PATR（宽 4）。依照[采样策略](../workloads/search.py)、[前缀规则](../workloads/online.py)和[决策审计](../workloads/runner/decisions.py)冻结。记录开场是否由策略指定、实际命中及提前终止。Ruff 初态保留编译器和离线依赖，核对[启动断言](../workloads/graphs/ruff.input.json)要求的 `target` 尚不存在。
+**第一组沿用现有任务定义。** 依次考察 Ruff TVCache（宽 8）、Django BPO（宽 8）、Ruff 普通 PATR（宽 4）。依照[采样策略](../archive/workloads/search.py)、[前缀规则](../archive/workloads/online.py)和[决策审计](../workloads/runner/decisions.py)冻结。记录开场是否由策略指定、实际命中及提前终止。Ruff 初态保留编译器和离线依赖，核对[启动断言](../workloads/graphs/ruff.input.json)要求的 `target` 尚不存在。
 
 **第二组检验能否跨任务复现。** 优先接入 PDF.js 的依赖安装与测试，再用独立的 JVM 任务验证。下列都是候选。已有单线公开轨迹只说明可能出现的工具阶段，移植后需要真实的分歧、后继动作和可核验的反馈，多代选择还需评分。手工派生的图单独用于受控实验。
 
@@ -55,7 +55,7 @@
 
 **如何入选。** 新候选先各取一张可审计图做诊断，按同波增量重复需求量和运行期来源占比分层。两者都高的优先作为增量案例，写入多但共读少的作为私有输出案例，基底重复需求占优的作为静态共享案例。公布全部候选的原值和覆盖率。若没有高复用任务，报告缺口，保留完整轨迹，不用合成压力结果替代。
 
-**覆盖范围决定结论。** 同一页跨波或跨根汇总时按来源和读者去重。尾页、缺失事件、未归因来源和观测覆盖率另列，空分母记为不可计算。现有[追踪入口](../workloads/runner/run.py)限 C，`--trace-readers --first-wave` 限 Xarray 首波，`--trace-writers` 和 `--trace-branches` 需要 opt19-next guest。[来源和布局](../README.md#文件生命周期)能查根引用，无法覆盖所有真实读取。通用的 S/M/C 共读与同帧统计待补。逐页诊断另开批次，主表只用无追踪回放。
+**覆盖范围决定结论。** 同一页跨波或跨根汇总时按来源和读者去重。尾页、缺失事件、未归因来源和观测覆盖率另列，空分母记为不可计算。现有[追踪入口](../workloads/runner/run.py)限 C，`--trace-readers --first-wave` 限 Xarray 首波，`--trace-writers` 和 `--trace-branches` 需要 opt19-next guest。[来源和布局](../archive/COMMANDS.md#文件生命周期)能查根引用，无法覆盖所有真实读取。通用的 S/M/C 共读与同帧统计待补。逐页诊断另开批次，主表只用无追踪回放。
 
 ## 单轮选型
 

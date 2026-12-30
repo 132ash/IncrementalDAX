@@ -17,9 +17,9 @@ from evaluation.workloads.runner.policy import (
 )
 from evaluation.workloads.runner.runtime import load_asb_runtime
 from evaluation.workloads.runner.vm.host_source import HANDOFF_MODES, check_handoff
-from evaluation.workloads.inputs import NAMES, OFFLINE, workload
-from evaluation.workloads import flash
-from evaluation.workloads.rollout import TRACE, TRACE_ORIGINS, WIDTHS as ROLLOUT_WIDTHS
+from evaluation.workloads.inputs import NAMES, OFFLINE, ROLLOUT_GUEST, recorded_workload
+from evaluation.workloads.common.sampling import flash
+from evaluation.workloads.common.sampling.rollout import FORK_SCOPES, TRACE, TRACE_ORIGINS, WIDTHS as ROLLOUT_WIDTHS
 
 WIDTHS = {**AGENT_WIDTHS, **BRANCH_WIDTHS, **ROLLOUT_WIDTHS}
 API_KEYS = ("EPCC_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY")
@@ -29,7 +29,7 @@ def read_graph(path):
     graph = json.loads(path.read_bytes())
     check("record_type" not in graph, "an upstream trajectory is not a replay graph")
     validate(graph)
-    check(graph["input"] == workload(graph["task"]), "image or workload changed")
+    check(graph["input"] == recorded_workload(graph), "image or workload changed")
     return graph
 
 
@@ -41,17 +41,18 @@ def read_trajectory(path):
           and raw.get("strategy") in ROLLOUT_WIDTHS and data == canonical(raw) + b"\n",
           "expected a canonical upstream trajectory")
     validate(raw)
-    check(raw["input"] == workload(raw["task"]), "image or workload changed")
+    check(raw["input"] == recorded_workload(raw), "image or workload changed")
     return raw
 
 
 def next_sample(base, label, *, codex=False):
     """Apply the registered order even when invoking sample directly."""
     from .main_report import cleanup_verified
-    from evaluation.workloads.rollout_inventory import check_registration, registration
+    from evaluation.workloads.common.graphs.rollout_inventory import check_binding, check_registration
 
-    check_registration(base, codex=codex, flash=not codex)
-    labels = [row["graph"] for row in registration(codex=codex, flash=not codex)]
+    expected = check_registration(base, codex=codex, flash=not codex, online=not codex)
+    labels = [row["graph"] for row in expected]
+    check(label in labels, "sample outside registered scope")
     done = labels[:labels.index(label)]
     upstream = base / "upstream"
     check({p.name for p in (upstream / "sample").glob("*")} == set(done),
@@ -60,6 +61,7 @@ def next_sample(base, label, *, codex=False):
         folder = upstream / "sample" / name
         result = json.loads((folder / "result.json").read_bytes())
         previous = read_trajectory(folder / "trajectory.json")
+        check_binding(previous, expected)
         check(result["status"] == "PASS" and result["variant"] == "A" and cleanup_verified(result)
               and previous["origin"] == ("codex-cli" if codex else flash.ORIGIN)
               and name == previous["task"] + "-" + previous["strategy"]
@@ -76,24 +78,36 @@ def next_sample(base, label, *, codex=False):
     for attempt in prior:
         failed = json.loads((attempt / "result.json").read_bytes())
         feedback = attempt / "feedback.jsonl"
+        journal = attempt / "dispatch.jsonl"
+        check(not journal.exists() or not journal.stat().st_size, "cannot repeat a dispatched operation")
         check(failed["status"] == "FAIL" and failed["variant"] == "A" and cleanup_verified(failed)
               and (not feedback.exists() or not feedback.stat().st_size)
               and not (attempt / "trajectory.json").exists(), "cannot rerun an executed or live attempt")
         if failed["rollout_started"]:
+            if (attempt / "partial.json").exists() or "scope" in expected[0]:
+                check_binding(json.loads((attempt / "partial.json").read_bytes())["graph"], expected)
             events = json.loads((attempt / "failed-events.json").read_bytes())
             check(all(e["kind"] in ("START", "WAIT", "RETIRE") for e in events),
                   "cannot repeat a dispatched operation")
+    if prior and not codex:
+        check(not any(e["event"] == "receipt" for e in entries),
+              "cannot resample a verified Flash decision")
+        check(all(n < flash.MAX_ATTEMPTS for _, n in flash.dispatch_history(entries).values()),
+              "Flash decision request limit reached")
+    return expected
 
 
-def approved_rollout(path, graph):
+def approved_rollout(path, graph, *, engineering=False):
     """Bind a full graph or a derived solo path to the audited frozen batch."""
-    from evaluation.workloads.rollout_inventory import approved
+    from evaluation.workloads.common.graphs.rollout_inventory import approved
 
     check(not any(os.environ.get(key) for key in API_KEYS),
           "remove model credentials before replay")
     check(path.is_absolute() and path.resolve(strict=True) == path, "expected a local frozen graph")
     base = path.parent.parent
     paths = approved(base)
+    if graph.get("source", graph).get("scope") in FORK_SCOPES:
+        check(engineering and graph["strategy"] == "rollout-bpo", "engineering graph outside fork verification")
     check(graph.get("source", graph).get("origin") == flash.ORIGIN, "expected the current EPCC Flash batch")
     if graph["strategy"] == "rollout-single":
         # validate() has already regenerated the projection from this source.
@@ -110,7 +124,7 @@ def approved_rollout(path, graph):
 def first_tools(graph):
     """Keep the first save, its original fanout, and through each first tool."""
     if graph["task"] == "xarray":
-        from evaluation.workloads.xarray import first_wave
+        from evaluation.workloads.tasks.xarray.legacy import first_wave
         subset = first_wave(graph)
     else:
         check(graph["task"] == "ruff" and graph == read_graph(GRAPHS / "ruff-bpo.json"),
@@ -180,9 +194,10 @@ async def execute(args, queue=None, *, sampling_key=None):
         if args.audit_release:
             check(graph["strategy"] == "bpo-release", "expected C4 release graph")
         if graph["strategy"].startswith("rollout-"):
-            approved_rollout(args.replay, graph)
-            check(target["optimization_build"] == CLEAR_BUILD and target.get("replay_guest_mib") == 4096
-                  and target.get("replay_vcpus") == 1 and target.get("guest_expedited")
+            approved_rollout(args.replay, graph, engineering=args.arm == "S" and not args.clear_cache)
+            check((target.get("replay_vcpus"), target.get("replay_guest_mib")) == ROLLOUT_GUEST,
+                  "rollout replay requires 1x4096")
+            check(target["optimization_build"] == CLEAR_BUILD and target.get("guest_expedited")
                   and target.get("ram_lower") == "buffered", "wrong rollout guest or build")
             check(args.wait == "zero" and args.cap in (None, 12) and not args.reclaim
                   and ((args.arm == "S" and not args.handoff) or (args.arm == "C" and args.handoff == "indexed")),
@@ -206,8 +221,9 @@ async def execute(args, queue=None, *, sampling_key=None):
               "writer probe requires the opt19-next guest")
     content = args.trace_content or writers
     tracing = args.trace_layout or args.trace_sources or content
+    online_rollout = not args.replay and args.sample in ROLLOUT_WIDTHS
     work, target, case = await ready(args.target, args.task, args.arm, version_trace=tracing,
-                                     replay=bool(args.replay))
+                                     replay=bool(args.replay), rollout=online_rollout)
     switches = None
     if args.clear_cache:
         switches = {"clear_cache": "Y"}
@@ -222,17 +238,24 @@ async def execute(args, queue=None, *, sampling_key=None):
         check(target.get("host_source") == "off", "reader probe requires the disabled source policy")
     sampler = None
     if args.record:
-        from evaluation.workloads.record import collect
+        from evaluation.archive.workloads.record import collect
         graph = dict(schema=1, task=args.task, strategy=args.record, capacity=4, input=work,
                      origin="controlled", waves=[])
         sampler = collect
     if args.sample in WIDTHS:
-        from evaluation.workloads.agent import sampler as agent_sampler
+        from evaluation.archive.workloads.agent import sampler as agent_sampler
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
                      input=work, origin=flash.ORIGIN if args.sample in ROLLOUT_WIDTHS else "epcc-tools", waves=[])
+        if args.sample in ROLLOUT_WIDTHS and args.registration_digest:
+            graph["registration_digest"] = args.registration_digest
+            graph.update(protocol=args.protocol, native=args.native, shell_policy=args.shell_policy)
+            if args.schedule:
+                graph["schedule"] = args.schedule
+            if args.scope in FORK_SCOPES:
+                graph["scope"] = args.scope
         sampler = agent_sampler(graph, args.target.parent, model=args.model, queue=queue, sampling_key=sampling_key)
     elif args.sample:
-        from evaluation.workloads.search import Search, provider
+        from evaluation.archive.workloads.search import Search, provider
         graph = dict(schema=1, task=args.task, strategy=args.sample, capacity=args.size,
                      input=work, waves=[])
         sampler = Search(provider(), args.task, args.sample, args.size)
@@ -300,7 +323,8 @@ async def execute(args, queue=None, *, sampling_key=None):
             retire(args.target.parent, result)
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
+    """Validate the CLI before acquiring a sampling lease or starting a run."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path)
     parser.add_argument("task", choices=tuple(NAMES))
@@ -335,7 +359,7 @@ if __name__ == "__main__":
     trace.add_argument("--trace-readers", action="store_true", help="sample sibling demand and PFNs at the Xarray barrier")
     parser.add_argument("--first-wave", action="store_true", help="Xarray or Ruff restore diagnostic through first tools")
     parser.add_argument("--cap", type=float)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.model and args.sample not in BRANCH_WIDTHS:
         parser.error("--model is restricted to multi-branch sampling")
     if args.clear_cache and (not args.replay or args.arm != "S" or args.reclaim):
@@ -366,8 +390,13 @@ if __name__ == "__main__":
         parser.error("patr-long requires ruff and size 4")
     if args.sample and args.arm != "A" or args.reclaim and args.arm in "AS":
         parser.error("sample on A, reclaim only on incremental DAX")
+    return args
+
+
+if __name__ == "__main__":
+    args = parse_args()
     if args.sample:
-        from evaluation.workloads.request_queue import RequestQueue, sampling_lease
+        from evaluation.workloads.common.sampling.request_queue import RequestQueue, sampling_lease
 
         with sampling_lease() as state:
             queue = sampling_key = None
@@ -382,8 +411,15 @@ if __name__ == "__main__":
                       "wrong or already completed sampling batch")
                 check(not any(os.environ.get(k) for k in API_KEYS),
                       "unexpected non-EPCC credentials")
-                next_sample(base, label)
-                flash.verify_probe(base)
+                from .events import identity
+                expected = next_sample(base, label)
+                args.registration_digest = identity(expected)
+                args.protocol = expected[0]["protocol"]
+                args.schedule = expected[0].get("schedule")
+                args.scope = expected[0].get("scope")
+                args.shell_policy = expected[0].get("shell_policy")
+                args.native = expected[0]["response_format"] == "tool_calls"
+                flash.verify_probe(base, native=args.native)
                 queue = RequestQueue(state)
             asyncio.run(execute(args, queue, sampling_key=sampling_key))
     else:

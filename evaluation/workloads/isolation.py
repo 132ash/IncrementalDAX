@@ -58,3 +58,15 @@ def isolate_service(workers):
     registry.daemon_threads = True
     relay.set()
     return pool
+
+
+def require_offline():
+    """Only admit the isolated audit namespace. No login mount, host home or external network."""
+    from pathlib import Path
+    import shutil
+    from evaluation.workloads.runner.events import check
+    check(os.environ.get("HOME") == "/empty" and not any(os.environ.get(k) for k in
+          ("CODEX_HOME", "EPCC_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY"))
+          and not Path("/empty/.codex").exists() and not Path("/root/.codex").exists()
+          and not list(Path("/home").glob("*/.codex")) and not shutil.which("codex")
+          and {name for _, name in socket.if_nameindex()} == {"lo"}, "use the isolated rollout audit entry")

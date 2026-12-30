@@ -8,7 +8,7 @@ from pathlib import Path
 from evaluation.workloads.runner.backends import BRANCH_VARIANTS, ablation_policy, get_profile
 from evaluation.workloads.runner.runtime import load_asb_runtime, resolve_target
 
-from evaluation.workloads.inputs import workload
+from evaluation.workloads.inputs import ROLLOUT_GUEST, rollout_workload, workload
 
 
 def repeat(source, destination):
@@ -33,7 +33,7 @@ def repeat(source, destination):
 
 
 async def ready(target_file, name, variant, build=False, *, version_trace=False,
-                synthetic=None, prepare_local=None, replay=False):
+                synthetic=None, prepare_local=None, replay=False, rollout=False):
     config = json.loads(Path(target_file).read_bytes())
     if "repeat_of" in config and (build or not replay):
         raise ValueError("a repeat batch is replay-only, prepare images in the source batch")
@@ -45,7 +45,14 @@ async def ready(target_file, name, variant, build=False, *, version_trace=False,
     if target.get("drop_host_caches") or not config.get("fair"):
         raise ValueError("expected fair per-image eviction")
     runtime = load_asb_runtime()
-    if "replay_guest_mib" in config or "replay_vcpus" in config:
+    if rollout:
+        if variant != "A" or replay or synthetic is not None:
+            raise ValueError("online rollout sampling requires upstream A")
+        if "replay_guest_mib" in config or "replay_vcpus" in config:
+            if (config.get("replay_vcpus"), config.get("replay_guest_mib")) != ROLLOUT_GUEST:
+                raise ValueError("rollout sampling requires 1x4096")
+        work = rollout_workload(name)
+    elif "replay_guest_mib" in config or "replay_vcpus" in config:
         cpu, memory = config.get("replay_vcpus"), config.get("replay_guest_mib")
         if synthetic is not None or not (build or replay):
             raise ValueError("guest memory overrides require a replay batch")

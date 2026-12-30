@@ -16,7 +16,7 @@ from evaluation.workloads.runner.metrics import metrics, verify_events
 from evaluation.workloads.runner.ram_verify import validate_audit
 from evaluation.workloads.runner.vm.dax_evidence import validate_dax
 
-from evaluation.checkpoint import edges
+from evaluation.archive.checkpoint import edges
 from .paired import check_vms, load
 
 

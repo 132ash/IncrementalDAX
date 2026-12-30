@@ -40,7 +40,7 @@ cgroup、guest 路径和已创建模板的名称继续与本地运行环境对�
 
 ## 输入、输出与测量
 
-- Exp1/2 的动作位于 `actions/*.sh`；manifest 固定顺序和哈希。Exp3 用 `rollouts.json` 表示轨迹图，用 `segments/*/actions.tsv` 保存实际命令，`plan.py` 只验证冻结输入。
+- Exp1/2 的动作位于 `actions/*.sh`；manifest 固定顺序和哈希。Exp3 用 `rollouts.json` 表示轨迹图，用 `segments/*/actions.tsv` 保存实际命令，[公共校验器](exp3-RL-fork/frozen_trace.py)检查冻结输入。
 - 输出使用独立 `raw/<run-id>/`；`RUN_ID` 可显式指定，已有目录会被拒绝覆盖。Exp3 按 `<task>/<system>/<scenario>` 归档。
 - 工具时间只覆盖动作本身；生命周期时间单独记录。guest `Cached`、host cgroup `file`、VMM PSS 和 DAX 映射容量含义不同，不得混加。
 - 分析器会重写所属结果目录的 `summary.md`、图表或派生表；raw 保持逐次归档。当前 checkout 未包含被 Git 忽略的 raw，重建已有报告前需从实验机补齐。验收标准见[部署与测试](../../moti/experiments/environment.md)。

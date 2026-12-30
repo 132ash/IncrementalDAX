@@ -1,0 +1,27 @@
+graph,arm,origin,completed,candidates_at,measured_at,duplicate_at,progress,candidates,pages,possible,extra
+maven-rollout-tvcache,S,all,14,13,11,11,n3=10 n4=6 n5=10 n6=9,9315,9315,26459,20252
+maven-rollout-tvcache,S,n0/jdk,14,13,8,8,n10=3 n11=2 n12=3 n13=2 n14=3 n7=2 n8=3 n9=2,3317,3317,23112,13221
+maven-rollout-tvcache,S,n0/m2,14,9,8,7,n3=10 n4=6 n5=10 n6=9,5382,5382,16142,15220
+maven-rollout-tvcache,S,n1/log4j-api/target,14,4,3,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,81,81,243,110
+maven-rollout-tvcache,S,n1/log4j-core/target,14,5,4,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,293,293,879,508
+maven-rollout-tvcache,S,n1/other,14,2,1,1,n3=10 n4=6 n5=10 n6=9,33,33,33,18
+maven-rollout-tvcache,S,n2/log4j-api/target,14,4,3,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,81,81,243,86
+maven-rollout-tvcache,S,n2/log4j-core/target,14,5,4,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,293,293,879,324
+maven-rollout-tvcache,S,n2/other,14,2,1,1,n3=10 n4=6 n5=10 n6=9,33,33,33,6
+maven-rollout-tvcache,D,all,16,11,9,9,n3=4 n4=3 n5=4 n6=3,9242,9242,27636,27636
+maven-rollout-tvcache,D,n0/jdk,16,10,7,7,n10=3 n11=2 n12=3 n13=2 n14=3 n7=2 n8=3 n9=2,3315,3315,23093,23093
+maven-rollout-tvcache,D,n0/m2,16,7,6,6,n3=4 n4=3 n5=4 n6=3,5380,5380,16138,16138
+maven-rollout-tvcache,D,n1/log4j-api/target,16,4,3,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,81,81,243,243
+maven-rollout-tvcache,D,n1/log4j-core/target,16,4,3,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,293,293,879,879
+maven-rollout-tvcache,D,n1/other,16,1,1,1,n3=4 n4=3 n5=4 n6=3,2,2,2,2
+maven-rollout-tvcache,D,n2/log4j-api/target,16,4,3,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,81,81,243,243
+maven-rollout-tvcache,D,n2/log4j-core/target,16,4,3,3,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,293,293,879,879
+maven-rollout-tvcache,D,n2/other,16,1,1,1,n3=4 n4=3 n5=4 n6=3,2,2,2,2
+maven-rollout-tvcache,I,all,7,6,6,0,n1=14 n2=13,10548,7571,7571,0
+maven-rollout-tvcache,I,n0/jdk,7,6,5,0,n1=14 n2=13,5078,2107,2107,0
+maven-rollout-tvcache,I,n0/m2,7,4,4,0,n1=14 n2=13,5464,5464,5464,0
+maven-rollout-tvcache,I,n0/other,7,3,0,0,,,,,
+maven-rollout-tvcache,I,n1/log4j-api/target,7,2,2,0,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,81,81,243,0
+maven-rollout-tvcache,I,n1/log4j-core/target,7,2,2,0,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,293,293,879,0
+maven-rollout-tvcache,I,n2/log4j-api/target,7,2,2,0,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,81,81,243,0
+maven-rollout-tvcache,I,n2/log4j-core/target,7,2,2,0,n10=1 n11=2 n12=1 n13=2 n14=1 n7=2 n8=1 n9=2,293,293,879,0

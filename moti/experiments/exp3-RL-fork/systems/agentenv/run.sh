@@ -26,7 +26,7 @@ config_mode="$(docker exec aenv-server sh -c "sed -n 's/^free_page_reporting = \
   echo "AgentENV container balloon mode is $config_mode, requested $balloon_mode" >&2; exit 1;
 }
 export WORKLOAD_NAME WORKLOAD_IMAGE
-python3 "$root/workloads/$WORKLOAD_NAME/plan.py"
+python3 "$root/frozen_trace.py" "$WORKLOAD_NAME"
 container_pid="$(docker inspect aenv-server --format '{{.State.Pid}}')"
 cgroup_rel="$(awk -F: '$1 == "0" { print $3 }' "/proc/$container_pid/cgroup")"
 [[ -n $cgroup_rel && $cgroup_rel != / ]] || { echo 'broad cgroup refused' >&2; exit 1; }

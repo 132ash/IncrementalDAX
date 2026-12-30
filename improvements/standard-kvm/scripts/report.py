@@ -8,7 +8,7 @@ from statistics import median
 from evaluation.checkpoint.files.account import demand, events, requests
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import dump, forks, percentile, quality, verify_events
-from evaluation.workloads.xarray import PROBES, matched
+from evaluation.workloads.tasks.xarray.legacy import PROBES, matched
 from .reference import reference
 from .verify import (BUDGET, ORDERS, PREFIX, application, common, desc, diag, load, location, paired,
                      qualify, schedule, sha, timing)

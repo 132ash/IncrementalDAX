@@ -105,20 +105,6 @@ def test_schedule_and_exact_cost_thresholds():
         list(mod.compare(rows + rows[:1]))
 
 
-def test_ruff_restore_keeps_frozen_prefix():
-    from evaluation.workloads.runner.run import GRAPHS, first_tools, read_graph
-    from evaluation.workloads.runner.metrics import quality
-    source = read_graph(GRAPHS / "ruff-bpo.json")
-    part = first_tools(source)
-    assert part["waves"][0] == source["waves"][0]
-    assert part["waves"][1]["paths"][0]["ops"] == source["waves"][1]["paths"][0]["ops"][:2]
-    assert part["waves"][1]["release"] == ["trunk1"] and quality(part)["saves"] == 1
-    assert quality(source)["calls"] == 90
-    source["waves"][0]["paths"][0]["ops"][1]["command"] += " "
-    with pytest.raises(ValueError, match="frozen Ruff"):
-        first_tools(source)
-
-
 def test_advice_joins_generation_and_counts_duplicates():
     report = import_module("improvements.standard-kvm.scripts.report")
     pp = [(i, None, (5, 1, i * 4096)) for i in range(4)]

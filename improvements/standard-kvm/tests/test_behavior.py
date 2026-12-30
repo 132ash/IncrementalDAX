@@ -8,9 +8,7 @@ from random import Random
 import numpy as np
 import pytest
 
-from evaluation.checkpoint.behavior import (
-    FIELDS, RECORD, insert, overlap, summarize, windows,
-)
+from evaluation.archive.checkpoint.behavior import FIELDS, RECORD, insert, overlap, summarize, windows
 
 
 def row(tag, inode=1, offset=0, size=0, *, gen=2, extra=0):
@@ -115,7 +113,7 @@ def test_public_archive_reduction():
 
 def test_reread_requires_same_generation_and_precedes_local_changes():
     from collections import defaultdict
-    from evaluation.checkpoint.behavior import File, rereads, snapshot
+    from evaluation.archive.checkpoint.behavior import File, rereads, snapshot
 
     def observe(view, branch, raw):
         cursor = dict(cursor_choices=1, start_min=0, records=len(raw) // 32)
@@ -148,7 +146,7 @@ def test_reread_requires_same_generation_and_precedes_local_changes():
 
 def test_ambiguous_read_window_stays_unknown():
     from collections import defaultdict
-    from evaluation.checkpoint.behavior import rereads
+    from evaluation.archive.checkpoint.behavior import rereads
 
     tables = defaultdict(list)
     assert rereads({}, b"", [({}, dict(cursor_choices=2), None)], set(), {}, tables) is None

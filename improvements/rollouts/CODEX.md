@@ -1,6 +1,6 @@
 # 历史 Codex CLI 批次复核
 
-[当前 EPCC 运行指南](TASKS.md#采样入口与范围) · [历史验收与复算](results/codex/ACCEPTANCE.md#离线复算)
+[当前 EPCC 运行指南](../../evaluation/workloads/SAMPLING.md#采样入口与范围) · [历史验收与复算](results/codex/ACCEPTANCE.md#离线复算)
 
 该批使用 ChatGPT 登录、`codex-cli 0.177.4`、`gpt-6.1-sol` 和 `high`。原采样规则可用 `git show 4ebf9e49:improvements/current/ADJUSTMENTS.md` 查阅。Maven TVCache 出现 CLI 内部重连，无法核实底层请求次数。两路已完成终验，六路中断，整批完整轨迹 0/24。保留登记、失败回执和清理证据，不续采，不纳入 Flash 批次。
 

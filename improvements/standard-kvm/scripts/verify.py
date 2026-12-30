@@ -4,7 +4,7 @@ from hashlib import sha256
 
 from evaluation.checkpoint.report import check_path
 from evaluation.checkpoint.files.refault import ORDERS
-from evaluation.workloads import xarray
+from evaluation.workloads.tasks.xarray import legacy as xarray
 from evaluation.workloads.inputs import workload
 from evaluation.workloads.runner.audit import check_policy, readbacks
 from evaluation.workloads.runner.engine import graph_id

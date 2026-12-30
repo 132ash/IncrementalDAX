@@ -1,6 +1,6 @@
 # 六个任务的端到端配对回放
 
-[十八张冻结图](../workloads/README.md#运行图) · [逐图汇总](../../improvements/readiness/results/summary.csv) · [复测验收](../../improvements/readiness/results/ACCEPTANCE.md) · [论文评测设计](README.md)
+[十八张冻结图](../archive/workloads/README.md#运行图) · [逐图汇总](../../improvements/rollouts/runtime/readiness/results/summary.csv) · [复测验收](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md) · [论文评测设计](README.md)
 
 以下仅复现历史受控基准。新实验使用[五系统口径和 EPCC 图](README.md)。
 
@@ -35,16 +35,16 @@ sudo -n "$run" init "$base/seed" --guest 1x4096 --standard-readahead buffered --
 
 ## 两轮回放
 
-沿用上述 shell 和绝对路径。`base` 指向同时包含 `seed/` 与 `manifest.json` 的父目录。[整轮脚本](../../improvements/readiness/scripts/run.py)核对构建和 12 份制备记录，按轮调用 `repeat` 创建新批次，绑定 CPU 和 NUMA，使用 `--wait zero --cap 12` 逐图回放。第一轮交错任务、策略和两臂顺序，第二轮将完整序列反转。
+沿用上述 shell 和绝对路径。`base` 指向同时包含 `seed/` 与 `manifest.json` 的父目录。[整轮脚本](../../improvements/rollouts/runtime/readiness/scripts/run.py)核对构建和 12 份制备记录，按轮调用 `repeat` 创建新批次，绑定 CPU 和 NUMA，使用 `--wait zero --cap 12` 逐图回放。第一轮交错任务、策略和两臂顺序，第二轮将完整序列反转。
 
 ~~~bash
-sudo -n /usr/bin/python3 -EB -m improvements.readiness.scripts.run "$base" r1
-sudo -n /usr/bin/python3 -EB -m improvements.readiness.scripts.run "$base" r2
+sudo -n /usr/bin/python3 -EB -m improvements.rollouts.runtime.readiness.scripts.run "$base" r1
+sudo -n /usr/bin/python3 -EB -m improvements.rollouts.runtime.readiness.scripts.run "$base" r2
 ~~~
 
 每轮开始前自动等待 5 个连续的平稳采样间隔，每次约 1 秒。要求宿主 CPU、I/O、内存的 PSI `some` 分别不超过 2%、1%、1%，后备所在物理盘每秒读写合计不超过 8192 个扇区且采样时没有在途请求。最多检查 180 个间隔，还须确认没有其他 ASB 服务。宿主样本、制备清单和执行顺序保存在每轮的 `ready.json`。图间不插入等待。
 
-两轮复用同臂的封存镜像文件，分别使用新的服务、运行层、VM、cgroup 和结果目录。每次在计时前核对镜像身份及 FLUSH 证据。[冷态检查](../AgentSandboxBench/scripts/zero_residency.py)仅针对本次后备清单逐文件执行 `fsync`、`POSIX_FADV_DONTNEED` 和 `mincore` 核验，包含内核和工具盘。检查通过时初始驻留为零。图内禁止全局清缓存、额外预热、同步、延时和页跟踪。手动复核单图见[反序示例](../workloads/README.md#重复冷启动)。
+两轮复用同臂的封存镜像文件，分别使用新的服务、运行层、VM、cgroup 和结果目录。每次在计时前核对镜像身份及 FLUSH 证据。[冷态检查](../AgentSandboxBench/scripts/zero_residency.py)仅针对本次后备清单逐文件执行 `fsync`、`POSIX_FADV_DONTNEED` 和 `mincore` 核验，包含内核和工具盘。检查通过时初始驻留为零。图内禁止全局清缓存、额外预热、同步、延时和页跟踪。手动复核单图见[反序示例](../archive/workloads/README.md#重复冷启动)。
 
 ## 指标与核账
 
@@ -60,14 +60,14 @@ sudo -n /usr/bin/python3 -EB -m improvements.readiness.scripts.run "$base" r2
 | 保存与退出 | `snapshot_sum_ms`、`parent_exit_sum_ms` 和 `fork_sum_ms` 分别累计完整保存、保存分支的退出和恢复。创建调用 `create_ms` 位于保存之内，`handoff_ms` 位于创建调用之内。重叠时间不相加 |
 | 读放大和等待 | `read_ios` 和 `read_mib` 取监测首末 cgroup `io.stat` 全部设备行的合计差值。分层设备可能重复计量，只能在同一拓扑比较。CPU、I/O 压力和读写量覆盖整个监测窗。压力与工具墙钟可重叠。阶段压力只取起止均在该阶段内的相邻样本 |
 
-两轮用于检查顺序偏差和方向一致性。同一后备上的重复、同图的工具调用和兄弟分支均不能当作独立部署样本。S 是同栈对照，外部 TrEnv-X 需另测恢复语义和成本。上游 AgentENV 的[五图初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)、[首读实验](../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)和[长尾诊断](../../improvements/readiness/results/ACCEPTANCE.md#冷启动与工具长尾)各有独立配置和分母。饱和吞吐、部署密度与长程回收另测。
+两轮用于检查顺序偏差和方向一致性。同一后备上的重复、同图的工具调用和兄弟分支均不能当作独立部署样本。S 是同栈对照，外部 TrEnv-X 需另测恢复语义和成本。上游 AgentENV 的[五图初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)、[首读实验](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md#首读对照与取舍)和[长尾诊断](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md#冷启动与工具长尾)各有独立配置和分母。饱和吞吐、部署密度与长程回收另测。
 
 ## 复算与异常复核
 
-从私有回执[复算](../../improvements/readiness/scripts/audit.py)，输出目录须不存在。按本轮同图算 `100 × (I/S − 1)`，负数表示下降。逐图汇总取两轮百分比中位数，另列两轮原值。策略、任务及整体汇总取相应全部配对比值的等权几何平均后转百分比。所有统计先计算后舍入。
+从私有回执[复算](../../improvements/rollouts/runtime/readiness/scripts/audit.py)，输出目录须不存在。按本轮同图算 `100 × (I/S − 1)`，负数表示下降。逐图汇总取两轮百分比中位数，另列两轮原值。策略、任务及整体汇总取相应全部配对比值的等权几何平均后转百分比。所有统计先计算后舍入。
 
 ~~~bash
-mod=improvements.readiness.scripts
+mod=improvements.rollouts.runtime.readiness.scripts
 sudo -n /usr/bin/python3 -EB -m "$mod.audit" "$base" "$base/main"
 sudo -n cat "$base/main/flagged.csv"
 ~~~
@@ -92,6 +92,6 @@ sudo -n /usr/bin/python3 -EB -m "$mod.audit" "$base" "$base/position" --recheck 
 
 ~~~bash
 out=$(mktemp -d)
-/usr/bin/python3 -EB -m improvements.readiness.scripts.view improvements/readiness/results "$out/replay.html"
+/usr/bin/python3 -EB -m improvements.rollouts.runtime.readiness.scripts.view improvements/rollouts/runtime/readiness/results "$out/replay.html"
 echo "$out/replay.html"
 ~~~

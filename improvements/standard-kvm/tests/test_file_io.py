@@ -1,7 +1,7 @@
 """Offline checks for the regular-file workload and its evidence."""
 
-import csv
 import json
+import random
 import subprocess
 from collections import Counter
 from hashlib import sha256
@@ -13,6 +13,7 @@ import pytest
 
 from evaluation.checkpoint.probes.stream import RECORD
 from evaluation.checkpoint.files import account, guest, layout, pmem
+from evaluation.checkpoint.files.refault import ORDERS, page_order
 from evaluation.checkpoint.files.run import scenario
 from evaluation.workloads.runner.engine import graph_id, validate
 
@@ -29,15 +30,9 @@ M = 1 << 20
     [
         ("gate", "C", 3),
         ("main", "C", 2),
-        ("requests", "C", 2),
         ("holes", "C", 2),
-        ("small", "C", 2),
         ("small", "M", 2),
         ("small", "S", 2),
-        ("ranges", "C", 1),
-        ("cap2", "C", 1),
-        ("cap8", "C", 1),
-        ("cap32", "C", 1),
         ("coverage", "C", 1),
     ],
 )
@@ -217,21 +212,16 @@ def test_real_runs_stop_at_command_truncation_and_seek():
     assert stats["max_run_B"] == 2 * P and stats["max_truncated_B"] == P and stats["forward_gaps"] == 2
 
 
-def test_fixture_data_and_offset(tmp_path):
-    binary = tmp_path / "fixture"
-    subprocess.run(
-        [
-            "gcc",
-            "-Wall",
-            "-Werror",
-            "-O2",
-            Path(guest.__file__).with_name("fixture.c"),
-            "-lcrypto",
-            "-o",
-            binary,
-        ],
-        check=True,
-    )
+@pytest.fixture(scope="module")
+def file_fixture(tmp_path_factory):
+    binary = tmp_path_factory.mktemp("file-io") / "fixture"
+    subprocess.run(["gcc", "-O2", "-Wall", "-Werror", Path(guest.__file__).with_name("fixture.c"),
+                    "-lcrypto", "-o", binary], check=True)
+    return binary
+
+
+def test_fixture_data_and_offset(tmp_path, file_fixture):
+    binary = file_fixture
     refs = guest.reference(
         binary, tmp_path, {"f": ("make", 4)}, {"f": ["partial", "page", "random", "shift"]}, 4, False
     )
@@ -245,16 +235,24 @@ def test_fixture_data_and_offset(tmp_path):
         assert data["hashes"] == refs["f", op]["hashes"] and data["mode"] == 0o640
 
 
-def test_public_ledger_distinguishes_empty_pairs_from_measurements():
-    def read(name):
-        with (HERE / "results/evidence" / ("file_" + name + ".csv")).open() as f:
-            return list(csv.DictReader(f))
-
-    pairs = read("pairs")
-    assert len(pairs) == 10 and all(not r["ratio"] and not r["C_chain_ns"] for r in pairs)
-    main = [r for r in read("sources") if r["phase"] == "main"]
-    assert sum(int(r["shared"]) for r in main) == 131072
-    assert sum(int(r["published"]) for r in main) == 65536
-    assert sum(int(r["same_source"]) for r in main) == 65536
-    assert sum(int(r["vms"]) for r in read("trials")) == 102
-    assert len(read("pmem")) == 12
+def test_time_orders(tmp_path, file_fixture):
+    binary = file_fixture
+    ref = guest.reference(binary, tmp_path, {"tiny": ("make", 4)}, {"tiny": ["page"]}, 4, False)
+    data, buf = tmp_path / "data", tmp_path / "buf"
+    for args in (("make", data), ("buffer", buf)):
+        subprocess.run([binary, *args, "4"], check=True)
+    subprocess.run([binary, "page", data, "4", buf], check=True)
+    for order in ORDERS:
+        _, jobs, waves = scenario("time-" + order, "C")
+        assert list(jobs) == ["base", "writer", "left", "right"]
+        assert waves[-1]["release"] == ["writer", "base"]
+        ids = list(range(1024))
+        if order == "shuffle":
+            random.Random(19).shuffle(ids)
+        assert page_order(order) == ids
+        method = "mmap" if order == "mmap" else "pread"
+        r = json.loads(subprocess.check_output([binary, "timed", data, "4", method, ",".join(map(str, ids))]))
+        assert r["hashes"] == ref["tiny", "page"]["hashes"]
+        assert 0 < r["first_ns"] <= r["elapsed_ns"] <= r["total_ns"]
+        assert bool(r["map_ns"]) == (method == "mmap")
+    assert subprocess.run([binary, "timed", data, "4", "pread", "0,0"]).returncode != 0

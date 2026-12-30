@@ -28,7 +28,7 @@ def config(root):
     files = [paired.REPO / "evaluation/checkpoint/files/fixture.c", TRACE, Path(__file__),
              Path(__file__).with_name("verify.py")]
     files.extend(Path(__file__).resolve().parents[1].glob("*.md"))
-    from evaluation.workloads.xarray import SOURCE
+    from evaluation.workloads.tasks.xarray.legacy import SOURCE
     files.extend([SOURCE / "task.json", SOURCE / "rollouts.json", SOURCE / "guest-runner.sh"])
     files.extend(SOURCE.glob("segments/*/actions.tsv"))
     lock["scripts"].update({str(f.relative_to(paired.REPO)): sha(f) for f in files})

@@ -1,0 +1,5 @@
+graph,attempt,reservation,dispatch,decision_attempt,status,reason,elapsed_ns,retry_after_ns,request_id,json_issue,finish_reason,reported_prompt_tokens,reported_completion_tokens,reported_reasoning_tokens,model_matches,reasoning_observed,suffix_kind,suffix_chars,repeats,review_required,action_issue
+maven-rollout-tvcache,1,3,1,1,200,JSONDecodeError,3270031728,0,t1-1,trailing_data,stop,930,276,108,1,1,tag,58,0,1,
+maven-rollout-tvcache,1,7,2,2,200,JSONDecodeError,10152728781,0,t1-1,trailing_data,stop,930,2599,35,1,1,other,8394,0,1,
+maven-rollout-tvcache,1,27,1,1,200,invalid decision,6462755664,0,t1-3,,stop,2507,796,454,1,1,,,,1,extra_fields
+maven-rollout-tvcache,1,36,1,1,,CancelledError,2133993647,0,t0-11,,,,,,,,,,,,

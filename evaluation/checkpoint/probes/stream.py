@@ -22,6 +22,9 @@ with open("/opt/asb-input/probe.ko", "rb") as probe:
     if libc.syscall(313, probe.fileno(), flags, 0):
         err = ctypes.get_errno()
         raise OSError(err, os.strerror(err))
+    # The kernel owns the loaded module. Do not expose the staging file
+    # to tools enumerating the task inputs, or to any restored child.
+    os.unlink(probe.name)
 print(open("/proc/idax_observe").read())
 '''
 

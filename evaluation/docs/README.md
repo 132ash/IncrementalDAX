@@ -2,11 +2,11 @@
 
 在相同资源预算下，IDAX 能否减少整张分叉图的内存和文件缓存占用，同时维持工具、检查点保存与恢复（C/R）以及端到端时延？
 
-**主表只放一套定版 IDAX 和四个对照，共五个系统。** 每个系统回放同一套 [24 张 EPCC 冻结图](../workloads/README.md#epcc-八任务运行图)。提前制备镜像，每次整图从独立干净环境开始，排除模型等待。主表不做组件消融。
+**主表只放一套定版 IDAX 和四个对照，共五个系统。** 每个系统回放同一套 [24 张 EPCC 冻结图](../archive/workloads/README.md#epcc-八任务运行图)。提前制备镜像，每次整图从独立干净环境开始，排除模型等待。主表不做组件消融。
 
 [端到端实验](#1-端到端实验) · [饱和部署](#2-饱和部署) · [敏感性与案例](#3-敏感性与案例) · [实际部署与长程运行](#4-实际部署与长程运行) · [运行入口](../README.md) · [构建与开关](../../improvements/STATUS.md)
 
-**已测范围。** [八任务实验](../../improvements/llm/results/ACCEPTANCE.md)在 `readahead` 上完成两轮基底共享与 IDAX 配对。[交接页重读复核](../../improvements/stream/results/ACCEPTANCE.md)覆盖 SQLite PATR 和 DistilBERT 的三种策略，共四图。[逐组复核](../../improvements/latency/results/ACCEPTANCE.md)用 stream 在三张慢图上完成六对换序测试，工具均值回退超过 5% 的有 0 对，恢复时延几何平均增加 4.07%。增加顺序预读使两边都变慢，主实验保留原有按需预读。[原 96 组补表](../../improvements/latency/results/epcc.csv)只对历史回执重算。以下五系统设计尚未完成全矩阵测量。各批保留全部样本，不能按图挑选不同构建、独立制备批次或快样本拼成主表。
+**已测范围。** [八任务实验](../../improvements/rollouts/controlled/llm/results/ACCEPTANCE.md)在 `readahead` 上完成两轮基底共享与 IDAX 配对。[交接页重读复核](../../improvements/rollouts/runtime/stream/results/ACCEPTANCE.md)覆盖 SQLite PATR 和 DistilBERT 的三种策略，共四图。[逐组复核](../../improvements/rollouts/runtime/latency/results/ACCEPTANCE.md)用 stream 在三张慢图上完成六对换序测试，工具均值回退超过 5% 的有 0 对，恢复时延几何平均增加 4.07%。增加顺序预读使两边都变慢，主实验保留原有按需预读。[原 96 组补表](../../improvements/rollouts/runtime/latency/results/epcc.csv)只对历史回执重算。以下五系统设计尚未完成全矩阵测量。各批保留全部样本，不能按图挑选不同构建、独立制备批次或快样本拼成主表。
 
 ## 1 端到端实验
 
@@ -43,8 +43,8 @@ S 与 I 用相同 VMM、guest、buffered RAM 下层、加速 RCU、按需预读�
 **一组是一轮中一个系统执行一张完整冻结图。** 图内按波并发，组间串行。整组覆盖初始与所有后继 VM、服务和存储进程。每次运行都遵循以下顺序。
 
 1. **锁定条件。** 同机同次启动，标准 KVM，每 VM 1 vCPU、4096 MiB，整组 cgroup v2 上限 12 GiB，组内禁 swap，guest 断网，核验 VMM 未参与 KSM。参考机绑定 NUMA 0 和 CPU 8–54 的偶数核。冻结实际 CPU、NUMA、调频、THP、介质、构建和预读设置，记录外部系统无法对齐的配置。在线采样的 2 vCPU、8 GiB 规格仅用于采样。
-2. **制备全部镜像。** 先完成构建、下载、转换、模板安装与必要的启动验证，记录各系统准备时间和占用。验证相同逻辑输入与用户态环境。S 和 I [共用封存的只读数据文件](../../improvements/stream/scripts/prepare.py)，逐文件核对设备、inode、大小和修改时间，分别生成私有元数据、密钥与 FLUSH 回执。异构系统按输入摘要和内容一致性验收。**镜像制备后仍需保持本地 registry 的只读解析服务，直到全部回放结束。** 建立首台 VM 时还会解析镜像摘要，本轮复核曾因制备后停服而启动失败。保留同批只读后备到最后一轮，禁止复用已运行的 VM、上层或快照。空间不足时先按任务划分完整的跨系统批次，批内全准备好再计时。
-3. **每组从干净环境开始。** 确认前组退出、快照和资源释放，没有其他实验、镜像转换或编译干扰。每组启动服务前记录连续 20 个约 1 秒的[平稳间隔](../../improvements/readiness/scripts/run.py)，CPU、I/O、内存 PSI `some` 分别不超过 2%、1%、1%，后备物理盘读写合计不超过 8192 扇区/秒，采样时无在途请求。最多检查 180 个间隔，未满足则记录预检失败。原八任务实验只在每轮开头这样检查。每组独立创建回放目录、服务、cgroup、运行层和 VM。
+2. **制备全部镜像。** 先完成构建、下载、转换、模板安装与必要的启动验证，记录各系统准备时间和占用。验证相同逻辑输入与用户态环境。S 和 I [共用封存的只读数据文件](../setup/experiment/prepare.py)，逐文件核对设备、inode、大小和修改时间，分别生成私有元数据、密钥与 FLUSH 回执。异构系统按输入摘要和内容一致性验收。**镜像制备后仍需保持本地 registry 的只读解析服务，直到全部回放结束。** 建立首台 VM 时还会解析镜像摘要，本轮复核曾因制备后停服而启动失败。保留同批只读后备到最后一轮，禁止复用已运行的 VM、上层或快照。空间不足时先按任务划分完整的跨系统批次，批内全准备好再计时。
+3. **每组从干净环境开始。** 确认前组退出、快照和资源释放，没有其他实验、镜像转换或编译干扰。每组启动服务前记录连续 20 个约 1 秒的[平稳间隔](../setup/experiment/readiness.py)，CPU、I/O、内存 PSI `some` 分别不超过 2%、1%、1%，后备物理盘读写合计不超过 8192 扇区/秒，采样时无在途请求。最多检查 180 个间隔，未满足则记录预检失败。原八任务实验只在每轮开头这样检查。每组独立创建回放目录、服务、cgroup、运行层和 VM。
 4. **校验冷态。** 计时前[逐文件核验](../AgentSandboxBench/scripts/zero_residency.py)本组注册后备，包括内核、工具盘和数据。按清单执行 `fsync`、`POSIX_FADV_DONTNEED` 和 `mincore`，要求起始驻留为零。此检查只覆盖列入清单的文件，不承诺设备控制器冷态。全程禁止全局 `drop_caches`，图内保留自然缓存，禁止额外预热、同步、插入等待或重型诊断。
 5. **计时并核验。** 固定 `--wait zero --cap 12`。保留等待记录但不等待模型，正常计算工具调用、调度、屏障、评分、校验和 I/O 等待。逐动作核对退出码、反馈、胜者与产物，逐根核对恢复及父退出。保存预检记录、服务与 VM 开关读回、事件流、[轻量监控](../AgentSandboxBench/scripts/host_sandbox_monitor.py)和清理回执。预检、镜像制备、冷态核验、图外服务收尾单独计量。
 
@@ -77,14 +77,14 @@ chmod 711 "$root"
 cp IDAX_sandbox/build/standard-kvm-stream/integrated/build-manifest.json "$root/manifest.json"
 sudo -n "$run" init "$root/seed" --guest 1x4096 --standard-stream buffered --guest-expedited
 sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 \
-    /usr/bin/python3 -EB -m improvements.stream.scripts.prepare "$root/seed" c4 hf sqlite
+    /usr/bin/python3 -EB -m evaluation.setup.experiment.prepare "$root/seed" c4 hf sqlite
 for round in r1 r2; do
-    sudo -n /usr/bin/python3 -EB -m improvements.latency.scripts.matrix "$root" run --round "$round"
+    sudo -n /usr/bin/python3 -EB -m improvements.rollouts.runtime.latency.scripts.matrix "$root" run --round "$round"
 done
 sudo -n "$run" main-report "$root/report" "$root"/r{1,2}-0{1..6}
 ~~~
 
-[复核脚本](../../improvements/latency/scripts/matrix.py)首轮依次执行 DistilBERT BPO（S、C）、C4 BPO（C、S）、SQLite PATR（S、C），次轮保持图序，交换系统顺序。每臂单独检查宿主状态，单独创建 `repeat` 批次。上游 A 使用另一份 `init BATCH --guest 1x4096`、`prepare BATCH A TASK` 和 `repeat BATCH NEW`，以 `replay NEW GRAPH A --wait zero --cap 12` 回放。手工执行时也要在每次回放前运行同样的环境检查并保留结果。
+[复核脚本](../../improvements/rollouts/runtime/latency/scripts/matrix.py)首轮依次执行 DistilBERT BPO（S、C）、C4 BPO（C、S）、SQLite PATR（S、C），次轮保持图序，交换系统顺序。每臂单独检查宿主状态，单独创建 `repeat` 批次。上游 A 使用另一份 `init BATCH --guest 1x4096`、`prepare BATCH A TASK` 和 `repeat BATCH NEW`，以 `replay NEW GRAPH A --wait zero --cap 12` 回放。手工执行时也要在每次回放前运行同样的环境检查并保留结果。
 
 [通用离线入口](../workloads/runner/main_report.py)为 `evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]`，指定尚未创建的输出目录，按运行顺序传入含 `replay/图名/臂` 的批次目录。按组读取 `runs.csv`，按事件追踪 `events.csv`，有失败回执时另读 `failures.csv`。`batch` 为传入顺序编号，需保留它与轮次和目录的对应关系。原值表可复算内存、文件缓存和整图秒数，工具、保存、恢复各自统计 `*_mean_ms`、`*_p50_ms`、`*_p95_ms` 和 `*_sum_ms`。传入目录均用绝对路径。报表核对实际输入、后备零驻留、反馈、VM 配置与清理。S/I 还要求保存后的 RAM 层核验凭据、持久 FLUSH 和预读策略读回。
 

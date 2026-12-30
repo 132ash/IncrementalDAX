@@ -25,7 +25,7 @@ fi
 for controller in $(<"$cgroup_root/cgroup.controllers"); do
   grep -qw "$controller" "$cgroup_root/cgroup.subtree_control" || printf '+%s\n' "$controller" > "$cgroup_root/cgroup.subtree_control"
 done
-python "$experiment_root/workloads/$WORKLOAD_NAME/plan.py"
+python "$experiment_root/frozen_trace.py" "$WORKLOAD_NAME"
 docker build -f "$script_dir/Dockerfile" --build-arg "WORKLOAD_IMAGE=$WORKLOAD_IMAGE" \
   --build-arg "WORKLOAD_NAME=$WORKLOAD_NAME" -t "$DERIVED_IMAGE" "$experiment_root"
 if [[ ! -d $CH_SOURCE/.git ]]; then
@@ -36,7 +36,7 @@ git -C "$CH_SOURCE" fetch origin ci
 git -C "$CH_SOURCE" checkout --detach "$CH_COMMIT"
 rustup run "$CH_RUST_TOOLCHAIN" cargo build --manifest-path "$CH_SOURCE/Cargo.toml" --release --bin cloud-hypervisor
 for component in envd orchestrator cli template-manager; do make -C "$trenv_root/packages/$component" build; done
-[[ -s $DATA_ROOT/kernels/$KERNEL_VERSION/vmlinux ]] || "$script_dir/build-kernel.sh"
+[[ -s $DATA_ROOT/kernels/$KERNEL_VERSION/vmlinux ]] || "$script_dir/../../../exp1-single-app-smoke/systems/trenvx/build-kernel.sh"
 python -m pip install -e "$trenv_root/sandbox-sdk"
 template_dir="$DATA_ROOT/templates/$TEMPLATE_ID"
 if [[ -e $template_dir ]]; then

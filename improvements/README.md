@@ -1,30 +1,32 @@
-# IDAX 实验与证据
+# 系统优化与实验记录
 
-**讨论当前测试方式，从 [current/](current/README.md) 开始。** 这里对齐同一批 GPT 轨迹的[实验方法](current/METHOD.md)、[八个任务的读写特征](current/WORKLOADS.md)和[性能与限制](current/PERFORMANCE.md)。24 张图均在同一宿主做了两轮换序，共 48 对。TrEnv-X 由同栈仅共享基础镜像的 S 代理。
+**运行新实验请从 [evaluation/test1-e2e](../evaluation/test1-e2e/README.md) 开始。** [Maven](../evaluation/test1-e2e/maven/README.md)和[C4](../evaluation/test1-e2e/c4/README.md)按任务隔离，遵循[目录约束](../evaluation/test1-e2e/AGENTS.md)。新 rollout 的[采样与回放规格](../evaluation/workloads/REPLAY.md#模型等待与单机规格)已统一。本目录保存系统优化依据、已确定的计划和历史验收。当前的 [Maven 分析](../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md)、[重复文件页归因](../evaluation/test1-e2e/maven/batches/tdBcsxQa/PAGE_CACHE.md)、[公开表](../evaluation/test1-e2e/maven/batches/tdBcsxQa/rollout/)和[下一步](../evaluation/test1-e2e/NEXT.md)在实验目录。
 
-[生效开关](STATUS.md) · [回放命令](../evaluation/docs/branching.md) · [五系统实验设计](../evaluation/docs/README.md) · [旧路径和受保护计划](REFERENCES.md) · [验收模板](ACCEPTANCE_TEMPLATE.md)
+[构建与开关](STATUS.md) · [旧路径和只读计划](REFERENCES.md) · [目录合并验收](rollouts/results/ACCEPTANCE.md#目录合并验收) · [脚本整理验收](../evaluation/test1-e2e/ACCEPTANCE.md#脚本整理验收) · [验收模板](ACCEPTANCE_TEMPLATE.md)
 
-## 保留哪些结果
+[Maven 早晚分叉验收](../evaluation/test1-e2e/maven/batches/nZFxdK9O/ACCEPTANCE.md)记录单独重建 TVCache 后的两轮换序对照、各切点 RAM 与重复文件页观测。后续实验沿用[通用判据](../evaluation/workloads/TVCACHE.md)。
 
-| 需要核对的内容 | 入口 |
-| --- | --- |
-| 开放式八任务在原版 S、每次保存清理的 S 和 I 上，分叉后能少占多少物理副本 | [EPCC Flash 采样要求](current/ADJUSTMENTS.md#epcc-采样与离线构图) · [进度与卡点](current/PROGRESS.md) · [实验设计](current/ADJUSTMENTS.md) · [八题接口](rollouts/TASKS.md) · [三组回放](rollouts/REPLAY.md)。`deepseek-v4-flash`、`high`，不设 token 或轨迹预算。新批已通过最小探测，轨迹 0/24。[历史 Codex 批次](rollouts/results/codex/ACCEPTANCE.md)已停止 |
-| 各候选在分叉后生成的分片都会被完整读取，保存和交付成本怎样变化 | [C4 双方案交付验收](delivery/results/ACCEPTANCE.md) · [冻结命令](../evaluation/workloads/graphs/sessions/c4-delivery.json) · [分阶段结果](delivery/results/runs.json) · [页级观测](delivery/results/pages.json) |
-| 同题的两个自由 shell 分支，继承页失效后能否重新共享 | [Maven 离线开发验收](refill/results/ACCEPTANCE.md) · [冻结命令](../evaluation/workloads/graphs/sessions/maven-offline-smoke.json) · [页级结果](refill/results/pages.json) · [独立计时](refill/results/cost.json) |
-| 当前 GPT 的图、采样与实测 | [验收](gpt/results/ACCEPTANCE.md) · [采样](gpt/results/sampling.csv) · [逐组原值](gpt/results/runs.csv) · [汇总](gpt/results/summary.csv) · [本次整理与复算](current/results/ACCEPTANCE.md) |
-| 同一探索规则下的独立 Flash 对照 | [Flash 验收](branching/results/ACCEPTANCE.md) · [共用回放器](branching/scripts/matrix.py) · [来源核账](branching/scripts/provenance.py) |
-| 预制镜像、逐组冷态、延迟和预读取舍 | [stream](stream/results/ACCEPTANCE.md) · [慢样本](latency/results/ACCEPTANCE.md) · [准备与核验](readiness/results/ACCEPTANCE.md) |
-| 旧图与机制对照 | [索引交接和定向归还](indexed-handoff/results/ACCEPTANCE.md) · [固定拓扑 EPCC](llm/results/ACCEPTANCE.md) · [五图单轮](agent-rollout/results/ACCEPTANCE.md) · [标准 KVM 与回归证据](standard-kvm/results/EVIDENCE.md) |
+## 四个目录分别看什么
 
-各批次的构建、任务和分母有差异，不能混入 GPT 主表。回放脚本按图摘要区分 GPT 和 Flash。旧阶段中仍供回放、复算或回归测试使用的模块继续保留。
+| 目录 | 主要问题 | 先读哪份材料 |
+| --- | --- | --- |
+| [current](current/) | 如何采到完整的开放式轨迹，在同一张图上区分 RAM 镜像和分叉后文件页共享 | [采样设计](current/SAMPLING_DESIGN.md) · [系统对照设计](current/ADJUSTMENTS.md) · [C4 和 Maven 工程验证与早期失败](current/results/ACCEPTANCE.md) |
+| [standard-kvm](standard-kvm/) | 如何在标准 KVM 上保存、恢复、交接文件页和回收旧 RAM | [已验证组合](standard-kvm/results/CURRENT.md) · [机制取舍](standard-kvm/results/EVIDENCE.md) · [索引交接](standard-kvm/results/indexed-handoff/ACCEPTANCE.md) |
+| [agent-rollout](agent-rollout/) | 最早的五张 Agent 图能否在同一协议下重放，成本怎么拆分 | [原计划](agent-rollout/PLAN.md) · [单轮验收](agent-rollout/results/ACCEPTANCE.md) |
+| [rollouts](rollouts/README.md) | 历史对照如何选任务、控制冷态、采集分支和验证共享 | [运行成本](rollouts/README.md#运行成本) · [受控采样](rollouts/README.md#受控采样) · [分叉后共享](rollouts/README.md#分叉后共享) · [早期开放式采样](rollouts/README.md#早期开放式采样) |
+
+各批次的构建、策略、图和分母不同，沿用各自的验收表。
 
 ## 离线检查
 
+从仓库根按需选择。公共采样和回放见[测试分工](../evaluation/workloads/README.md#测试分工)。历史阶段与归档的[精简验收](../evaluation/test1-e2e/ACCEPTANCE.md#离线回归精简验收)记录保留范围。
+
 ~~~bash
+evaluation/run.sh e2e verify
 evaluation/run.sh test
 evaluation/run.sh check
-/usr/bin/python3 -EB -m pytest -q --import-mode=importlib -p no:cacheprovider improvements
+evaluation/run.sh test history
 /usr/bin/python3 -EB idaxfs/scripts/check_layout.py
 ~~~
 
-上述命令从仓库根执行。隔离导入可让不同阶段的同名测试同时运行。完整私有回执复算见[本批验收](current/results/ACCEPTANCE.md)。
+完整私有回执复算见 [GPT 批次](rollouts/controlled/gpt/results/EVIDENCE.md)与 [Maven 三图](../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md#复算清理与保留决定)。

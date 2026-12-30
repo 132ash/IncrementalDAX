@@ -1,5 +1,6 @@
 """No network or privileged service. Tests use an actual non-interactive Bash."""
 import asyncio
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,18 @@ read -r first <&8 && printf 'exit_code=0' && printf err >&2 && false""".replace(
         self.assertEqual(diagnostic['shell_signal'], 9)
         self.assertIsNone(diagnostic['shell_exit_code'])
 
+    def test_full_digest_on_both_streams_in_guarded_session(self):
+        result = self.shell.run(r"printf 'abcdef'; printf '\377' >&2; exit 9", 2,
+                                output_limit=4, guard=True, digest=True)
+        self.assertTrue(result['subshell'])
+        self.assertEqual(result['exit_code'], 9)
+        self.assertEqual(result['stdout'], 'abef')
+        self.assertEqual(result['stdout_sha256'], sha256(b'abcdef').hexdigest())
+        self.assertEqual(result['stderr_sha256'], sha256(b'\xff').hexdigest())
+        follow = self.shell.run("printf ok", 2, digest=True)
+        self.assertEqual(follow['stdout'], 'ok')
+        self.assertNotIn('stdout_sha256', follow)
+
     def test_stream_truncation_and_foreground_timeout(self):
         result = self.shell.run("printf start; head -c 200000 /dev/zero; printf end; head -c 9000 /dev/zero >&2", 2)
         self.assertEqual((result['stdout_bytes'], result['stderr_bytes']), (200008, 9000))
@@ -84,6 +97,21 @@ read -r first <&8 && printf 'exit_code=0' && printf err >&2 && false""".replace(
         self.assertNotIn('private-output', str(failure.exception))
         with self.assertRaisesRegex(RuntimeError, '^shell_exited:already_broken$'):
             self.shell.run('true', 1)
+
+    def test_guard_preserves_shell_and_returns_real_failures(self):
+        def run(text):
+            return self.shell.run(text, 2, guard=True)
+        pid = self.shell.check()['shell_pid']
+        setup = run("mkdir work && cd work && state=parent\ncat > smoke.sh <<'END'\nset -eu\nexit 3\nEND")
+        self.assertFalse(setup['subshell'])
+        aborted = run('set -euo pipefail; echo "$state" >> visits; false; touch unexpected')
+        self.assertTrue(aborted['subshell'])
+        self.assertEqual(aborted['exit_code'], 1)
+        self.assertEqual(run('false || exit 7')['exit_code'], 7)
+        self.assertEqual(run('exec /bin/false')['exit_code'], 1)
+        follow = run('test ! -e unexpected && test "$state" = parent && cat visits')
+        self.assertEqual((follow['exit_code'], follow['stdout']), (0, 'parent\n'))
+        self.assertEqual(self.shell.check()['shell_pid'], pid)
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_renewal_tracks_only_owned_handles_during_model_wait(self):

@@ -59,3 +59,7 @@ def check(condition, reason):
 def number(value, name):
     check(type(value) is int and value >= 0, "invalid or missing " + name)
     return value
+
+
+def wait(meta, index):
+    return dict(kind="WAIT", ns=meta["observed_wait_ns"], request_id=meta["request_id"], turn=index)

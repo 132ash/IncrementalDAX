@@ -8,6 +8,8 @@ import statistics
 import sys
 from pathlib import Path
 
+from frozen_trace import trie_segment_count
+
 
 def rows(path: Path) -> list[dict[str, str]]:
     with path.open(newline="", encoding="utf-8") as handle:
@@ -20,16 +22,6 @@ def mib(kib: float) -> float:
 
 def guest_cache(row: dict[str, str]) -> int:
     return max(0, int(row["Cached_kib"]) + int(row["Buffers_kib"]) - int(row["Shmem_kib"]))
-
-
-def trie_segment_count(trace: dict[str, list[str]]) -> int:
-    prefixes = set()
-    for path in trace.values():
-        prefix: tuple[str, ...] = ()
-        for segment in path:
-            prefix += (segment,)
-            prefixes.add(prefix)
-    return len(prefixes)
 
 
 def summarize(raw: Path) -> dict:

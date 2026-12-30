@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import sys
 
-from evaluation.workloads.xarray import PROBES, SOURCE, skeleton
+from evaluation.workloads.tasks.xarray.legacy import PROBES, SOURCE, skeleton
 from evaluation.workloads.runner.engine import LIMIT, observable, validate
 from evaluation.workloads.runner.events import canonical, check, identity
 

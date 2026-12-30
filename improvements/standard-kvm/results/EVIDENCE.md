@@ -19,7 +19,7 @@
 
 [成本](evidence/handoff_controls.csv)、[配对](evidence/handoff_comparisons.csv)、[切点](evidence/handoff_cuts.csv)及[guest 读回](evidence/handoff_guest.csv)按[回执](evidence/handoff_receipts.csv)核账。Ruff 的后台写回使冻结前多写 836.00 MiB，冻结中少写 791.93 MiB，合计多写 44.07 MiB。不能用两次创建的差值推断完整 rollout 的稳定收益。
 
-[行为分析](../../../evaluation/checkpoint/behavior.py)按命令、文件代次和分支核对[改写](evidence/behavior_branches.csv)、[后继读取](evidence/behavior_rereads.csv)与[范围](evidence/behavior_ranges.csv.gz)。使用原始 opt17 事件流，不能与另一批次的物理页直接相连。原测量机可用以下命令复核。
+[行为分析](../../../evaluation/archive/checkpoint/behavior.py)按命令、文件代次和分支核对[改写](evidence/behavior_branches.csv)、[后继读取](evidence/behavior_rereads.csv)与[范围](evidence/behavior_ranges.csv.gz)。使用原始 opt17 事件流，不能与另一批次的物理页直接相连。原测量机可用以下命令复核。
 
 ~~~bash
 set -euo pipefail
@@ -36,7 +36,7 @@ done
 
 Django `g0r2 → g1r2` 中存在先写成、后分配盘块、再由后继读取的页。普通写回仍执行块写入。未证明可安全按引用提交、撤回写入或省去复制。[ext4 边界](EXT4.md)说明冻结、分配、提交、转换的先后约束。[按页统计](evidence/ownership_pages.csv)和[目标页](evidence/ownership_targets.csv)由 W 诊断得到。当前的按需 guest 文件后备与原位提交实验已撤回。
 
-[所有权报告](../../../evaluation/checkpoint/ownership_report.py)读取原 W 回执。早期公开页表缺少三个分支的 `guest_upper_read` 与 `guest_upper_mapped` 两类记录，原报告程序已经输出，合并时用同批回执补齐。新旧程序的七张表逐字节一致。
+[所有权报告](../../../evaluation/archive/checkpoint/ownership_report.py)读取原 W 回执。早期公开页表缺少三个分支的 `guest_upper_read` 与 `guest_upper_mapped` 两类记录，原报告程序已经输出，合并时用同批回执补齐。新旧程序的七张表逐字节一致。
 
 ~~~bash
 set -euo pipefail
@@ -80,7 +80,7 @@ Ruff PATR 长图只有五代。按波统计[各保留根并集](evidence/unions.
 
 ## 分叉与历史检索
 
-[保存点](../../../evaluation/checkpoint/content_report.py)、[写入者](../../../evaluation/checkpoint/writer_report.py)和[未保存分支](../../../evaluation/checkpoint/branch_report.py)分别统计已封层内容、[写回窗口](evidence/writers_windows.csv)和[分支流](evidence/branches_streams.csv)。相同文件页可能来自同一继承版本，也可能是独立重写。仅在分支内容同时有效且后继实际访问时继续核对能否复用。
+[保存点](../../../evaluation/archive/checkpoint/content_report.py)、[写入者](../../../evaluation/archive/checkpoint/writer_report.py)和[未保存分支](../../../evaluation/archive/checkpoint/branch_report.py)分别统计已封层内容、[写回窗口](evidence/writers_windows.csv)和[分支流](evidence/branches_streams.csv)。相同文件页可能来自同一继承版本，也可能是独立重写。仅在分支内容同时有效且后继实际访问时继续核对能否复用。
 
 [封层检索](../scripts/matches.py)和[写回前检索](../scripts/writeback.py)分别以封层结果和当时可见的前缀为准。保留[候选分母](evidence/history_roots.csv)、[检索预算](evidence/history_budget.csv)和[提交时序](evidence/history_timeline.csv)供回归验证。未部署在线共享策略，不能把重复量计入节省的内存。
 

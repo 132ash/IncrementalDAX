@@ -27,7 +27,7 @@ if pgrep -x cloud-hyperviso >/dev/null; then
   exit 1
 fi
 sudo -n true
-python3 "$root/workloads/$WORKLOAD_NAME/plan.py"
+python3 "$root/frozen_trace.py" "$WORKLOAD_NAME"
 mkdir -p "$raw/host"
 printf 'setup\n' > "$raw/.phase"
 "$script_dir/start-backend.sh" > "$raw/orchestrator.stdout.log" 2> "$raw/orchestrator.stderr.log" &

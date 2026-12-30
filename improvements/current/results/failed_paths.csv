@@ -1,0 +1,3 @@
+attempt,graph,branch,parent,decisions,dispatched_tools,completed_tools,missing_tool_feedback,failed_tools,hints,adopted,tools_before_submit,submit_prompt_tokens,submit_output_tokens,artifact_present,score,passed,nonzero_tools,maven_failure_output,maven_success_output,maven_clock_output,dated_listing_output,log_clock_output
+1,maven-rollout-tvcache,t0,,10,10,10,0,2,0,0,,,,,,,1 10,9,,,1 3,
+1,maven-rollout-tvcache,t1,,3,3,2,1,0,0,0,,,,,,,,,,,2,

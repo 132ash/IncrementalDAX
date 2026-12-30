@@ -48,7 +48,12 @@ TREES = {
 RUST_REV = "b243840e4b4980fed84f75bcddf3e5c68e00378a"
 
 
-def workload(name, *, memory_mib=8192, vcpu=2):
+# Legacy graphs include both values in their immutable input digest.
+LEGACY_GUEST = (2, 8192)
+ROLLOUT_GUEST = (1, 4096)
+
+
+def workload(name, *, memory_mib=LEGACY_GUEST[1], vcpu=LEGACY_GUEST[0]):
     task = NAMES[name]
     version = RUST_REV
     env = dict(
@@ -97,7 +102,7 @@ def workload(name, *, memory_mib=8192, vcpu=2):
         )
         bootstrap = ['cd /testbed && test ! -e target && test "$(git log -1 --format=%s)" = ' + version]
     else:
-        manifest = json.loads((TASKS / task / "manifest.json").read_bytes())
+        manifest = json.loads((TASKS / name / task / "manifest.json").read_bytes())
         version = manifest["base_commit"]
         env.update(PATH="/opt/miniconda3/envs/testbed/bin:" + path)
         bootstrap = ['test "$(git -C /testbed rev-parse HEAD^{tree})" = ' + TREES[name]]
@@ -108,6 +113,24 @@ def workload(name, *, memory_mib=8192, vcpu=2):
     spec = dict(task_id=task, image=image, memory_mib=memory_mib, vcpu=vcpu, base_commit=version)
     work = dict(spec=spec, env=env, cwd=cwd, bootstrap=bootstrap)
     return dict(work, input_digest=identity(work))
+
+
+def rollout_workload(name):
+    cpu, mib = ROLLOUT_GUEST
+    return workload(name, vcpu=cpu, memory_mib=mib)
+
+
+def recorded_workload(graph):
+    """Reconstruct only known inputs. The batch digest also pins the exact profile."""
+    name = graph["task"]
+    if graph.get("source", graph).get("protocol") and guest_size(graph["input"]["spec"]) == ROLLOUT_GUEST:
+        return rollout_workload(name)
+    return workload(name)
+
+
+def guest_size(spec):
+    return spec["vcpu"], spec["memory_mib"]
+
 
 def image_tasks():
     """Expose exactly the current guest images to the generic preflight."""

@@ -12,6 +12,19 @@ from urllib.parse import urlsplit
 
 from .guest_shell import MAX_REQUEST, OUTPUT_LIMIT, initial_diagnostics
 
+_SHELL_LIMITS = """
+import os, resource, sys
+value = int(sys.argv[1])
+for label in (resource.RLIMIT_SIGPENDING, resource.RLIMIT_NPROC):
+    _, hard = resource.getrlimit(label)
+    if hard != resource.RLIM_INFINITY:
+        hard = max(hard, value)
+    resource.setrlimit(label, (value, hard))
+    if resource.getrlimit(label)[0] != value:
+        raise RuntimeError('guest process limits did not take effect')
+os.execv(sys.executable, [sys.executable, *sys.argv[2:]])
+"""
+
 
 def _diagnostics(value):
     """A guest can only report bounded counters, flags and known diagnostic labels."""
@@ -190,7 +203,12 @@ class ShellTransport:
         started = time.monotonic_ns()
         await command('upload', sid, Path(__file__).with_name('guest_shell.py'), path)
         uploaded = time.monotonic_ns()
-        raw = await command('exec', sid, '--', 'python3', path,
+        launch = ['python3']
+        if 'shell_limit' in workload:
+            # Set actual limits only in the guest controller and its children.
+            # The captured ulimit output still has to match byte for byte.
+            launch += ['-c', _SHELL_LIMITS, str(workload['shell_limit'])]
+        raw = await command('exec', sid, '--', *launch, path,
                             base64.b64encode(json.dumps(options).encode()).decode())
         launched = time.monotonic_ns()
         await self._join(sid, Endpoint(**json.loads(raw['stdout'])), options['uid'])
@@ -216,7 +234,12 @@ class ShellTransport:
             try:
                 payload = dict(command=step['command'], timeout=timeout,
                                output_limit=step.get('output_limit', OUTPUT_LIMIT))
+                for option in ('guard', 'digest', 'c4_scripts', 'root_space'):
+                    if step.get(option):
+                        payload[option] = True
                 result = await self._call(sid, self.endpoints[sid], payload, timeout + 10)
+                if step.get('guard') and type(result.get('subshell')) is not bool:
+                    raise RuntimeError('missing shell execution mode')
             except BaseException:
                 self.retire(sid)
                 raise

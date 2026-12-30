@@ -4,35 +4,118 @@ from collections import Counter, defaultdict
 from itertools import combinations
 import json
 from pathlib import Path
+import re
 
 from evaluation.workloads.runner.events import check
 
 
-def measure(waves):
+def _action(op, *, early=False):
+    """Screen obvious padding. The task audit still has to verify the two effects."""
+    if not early and op.get("role") != "attempt":
+        return None
+    command, _, script = op["command"].strip().partition("<<")
+    actions = []
+    for step in re.split(r"[\n;&|()]+", command):
+        step = re.sub(r"\s+#.*", "", step)
+        words = step.strip().split()
+        if not words or words[0].startswith("#"):
+            continue
+        if words[0] in (":", "true", "false", "sleep", "exit", "set"):
+            continue
+        if words[0] in ("echo", "printf") and ">" not in step and "$" not in step:
+            continue
+        if not early:
+            if words[0] in ("cd", "export", "pwd", "ls", "date", "which", "env", "uname", "mkdir"):
+                continue
+            if words[0] in ("cat", "head", "tail", "wc", "stat", "du", "find") and ">" not in step:
+                continue
+            if words[1:] in (["-V"], ["-version"], ["--version"]):
+                continue
+        actions.append(tuple(words))
+    return (tuple(actions), script) if actions else None
+
+
+def _starts_execution(task, op):
+    """Even a failed first invocation ends the pre-execution window."""
+    if task == "maven":
+        from evaluation.workloads.tasks.maven.frontier import event_for
+        return event_for(op) in ("build", "build-ok", "runtime")
+    if task == "c4":
+        # Script text in a here-document does not execute the packer.
+        command = op["command"].replace("\\\n", " ").split("<<", 1)[0]
+        return bool(re.search(
+            r"""(?:^|[;&|(])\s*(?:\S*/)?python3?\s+['"]?(?:/app/|\./)?compress\.py['"]?\s+"""
+            r"""['"]?/app/c4_sample/?['"]?\s+[^\s;&|]+""", command, re.M))
+    return bool(_action(op))
+
+
+def _witnesses(branches, totals, cut, *, early):
+    """Each of two distinct immediate actions needs its own qualifying path."""
+    actions, eligible = set(), []
+    for branch in branches:
+        action = _action(branch["ops"][0], early=early)
+        if early:
+            qualifying = [t for t in branch["traces"] if 3 * cut <= totals[t]]
+        else:
+            qualifying = [t for t in branch["traces"] if 2 * cut >= totals[t]]
+        if action and qualifying:
+            actions.add(action)
+            eligible.append(dict(node=branch["id"], traces=qualifying))
+    return eligible if len(actions) >= 2 else []
+
+
+def measure(waves, *, task=None):
     """Use canonical folded waves. Count logical pairs even across separate roots."""
     roots = waves[0]["paths"]
     traces = sorted(t for root in roots for t in root["traces"])
     shared = dict.fromkeys(combinations(traces, 2), 0)
     depth = {None: 0}
+    started = {None: False}
+    execution = {None: None}
+    totals = {}
     children = defaultdict(list)
     for wave in waves:
         for node in wave["paths"]:
             parent, name = node["parent"], node["id"]
-            depth[name] = depth[parent] + sum(op["kind"] == "TOOL" for op in node["ops"])
+            tools = [op for op in node["ops"] if op["kind"] == "TOOL"]
+            depth[name] = depth[parent] + len(tools)
+            totals.update(dict.fromkeys(node["traces"], depth[name]))
+            started[name] = started[parent]
+            execution[name] = execution[parent]
+            if len(node["traces"]) > 1 and execution[name] is None:
+                for i, op in enumerate(tools, depth[parent] + 1):
+                    if _starts_execution(task, op):
+                        started[name] = True
+                        if op.get("status") == 0 and _action(op):
+                            execution[name] = i
+                            break
             for pair in combinations(sorted(node["traces"]), 2):
                 shared[pair] = depth[name]
             if parent is not None and node["ops"][0]["kind"] == "TOOL":
                 children[parent].append(node)
 
-    forks, visits = [], Counter()
+    forks, early_forks, deep_forks, visits = [], [], [], Counter()
     for parent, branches in children.items():
-        if depth[parent] and len({b["ops"][0]["command"] for b in branches}) >= 2:
-            forks.append(depth[parent])
-            visits.update(t for b in branches for t in b["traces"])
+        cut = depth[parent]
+        if not cut or len({b["ops"][0]["command"] for b in branches}) < 2:
+            continue
+        forks.append(cut)
+        visits.update(t for b in branches for t in b["traces"])
+        if not started[parent]:
+            eligible = _witnesses(branches, totals, cut, early=True)
+            if eligible:
+                early_forks.append(dict(node=parent, depth=cut, branches=eligible))
+        elif execution[parent] is not None:
+            eligible = _witnesses(branches, totals, cut, early=False)
+            if eligible:
+                deep_forks.append(dict(node=parent, depth=cut, execution_depth=execution[parent],
+                                       branches=eligible))
     nested = any(count >= 2 for count in visits.values())
     return dict(roots=len(roots), traces=len(traces), covered=len(visits), nested=nested,
                 fork_depths=sorted(forks), pairs_by_depth=dict(sorted(Counter(shared.values()).items())),
-                meets_target=len(set(forks)) >= 3 and nested and 2 * len(visits) >= len(traces))
+                tools_by_trace=totals, early_forks=early_forks, deep_forks=deep_forks,
+                meets_target=len(set(forks)) >= 3 and nested and 2 * len(visits) >= len(traces)
+                and bool(early_forks) and bool(deep_forks))
 
 
 def report(natural, controlled=None):
@@ -40,14 +123,17 @@ def report(natural, controlled=None):
     check(natural.get("strategy") == "rollout-tvcache" and natural.get("digests_only")
           and natural.get("layout") == "offline" and "control" not in natural,
           "expected a frozen natural TVCache graph")
-    before = measure(natural["waves"])
+    before = measure(natural["waves"], task=natural["task"])
     result = dict(task=natural["task"], natural=dict(digest=natural["digest"], **before))
     if controlled is not None:
         check(controlled.get("control", {}).get("base_digest") == natural["digest"]
               and all(controlled[k] == natural[k] for k in ("strategy", "task", "input", "layout",
                                                             "digests_only", "registration_digest")),
               "controlled graph is not derived from this TVCache input")
-        result["controlled"] = dict(digest=controlled["digest"], **measure(controlled["waves"]))
+        after = measure(controlled["waves"], task=natural["task"])
+        check(before["tools_by_trace"].keys() == after["tools_by_trace"].keys()
+              and before["traces"] == after["traces"], "changed logical TVCache paths")
+        result["controlled"] = dict(digest=controlled["digest"], **after)
     return result
 
 

@@ -1,0 +1,537 @@
+graph,arms,point,group,progress,candidates,pages,possible,S,D,I,mapped,inherited_S,refill_S,absent_D,between,within_S,overlap_S,within_D,overlap_D,within_I,overlap_I
+maven-rollout-tvcache,SI,0,all,n10=1 n11=0,0,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SI,1,all,n10=13 n11=12,11075,7976,7976,7976,,0,7976,0,7976,,0,7976,0,,,0,0
+maven-rollout-tvcache,SI,1,origin/n0/repo,,,5776,5776,5776,,0,5776,0,5776,,0,5776,0,,,0,0
+maven-rollout-tvcache,SI,1,origin/n6/jdk,,,2200,2200,2200,,0,2200,0,2200,,0,2200,0,,,0,0
+maven-rollout-tvcache,SI,1,width/2,,,7976,7976,7976,,0,7976,0,7976,,0,7976,0,,,0,0
+maven-rollout-tvcache,SI,2,all,n10=31 n11=29,22646,19294,19294,19294,,0,19294,0,19294,,0,19294,0,,,0,0
+maven-rollout-tvcache,SI,2,origin/n0/repo,,,16275,16275,16275,,0,16275,0,16275,,0,16275,0,,,0,0
+maven-rollout-tvcache,SI,2,origin/n6/jdk,,,3019,3019,3019,,0,3019,0,3019,,0,3019,0,,,0,0
+maven-rollout-tvcache,SI,2,width/2,,,19294,19294,19294,,0,19294,0,19294,,0,19294,0,,,0,0
+maven-rollout-tvcache,SI,3,all,n10=32 n11=29,22648,19294,19294,19294,,0,19294,0,19294,,0,19294,0,,,0,0
+maven-rollout-tvcache,SI,3,origin/n0/repo,,,16275,16275,16275,,0,16275,0,16275,,0,16275,0,,,0,0
+maven-rollout-tvcache,SI,3,origin/n6/jdk,,,3019,3019,3019,,0,3019,0,3019,,0,3019,0,,,0,0
+maven-rollout-tvcache,SI,3,width/2,,,19294,19294,19294,,0,19294,0,19294,,0,19294,0,,,0,0
+maven-rollout-tvcache,SI,4,all,n10=34 n11=29,22648,19294,19294,19294,,0,19294,0,19294,,0,19294,0,,,0,0
+maven-rollout-tvcache,SI,4,origin/n0/repo,,,16275,16275,16275,,0,16275,0,16275,,0,16275,0,,,0,0
+maven-rollout-tvcache,SI,4,origin/n6/jdk,,,3019,3019,3019,,0,3019,0,3019,,0,3019,0,,,0,0
+maven-rollout-tvcache,SI,4,width/2,,,19294,19294,19294,,0,19294,0,19294,,0,19294,0,,,0,0
+maven-rollout-tvcache,SI,5,all,n10=39 n11=36,22661,6966,6966,6966,,0,6966,0,6966,,0,6966,0,,,0,0
+maven-rollout-tvcache,SI,5,origin/n0/repo,,,5422,5422,5422,,0,5422,0,5422,,0,5422,0,,,0,0
+maven-rollout-tvcache,SI,5,origin/n6/jdk,,,1544,1544,1544,,0,1544,0,1544,,0,1544,0,,,0,0
+maven-rollout-tvcache,SI,5,width/2,,,6966,6966,6966,,0,6966,0,6966,,0,6966,0,,,0,0
+maven-rollout-tvcache,SI,6,all,n10=40 n11=36,22649,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SI,7,all,n3=12 n4=17 n5=16 n6=1 n7=20 n8=14 n9=14,11081,5704,28112,24450,,0,5704,13,274,,5702,18748,0,,,0,5702
+maven-rollout-tvcache,SI,7,origin/n0/repo,,,5704,28112,24450,,0,5704,13,274,,5702,18748,0,,,0,5702
+maven-rollout-tvcache,SI,7,width/2,,,26,26,26,,0,26,0,1,,24,2,0,,,0,24
+maven-rollout-tvcache,SI,7,width/5,,,304,1216,1195,,0,304,0,68,,304,891,0,,,0,304
+maven-rollout-tvcache,SI,7,width/6,,,5374,26870,23229,,0,5374,13,205,,5374,17855,0,,,0,5374
+maven-rollout-tvcache,SI,8,all,n3=36 n4=40 n5=32 n6=1 n7=44 n8=29 n9=27,16352,1297,6430,6404,,0,1297,0,5461,,1284,5120,0,,,0,1284
+maven-rollout-tvcache,SI,8,origin/n0/repo,,,1297,6430,6404,,0,1297,0,5461,,1284,5120,0,,,0,1284
+maven-rollout-tvcache,SI,8,width/2,,,13,13,13,,0,13,0,13,,0,13,0,,,0,0
+maven-rollout-tvcache,SI,8,width/5,,,3,12,11,,0,3,0,8,,3,8,0,,,0,3
+maven-rollout-tvcache,SI,8,width/6,,,1281,6405,6380,,0,1281,0,5440,,1281,5099,0,,,0,1281
+maven-rollout-tvcache,SI,9,all,n3=38 n4=41 n5=32 n6=1 n7=49 n8=32 n9=30,16362,17,68,67,,0,17,0,56,,17,50,0,,,0,17
+maven-rollout-tvcache,SI,9,origin/n0/repo,,,17,68,67,,0,17,0,56,,17,50,0,,,0,17
+maven-rollout-tvcache,SI,9,width/5,,,17,68,67,,0,17,0,56,,17,50,0,,,0,17
+maven-rollout-tvcache,SI,10,all,n3=38 n4=44 n5=32 n6=1 n7=49 n8=32 n9=30,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SI,11,all,n3=38 n4=44 n5=32 n6=1 n7=49 n8=32 n9=34,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SI,12,all,n3=42 n4=44 n5=32 n6=1 n7=49 n8=32 n9=34,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,DI,0,all,n10=1 n11=0,0,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,DI,1,all,n10=13 n11=12,11074,7976,7976,,7976,0,7976,,,7976,0,,,7976,0,0,0
+maven-rollout-tvcache,DI,1,origin/n0/repo,,,5776,5776,,5776,0,5776,,,5776,0,,,5776,0,0,0
+maven-rollout-tvcache,DI,1,origin/n6/jdk,,,2200,2200,,2200,0,2200,,,2200,0,,,2200,0,0,0
+maven-rollout-tvcache,DI,1,width/2,,,7976,7976,,7976,0,7976,,,7976,0,,,7976,0,0,0
+maven-rollout-tvcache,DI,2,all,n10=31 n11=29,22647,19201,19201,,19201,0,19201,,,19201,0,,,19201,0,0,0
+maven-rollout-tvcache,DI,2,origin/n0/repo,,,16200,16200,,16200,0,16200,,,16200,0,,,16200,0,0,0
+maven-rollout-tvcache,DI,2,origin/n6/jdk,,,3001,3001,,3001,0,3001,,,3001,0,,,3001,0,0,0
+maven-rollout-tvcache,DI,2,width/2,,,19201,19201,,19201,0,19201,,,19201,0,,,19201,0,0,0
+maven-rollout-tvcache,DI,3,all,n10=32 n11=29,22649,19201,19201,,19201,0,19201,,,19201,0,,,19201,0,0,0
+maven-rollout-tvcache,DI,3,origin/n0/repo,,,16200,16200,,16200,0,16200,,,16200,0,,,16200,0,0,0
+maven-rollout-tvcache,DI,3,origin/n6/jdk,,,3001,3001,,3001,0,3001,,,3001,0,,,3001,0,0,0
+maven-rollout-tvcache,DI,3,width/2,,,19201,19201,,19201,0,19201,,,19201,0,,,19201,0,0,0
+maven-rollout-tvcache,DI,4,all,n10=34 n11=29,22649,19201,19201,,19201,0,19201,,,19201,0,,,19201,0,0,0
+maven-rollout-tvcache,DI,4,origin/n0/repo,,,16200,16200,,16200,0,16200,,,16200,0,,,16200,0,0,0
+maven-rollout-tvcache,DI,4,origin/n6/jdk,,,3001,3001,,3001,0,3001,,,3001,0,,,3001,0,0,0
+maven-rollout-tvcache,DI,4,width/2,,,19201,19201,,19201,0,19201,,,19201,0,,,19201,0,0,0
+maven-rollout-tvcache,DI,5,all,n10=39 n11=36,22662,19109,19109,,19109,0,19109,,,19109,0,,,19109,0,0,0
+maven-rollout-tvcache,DI,5,origin/n0/repo,,,16091,16091,,16091,0,16091,,,16091,0,,,16091,0,0,0
+maven-rollout-tvcache,DI,5,origin/n6/jdk,,,3018,3018,,3018,0,3018,,,3018,0,,,3018,0,0,0
+maven-rollout-tvcache,DI,5,width/2,,,19109,19109,,19109,0,19109,,,19109,0,,,19109,0,0,0
+maven-rollout-tvcache,DI,6,all,n10=40 n11=36,22649,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,DI,7,all,n3=12 n4=17 n5=16 n6=1 n7=20 n8=14 n9=14,7283,3401,16601,,16601,0,3401,,,16601,3399,,,13202,0,0,3399
+maven-rollout-tvcache,DI,7,origin/n0/repo,,,3401,16601,,16601,0,3401,,,16601,3399,,,13202,0,0,3399
+maven-rollout-tvcache,DI,7,width/2,,,25,25,,25,0,25,,,25,23,,,2,0,0,23
+maven-rollout-tvcache,DI,7,width/5,,,304,1216,,1216,0,304,,,1216,304,,,912,0,0,304
+maven-rollout-tvcache,DI,7,width/6,,,3072,15360,,15360,0,3072,,,15360,3072,,,12288,0,0,3072
+maven-rollout-tvcache,DI,8,all,n3=38 n4=41 n5=32 n6=1 n7=49 n8=32 n9=30,16362,15,42,,42,0,15,,,42,15,,,27,0,0,15
+maven-rollout-tvcache,DI,8,origin/n0/repo,,,15,42,,42,0,15,,,42,15,,,27,0,0,15
+maven-rollout-tvcache,DI,8,width/2,,,6,6,,6,0,6,,,6,6,,,0,0,0,6
+maven-rollout-tvcache,DI,8,width/5,,,9,36,,36,0,9,,,36,9,,,27,0,0,9
+maven-rollout-tvcache,DI,9,all,n3=38 n4=44 n5=32 n6=1 n7=49 n8=32 n9=30,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,DI,10,all,n3=38 n4=44 n5=32 n6=1 n7=49 n8=32 n9=34,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,DI,11,all,n3=42 n4=44 n5=32 n6=1 n7=49 n8=32 n9=34,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SDI,0,all,n10=1 n11=0,0,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SDI,1,all,n10=13 n11=12,11075,7976,7976,7976,7976,0,7976,0,7976,7976,0,7976,0,7976,0,0,0
+maven-rollout-tvcache,SDI,1,origin/n0/repo,,,5776,5776,5776,5776,0,5776,0,5776,5776,0,5776,0,5776,0,0,0
+maven-rollout-tvcache,SDI,1,origin/n6/jdk,,,2200,2200,2200,2200,0,2200,0,2200,2200,0,2200,0,2200,0,0,0
+maven-rollout-tvcache,SDI,1,width/2,,,7976,7976,7976,7976,0,7976,0,7976,7976,0,7976,0,7976,0,0,0
+maven-rollout-tvcache,SDI,2,all,n10=31 n11=29,22647,19200,19200,19200,19200,0,19200,0,19200,19200,0,19200,0,19200,0,0,0
+maven-rollout-tvcache,SDI,2,origin/n0/repo,,,16200,16200,16200,16200,0,16200,0,16200,16200,0,16200,0,16200,0,0,0
+maven-rollout-tvcache,SDI,2,origin/n6/jdk,,,3000,3000,3000,3000,0,3000,0,3000,3000,0,3000,0,3000,0,0,0
+maven-rollout-tvcache,SDI,2,width/2,,,19200,19200,19200,19200,0,19200,0,19200,19200,0,19200,0,19200,0,0,0
+maven-rollout-tvcache,SDI,3,all,n10=32 n11=29,22649,19200,19200,19200,19200,0,19200,0,19200,19200,0,19200,0,19200,0,0,0
+maven-rollout-tvcache,SDI,3,origin/n0/repo,,,16200,16200,16200,16200,0,16200,0,16200,16200,0,16200,0,16200,0,0,0
+maven-rollout-tvcache,SDI,3,origin/n6/jdk,,,3000,3000,3000,3000,0,3000,0,3000,3000,0,3000,0,3000,0,0,0
+maven-rollout-tvcache,SDI,3,width/2,,,19200,19200,19200,19200,0,19200,0,19200,19200,0,19200,0,19200,0,0,0
+maven-rollout-tvcache,SDI,4,all,n10=34 n11=29,22649,19200,19200,19200,19200,0,19200,0,19200,19200,0,19200,0,19200,0,0,0
+maven-rollout-tvcache,SDI,4,origin/n0/repo,,,16200,16200,16200,16200,0,16200,0,16200,16200,0,16200,0,16200,0,0,0
+maven-rollout-tvcache,SDI,4,origin/n6/jdk,,,3000,3000,3000,3000,0,3000,0,3000,3000,0,3000,0,3000,0,0,0
+maven-rollout-tvcache,SDI,4,width/2,,,19200,19200,19200,19200,0,19200,0,19200,19200,0,19200,0,19200,0,0,0
+maven-rollout-tvcache,SDI,5,all,n10=39 n11=36,22662,6780,6780,6780,6780,0,6780,0,6780,6780,0,6780,0,6780,0,0,0
+maven-rollout-tvcache,SDI,5,origin/n0/repo,,,5238,5238,5238,5238,0,5238,0,5238,5238,0,5238,0,5238,0,0,0
+maven-rollout-tvcache,SDI,5,origin/n6/jdk,,,1542,1542,1542,1542,0,1542,0,1542,1542,0,1542,0,1542,0,0,0
+maven-rollout-tvcache,SDI,5,width/2,,,6780,6780,6780,6780,0,6780,0,6780,6780,0,6780,0,6780,0,0,0
+maven-rollout-tvcache,SDI,6,all,n10=40 n11=36,22649,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SDI,7,all,n3=12 n4=17 n5=16 n6=1 n7=20 n8=14 n9=14,11081,3394,16566,13322,16566,0,3394,13,129,16566,3392,9930,0,13174,0,0,3392
+maven-rollout-tvcache,SDI,7,origin/n0/repo,,,3394,16566,13322,16566,0,3394,13,129,16566,3392,9930,0,13174,0,0,3392
+maven-rollout-tvcache,SDI,7,width/2,,,25,25,25,25,0,25,0,1,25,23,2,0,2,0,0,23
+maven-rollout-tvcache,SDI,7,width/5,,,304,1216,1195,1216,0,304,0,68,1216,304,891,0,912,0,0,304
+maven-rollout-tvcache,SDI,7,width/6,,,3065,15325,12102,15325,0,3065,13,60,15325,3065,9037,0,12260,0,0,3065
+maven-rollout-tvcache,SDI,8,all,n3=38 n4=41 n5=32 n6=1 n7=49 n8=32 n9=30,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SDI,9,all,n3=38 n4=44 n5=32 n6=1 n7=49 n8=32 n9=30,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SDI,10,all,n3=38 n4=44 n5=32 n6=1 n7=49 n8=32 n9=34,16362,0,,,,,,,,,,,,,,,
+maven-rollout-tvcache,SDI,11,all,n3=42 n4=44 n5=32 n6=1 n7=49 n8=32 n9=34,16362,0,,,,,,,,,,,,,,,
+maven-rollout-bpo,SI,0,all,b0p0=6 b0p1=8 b1p0=10 b1p1=3 b2p0=14 b2p1=17,11347,3381,8853,3263,,0,3381,2997,20,,2750,513,0,,,0,2750
+maven-rollout-bpo,SI,0,origin/trunk0/jdk,,,1758,4216,1532,,0,1758,1358,20,,1233,299,0,,,0,1233
+maven-rollout-bpo,SI,0,origin/trunk0/repo,,,1623,4637,1731,,0,1623,1639,0,,1517,214,0,,,0,1517
+maven-rollout-bpo,SI,0,width/2,,,1116,1116,98,,0,1116,32,20,,0,98,0,,,0,0
+maven-rollout-bpo,SI,0,width/3,,,19,38,25,,0,19,13,0,,19,6,0,,,0,19
+maven-rollout-bpo,SI,0,width/4,,,1761,5283,1964,,0,1761,1958,0,,1761,203,0,,,0,1761
+maven-rollout-bpo,SI,0,width/5,,,9,36,20,,0,9,14,0,,18,2,0,,,0,18
+maven-rollout-bpo,SI,0,width/6,,,476,2380,1156,,0,476,980,0,,952,204,0,,,0,952
+maven-rollout-bpo,SI,1,all,b0p0=6 b0p1=8 b1p0=10 b1p1=9 b2p0=14 b2p1=17,11352,3725,9732,3396,,0,3725,3130,20,,3014,382,0,,,0,3014
+maven-rollout-bpo,SI,1,origin/trunk0/jdk,,,1812,4321,1534,,0,1812,1360,20,,1255,279,0,,,0,1255
+maven-rollout-bpo,SI,1,origin/trunk0/repo,,,1913,5411,1862,,0,1913,1770,0,,1759,103,0,,,0,1759
+maven-rollout-bpo,SI,1,width/2,,,1211,1211,98,,0,1211,35,20,,0,98,0,,,0,0
+maven-rollout-bpo,SI,1,width/3,,,19,38,25,,0,19,13,0,,19,6,0,,,0,19
+maven-rollout-bpo,SI,1,width/4,,,1995,5985,2066,,0,1995,2060,0,,1995,71,0,,,0,1995
+maven-rollout-bpo,SI,1,width/5,,,2,8,4,,0,2,4,0,,4,0,0,,,0,4
+maven-rollout-bpo,SI,1,width/6,,,498,2490,1203,,0,498,1018,0,,996,207,0,,,0,996
+maven-rollout-bpo,SI,2,all,b0p0=10 b0p1=12 b1p0=10 b1p1=9 b2p0=15 b2p1=17,11401,6177,17816,6513,,0,6177,5306,20,,6066,447,0,,,0,6066
+maven-rollout-bpo,SI,2,origin/trunk0/jdk,,,1818,4469,1692,,0,1818,1352,20,,1336,356,0,,,0,1336
+maven-rollout-bpo,SI,2,origin/trunk0/repo,,,4359,13347,4821,,0,4359,3954,0,,4730,91,0,,,0,4730
+maven-rollout-bpo,SI,2,width/2,,,1076,1076,64,,0,1076,32,20,,12,52,0,,,0,12
+maven-rollout-bpo,SI,2,width/3,,,19,38,25,,0,19,13,0,,19,6,0,,,0,19
+maven-rollout-bpo,SI,2,width/4,,,4129,12387,4289,,0,4129,4137,0,,4129,160,0,,,0,4129
+maven-rollout-bpo,SI,2,width/5,,,450,1800,917,,0,450,106,0,,900,17,0,,,0,900
+maven-rollout-bpo,SI,2,width/6,,,503,2515,1218,,0,503,1018,0,,1006,212,0,,,0,1006
+maven-rollout-bpo,SI,3,all,b0p0=10 b0p1=12 b1p0=10 b1p1=9 b2p0=16 b2p1=17,11777,2070,5370,2116,,0,2070,1402,18,,1784,332,0,,,0,1784
+maven-rollout-bpo,SI,3,origin/trunk0/jdk,,,1677,4130,1539,,0,1677,1290,18,,1234,305,0,,,0,1234
+maven-rollout-bpo,SI,3,origin/trunk0/repo,,,393,1240,577,,0,393,112,0,,550,27,0,,,0,550
+maven-rollout-bpo,SI,3,width/2,,,1021,1021,62,,0,1021,32,18,,12,50,0,,,0,12
+maven-rollout-bpo,SI,3,width/3,,,17,34,18,,0,17,16,0,,17,1,0,,,0,17
+maven-rollout-bpo,SI,3,width/4,,,309,927,371,,0,309,300,0,,309,62,0,,,0,309
+maven-rollout-bpo,SI,3,width/5,,,227,908,464,,0,227,50,0,,454,10,0,,,0,454
+maven-rollout-bpo,SI,3,width/6,,,496,2480,1201,,0,496,1004,0,,992,209,0,,,0,992
+maven-rollout-bpo,SI,4,all,b0p0=12 b0p1=15 b1p0=35 b1p1=17 b2p0=19 b2p1=19,22680,59,77,21,,0,59,14,0,,17,4,0,,,0,17
+maven-rollout-bpo,SI,4,origin/trunk0/jdk,,,6,9,7,,0,6,0,0,,3,4,0,,,0,3
+maven-rollout-bpo,SI,4,origin/trunk0/repo,,,53,68,14,,0,53,14,0,,14,0,0,,,0,14
+maven-rollout-bpo,SI,4,width/2,,,43,43,2,,0,43,0,0,,0,2,0,,,0,0
+maven-rollout-bpo,SI,4,width/3,,,14,28,15,,0,14,13,0,,14,1,0,,,0,14
+maven-rollout-bpo,SI,4,width/4,,,2,6,4,,0,2,1,0,,3,1,0,,,0,3
+maven-rollout-bpo,SI,5,all,b0p0=20 b0p1=21 b1p0=35 b1p1=17 b2p0=19 b2p1=19,22681,88,106,50,,0,88,41,0,,46,4,0,,,0,46
+maven-rollout-bpo,SI,5,origin/trunk0/jdk,,,6,9,7,,0,6,0,0,,3,4,0,,,0,3
+maven-rollout-bpo,SI,5,origin/trunk0/repo,,,82,97,43,,0,82,41,0,,43,0,0,,,0,43
+maven-rollout-bpo,SI,5,width/2,,,72,72,31,,0,72,27,0,,29,2,0,,,0,29
+maven-rollout-bpo,SI,5,width/3,,,14,28,15,,0,14,13,0,,14,1,0,,,0,14
+maven-rollout-bpo,SI,5,width/4,,,2,6,4,,0,2,1,0,,3,1,0,,,0,3
+maven-rollout-bpo,SI,6,all,b0p0=30 b0p1=31 b1p0=35 b1p1=26 b2p0=19 b2p1=19,22820,239,442,389,,0,239,34,102,,263,126,0,,,0,263
+maven-rollout-bpo,SI,6,origin/trunk0/jdk,,,165,354,354,,0,165,0,102,,228,126,0,,,0,228
+maven-rollout-bpo,SI,6,origin/trunk0/repo,,,74,88,35,,0,74,34,0,,35,0,0,,,0,35
+maven-rollout-bpo,SI,6,width/2,,,163,163,124,,0,163,21,102,,124,0,0,,,0,124
+maven-rollout-bpo,SI,6,width/3,,,12,24,12,,0,12,12,0,,12,0,0,,,0,12
+maven-rollout-bpo,SI,6,width/4,,,1,3,1,,0,1,1,0,,1,0,0,,,0,1
+maven-rollout-bpo,SI,6,width/5,,,63,252,252,,0,63,0,0,,126,126,0,,,0,126
+maven-rollout-bpo,SI,7,all,b0p0=32 b0p1=31 b1p0=36 b1p1=26 b2p0=19 b2p1=23,22818,171,345,345,,0,171,18,94,,229,116,0,,,0,229
+maven-rollout-bpo,SI,7,origin/trunk0/jdk,,,152,326,326,,0,152,0,94,,210,116,0,,,0,210
+maven-rollout-bpo,SI,7,origin/trunk0/repo,,,19,19,19,,0,19,18,0,,19,0,0,,,0,19
+maven-rollout-bpo,SI,7,width/2,,,113,113,113,,0,113,18,94,,113,0,0,,,0,113
+maven-rollout-bpo,SI,7,width/5,,,58,232,232,,0,58,0,0,,116,116,0,,,0,116
+maven-rollout-bpo,SI,8,all,b0p0=32 b0p1=34 b1p0=36 b1p1=26 b2p0=19 b2p1=23,22817,118,118,118,,0,118,18,98,,118,0,0,,,0,118
+maven-rollout-bpo,SI,8,origin/trunk0/jdk,,,98,98,98,,0,98,0,98,,98,0,0,,,0,98
+maven-rollout-bpo,SI,8,origin/trunk0/repo,,,20,20,20,,0,20,18,0,,20,0,0,,,0,20
+maven-rollout-bpo,SI,8,width/2,,,118,118,118,,0,118,18,98,,118,0,0,,,0,118
+maven-rollout-bpo,SI,9,all,b0p0=32 b0p1=34 b1p0=36 b1p1=29 b2p0=19 b2p1=23,22816,5,5,5,,0,5,0,5,,5,0,0,,,0,5
+maven-rollout-bpo,SI,9,origin/trunk0/jdk,,,5,5,5,,0,5,0,5,,5,0,0,,,0,5
+maven-rollout-bpo,SI,9,width/2,,,5,5,5,,0,5,0,5,,5,0,0,,,0,5
+maven-rollout-bpo,SI,10,all,b0p0=35 b0p1=34 b1p0=36 b1p1=29 b2p0=19 b2p1=23,22796,0,,,,,,,,,,,,,,,
+maven-rollout-bpo,DI,0,all,b0p0=6 b0p1=8 b1p0=10 b1p1=3 b2p0=14 b2p1=17,11252,3605,9169,,9169,0,3605,,,51,2906,,,6263,0,0,2906
+maven-rollout-bpo,DI,0,cleared,,,3554,8852,,8852,0,3554,,,0,2649,,,6203,0,0,2649
+maven-rollout-bpo,DI,0,cleared/trunk0/jdk,,,1964,4278,,4278,0,1964,,,0,1157,,,3121,0,0,1157
+maven-rollout-bpo,DI,0,cleared/trunk0/repo,,,1590,4574,,4574,0,1590,,,0,1492,,,3082,0,0,1492
+maven-rollout-bpo,DI,0,origin/trunk0/jdk,,,1986,4544,,4544,0,1986,,,22,1393,,,3151,0,0,1393
+maven-rollout-bpo,DI,0,origin/trunk0/repo,,,1619,4625,,4625,0,1619,,,29,1513,,,3112,0,0,1513
+maven-rollout-bpo,DI,0,quiet,,,1253,1253,,1253,0,1253,,,0,0,,,1253,0,0,0
+maven-rollout-bpo,DI,0,siblings/trunk0,,,3454,3454,,3454,0,3454,,,0,0,,,3454,0,0,0
+maven-rollout-bpo,DI,0,siblings/trunk1,,,2201,2201,,2201,0,2201,,,0,0,,,2201,0,0,0
+maven-rollout-bpo,DI,0,siblings/trunk2,,,548,548,,548,0,548,,,0,0,,,548,0,0,0
+maven-rollout-bpo,DI,0,width/2,,,1154,1154,,1154,0,1154,,,51,0,,,1154,0,0,0
+maven-rollout-bpo,DI,0,width/3,,,241,482,,482,0,241,,,0,241,,,241,0,0,241
+maven-rollout-bpo,DI,0,width/4,,,1755,5265,,5265,0,1755,,,0,1755,,,3510,0,0,1755
+maven-rollout-bpo,DI,0,width/5,,,7,28,,28,0,7,,,0,14,,,14,0,0,14
+maven-rollout-bpo,DI,0,width/6,,,448,2240,,2240,0,448,,,0,896,,,1344,0,0,896
+maven-rollout-bpo,DI,1,all,b0p0=6 b0p1=8 b1p0=10 b1p1=9 b2p0=14 b2p1=17,11363,2400,7106,,7106,0,2400,,,80,2362,,,4744,0,0,2362
+maven-rollout-bpo,DI,1,cleared,,,2320,6994,,6994,0,2320,,,0,2337,,,4657,0,0,2337
+maven-rollout-bpo,DI,1,cleared/trunk0/jdk,,,923,2999,,2999,0,923,,,0,1038,,,1961,0,0,1038
+maven-rollout-bpo,DI,1,cleared/trunk0/repo,,,1397,3995,,3995,0,1397,,,0,1299,,,2696,0,0,1299
+maven-rollout-bpo,DI,1,origin/trunk0/jdk,,,956,3046,,3046,0,956,,,33,1045,,,2001,0,0,1045
+maven-rollout-bpo,DI,1,origin/trunk0/repo,,,1444,4060,,4060,0,1444,,,47,1317,,,2743,0,0,1317
+maven-rollout-bpo,DI,1,quiet,,,329,329,,329,0,329,,,0,0,,,329,0,0,0
+maven-rollout-bpo,DI,1,siblings/trunk0,,,2213,2213,,2213,0,2213,,,0,0,,,2213,0,0,0
+maven-rollout-bpo,DI,1,siblings/trunk1,,,1901,1901,,1901,0,1901,,,0,0,,,1901,0,0,0
+maven-rollout-bpo,DI,1,siblings/trunk2,,,543,543,,543,0,543,,,0,0,,,543,0,0,0
+maven-rollout-bpo,DI,1,width/2,,,484,484,,484,0,484,,,80,0,,,484,0,0,0
+maven-rollout-bpo,DI,1,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,1,width/4,,,1452,4356,,4356,0,1452,,,0,1452,,,2904,0,0,1452
+maven-rollout-bpo,DI,1,width/6,,,446,2230,,2230,0,446,,,0,892,,,1338,0,0,892
+maven-rollout-bpo,DI,2,all,b0p0=10 b0p1=12 b1p0=10 b1p1=9 b2p0=15 b2p1=17,11371,5204,15984,,15984,0,5204,,,49,5607,,,10377,0,0,5607
+maven-rollout-bpo,DI,2,cleared,,,5143,10163,,10163,0,5143,,,0,2510,,,7653,0,0,2510
+maven-rollout-bpo,DI,2,cleared/trunk0/jdk,,,837,2667,,2667,0,837,,,0,915,,,1752,0,0,915
+maven-rollout-bpo,DI,2,cleared/trunk0/repo,,,4306,7496,,7496,0,4306,,,0,1595,,,5901,0,0,1595
+maven-rollout-bpo,DI,2,origin/trunk0/jdk,,,859,2814,,2814,0,859,,,22,984,,,1830,0,0,984
+maven-rollout-bpo,DI,2,origin/trunk0/repo,,,4345,13170,,13170,0,4345,,,27,4623,,,8547,0,0,4623
+maven-rollout-bpo,DI,2,quiet,,,2894,2936,,2936,0,2894,,,0,21,,,2915,0,0,21
+maven-rollout-bpo,DI,2,siblings/trunk0,,,4930,4930,,4930,0,4930,,,0,0,,,4930,0,0,0
+maven-rollout-bpo,DI,2,siblings/trunk1,,,2173,2173,,2173,0,2173,,,0,0,,,2173,0,0,0
+maven-rollout-bpo,DI,2,siblings/trunk2,,,550,550,,550,0,550,,,0,0,,,550,0,0,0
+maven-rollout-bpo,DI,2,width/2,,,454,454,,454,0,454,,,49,12,,,442,0,0,12
+maven-rollout-bpo,DI,2,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,2,width/4,,,3887,11661,,11661,0,3887,,,0,3887,,,7774,0,0,3887
+maven-rollout-bpo,DI,2,width/5,,,392,1568,,1568,0,392,,,0,784,,,784,0,0,784
+maven-rollout-bpo,DI,2,width/6,,,453,2265,,2265,0,453,,,0,906,,,1359,0,0,906
+maven-rollout-bpo,DI,3,all,b0p0=10 b0p1=12 b1p0=10 b1p1=9 b2p0=16 b2p1=17,11404,1171,3801,,3801,0,1171,,,49,1443,,,2358,0,0,1443
+maven-rollout-bpo,DI,3,cleared,,,1110,3466,,3466,0,1110,,,0,1178,,,2288,0,0,1178
+maven-rollout-bpo,DI,3,cleared/trunk0/jdk,,,766,2532,,2532,0,766,,,0,883,,,1649,0,0,883
+maven-rollout-bpo,DI,3,cleared/trunk0/repo,,,344,934,,934,0,344,,,0,295,,,639,0,0,295
+maven-rollout-bpo,DI,3,origin/trunk0/jdk,,,788,2606,,2606,0,788,,,22,915,,,1691,0,0,915
+maven-rollout-bpo,DI,3,origin/trunk0/repo,,,383,1195,,1195,0,383,,,27,528,,,667,0,0,528
+maven-rollout-bpo,DI,3,quiet,,,320,330,,330,0,320,,,0,5,,,325,0,0,5
+maven-rollout-bpo,DI,3,siblings/trunk0,,,1043,1043,,1043,0,1043,,,0,0,,,1043,0,0,0
+maven-rollout-bpo,DI,3,siblings/trunk1,,,738,738,,738,0,738,,,0,0,,,738,0,0,0
+maven-rollout-bpo,DI,3,siblings/trunk2,,,507,507,,507,0,507,,,0,0,,,507,0,0,0
+maven-rollout-bpo,DI,3,width/2,,,407,407,,407,0,407,,,49,12,,,395,0,0,12
+maven-rollout-bpo,DI,3,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,3,width/4,,,79,237,,237,0,79,,,0,79,,,158,0,0,79
+maven-rollout-bpo,DI,3,width/5,,,214,856,,856,0,214,,,0,428,,,428,0,0,428
+maven-rollout-bpo,DI,3,width/6,,,453,2265,,2265,0,453,,,0,906,,,1359,0,0,906
+maven-rollout-bpo,DI,4,all,b0p0=10 b0p1=15 b1p0=12 b1p1=17 b2p0=19 b2p1=18,22661,297,319,,319,0,297,,,1,41,,,278,0,0,41
+maven-rollout-bpo,DI,4,cleared,,,273,279,,279,0,273,,,0,3,,,276,0,0,3
+maven-rollout-bpo,DI,4,cleared/trunk0/jdk,,,249,253,,253,0,249,,,0,2,,,251,0,0,2
+maven-rollout-bpo,DI,4,cleared/trunk0/repo,,,24,26,,26,0,24,,,0,1,,,25,0,0,1
+maven-rollout-bpo,DI,4,origin/trunk0/jdk,,,272,278,,278,0,272,,,0,27,,,251,0,0,27
+maven-rollout-bpo,DI,4,origin/trunk0/repo,,,25,41,,41,0,25,,,1,14,,,27,0,0,14
+maven-rollout-bpo,DI,4,quiet,,,270,270,,270,0,270,,,0,0,,,270,0,0,0
+maven-rollout-bpo,DI,4,siblings/trunk0,,,272,272,,272,0,272,,,0,0,,,272,0,0,0
+maven-rollout-bpo,DI,4,siblings/trunk1,,,4,4,,4,0,4,,,0,0,,,4,0,0,0
+maven-rollout-bpo,DI,4,width/2,,,281,281,,281,0,281,,,1,23,,,258,0,0,23
+maven-rollout-bpo,DI,4,width/3,,,12,24,,24,0,12,,,0,12,,,12,0,0,12
+maven-rollout-bpo,DI,4,width/4,,,2,6,,6,0,2,,,0,2,,,4,0,0,2
+maven-rollout-bpo,DI,4,width/5,,,2,8,,8,0,2,,,0,4,,,4,0,0,4
+maven-rollout-bpo,DI,5,all,b0p0=20 b0p1=21 b1p0=35 b1p1=17 b2p0=19 b2p1=19,22686,533,999,,999,0,533,,,1,410,,,589,0,0,410
+maven-rollout-bpo,DI,5,cleared,,,417,435,,435,0,417,,,0,9,,,426,0,0,9
+maven-rollout-bpo,DI,5,cleared/trunk0/jdk,,,393,409,,409,0,393,,,0,8,,,401,0,0,8
+maven-rollout-bpo,DI,5,cleared/trunk0/repo,,,24,26,,26,0,24,,,0,1,,,25,0,0,1
+maven-rollout-bpo,DI,5,origin/trunk0/jdk,,,447,897,,897,0,447,,,0,367,,,530,0,0,367
+maven-rollout-bpo,DI,5,origin/trunk0/repo,,,86,102,,102,0,86,,,1,43,,,59,0,0,43
+maven-rollout-bpo,DI,5,quiet,,,402,416,,416,0,402,,,0,7,,,409,0,0,7
+maven-rollout-bpo,DI,5,siblings/trunk0,,,403,403,,403,0,403,,,0,0,,,403,0,0,0
+maven-rollout-bpo,DI,5,siblings/trunk1,,,23,23,,23,0,23,,,0,0,,,23,0,0,0
+maven-rollout-bpo,DI,5,width/2,,,357,357,,357,0,357,,,1,78,,,279,0,0,78
+maven-rollout-bpo,DI,5,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,5,width/4,,,26,78,,78,0,26,,,0,50,,,28,0,0,50
+maven-rollout-bpo,DI,5,width/5,,,132,528,,528,0,132,,,0,264,,,264,0,0,264
+maven-rollout-bpo,DI,6,all,b0p0=30 b0p1=31 b1p0=35 b1p1=26 b2p0=19 b2p1=19,22821,846,1941,,1941,0,846,,,1,925,,,1016,0,0,925
+maven-rollout-bpo,DI,6,cleared,,,619,665,,665,0,619,,,0,23,,,642,0,0,23
+maven-rollout-bpo,DI,6,cleared/trunk0/jdk,,,595,639,,639,0,595,,,0,22,,,617,0,0,22
+maven-rollout-bpo,DI,6,cleared/trunk0/repo,,,24,26,,26,0,24,,,0,1,,,25,0,0,1
+maven-rollout-bpo,DI,6,origin/trunk0/jdk,,,760,1839,,1839,0,760,,,0,882,,,957,0,0,882
+maven-rollout-bpo,DI,6,origin/trunk0/repo,,,86,102,,102,0,86,,,1,43,,,59,0,0,43
+maven-rollout-bpo,DI,6,quiet,,,600,636,,636,0,600,,,0,18,,,618,0,0,18
+maven-rollout-bpo,DI,6,siblings/trunk0,,,604,604,,604,0,604,,,0,0,,,604,0,0,0
+maven-rollout-bpo,DI,6,siblings/trunk1,,,38,38,,38,0,38,,,0,0,,,38,0,0,0
+maven-rollout-bpo,DI,6,width/2,,,468,468,,468,0,468,,,1,190,,,278,0,0,190
+maven-rollout-bpo,DI,6,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,6,width/4,,,3,9,,9,0,3,,,0,3,,,6,0,0,3
+maven-rollout-bpo,DI,6,width/5,,,357,1428,,1428,0,357,,,0,714,,,714,0,0,714
+maven-rollout-bpo,DI,7,all,b0p0=32 b0p1=31 b1p0=35 b1p1=26 b2p0=19 b2p1=23,22821,837,1916,,1916,0,837,,,1,914,,,1002,0,0,914
+maven-rollout-bpo,DI,7,cleared,,,612,648,,648,0,612,,,0,18,,,630,0,0,18
+maven-rollout-bpo,DI,7,cleared/trunk0/jdk,,,589,625,,625,0,589,,,0,18,,,607,0,0,18
+maven-rollout-bpo,DI,7,cleared/trunk0/repo,,,23,23,,23,0,23,,,0,0,,,23,0,0,0
+maven-rollout-bpo,DI,7,origin/trunk0/jdk,,,752,1817,,1817,0,752,,,0,872,,,945,0,0,872
+maven-rollout-bpo,DI,7,origin/trunk0/repo,,,85,99,,99,0,85,,,1,42,,,57,0,0,42
+maven-rollout-bpo,DI,7,quiet,,,594,622,,622,0,594,,,0,14,,,608,0,0,14
+maven-rollout-bpo,DI,7,siblings/trunk0,,,597,597,,597,0,597,,,0,0,,,597,0,0,0
+maven-rollout-bpo,DI,7,siblings/trunk1,,,33,33,,33,0,33,,,0,0,,,33,0,0,0
+maven-rollout-bpo,DI,7,width/2,,,465,465,,465,0,465,,,1,189,,,276,0,0,189
+maven-rollout-bpo,DI,7,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,7,width/4,,,1,3,,3,0,1,,,0,1,,,2,0,0,1
+maven-rollout-bpo,DI,7,width/5,,,353,1412,,1412,0,353,,,0,706,,,706,0,0,706
+maven-rollout-bpo,DI,8,all,b0p0=32 b0p1=31 b1p0=36 b1p1=26 b2p0=19 b2p1=23,22821,805,1788,,1788,0,805,,,1,850,,,938,0,0,850
+maven-rollout-bpo,DI,8,cleared,,,580,610,,610,0,580,,,0,15,,,595,0,0,15
+maven-rollout-bpo,DI,8,cleared/trunk0/jdk,,,557,587,,587,0,557,,,0,15,,,572,0,0,15
+maven-rollout-bpo,DI,8,cleared/trunk0/repo,,,23,23,,23,0,23,,,0,0,,,23,0,0,0
+maven-rollout-bpo,DI,8,origin/trunk0/jdk,,,720,1689,,1689,0,720,,,0,808,,,881,0,0,808
+maven-rollout-bpo,DI,8,origin/trunk0/repo,,,85,99,,99,0,85,,,1,42,,,57,0,0,42
+maven-rollout-bpo,DI,8,quiet,,,564,588,,588,0,564,,,0,12,,,576,0,0,12
+maven-rollout-bpo,DI,8,siblings/trunk0,,,566,566,,566,0,566,,,0,0,,,566,0,0,0
+maven-rollout-bpo,DI,8,siblings/trunk1,,,29,29,,29,0,29,,,0,0,,,29,0,0,0
+maven-rollout-bpo,DI,8,width/2,,,465,465,,465,0,465,,,1,189,,,276,0,0,189
+maven-rollout-bpo,DI,8,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,8,width/4,,,1,3,,3,0,1,,,0,1,,,2,0,0,1
+maven-rollout-bpo,DI,8,width/5,,,321,1284,,1284,0,321,,,0,642,,,642,0,0,642
+maven-rollout-bpo,DI,9,all,b0p0=32 b0p1=34 b1p0=36 b1p1=26 b2p0=19 b2p1=23,22821,485,505,,505,0,485,,,1,209,,,296,0,0,209
+maven-rollout-bpo,DI,9,cleared,,,259,259,,259,0,259,,,0,0,,,259,0,0,0
+maven-rollout-bpo,DI,9,cleared/trunk0/jdk,,,236,236,,236,0,236,,,0,0,,,236,0,0,0
+maven-rollout-bpo,DI,9,cleared/trunk0/repo,,,23,23,,23,0,23,,,0,0,,,23,0,0,0
+maven-rollout-bpo,DI,9,origin/trunk0/jdk,,,400,406,,406,0,400,,,0,167,,,239,0,0,167
+maven-rollout-bpo,DI,9,origin/trunk0/repo,,,85,99,,99,0,85,,,1,42,,,57,0,0,42
+maven-rollout-bpo,DI,9,quiet,,,259,259,,259,0,259,,,0,0,,,259,0,0,0
+maven-rollout-bpo,DI,9,siblings/trunk0,,,258,258,,258,0,258,,,0,0,,,258,0,0,0
+maven-rollout-bpo,DI,9,siblings/trunk1,,,1,1,,1,0,1,,,0,0,,,1,0,0,0
+maven-rollout-bpo,DI,9,width/2,,,466,466,,466,0,466,,,1,190,,,276,0,0,190
+maven-rollout-bpo,DI,9,width/3,,,18,36,,36,0,18,,,0,18,,,18,0,0,18
+maven-rollout-bpo,DI,9,width/4,,,1,3,,3,0,1,,,0,1,,,2,0,0,1
+maven-rollout-bpo,DI,10,all,b0p0=32 b0p1=34 b1p0=36 b1p1=29 b2p0=19 b2p1=23,22821,6,6,,6,0,6,,,1,5,,,1,0,0,5
+maven-rollout-bpo,DI,10,origin/trunk0/jdk,,,5,5,,5,0,5,,,0,5,,,0,0,0,5
+maven-rollout-bpo,DI,10,origin/trunk0/repo,,,1,1,,1,0,1,,,1,0,,,1,0,0,0
+maven-rollout-bpo,DI,10,width/2,,,6,6,,6,0,6,,,1,5,,,1,0,0,5
+maven-rollout-bpo,DI,11,all,b0p0=35 b0p1=34 b1p0=36 b1p1=29 b2p0=19 b2p1=23,22820,0,,,,,,,,,,,,,,,
+maven-rollout-bpo,SDI,0,all,b0p0=6 b0p1=8 b1p0=10 b1p1=3 b2p0=14 b2p1=17,11367,3340,8666,3168,8666,0,3340,2905,20,51,2676,492,0,5990,0,0,2676
+maven-rollout-bpo,SDI,0,cleared,,,3289,8571,3110,8571,0,3289,2883,3,0,2641,469,0,5930,0,0,2641
+maven-rollout-bpo,SDI,0,cleared/trunk0/jdk,,,1699,3997,1406,3997,0,1699,1265,2,0,1149,257,0,2848,0,0,1149
+maven-rollout-bpo,SDI,0,cleared/trunk0/repo,,,1590,4574,1704,4574,0,1590,1618,1,0,1492,212,0,3082,0,0,1492
+maven-rollout-bpo,SDI,0,origin/trunk0/jdk,,,1721,4041,1441,4041,0,1721,1270,20,22,1163,278,0,2878,0,0,1163
+maven-rollout-bpo,SDI,0,origin/trunk0/repo,,,1619,4625,1727,4625,0,1619,1635,0,29,1513,214,0,3112,0,0,1513
+maven-rollout-bpo,SDI,0,quiet,,,992,992,33,992,0,992,30,0,0,0,33,0,992,0,0,0
+maven-rollout-bpo,SDI,0,siblings/trunk0,,,3189,3189,191,3189,0,3189,188,0,0,0,191,0,3189,0,0,0
+maven-rollout-bpo,SDI,0,siblings/trunk1,,,2197,2197,161,2197,0,2197,161,0,0,0,161,0,2197,0,0,0
+maven-rollout-bpo,SDI,0,siblings/trunk2,,,544,544,117,544,0,544,12,45,0,0,117,0,544,0,0,0
+maven-rollout-bpo,SDI,0,width/2,,,1115,1115,98,1115,0,1115,32,20,51,0,98,0,1115,0,0,0
+maven-rollout-bpo,SDI,0,width/3,,,19,38,25,38,0,19,13,0,0,19,6,0,19,0,0,19
+maven-rollout-bpo,SDI,0,width/4,,,1755,5265,1958,5265,0,1755,1952,0,0,1755,203,0,3510,0,0,1755
+maven-rollout-bpo,SDI,0,width/5,,,7,28,16,28,0,7,10,0,0,14,2,0,14,0,0,14
+maven-rollout-bpo,SDI,0,width/6,,,444,2220,1071,2220,0,444,898,0,0,888,183,0,1332,0,0,888
+maven-rollout-bpo,SDI,1,all,b0p0=6 b0p1=8 b1p0=10 b1p1=9 b2p0=14 b2p1=17,11381,2364,7030,2636,7030,0,2364,2379,20,80,2342,294,0,4688,0,0,2342
+maven-rollout-bpo,SDI,1,cleared,,,2284,6918,2587,6918,0,2284,2360,3,0,2317,270,0,4601,0,0,2317
+maven-rollout-bpo,SDI,1,cleared/trunk0/jdk,,,887,2923,1203,2923,0,887,1062,2,0,1018,185,0,1905,0,0,1018
+maven-rollout-bpo,SDI,1,cleared/trunk0/repo,,,1397,3995,1384,3995,0,1397,1298,1,0,1299,85,0,2696,0,0,1299
+maven-rollout-bpo,SDI,1,origin/trunk0/jdk,,,920,2970,1232,2970,0,920,1067,20,33,1025,207,0,1945,0,0,1025
+maven-rollout-bpo,SDI,1,origin/trunk0/repo,,,1444,4060,1404,4060,0,1444,1312,0,47,1317,87,0,2743,0,0,1317
+maven-rollout-bpo,SDI,1,quiet,,,308,308,7,308,0,308,7,0,0,0,7,0,308,0,0,0
+maven-rollout-bpo,SDI,1,siblings/trunk0,,,2177,2177,73,2177,0,2177,73,0,0,0,73,0,2177,0,0,0
+maven-rollout-bpo,SDI,1,siblings/trunk1,,,1886,1886,81,1886,0,1886,81,0,0,0,81,0,1886,0,0,0
+maven-rollout-bpo,SDI,1,siblings/trunk2,,,538,538,116,538,0,538,10,46,0,0,116,0,538,0,0,0
+maven-rollout-bpo,SDI,1,width/2,,,463,463,73,463,0,463,10,20,80,0,73,0,463,0,0,0
+maven-rollout-bpo,SDI,1,width/3,,,18,36,24,36,0,18,12,0,0,18,6,0,18,0,0,18
+maven-rollout-bpo,SDI,1,width/4,,,1442,4326,1483,4326,0,1442,1477,0,0,1442,41,0,2884,0,0,1442
+maven-rollout-bpo,SDI,1,width/6,,,441,2205,1056,2205,0,441,880,0,0,882,174,0,1323,0,0,882
+maven-rollout-bpo,SDI,2,all,b0p0=10 b0p1=12 b1p0=10 b1p1=9 b2p0=15 b2p1=17,11419,5137,15909,5934,15909,0,5137,4875,20,49,5603,331,0,10306,0,0,5603
+maven-rollout-bpo,SDI,2,cleared,,,5076,10088,2790,10088,0,5076,2544,3,0,2506,284,0,7582,0,0,2506
+maven-rollout-bpo,SDI,2,cleared/trunk0/jdk,,,814,2636,1126,2636,0,814,923,2,0,911,215,0,1725,0,0,911
+maven-rollout-bpo,SDI,2,cleared/trunk0/repo,,,4262,7452,1664,7452,0,4262,1621,1,0,1595,69,0,5857,0,0,1595
+maven-rollout-bpo,SDI,2,origin/trunk0/jdk,,,836,2783,1220,2783,0,836,950,20,22,980,240,0,1803,0,0,980
+maven-rollout-bpo,SDI,2,origin/trunk0/repo,,,4301,13126,4714,13126,0,4301,3925,0,27,4623,91,0,8503,0,0,4623
+maven-rollout-bpo,SDI,2,quiet,,,2872,2914,77,2914,0,2872,38,0,0,21,56,0,2893,0,0,21
+maven-rollout-bpo,SDI,2,siblings/trunk0,,,4906,4906,130,4906,0,4906,87,0,0,0,130,0,4906,0,0,0
+maven-rollout-bpo,SDI,2,siblings/trunk1,,,2171,2171,78,2171,0,2171,78,0,0,0,78,0,2171,0,0,0
+maven-rollout-bpo,SDI,2,siblings/trunk2,,,505,505,76,505,0,505,11,48,0,0,76,0,505,0,0,0
+maven-rollout-bpo,SDI,2,width/2,,,389,389,40,389,0,389,8,20,49,12,28,0,377,0,0,12
+maven-rollout-bpo,SDI,2,width/3,,,18,36,24,36,0,18,12,0,0,18,6,0,18,0,0,18
+maven-rollout-bpo,SDI,2,width/4,,,3887,11661,3989,11661,0,3887,3902,0,0,3887,102,0,7774,0,0,3887
+maven-rollout-bpo,SDI,2,width/5,,,392,1568,799,1568,0,392,68,0,0,784,15,0,784,0,0,784
+maven-rollout-bpo,SDI,2,width/6,,,451,2255,1082,2255,0,451,885,0,0,902,180,0,1353,0,0,902
+maven-rollout-bpo,SDI,3,all,b0p0=10 b0p1=12 b1p0=10 b1p1=9 b2p0=16 b2p1=17,11795,1099,3680,1634,3680,0,1099,1014,18,49,1416,218,0,2264,0,0,1416
+maven-rollout-bpo,SDI,3,cleared,,,1038,3352,1351,3352,0,1038,1158,1,0,1157,194,0,2195,0,0,1157
+maven-rollout-bpo,SDI,3,cleared/trunk0/jdk,,,699,2423,1031,2423,0,699,876,0,0,862,169,0,1561,0,0,862
+maven-rollout-bpo,SDI,3,cleared/trunk0/repo,,,339,929,320,929,0,339,282,1,0,295,25,0,634,0,0,295
+maven-rollout-bpo,SDI,3,origin/trunk0/jdk,,,721,2495,1084,2495,0,721,903,18,22,893,191,0,1602,0,0,893
+maven-rollout-bpo,SDI,3,origin/trunk0/repo,,,378,1185,550,1185,0,378,111,0,27,523,27,0,662,0,0,523
+maven-rollout-bpo,SDI,3,quiet,,,293,303,11,303,0,293,11,0,0,5,6,0,298,0,0,5
+maven-rollout-bpo,SDI,3,siblings/trunk0,,,1004,1004,66,1004,0,1004,61,0,0,0,66,0,1004,0,0,0
+maven-rollout-bpo,SDI,3,siblings/trunk1,,,729,729,60,729,0,729,60,0,0,0,60,0,729,0,0,0
+maven-rollout-bpo,SDI,3,siblings/trunk2,,,462,462,68,462,0,462,11,45,0,0,68,0,462,0,0,0
+maven-rollout-bpo,SDI,3,width/2,,,353,353,38,353,0,353,8,18,49,12,26,0,341,0,0,12
+maven-rollout-bpo,SDI,3,width/3,,,13,26,14,26,0,13,12,0,0,13,1,0,13,0,0,13
+maven-rollout-bpo,SDI,3,width/4,,,75,225,79,225,0,75,73,0,0,75,4,0,150,0,0,75
+maven-rollout-bpo,SDI,3,width/5,,,214,856,438,856,0,214,50,0,0,428,10,0,428,0,0,428
+maven-rollout-bpo,SDI,3,width/6,,,444,2220,1065,2220,0,444,871,0,0,888,177,0,1332,0,0,888
+maven-rollout-bpo,SDI,4,all,b0p0=20 b0p1=21 b1p0=35 b1p1=17 b2p0=19 b2p1=19,22686,87,104,49,104,0,87,40,0,1,45,4,0,59,0,0,45
+maven-rollout-bpo,SDI,4,cleared,,,24,24,0,24,0,24,0,0,0,0,0,0,24,0,0,0
+maven-rollout-bpo,SDI,4,cleared/trunk0/jdk,,,2,2,0,2,0,2,0,0,0,0,0,0,2,0,0,0
+maven-rollout-bpo,SDI,4,cleared/trunk0/repo,,,22,22,0,22,0,22,0,0,0,0,0,0,22,0,0,0
+maven-rollout-bpo,SDI,4,origin/trunk0/jdk,,,6,9,7,9,0,6,0,0,0,3,4,0,6,0,0,3
+maven-rollout-bpo,SDI,4,origin/trunk0/repo,,,81,95,42,95,0,81,40,0,1,42,0,0,53,0,0,42
+maven-rollout-bpo,SDI,4,quiet,,,24,24,0,24,0,24,0,0,0,0,0,0,24,0,0,0
+maven-rollout-bpo,SDI,4,siblings/trunk0,,,23,23,0,23,0,23,0,0,0,0,0,0,23,0,0,0
+maven-rollout-bpo,SDI,4,siblings/trunk1,,,1,1,0,1,0,1,0,0,0,0,0,0,1,0,0,0
+maven-rollout-bpo,SDI,4,width/2,,,72,72,31,72,0,72,27,0,1,29,2,0,43,0,0,29
+maven-rollout-bpo,SDI,4,width/3,,,13,26,14,26,0,13,12,0,0,13,1,0,13,0,0,13
+maven-rollout-bpo,SDI,4,width/4,,,2,6,4,6,0,2,1,0,0,3,1,0,3,0,0,3
+maven-rollout-bpo,SDI,5,all,b0p0=30 b0p1=31 b1p0=35 b1p1=26 b2p0=19 b2p1=19,22821,238,440,388,440,0,238,33,102,1,262,126,0,178,0,0,262
+maven-rollout-bpo,SDI,5,cleared,,,84,84,63,84,0,84,0,63,0,0,63,0,84,0,0,0
+maven-rollout-bpo,SDI,5,cleared/trunk0/jdk,,,63,63,63,63,0,63,0,63,0,0,63,0,63,0,0,0
+maven-rollout-bpo,SDI,5,cleared/trunk0/repo,,,21,21,0,21,0,21,0,0,0,0,0,0,21,0,0,0
+maven-rollout-bpo,SDI,5,origin/trunk0/jdk,,,165,354,354,354,0,165,0,102,0,228,126,0,126,0,0,228
+maven-rollout-bpo,SDI,5,origin/trunk0/repo,,,73,86,34,86,0,73,33,0,1,34,0,0,52,0,0,34
+maven-rollout-bpo,SDI,5,quiet,,,84,84,63,84,0,84,0,63,0,0,63,0,84,0,0,0
+maven-rollout-bpo,SDI,5,siblings/trunk0,,,83,83,63,83,0,83,0,63,0,0,63,0,83,0,0,0
+maven-rollout-bpo,SDI,5,siblings/trunk1,,,1,1,0,1,0,1,0,0,0,0,0,0,1,0,0,0
+maven-rollout-bpo,SDI,5,width/2,,,163,163,124,163,0,163,21,102,1,124,0,0,39,0,0,124
+maven-rollout-bpo,SDI,5,width/3,,,11,22,11,22,0,11,11,0,0,11,0,0,11,0,0,11
+maven-rollout-bpo,SDI,5,width/4,,,1,3,1,3,0,1,1,0,0,1,0,0,2,0,0,1
+maven-rollout-bpo,SDI,5,width/5,,,63,252,252,252,0,63,0,0,0,126,126,0,126,0,0,126
+maven-rollout-bpo,SDI,6,all,b0p0=32 b0p1=31 b1p0=36 b1p1=26 b2p0=19 b2p1=23,22822,165,321,321,321,0,165,18,94,0,217,104,0,104,0,0,217
+maven-rollout-bpo,SDI,6,cleared,,,52,52,52,52,0,52,0,52,0,0,52,0,52,0,0,0
+maven-rollout-bpo,SDI,6,cleared/trunk0/jdk,,,52,52,52,52,0,52,0,52,0,0,52,0,52,0,0,0
+maven-rollout-bpo,SDI,6,origin/trunk0/jdk,,,146,302,302,302,0,146,0,94,0,198,104,0,104,0,0,198
+maven-rollout-bpo,SDI,6,origin/trunk0/repo,,,19,19,19,19,0,19,18,0,0,19,0,0,0,0,0,19
+maven-rollout-bpo,SDI,6,quiet,,,52,52,52,52,0,52,0,52,0,0,52,0,52,0,0,0
+maven-rollout-bpo,SDI,6,siblings/trunk0,,,52,52,52,52,0,52,0,52,0,0,52,0,52,0,0,0
+maven-rollout-bpo,SDI,6,width/2,,,113,113,113,113,0,113,18,94,0,113,0,0,0,0,0,113
+maven-rollout-bpo,SDI,6,width/5,,,52,208,208,208,0,52,0,0,0,104,104,0,104,0,0,104
+maven-rollout-bpo,SDI,7,all,b0p0=32 b0p1=34 b1p0=36 b1p1=26 b2p0=19 b2p1=23,22821,118,118,118,118,0,118,18,98,0,118,0,0,0,0,0,118
+maven-rollout-bpo,SDI,7,origin/trunk0/jdk,,,98,98,98,98,0,98,0,98,0,98,0,0,0,0,0,98
+maven-rollout-bpo,SDI,7,origin/trunk0/repo,,,20,20,20,20,0,20,18,0,0,20,0,0,0,0,0,20
+maven-rollout-bpo,SDI,7,width/2,,,118,118,118,118,0,118,18,98,0,118,0,0,0,0,0,118
+maven-rollout-bpo,SDI,8,all,b0p0=32 b0p1=34 b1p0=36 b1p1=29 b2p0=19 b2p1=23,22821,5,5,5,5,0,5,0,5,0,5,0,0,0,0,0,5
+maven-rollout-bpo,SDI,8,origin/trunk0/jdk,,,5,5,5,5,0,5,0,5,0,5,0,0,0,0,0,5
+maven-rollout-bpo,SDI,8,width/2,,,5,5,5,5,0,5,0,5,0,5,0,0,0,0,0,5
+maven-rollout-bpo,SDI,9,all,b0p0=35 b0p1=34 b1p0=36 b1p1=29 b2p0=19 b2p1=23,22820,0,,,,,,,,,,,,,,,
+maven-rollout-patr,SI,0,all,g2p0=19 g2p1=14 g2p2=23 g2p3=30,21452,7,7,7,,0,7,0,1,,0,7,0,,,0,0
+maven-rollout-patr,SI,0,origin/g0p0/jdk,,,7,7,7,,0,7,0,1,,0,7,0,,,0,0
+maven-rollout-patr,SI,0,width/2,,,7,7,7,,0,7,0,1,,0,7,0,,,0,0
+maven-rollout-patr,SI,1,all,g3p0=8 g3p1=4 g3p2=12 g3p3=6,4418,900,1463,1463,,0,900,0,1463,,0,1463,0,,,0,0
+maven-rollout-patr,SI,1,origin/g0p0/jdk,,,457,914,914,,0,457,0,914,,0,914,0,,,0,0
+maven-rollout-patr,SI,1,origin/g0p0/repo,,,63,169,169,,0,63,0,169,,0,169,0,,,0,0
+maven-rollout-patr,SI,1,origin/g2p1/other,,,380,380,380,,0,380,0,380,,0,380,0,,,0,0
+maven-rollout-patr,SI,1,width/2,,,384,384,384,,0,384,0,384,,0,384,0,,,0,0
+maven-rollout-patr,SI,1,width/3,,,469,938,938,,0,469,0,938,,0,938,0,,,0,0
+maven-rollout-patr,SI,1,width/4,,,47,141,141,,0,47,0,141,,0,141,0,,,0,0
+maven-rollout-patr,SI,2,all,g3p0=13 g3p1=5 g3p2=12 g3p3=6,17124,1051,2401,2401,,0,1051,0,2401,,0,2401,0,,,0,0
+maven-rollout-patr,SI,2,origin/g0p0/jdk,,,698,1954,1954,,0,698,0,1954,,0,1954,0,,,0,0
+maven-rollout-patr,SI,2,origin/g0p0/repo,,,60,154,154,,0,60,0,154,,0,154,0,,,0,0
+maven-rollout-patr,SI,2,origin/g2p1/other,,,293,293,293,,0,293,0,293,,0,293,0,,,0,0
+maven-rollout-patr,SI,2,width/2,,,317,317,317,,0,317,0,317,,0,317,0,,,0,0
+maven-rollout-patr,SI,2,width/3,,,118,236,236,,0,118,0,236,,0,236,0,,,0,0
+maven-rollout-patr,SI,2,width/4,,,616,1848,1848,,0,616,0,1848,,0,1848,0,,,0,0
+maven-rollout-patr,SI,3,all,g3p0=13 g3p1=14 g3p2=12 g3p3=6,16901,767,2235,2235,,0,767,0,2235,,0,2235,0,,,0,0
+maven-rollout-patr,SI,3,origin/g0p0/jdk,,,705,2079,2079,,0,705,0,2079,,0,2079,0,,,0,0
+maven-rollout-patr,SI,3,origin/g0p0/repo,,,60,154,154,,0,60,0,154,,0,154,0,,,0,0
+maven-rollout-patr,SI,3,origin/g2p1/other,,,2,2,2,,0,2,0,2,,0,2,0,,,0,0
+maven-rollout-patr,SI,3,width/2,,,33,33,33,,0,33,0,33,,0,33,0,,,0,0
+maven-rollout-patr,SI,3,width/4,,,734,2202,2202,,0,734,0,2202,,0,2202,0,,,0,0
+maven-rollout-patr,SI,4,all,g3p0=13 g3p1=14 g3p2=16 g3p3=9,21717,7605,22280,22280,,0,7605,0,22280,,0,22280,0,,,0,0
+maven-rollout-patr,SI,4,origin/g0p0/jdk,,,1348,3984,3984,,0,1348,0,3984,,0,3984,0,,,0,0
+maven-rollout-patr,SI,4,origin/g0p0/repo,,,6257,18296,18296,,0,6257,0,18296,,0,18296,0,,,0,0
+maven-rollout-patr,SI,4,width/2,,,31,31,31,,0,31,0,31,,0,31,0,,,0,0
+maven-rollout-patr,SI,4,width/3,,,473,946,946,,0,473,0,946,,0,946,0,,,0,0
+maven-rollout-patr,SI,4,width/4,,,7101,21303,21303,,0,7101,0,21303,,0,21303,0,,,0,0
+maven-rollout-patr,SI,5,all,g3p0=15 g3p1=16 g3p2=16 g3p3=10,21724,0,,,,,,,,,,,,,,,
+maven-rollout-patr,SI,6,all,g3p0=15 g3p1=16 g3p2=20 g3p3=10,21676,0,,,,,,,,,,,,,,,
+maven-rollout-patr,SI,7,all,g3p0=15 g3p1=16 g3p2=21 g3p3=10,21676,0,,,,,,,,,,,,,,,
+maven-rollout-patr,DI,0,all,g2p0=19 g2p1=14 g2p2=23 g2p3=30,21450,0,,,,,,,,,,,,,,,
+maven-rollout-patr,DI,1,all,g3p0=8 g3p1=4 g3p2=12 g3p3=6,4389,916,1495,,1495,0,916,,,1185,0,,,1495,0,0,0
+maven-rollout-patr,DI,1,cleared,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,1,cleared/g2p1/other,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,1,origin/g0p0/jdk,,,457,914,,914,0,457,,,914,0,,,914,0,0,0
+maven-rollout-patr,DI,1,origin/g0p0/repo,,,63,169,,169,0,63,,,169,0,,,169,0,0,0
+maven-rollout-patr,DI,1,origin/g2p1/other,,,396,412,,412,0,396,,,102,0,,,412,0,0,0
+maven-rollout-patr,DI,1,quiet,,,298,305,,305,0,298,,,0,0,,,305,0,0,0
+maven-rollout-patr,DI,1,siblings/g2p1,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,1,width/2,,,384,384,,384,0,384,,,88,0,,,384,0,0,0
+maven-rollout-patr,DI,1,width/3,,,485,970,,970,0,485,,,956,0,,,970,0,0,0
+maven-rollout-patr,DI,1,width/4,,,47,141,,141,0,47,,,141,0,,,141,0,0,0
+maven-rollout-patr,DI,2,all,g3p0=13 g3p1=5 g3p2=12 g3p3=6,17105,1098,2517,,2517,0,1098,,,2207,0,,,2517,0,0,0
+maven-rollout-patr,DI,2,cleared,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,2,cleared/g2p1/other,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,2,origin/g0p0/jdk,,,726,2039,,2039,0,726,,,2039,0,,,2039,0,0,0
+maven-rollout-patr,DI,2,origin/g0p0/repo,,,58,148,,148,0,58,,,148,0,,,148,0,0,0
+maven-rollout-patr,DI,2,origin/g2p1/other,,,314,330,,330,0,314,,,20,0,,,330,0,0,0
+maven-rollout-patr,DI,2,quiet,,,298,305,,305,0,298,,,0,0,,,305,0,0,0
+maven-rollout-patr,DI,2,siblings/g2p1,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,2,width/2,,,320,320,,320,0,320,,,24,0,,,320,0,0,0
+maven-rollout-patr,DI,2,width/3,,,137,274,,274,0,137,,,260,0,,,274,0,0,0
+maven-rollout-patr,DI,2,width/4,,,641,1923,,1923,0,641,,,1923,0,,,1923,0,0,0
+maven-rollout-patr,DI,3,all,g3p0=13 g3p1=13 g3p2=12 g3p3=6,17117,1104,2656,,2656,0,1104,,,2346,0,,,2656,0,0,0
+maven-rollout-patr,DI,3,cleared,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,3,cleared/g2p1/other,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,3,origin/g0p0/jdk,,,732,2178,,2178,0,732,,,2178,0,,,2178,0,0,0
+maven-rollout-patr,DI,3,origin/g0p0/repo,,,58,148,,148,0,58,,,148,0,,,148,0,0,0
+maven-rollout-patr,DI,3,origin/g2p1/other,,,314,330,,330,0,314,,,20,0,,,330,0,0,0
+maven-rollout-patr,DI,3,quiet,,,298,305,,305,0,298,,,0,0,,,305,0,0,0
+maven-rollout-patr,DI,3,siblings/g2p1,,,303,310,,310,0,303,,,0,0,,,310,0,0,0
+maven-rollout-patr,DI,3,width/2,,,320,320,,320,0,320,,,24,0,,,320,0,0,0
+maven-rollout-patr,DI,3,width/3,,,16,32,,32,0,16,,,18,0,,,32,0,0,0
+maven-rollout-patr,DI,3,width/4,,,768,2304,,2304,0,768,,,2304,0,,,2304,0,0,0
+maven-rollout-patr,DI,4,all,g3p0=13 g3p1=14 g3p2=12 g3p3=6,16883,815,2367,,2367,0,815,,,2353,0,,,2367,0,0,0
+maven-rollout-patr,DI,4,cleared,,,7,14,,14,0,7,,,0,0,,,14,0,0,0
+maven-rollout-patr,DI,4,cleared/g2p1/other,,,7,14,,14,0,7,,,0,0,,,14,0,0,0
+maven-rollout-patr,DI,4,origin/g0p0/jdk,,,739,2185,,2185,0,739,,,2185,0,,,2185,0,0,0
+maven-rollout-patr,DI,4,origin/g0p0/repo,,,58,148,,148,0,58,,,148,0,,,148,0,0,0
+maven-rollout-patr,DI,4,origin/g2p1/other,,,18,34,,34,0,18,,,20,0,,,34,0,0,0
+maven-rollout-patr,DI,4,quiet,,,7,14,,14,0,7,,,0,0,,,14,0,0,0
+maven-rollout-patr,DI,4,siblings/g2p1,,,7,14,,14,0,7,,,0,0,,,14,0,0,0
+maven-rollout-patr,DI,4,width/2,,,31,31,,31,0,31,,,31,0,,,31,0,0,0
+maven-rollout-patr,DI,4,width/3,,,16,32,,32,0,16,,,18,0,,,32,0,0,0
+maven-rollout-patr,DI,4,width/4,,,768,2304,,2304,0,768,,,2304,0,,,2304,0,0,0
+maven-rollout-patr,DI,5,all,g3p0=13 g3p1=14 g3p2=16 g3p3=9,21699,7467,21851,,21851,0,7467,,,21839,0,,,21851,0,0,0
+maven-rollout-patr,DI,5,cleared,,,6,12,,12,0,6,,,0,0,,,12,0,0,0
+maven-rollout-patr,DI,5,cleared/g2p1/other,,,6,12,,12,0,6,,,0,0,,,12,0,0,0
+maven-rollout-patr,DI,5,origin/g0p0/jdk,,,1403,4149,,4149,0,1403,,,4149,0,,,4149,0,0,0
+maven-rollout-patr,DI,5,origin/g0p0/repo,,,6049,17672,,17672,0,6049,,,17672,0,,,17672,0,0,0
+maven-rollout-patr,DI,5,origin/g2p1/other,,,15,30,,30,0,15,,,18,0,,,30,0,0,0
+maven-rollout-patr,DI,5,quiet,,,6,12,,12,0,6,,,0,0,,,12,0,0,0
+maven-rollout-patr,DI,5,siblings/g2p1,,,6,12,,12,0,6,,,0,0,,,12,0,0,0
+maven-rollout-patr,DI,5,width/2,,,31,31,,31,0,31,,,31,0,,,31,0,0,0
+maven-rollout-patr,DI,5,width/3,,,488,976,,976,0,488,,,964,0,,,976,0,0,0
+maven-rollout-patr,DI,5,width/4,,,6948,20844,,20844,0,6948,,,20844,0,,,20844,0,0,0
+maven-rollout-patr,DI,6,all,g3p0=15 g3p1=16 g3p2=20 g3p3=10,21676,0,,,,,,,,,,,,,,,
+maven-rollout-patr,DI,7,all,g3p0=15 g3p1=16 g3p2=21 g3p3=10,21676,0,,,,,,,,,,,,,,,
+maven-rollout-patr,SDI,0,all,g2p0=19 g2p1=14 g2p2=23 g2p3=30,21452,0,,,,,,,,,,,,,,,
+maven-rollout-patr,SDI,1,all,g3p0=8 g3p1=4 g3p2=12 g3p3=6,4419,900,1463,1463,1463,0,900,0,1463,1167,0,1463,0,1463,0,0,0
+maven-rollout-patr,SDI,1,cleared,,,296,296,296,296,0,296,0,296,0,0,296,0,296,0,0,0
+maven-rollout-patr,SDI,1,cleared/g2p1/other,,,296,296,296,296,0,296,0,296,0,0,296,0,296,0,0,0
+maven-rollout-patr,SDI,1,origin/g0p0/jdk,,,457,914,914,914,0,457,0,914,914,0,914,0,914,0,0,0
+maven-rollout-patr,SDI,1,origin/g0p0/repo,,,63,169,169,169,0,63,0,169,169,0,169,0,169,0,0,0
+maven-rollout-patr,SDI,1,origin/g2p1/other,,,380,380,380,380,0,380,0,380,84,0,380,0,380,0,0,0
+maven-rollout-patr,SDI,1,quiet,,,291,291,291,291,0,291,0,291,0,0,291,0,291,0,0,0
+maven-rollout-patr,SDI,1,siblings/g2p1,,,296,296,296,296,0,296,0,296,0,0,296,0,296,0,0,0
+maven-rollout-patr,SDI,1,width/2,,,384,384,384,384,0,384,0,384,88,0,384,0,384,0,0,0
+maven-rollout-patr,SDI,1,width/3,,,469,938,938,938,0,469,0,938,938,0,938,0,938,0,0,0
+maven-rollout-patr,SDI,1,width/4,,,47,141,141,141,0,47,0,141,141,0,141,0,141,0,0,0
+maven-rollout-patr,SDI,2,all,g3p0=13 g3p1=5 g3p2=12 g3p3=6,17127,1041,2375,2375,2375,0,1041,0,2375,2084,0,2375,0,2375,0,0,0
+maven-rollout-patr,SDI,2,cleared,,,291,291,291,291,0,291,0,291,0,0,291,0,291,0,0,0
+maven-rollout-patr,SDI,2,cleared/g2p1/other,,,291,291,291,291,0,291,0,291,0,0,291,0,291,0,0,0
+maven-rollout-patr,SDI,2,origin/g0p0/jdk,,,690,1934,1934,1934,0,690,0,1934,1934,0,1934,0,1934,0,0,0
+maven-rollout-patr,SDI,2,origin/g0p0/repo,,,58,148,148,148,0,58,0,148,148,0,148,0,148,0,0,0
+maven-rollout-patr,SDI,2,origin/g2p1/other,,,293,293,293,293,0,293,0,293,2,0,293,0,293,0,0,0
+maven-rollout-patr,SDI,2,quiet,,,286,286,286,286,0,286,0,286,0,0,286,0,286,0,0,0
+maven-rollout-patr,SDI,2,siblings/g2p1,,,291,291,291,291,0,291,0,291,0,0,291,0,291,0,0,0
+maven-rollout-patr,SDI,2,width/2,,,315,315,315,315,0,315,0,315,24,0,315,0,315,0,0,0
+maven-rollout-patr,SDI,2,width/3,,,118,236,236,236,0,118,0,236,236,0,236,0,236,0,0,0
+maven-rollout-patr,SDI,2,width/4,,,608,1824,1824,1824,0,608,0,1824,1824,0,1824,0,1824,0,0,0
+maven-rollout-patr,SDI,3,all,g3p0=13 g3p1=14 g3p2=12 g3p3=6,16901,763,2227,2227,2227,0,763,0,2227,2227,0,2227,0,2227,0,0,0
+maven-rollout-patr,SDI,3,origin/g0p0/jdk,,,703,2077,2077,2077,0,703,0,2077,2077,0,2077,0,2077,0,0,0
+maven-rollout-patr,SDI,3,origin/g0p0/repo,,,58,148,148,148,0,58,0,148,148,0,148,0,148,0,0,0
+maven-rollout-patr,SDI,3,origin/g2p1/other,,,2,2,2,2,0,2,0,2,2,0,2,0,2,0,0,0
+maven-rollout-patr,SDI,3,width/2,,,31,31,31,31,0,31,0,31,31,0,31,0,31,0,0,0
+maven-rollout-patr,SDI,3,width/4,,,732,2196,2196,2196,0,732,0,2196,2196,0,2196,0,2196,0,0,0
+maven-rollout-patr,SDI,4,all,g3p0=13 g3p1=14 g3p2=16 g3p3=9,21717,7344,21497,21497,21497,0,7344,0,21497,21497,0,21497,0,21497,0,0,0
+maven-rollout-patr,SDI,4,origin/g0p0/jdk,,,1309,3867,3867,3867,0,1309,0,3867,3867,0,3867,0,3867,0,0,0
+maven-rollout-patr,SDI,4,origin/g0p0/repo,,,6035,17630,17630,17630,0,6035,0,17630,17630,0,17630,0,17630,0,0,0
+maven-rollout-patr,SDI,4,width/2,,,31,31,31,31,0,31,0,31,31,0,31,0,31,0,0,0
+maven-rollout-patr,SDI,4,width/3,,,473,946,946,946,0,473,0,946,946,0,946,0,946,0,0,0
+maven-rollout-patr,SDI,4,width/4,,,6840,20520,20520,20520,0,6840,0,20520,20520,0,20520,0,20520,0,0,0
+maven-rollout-patr,SDI,5,all,g3p0=15 g3p1=16 g3p2=20 g3p3=10,21676,0,,,,,,,,,,,,,,,
+maven-rollout-patr,SDI,6,all,g3p0=15 g3p1=16 g3p2=21 g3p3=10,21676,0,,,,,,,,,,,,,,,

@@ -21,7 +21,7 @@ def select_long(scores):
 
 
 def audit_long(graph):
-    from evaluation.workloads import checks
+    from evaluation.archive.workloads import checks
 
     rule = long_selection()
     check(graph["task"] == "ruff" and graph["capacity"] == 4
@@ -123,37 +123,37 @@ def audit_cache(graph):
 def audit_policy(graph):
     task = graph.get("task")
     if graph.get("strategy") == "rollout-single":
-        from evaluation.workloads.suffix import audit
+        from evaluation.workloads.common.graphs.suffix import audit
         return audit(graph)
     if str(graph.get("strategy", "")).startswith("rollout-"):
-        from evaluation.workloads.rollout import audit
+        from evaluation.workloads.common.sampling.rollout import audit
         return audit(graph)
     if graph.get("strategy") == "delivery":
-        from evaluation.workloads.tasks.c4_delivery import audit
+        from evaluation.workloads.tasks.c4.c4_delivery import audit
         return audit(graph)
     if graph.get("strategy") == "offline-smoke":
-        from evaluation.workloads.tasks.maven_smoke import audit
+        from evaluation.workloads.tasks.maven.maven_smoke import audit
         return audit(graph)
     if str(graph.get("strategy", "")).startswith("branch-"):
-        from evaluation.workloads.branching import audit
+        from evaluation.archive.workloads.branching import audit
         return audit(graph)
     if graph.get("origin") == "epcc-tools" or str(graph.get("strategy", "")).startswith("agent-"):
-        from evaluation.workloads.agent import audit
+        from evaluation.archive.workloads.agent import audit
         return audit(graph)
     if graph.get("strategy") in EXPLORE_STRATEGIES or (task in EXPLORE_TASKS and task not in LEGACY_CONTROLLED):
-        from evaluation.workloads.explore import audit
+        from evaluation.archive.workloads.explore import audit
         return audit(graph)
     if graph.get("task") == "django" and graph.get("origin") == "offline":
-        from evaluation.workloads.django import audit
+        from evaluation.workloads.tasks.django.legacy import audit
         return audit(graph)
     if graph.get("task") == "ruff" and graph.get("origin") == "offline-bpo":
-        from evaluation.workloads.ruff import audit
+        from evaluation.workloads.tasks.ruff.legacy import audit
         return audit(graph)
     if task in LEGACY_CONTROLLED:
-        from evaluation.workloads.record import audit
+        from evaluation.archive.workloads.record import audit
         return audit(graph)
     if graph.get("task") == "xarray":
-        from evaluation.workloads.xarray import audit
+        from evaluation.workloads.tasks.xarray.legacy import audit
         # Imported segment cache and four-way selection are reconstructed from
         # all seven original routes, rather than the online sampler's two-way rule.
         return audit(graph)

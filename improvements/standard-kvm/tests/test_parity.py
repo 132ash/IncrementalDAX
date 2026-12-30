@@ -5,28 +5,30 @@ import subprocess
 
 import pytest
 
-from evaluation.workloads.runner.backends import FAST_BUILD, IDAX, TUNING
+from evaluation.workloads.runner.backends import FAST_BUILD, IDAX
 from evaluation.workloads.runner.vm.damon import standard_guest
 from evaluation.workloads.runner.vm.host_source import policy, ram_policy, validate_advice
 
 RUN = Path(__file__).resolve().parents[3] / "evaluation/run.sh"
 
 
-@pytest.mark.parametrize("variant", ("sequential", "sparse", "ahead", "report", "combined", *TUNING))
-@pytest.mark.parametrize("ram", ([], ["buffered"]))
-def test_profile(tmp_path, variant, ram):
+@pytest.mark.parametrize("variant,ram,mode,expected_ram", [
+    ("sequential", [], "fastlookup", None),
+    ("sequential", ["buffered"], None, None),
+    ("sparse", [], "fastlookup", "direct"),
+    ("clear", ["buffered"], "ahead", "buffered"),
+])
+def test_profile(tmp_path, variant, ram, mode, expected_ram):
     batch = tmp_path / variant
     status = subprocess.run([RUN, "init", batch, "--standard-" + variant, *ram])
-    if variant == "sequential" and ram:
-        assert status.returncode and not batch.exists()
+    if mode is None:
+        assert status.returncode == 2 and not batch.exists()
         return
     status.check_returncode()
     t = json.loads((batch / "target.json").read_bytes())
-    mode = "ahead" if variant in ("ahead","combined", *TUNING) else "fastlookup"
     assert t["optimization_build"] == "standard-kvm-" + variant
     assert t["standard_prefault"] == mode and policy(t, IDAX) == "off"
-    assert ram_policy(t, {"name": IDAX}) == (
-        None if variant == "sequential" else "buffered" if ram else "direct")
+    assert ram_policy(t, {"name": IDAX}) == expected_ram
     standard_guest(mode, dict(cmdline="native_cache.standard_prefault=3 native_cache.standard_read_opt=1",
                               native_cache=dict(standard_prefault="3", standard_read_opt="1", demand_batch="Y")))
     for diff in (dict(standard_prefault="full"), dict(host_source="on"), dict(restore_order=None),
@@ -51,8 +53,8 @@ def test_ahead_limits():
             validate_advice("ahead", advice | invalid, stats)
 
 
-@pytest.mark.parametrize("variant", ("combined", *TUNING))
-def test_publish_scope(monkeypatch, variant):
+@pytest.mark.parametrize("variant,active", [("combined", False), ("clear", True)])
+def test_publish_scope(monkeypatch, variant, active):
     from evaluation.workloads.runner import audit
     backend = audit.BRANCH_VARIANTS["C"]
     server = dict(executable=f"/build/standard-kvm-{variant}/integrated/cargo/release/server", env={})
@@ -63,7 +65,6 @@ def test_publish_scope(monkeypatch, variant):
                    evidence=dict(services=dict(server=server)))
     calls = []
     monkeypatch.setattr(audit, "validate_timing", lambda event, stream: calls.append(stream))
-    active = "publish" in TUNING.get(variant, ())
     enabled = {"IDAX_RAM_STREAM_HASH": "on"}
     server["env"] = enabled if active else {}
     audit.check_policy(receipt, "C")

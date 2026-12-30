@@ -13,11 +13,13 @@ import json
 import math
 import os
 import pty
+import re
 import secrets
 import selectors
 import shlex
 import signal
 import socketserver
+import stat
 import subprocess
 import sys
 import termios
@@ -25,6 +27,22 @@ import time
 
 MAX_REQUEST = 4 << 20
 OUTPUT_LIMIT = 4096
+
+# This is a shell lifetime policy for open-ended tools, not a security filter.
+# Match explicit simple commands, including "cmd || exit" and "set -euo pipefail".
+# Leave plain redirections such as "exec 8<file" in the persistent shell.
+_ENDS_SESSION = re.compile(
+    r'(?m)(?:^|[;&|]|\b(?:then|else|do)\s+|\{[ \t]+)[ \t]*(?:(?:builtin|command)\s+)?'
+    r'(?:exit(?=$|[\s;&|<>])|exec[ \t]+(?![ \t]|\d*[<>])'
+    r'|set[ \t]+(?:(?:-o[ \t]+\w+|-[a-zA-Z]+)[ \t]+)*(?:-[a-zA-Z]*[eu]|-o[ \t]+(?:errexit|nounset)\b))'
+)
+# A common way to write smoke.sh. Its shebang and strict mode are file data.
+_LITERAL_SCRIPT = re.compile(r"""(?m)(?<!<)<<[ \t]*(['"])(\w+)\1[ \t]*\n[\s\S]*?^\2$""")
+
+
+def needs_subshell(command):
+    # Match the dispatch policy on a copy. Only the unmodified command is run.
+    return bool(_ENDS_SESSION.search(_LITERAL_SCRIPT.sub('', command)))
 
 
 def initial_diagnostics():
@@ -41,12 +59,15 @@ class SessionFailure(RuntimeError):
 
 class Capture:
     """Keep exact length and bounded first and last bytes, even without newlines."""
-    def __init__(self, limit=OUTPUT_LIMIT):
+    def __init__(self, limit=OUTPUT_LIMIT, *, digest=False):
         self.limit = limit
+        self.digest = hashlib.sha256() if digest else None
         self.head = self.tail = b''
         self.length = 0
 
     def append(self, chunk):
+        if self.digest is not None:
+            self.digest.update(chunk)
         half = self.limit // 2
         self.length += len(chunk)
         take = half - len(self.head)
@@ -55,8 +76,24 @@ class Capture:
 
     def fields(self, name):
         data = self.head + self.tail
-        return {name: data.decode('utf-8', 'replace'), name + '_bytes': self.length,
-                name + '_truncated': self.length > self.limit}
+        fields = {name: data.decode('utf-8', 'replace'), name + '_bytes': self.length,
+                  name + '_truncated': self.length > self.limit}
+        if self.digest is not None and (self.length > self.limit or '\ufffd' in fields[name]):
+            fields[name + '_sha256'] = self.digest.hexdigest()
+        return fields
+
+
+def c4_scripts(root='/app'):
+    """Observe file metadata only. No checker or code runs at a cut."""
+    mask = 0
+    for bit, name in enumerate(('compress.py', 'decompress.py')):
+        try:
+            info = os.lstat(os.path.join(root, name))
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_size > 0:
+            mask |= 1 << bit
+    return mask
 
 
 def shell_cpu(pid):
@@ -175,7 +212,7 @@ class PersistentBash:
             pass
         self.close()
 
-    def run(self, command, timeout, output_limit=OUTPUT_LIMIT):
+    def run(self, command, timeout, output_limit=OUTPUT_LIMIT, *, guard=False, digest=False):
         if type(output_limit) is not int or output_limit <= 0:
             raise ValueError('invalid output limit')
         if not isinstance(command, str) or '\x00' in command:
@@ -189,7 +226,7 @@ class PersistentBash:
         try:
             for key in ('stdout', 'stderr'):
                 pairs[key] = os.pipe()
-            return self._execute(command, timeout, pairs, output_limit)
+            return self._execute(command, timeout, pairs, output_limit, guard, digest)
         except BaseException:
             self.broken = True
             raise
@@ -198,8 +235,8 @@ class PersistentBash:
                 for fd in pair:
                     os.close(fd)
 
-    def _execute(self, command, timeout, pairs, output_limit):
-        captures = {k: Capture(output_limit) for k in pairs}
+    def _execute(self, command, timeout, pairs, output_limit, guard, digest=False):
+        captures = {k: Capture(output_limit, digest=digest) for k in pairs}
         nonce = secrets.token_hex(16)
         path = '/proc/%d/fd/' % os.getpid()
         # The preceding umask or status printf has already set $? and PIPESTATUS
@@ -207,9 +244,15 @@ class PersistentBash:
         # the same line. Never put eval in a conditional that disables errexit.
         # This marker attests entry to the command boundary, not which statements
         # ran or why Bash terminated. No command text enters the control pipe.
+        invoke = 'builtin eval -- ' + shlex.quote(command)
+        isolated = guard and needs_subshell(command)
+        if isolated:
+            # Preserve real short-circuiting and the exit status. The command is
+            # interpreted once and gets the same open files, directory and variables.
+            invoke = '( ' + invoke + ' )'
         script = (
             'builtin printf "' + nonce + ' start %s%.0s\\n" "$SHELLOPTS" "${_-}" >&' + str(self.result)
-            + '; builtin eval -- ' + shlex.quote(command) + ' </dev/null ' + str(self.result) + '>&-'
+            + '; ' + invoke + ' </dev/null ' + str(self.result) + '>&-'
             + ' >' + path + str(pairs['stdout'][1]) + ' 2>' + path + str(pairs['stderr'][1])
             + '\nbuiltin printf "' + nonce + ' %s\\n" "$?" >&' + str(self.result) + '\n')
         status = b''
@@ -290,6 +333,8 @@ class PersistentBash:
                       shell_diagnostics=self.diagnostics,
                       signal=signal.SIGKILL if timed_out else None,
                       guest_tool_cpu_s=None if timed_out else shell_cpu(self.process.pid) - cpu)
+        if guard:
+            result['subshell'] = isolated
         # Observe the persistent shell without injecting a probe into its
         # history or reading task data. Never include volatile guest PIDs.
         if not timed_out:
@@ -339,7 +384,13 @@ class Control(BaseHTTPRequestHandler):
             if payload == {'ping': True}:
                 response = shell.check()
             else:
-                response = shell.run(payload['command'], payload['timeout'], payload.get('output_limit', OUTPUT_LIMIT))
+                response = shell.run(payload['command'], payload['timeout'], payload.get('output_limit', OUTPUT_LIMIT),
+                                     guard=payload.get('guard', False), digest=payload.get('digest', False))
+                if payload.get('c4_scripts'):
+                    response['c4_scripts'] = c4_scripts()
+                if payload.get('root_space'):
+                    fs = os.statvfs('/')
+                    response['root_available_kib'] = fs.f_bavail * fs.f_frsize // 1024
         except Exception as exc:
             response = {'error': str(exc)}
             if isinstance(exc, SessionFailure):

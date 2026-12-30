@@ -1,12 +1,19 @@
 # 评测构建与已验证安装
 
-[主实验](../docs/README.md)采用[标准 KVM stream 构建](#交接页重读与大读预填)，每次回放前检查冷态和宿主平稳度。[早期标准 KVM 组合](../../improvements/standard-kvm/results/CURRENT.md)在独立 wake 构建上显式选择 `buffered --guest-expedited`。上游 A 沿用 `fair/upstream`。优先核对已有安装，重建时见[冷启动和冻结](#冷启动和冻结)。
+## test1-e2e 的构建和制备
 
-常规环境见[构建手册](../../IDAX_sandbox/docs/runbook.md)。主实验复核 `IDAX_sandbox/build/fair/upstream` 和 `IDAX_sandbox/build/standard-kvm-stream/integrated`。历史诊断按对应安装复现。构建名、镜像名和回执中的旧标识属于数据身份，迁移后仍按原值读取。
+[主实验](../test1-e2e/README.md)使用两种安装。上游 A 采样和受控前缀验证使用 `IDAX_sandbox/build/fair/upstream`，新批次用 `init "$B/upstream" --guest 1x4096`，每台 1 vCPU、4 GiB。三组系统使用同一个 `IDAX_sandbox/build/standard-kvm-clear/integrated`，每台 1 vCPU、4 GiB。Maven 实例的系统 build_id 为 `0ff3a448c960dfacf6ac724b4d816c2548a397ba717c545e4dc19c04fe4b9548`。
+
+1. 先按[集成手册](../../IDAX_sandbox/docs/runbook.md)检查主机、vendor、编译器、工具盘和 KVM。A 的构建器为 [provision.py](provision.py)。镜像由本地仓库按[固定输入](../workloads/inputs.py)提供。
+2. 系统端从[已有 stream](#交接页重读与大读预填)派生[清除版](#每次保存清除-guest-普通文件缓存)。缺少依赖时按下文逐层制备。安装存在时先读回清单和输入摘要。当前 clear 链引用本目录 30 个输入和 checkpoint/probes 下 4 个文件，路径也参与构建身份。
+3. 从冻结包制备时调用 `evaluation/run.sh e2e "$D" prepare maven`。[入口](../test1-e2e/run.sh)先验证范围，再复制 manifest，初始化 `--guest 1x4096 --standard-clear buffered --guest-expedited`。[prepare](experiment/prepare.py)只复用核验过的镜像后备，保持服务和可写目录独立。
+4. [readiness](experiment/readiness.py)负责固定 NUMA 0 和 CPU 8 至 54 的偶数核、检查冷态和连续平稳区间。[系统执行器](../workloads/common/replay/suite.py)验证共享后备并分离诊断和计时。只有 D 使用 `--clear-cache`，S 与 I 保持关闭。
+
+下面保留[历史五系统设计](../docs/README.md)和早期诊断的安装与复核方式。旧构建可按原开关显式选择，旧图和旧开关见[归档索引](../archive/README.md)。
 
 ## 已有构建时
 
-按[主实验命令](../docs/README.md#复现当前可运行的对照)生成独立目标。复现早期检查点诊断时，可在仓库根用下例核对该诊断的两份安装、锁定脚本和图。`batch` 为早期诊断批次绝对路径。下例只读配置，不会写入锁或运行 VM。
+按[历史复测命令](../docs/README.md#复现当前可运行的对照)生成独立目标。复现早期检查点诊断时，可在仓库根用下例核对该诊断的两份安装、锁定脚本和图。`batch` 为早期诊断批次绝对路径。下例只读配置，不会写入锁或运行 VM。
 
 ~~~bash
 /usr/bin/python3 -B - "$batch" <<'PY'
@@ -27,7 +34,7 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -Bu -m evaluation.setup.next_build kernel probes
 ~~~
 
-对[文件生命周期诊断](../README.md#文件生命周期)，已有配套的 `kernel` 和 `Module.symvers` 时按需单独构建。Django 复用 `ownership`，Ruff 使用独立的 `lifecycle` 模块，容纳全量主动交接在冻结与恢复之间的逐页事件。构建输出分别位于 `opt19-next/probe/ownership.ko` 和 `opt19-next/lifecycle/lifecycle.ko`。若已有匹配模块，只构建缺少的一项。
+对[文件生命周期诊断](../archive/COMMANDS.md#文件生命周期)，已有配套的 `kernel` 和 `Module.symvers` 时按需单独构建。Django 复用 `ownership`，Ruff 使用独立的 `lifecycle` 模块，容纳全量主动交接在冻结与恢复之间的逐页事件。构建输出分别位于 `opt19-next/probe/ownership.ko` 和 `opt19-next/lifecycle/lifecycle.ko`。若已有匹配模块，只构建缺少的一项。
 
 ~~~bash
 source IDAX_sandbox/scripts/env.sh
@@ -36,14 +43,14 @@ source IDAX_sandbox/scripts/env.sh
 
 [合成普通文件诊断](../checkpoint/files/README.md)在同一内核准备完成后用 `evaluation/run.sh file-build "$batch"` 生成 `opt19-next/file_rq/file_rq.ko` 和批次内的静态 `fixture`。模块显式启用 `IDAX_FILE_RQ`，只增加诊断记录。需要 GCC、静态 libcrypto 与匹配的 `Module.symvers`。常规后端和已有探针构建保持原配置。
 
-整图 [`--trace-writers`](../README.md#分叉后的内容重叠) 使用同一内核构建目录和独立的 `opt19-next/writers/writers.ko`。仅为写入诊断构建，不覆盖前两种模块。
+整图 [`--trace-writers`](../archive/COMMANDS.md#分叉后的内容重叠) 使用同一内核构建目录和独立的 `opt19-next/writers/writers.ko`。仅为写入诊断构建，不覆盖前两种模块。
 
 ~~~bash
 source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -Bu -m evaluation.setup.next_build writers
 ~~~
 
-观测[未保存的同父分支](../README.md#未保存的同父分支)时，在同一环境中单独构建 `opt19-next/branches/branches.ko`。该模块使用配套内核的 SHA-256 接口。与 `writers.ko` 的事件格式不同，同一次回放只选择其中一个。
+观测[未保存的同父分支](../archive/COMMANDS.md#未保存的同父分支)时，在同一环境中单独构建 `opt19-next/branches/branches.ko`。该模块使用配套内核的 SHA-256 接口。与 `writers.ko` 的事件格式不同，同一次回放只选择其中一个。
 
 ~~~bash
 source IDAX_sandbox/scripts/env.sh
@@ -56,8 +63,8 @@ source IDAX_sandbox/scripts/env.sh
 
 | 产物 | 构建模块及参数 |
 | --- | --- |
-| 上游与公平 I/O 适配 | `evaluation.setup.provision`、`evaluation.setup.build_integrated` |
-| 交接计数、显式 ZERO 与可配置 broker | `evaluation.setup.build_integrated --hf-next`、`evaluation.setup.build_hf_zero --batch hf-zero-pte`、`evaluation.setup.build_performance` |
+| 上游与公平 I/O 适配 | `evaluation.setup.provision`、`evaluation.archive.setup.build_integrated` |
+| 交接计数、显式 ZERO 与可配置 broker | `evaluation.archive.setup.build_integrated --hf-next`、`evaluation.setup.build_hf_zero --batch hf-zero-pte`、`evaluation.setup.build_performance` |
 | 服务、工具盘、登记和映射复用 | `evaluation.setup.build_service`、`evaluation.setup.build kernel install` |
 | 定向回收实验内核、VMM、诊断探针和安装 | `evaluation.setup.next_build` |
 
@@ -150,7 +157,7 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -EB -m evaluation.setup.version_build probes native install
 ~~~
 
-[设备构建](discard_vmm.py)重放锁定补丁并运行块设备与 RAM 测试。存储在临时副本里应用生成器、执行测试和编译。安装前核对两份源码清单，拒绝覆盖既有安装。复用原服务、broker、guest 内核与工具盘内容，仅替换 Firecracker、idax-native 和工具盘内按设备能力选择挂载选项的 `/init`，检查工具盘与新产物摘要。原 vendor 和两套既有安装保留。实验安装与可重建模块分别在 `IDAX_sandbox/build/version-reclamation/{integrated,probes}`。操作见[版本回收](../README.md#版本回收)。
+[设备构建](discard_vmm.py)重放锁定补丁并运行块设备与 RAM 测试。存储在临时副本里应用生成器、执行测试和编译。安装前核对两份源码清单，拒绝覆盖既有安装。复用原服务、broker、guest 内核与工具盘内容，仅替换 Firecracker、idax-native 和工具盘内按设备能力选择挂载选项的 `/init`，检查工具盘与新产物摘要。原 vendor 和两套既有安装保留。实验安装与可重建模块分别在 `IDAX_sandbox/build/version-reclamation/{integrated,probes}`。操作见[版本回收](../archive/COMMANDS.md#版本回收)。
 
 ## 同机读写与保存恢复
 
@@ -216,7 +223,7 @@ source IDAX_sandbox/scripts/env.sh
 
 首次构建在 `IDAX_sandbox/build/standard-kvm-indexed/objects` 独立编译 slim 配置的内核，后续调试可复用此目录。新内核与配套 `file_rq.ko` 安装到同级 `integrated`，保留 wake 的 VMM、服务和工具盘摘要。已有安装会拒绝覆盖。
 
-按[工作负载指引](../workloads/README.md#运行方式)新建仓外批次。初始化用 `sudo -n evaluation/run.sh init "$batch" --standard-indexed buffered --guest-expedited`，制备后仅在 C 回放时追加 `--handoff indexed` 启用索引交接和定向归还。省略该参数保留同一新内核的常规 C 对照。原 wake 对照仍用单独的 `--standard-wake` 批次。
+按[工作负载指引](../archive/workloads/README.md#运行方式)新建仓外批次。初始化用 `sudo -n evaluation/run.sh init "$batch" --standard-indexed buffered --guest-expedited`，制备后仅在 C 回放时追加 `--handoff indexed` 启用索引交接和定向归还。省略该参数保留同一新内核的常规 C 对照。原 wake 对照仍用单独的 `--standard-wake` 批次。
 
 ### 首读批量准备 guest
 
@@ -230,7 +237,7 @@ source IDAX_sandbox/scripts/env.sh
 
 在 `IDAX_sandbox/build/standard-kvm-firstread/objects` 独立生成 slim 内核对象，重放索引交接补丁，再应用[首读补丁](../../idaxfs/linux/idax/standard-kvm/firstread.patch)。只替换内核并重新构建配套探针。保留父本服务、VMM 和工具盘。构建校验配置、各输入与制品摘要，拒绝覆盖已有 `integrated` 安装。
 
-复现[早期首读实验](../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)时新建独立批次，选择 `--guest 1x4096 --standard-firstread buffered --guest-expedited`。同构建 S 只共享基础镜像，C 加 `--handoff indexed` 启用写索引与定向归还。用 `--standard-indexed` 新建另一批次可复测首读优化前的同一策略。两种构建均使用宿主标准预填接口，禁用私有调用。批量准备仅是访问提示，失败后按原路径取数。
+复现[早期首读实验](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md#首读对照与取舍)时新建独立批次，选择 `--guest 1x4096 --standard-firstread buffered --guest-expedited`。同构建 S 只共享基础镜像，C 加 `--handoff indexed` 启用写索引与定向归还。用 `--standard-indexed` 新建另一批次可复测首读优化前的同一策略。两种构建均使用宿主标准预填接口，禁用私有调用。批量准备仅是访问提示，失败后按原路径取数。
 
 ### 基础镜像按需预读
 
@@ -244,7 +251,7 @@ source IDAX_sandbox/scripts/env.sh
 
 使用 `--guest 1x4096 --standard-readahead buffered --guest-expedited` 初始化新批次。在原交接 VMM 上复用[基础镜像补丁](../../IDAX_sandbox/src/firecracker-standard/base.patch)。只有完整、只读的第 0 层基底映射使用 `MADV_NORMAL`，由宿主在实际缺页时决定预读。增量窗口、guest 内核、保存与持久化边界保持不变。S 和 C 均在每台 VM 读回 `base_normal=1`、`base_failed=0`。旧 `--standard-base` 属于另一套构建。
 
-按需预读可能增加读取字节和驻留量。比较时同时报告读请求数、读取量、峰值、I/O 等待和端到端时间。见[冷启动与工具长尾](../../improvements/readiness/results/ACCEPTANCE.md#冷启动与工具长尾)。[EPCC 八任务](../docs/agent.md#性能回放)与[受控六任务](../docs/replay.md)的两轮对照均显式选用该构建。前者另用 A 的 2 vCPU、8 GiB 安装采样，模型请求由宿主发出。沿用同一后端的制备文件，用新批次回放，要求每次开始时后备文件驻留为零。
+按需预读可能增加读取字节和驻留量。比较时同时报告读请求数、读取量、峰值、I/O 等待和端到端时间。见[冷启动与工具长尾](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md#冷启动与工具长尾)。[EPCC 八任务](../docs/agent.md#性能回放)与[受控六任务](../docs/replay.md)的两轮对照均显式选用该构建。前者另用 A 的 2 vCPU、8 GiB 安装采样，模型请求由宿主发出。沿用同一后端的制备文件，用新批次回放，要求每次开始时后备文件驻留为零。
 
 ### 交接页重读与大读预填
 
@@ -256,9 +263,9 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -EB -m evaluation.setup.demand_build
 ~~~
 
-两者使用独立安装和同一个可重建的对象目录，串行构建。新批次使用 `--guest 1x4096 --standard-stream buffered --guest-expedited`，或将 `--standard-stream` 换为 `--standard-demand`。保留基础镜像按需预读，S 不开启交接，C 显式加 `--handoff indexed`。回退时新建 readahead 批次。两臂各自核验 FLUSH，共用只读后备文件的操作见[四图复核](../../improvements/stream/results/ACCEPTANCE.md#复现)。
+两者使用独立安装和同一个可重建的对象目录，串行构建。新批次使用 `--guest 1x4096 --standard-stream buffered --guest-expedited`，或将 `--standard-stream` 换为 `--standard-demand`。保留基础镜像按需预读，S 不开启交接，C 显式加 `--handoff indexed`。回退时新建 readahead 批次。两臂各自核验 FLUSH，共用只读后备文件的操作见[四图复核](../../improvements/rollouts/runtime/stream/results/ACCEPTANCE.md#复现)。
 
-[readaround](readaround_build.py) 是[逐组冷启动复核](../../improvements/latency/results/ACCEPTANCE.md)的负面对照。在 stream 安装后运行 `/usr/bin/python3 -EB -m evaluation.setup.readaround_build`，新批次将 `--standard-stream` 换为 `--standard-readaround`。只替换 VMM 的基础镜像缺页提示，要求逐 VM 读回 `base_normal=0`、`base_sequential=1`、`base_failed=0`。正式回放两臂均使用 stream 的 `base_normal=1`。
+[readaround](readaround_build.py) 是[逐组冷启动复核](../../improvements/rollouts/runtime/latency/results/ACCEPTANCE.md)的负面对照。在 stream 安装后运行 `/usr/bin/python3 -EB -m evaluation.setup.readaround_build`，新批次将 `--standard-stream` 换为 `--standard-readaround`。只替换 VMM 的基础镜像缺页提示，要求逐 VM 读回 `base_normal=0`、`base_sequential=1`、`base_failed=0`。正式回放两臂均使用 stream 的 `base_normal=1`。
 
 ### 仅保留批读优化的 guest
 
@@ -270,7 +277,7 @@ source IDAX_sandbox/scripts/env.sh
 /usr/bin/python3 -EB -m evaluation.setup.bulk_build
 ```
 
-安装位置为 `IDAX_sandbox/build/standard-kvm-bulk/integrated`。将新批次的初始化选项改为 `--guest 1x4096 --standard-bulk buffered --guest-expedited`，回放参数沿用主实验。该组合仅在两张 C4 诊断用图上做了成本试跑。[本次验收](../../improvements/readiness/results/ACCEPTANCE.md#首读对照与取舍)区分三种内核和实际覆盖范围。
+安装位置为 `IDAX_sandbox/build/standard-kvm-bulk/integrated`。将新批次的初始化选项改为 `--guest 1x4096 --standard-bulk buffered --guest-expedited`，回放参数沿用主实验。该组合仅在两张 C4 诊断用图上做了成本试跑。[本次验收](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md#首读对照与取舍)区分三种内核和实际覆盖范围。
 
 ### 每次保存清除 guest 普通文件缓存
 
