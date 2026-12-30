@@ -17,15 +17,17 @@
 
 ## 开放式 rollout
 
+**先用 BPO 确认任务是否适合测增量共享。** 在上游 A 观察模型真实的命令、修订与失败，按版本标记父代产物和实际读者。重点看多个后继是否继续使用同一份增量，在多次验证和局部改写后还有多少未变内容，以及恢复后还要执行多少步。保留短后缀、弱共读、重写和失败记录。参见[为什么从受控场景转向实采](../test1-e2e/README.md#为什么换成开放式采样)和[选题表](../test1-e2e/NEXT.md#3-用同一张表选题)。
+
 三图按 **BPO → PaTR → TVCache** 复用同批同题的真实轨迹。由 Codex 通读轨迹、核对逐工具读写和后续工作，选择 BPO 切点、PaTR 比较边界与父代、TVCache 四路来源与分叉。自动识别器只提供参考。执行器按指定位置重建真实前缀，核对来源和反馈。采样与回放每台 VM 1 vCPU、4 GiB，每波最多四台，回放[不模拟模型等待](REPLAY.md#模型等待与单机规格)。
 
-[新三图约束](../../improvements/current/SAMPLING_DESIGN.md)在 C4 通过 [逐次决定与续采](SAMPLING.md#c4-逐次决定与续采)接入。未指定 `--codex-design` 的三图批仍按 `shared-rollout-v1` 自动调度。
+[新三图约束](../../improvements/current/SAMPLING_DESIGN.md)在 C4 通过 [逐次决定与续采](SAMPLING.md#c4-逐次决定与续采)接入。未指定 `--codex-design` 的三图批仍按 `shared-rollout-v1` 自动调度。其他候选任务要先接入指定位置续采，再按当前方法构图。下表中九次和七十二次是完整计划的计时次数，实际通过数见[批次进度](../test1-e2e/ACCEPTANCE.md#各批次到哪一步)。
 
 | 选项 | 冻结范围 | 回放方式 |
 | --- | --- | --- |
 | `--pilot c4 --codex-design` | C4 三图，先采自然主干，按 `review` 和 `decide` 逐轮续采 | 三图全部核验后执行 9 次整图对照 |
-| `--pilot c4` 或 `--pilot maven` | [C4](../test1-e2e/c4/README.md) 或 [Maven](../test1-e2e/maven/README.md) 单题 3 图 | 每图 S、D、I 各冷启动一次，共 9 次整图计时，省去页诊断和独跑后缀 |
-| 省略 | 另开八题全量批，24 图 | 同一协议，共 72 次计时 |
+| 旧自动调度 `--pilot c4` 或 `--pilot maven` | [C4](../test1-e2e/c4/README.md) 或 [Maven](../test1-e2e/maven/README.md) 单题 3 图 | 每图 S、D、I 各冷启动一次，共 9 次整图计时，省去页诊断和独跑后缀 |
+| 旧自动调度，省略选项 | 另开八题全量批，24 图 | 同一协议，共 72 次计时 |
 | [`--pilot c4-fork` 或 `--pilot maven-fork`](SAMPLING.md#单图工程验证) | 单切点 BPO 工程图，恢复两路 | [同图两次 S 回放](REPLAY.md#单图工程回放)，只验正确性 |
 
 采样使用 [native-rollout-v2](SAMPLING.md#响应和动作怎样核验) 和 EPCC `deepseek-v4-flash`，开启思考、请求 `high`。仅宿主采样客户端持有密钥。见[持久 Bash 防护](SAMPLING.md#持久-bash-的边界)、[未执行决策的自动复核](SAMPLING.md#回执异常时怎样处理)和[反馈比较](REPLAY.md#反馈一致性)。[单路检查](SAMPLING.md#单路-maven-验证)不用于构图。

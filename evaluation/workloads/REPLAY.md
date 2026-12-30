@@ -6,6 +6,17 @@
 
 [仓内冻结输入](trajectories/README.md#离线核验和导出)可先通过 `evaluation/run.sh corpus verify` 检查。用 `evaluation/run.sh corpus export c4 "$D"` 导出至尚不存在的仓库外绝对路径，再按对应范围制备。Maven 的原三策略实测组合用 `maven-prefix`，早晚分叉只测 TVCache 的组合用 `maven-stages`。导出保留原审核结果，不改变构建与回放准入。
 
+## 先选对回放入口
+
+系统比较只改变已登记的系统和开关。各组从冷态执行同一套命令，独立创建检查点和恢复分支，验证同样的反馈及终验。用 [I 对 S](../test1-e2e/README.md#怎样判断-idax-的优势)衡量在 TrEnv-X 同栈代理已有的基底共享与父 RAM 继承之上还能节省多少内存，再用 I 对 D 检查清缓存对照下的收益和重读代价。
+
+| 目的 | 入口与结果 |
+| --- | --- |
+| 复核公开数据 | `evaluation/run.sh corpus verify` 核对图。`evaluation/run.sh e2e verify c4` 核对已发布回执表和未通过项。两条命令都不启动 VM |
+| 复现原协议 | [`prepare c4` 与 `run`](#执行)锁定 `standard-kvm-clear`，原 S、D、I 同版。各图只测一次，遇首差停止 |
+| 验证当前默认版 | [`idax-prepare c4`](#idax-独立回放)读取完整三图审计，仅对指定 BPO 跑一次 I。对照取历史批，按[版本与轮次](../test1-e2e/ACCEPTANCE.md#当前默认-idax-的-c4-bpo-结果)选行 |
+| 核对历史 Maven | [两轮调度与附加核验](#历史批次的对照与复算)按原登记复算。自然 TVCache 和两棵受控树使用不同摘要 |
+
 ## 模型等待与单机规格
 
 本阶段的 rollout 回放不重现模型请求、重试或排队耗时。[冻结导出](common/graphs/portable.py)移除模型等待事件，[执行器](runner/run.py)要求 `--wait zero`。工具命令、工具自身的等待、VM 启停、保存恢复和分支同步仍然实际执行。历史其他类型的图可以有不同的等待策略。

@@ -29,6 +29,8 @@
 
 ## 采样入口与范围
 
+**采样要保留解题过程中的真实选择。** [早期受控任务](../test1-e2e/README.md#为什么换成开放式采样)预先限定了工具和分叉。现在固定输入、题面和终验，由采样模型自行决定命令和中间表示。Codex 根据真实读写和反馈选取完整工具边界，回放时不再做模型决策。
+
 先查[已有采样和冻结输入](trajectories/README.md)。[下一步](../test1-e2e/NEXT.md)先根据 BPO 轨迹筛选工作负载，记录每个候选的取舍。筛选中止的批次保留缺项，不进入正式三组回放。
 
 **新 rollout 批次从采样到回放统一使用每台 VM 1 vCPU、4096 MiB。** 适用于独立客户端检查、单图工程批、Maven 前缀验证、C4 与 Maven 三图和全量采样。规格随输入写入登记摘要，并与实际 VM 回执核对。历史 2 vCPU、8192 MiB 的登记只用于离线核账，不能续采，已有冻结图及结果保留原摘要。
@@ -264,7 +266,7 @@ unset EPCC_API_KEY
 
 ### C4 逐次决定与续采
 
-`sample` 在每个决定前输出 `Review`、位置和摘要，保留当前会话。另在无凭据终端将 `B` 设为同一私有目录。查看当前请求、`upstream/sample/<图名>/dispatch.jsonl`、`feedback.jsonl` 和已完成的来源轨迹。将工具与 `io` 按事件号配对。根盘扇区数乘 512 得到字节。只在私有目录保存判断记录及命令原文。
+`sample` 在每个决定前输出 `Review`、位置和摘要，保留当前会话。另在无凭据终端将 `B` 设为同一私有目录。查看当前请求、`upstream/sample/<图名>/dispatch.jsonl`、`feedback.jsonl` 和已完成的来源轨迹。将工具与 `io` 按事件号配对。根盘扇区数乘 512 得到字节。原始派发、反馈和判断记录在私有目录核对。[公开采样序列](trajectories/README.md)保留已核验的命令和反馈摘要，排除终端输出。
 
 ~~~bash
 unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY

@@ -2,7 +2,7 @@
 
 [十八张冻结图](../archive/workloads/README.md#运行图) · [逐图汇总](../../improvements/rollouts/runtime/readiness/results/summary.csv) · [复测验收](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md) · [论文评测设计](README.md)
 
-以下仅复现历史受控基准。新实验使用[五系统口径和 EPCC 图](README.md)。
+以下命令仅复现六任务受控基准。固定流程适合对比同一组读写的成本，后继访问哪些中间产物由脚本预定。当前实验先[采集真实工具轨迹](../workloads/SAMPLING.md#登记和在线采样)，再[锁定三图并回放](../workloads/REPLAY.md#先选对回放入口)。见[切换原因](../test1-e2e/README.md#为什么换成开放式采样)和[当前结果](../test1-e2e/ACCEPTANCE.md)。
 
 本轮比较同一张分叉图在两种共享方式下的内存占用和工具时延。六个任务各跑 BPO、TVCache、PATR。每轮每图各执行一次 S 和 I，第二轮交换同图两臂的先后次序。两轮合计 36 对、72 次整图回放。使用冻结的受控工具流程，不访问在线模型。
 

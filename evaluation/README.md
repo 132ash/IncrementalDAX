@@ -1,10 +1,12 @@
 # 实验入口
 
-[主实验 test1-e2e](test1-e2e/README.md) 的新批按 BPO → PaTR → TVCache 复用同题真实轨迹。由 [Codex 分析工具读写并设计三图](../improvements/current/SAMPLING_DESIGN.md)，C4 在登记时指定 [`--pilot c4 --codex-design`](workloads/SAMPLING.md#c4-逐次决定与续采)。每题冻结三图，每图 S、D、I 各冷启一次，共 9 次整图计时。采样和回放每台 VM 1 vCPU、4 GiB，每波最多四台。
+[测试进度与当前数据](test1-e2e/ACCEPTANCE.md) · [为什么切换评测方式](test1-e2e/README.md#为什么换成开放式采样) · [先用 BPO 选题](test1-e2e/NEXT.md) · [实采轨迹和冻结图](workloads/trajectories/README.md)
 
-[当前进度](test1-e2e/ACCEPTANCE.md) · [先用 BPO 选题](test1-e2e/NEXT.md) · [实采轨迹和冻结图](workloads/trajectories/README.md) · [采样与冻结](workloads/SAMPLING.md) · [TVCache 分叉规则](workloads/TVCACHE.md) · [系统回放](workloads/REPLAY.md)
+**当前问题。** 当多个分支持续使用父代生成的文件时，IDAX 比保留父 RAM 和基底共享的 TrEnv-X 同栈代理 S 还能省多少内存，保存、恢复和工具执行要付出多少时延？D 在 S 上增加保存时清缓存，用来检验简单清除能达到何种效果。见[三个对照的含义](test1-e2e/README.md#怎样判断-idax-的优势)。
 
-[默认 IDAX 配置](setup/README.md#idax-默认配置)采用 `standard-kvm-batched-report`。见 [C4 末波验收](test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)和[默认独立回放](workloads/REPLAY.md#idax-独立回放)。原正式三组保持登记时的同版内核。
+**执行方式。** 先用上游 A 采集真实 BPO，找有多路同版共读、较长后续工作与局部改写的任务。入选后按同题同批补齐 PaTR、TVCache。Codex 读完整路径和逐工具读写后指定分叉。冻结前核对真实父链和终验，冻结后各系统独立建立快照、执行相同工具，去掉模型等待。单题每图 S、D、I 各一次，计划九次。详见[在线采样](workloads/SAMPLING.md#登记和在线采样)、[TVCache 分叉规则](workloads/TVCACHE.md)和[离线回放](workloads/REPLAY.md#正式系统对照)。
+
+**构建范围。** [默认 IDAX](setup/README.md#idax-默认配置)采用 `standard-kvm-batched-report`。现有 [`idax-prepare c4`](workloads/REPLAY.md#idax-独立回放)只测指定 C4 BPO 的 I，[`prepare c4`](workloads/REPLAY.md#执行)锁定旧 clear 三组。新默认版的完整同内核 S、D、I 对照尚未完成。历史[五系统方案](docs/README.md)和受控图数据独立查阅。
 
 在仓库根运行下面的命令。前三个命令只用 Python 标准库检查仓内数据，后两个分别运行冒烟测试和核对历史图集与检查点片段。
 

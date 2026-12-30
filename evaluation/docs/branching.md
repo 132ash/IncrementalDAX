@@ -1,6 +1,6 @@
 # 八个任务的多分支 EPCC 采样与配对回放
 
-受控 GPT 批次的分母、可调参数和解释边界见[测试讨论](../../improvements/rollouts/controlled/gpt/README.md)。
+本文复现历史受控 GPT 和 Flash 批次。固定步骤和分组提示也会制造共享前缀，详见[受控批次的解释边界](../../improvements/rollouts/controlled/gpt/README.md)。当前 [test1-e2e](../test1-e2e/README.md) 按真实操作和反馈构图，分别记录自然共享和受控派生。
 
 [任务](../workloads/README.md) · [GPT 图清单](../workloads/graphs/branch-gpt/digests.csv) · [采样核账](../../improvements/rollouts/controlled/gpt/results/sampling.csv) · [单组原值](../../improvements/rollouts/controlled/gpt/results/runs.csv) · [逐图配对](../../improvements/rollouts/controlled/gpt/results/pairs.csv) · [汇总](../../improvements/rollouts/controlled/gpt/results/summary.csv) · [验收](../../improvements/rollouts/controlled/gpt/results/ACCEPTANCE.md)
 

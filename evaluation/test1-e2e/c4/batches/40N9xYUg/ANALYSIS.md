@@ -1,5 +1,7 @@
 # C4 40N9xYUg · 跨两次保存的同版分片
 
+> **历史批次。** 本批三组使用 `standard-kvm-clear`（`0ff3a448`）。本页保留当时的 I 和原始对照。当前默认版见[最新 C4 BPO 数据](../../../ACCEPTANCE.md#当前默认-idax-的-c4-bpo-结果)。
+
 2026-12-30 · C4 原计划见 `797daa855684:evaluation/test1-e2e/NEXT.md` · [验收](ACCEPTANCE.md) · [逐工具表](rollout/tools.csv) · [构图决定摘要](rollout/decisions.csv)
 
 **三图冻结通过，系统对照只完成 BPO。** 继承 T5 同一版分片的四个后继中有三个实际用到它。I 在这张图的峰值比 S 低 13.40%，比 D 低 4.60%。和 D 相比，I 保存更慢、RAM 镜像稍大，整图多用 0.54 秒。三组峰值落在不同工作阶段。[PaTR 首差](#patr-为何停在第一代)发生在首次保存前，不能据此推断其余两图的系统表现。

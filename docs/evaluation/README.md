@@ -4,25 +4,32 @@
 
 ## C4 四路 BPO
 
-**同版对照表明，在此图上，IDAX 比保留缓存的 TrEnv-X 同栈代理 S 使用更少的内存。** [原三组](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/cost.csv)使用相同的 `standard-kvm-clear` 内核和 VMM。S 共享基底并保留父 RAM 缓存，D 在同一代理上增加保存时清缓存，I 允许按块版本共享增量来源并主动交接。S、D 均为同栈代理。没有直接运行原生 TrEnv-X。
+**当前默认 I 的峰值为 8.056 GiB，整图 174.36 秒。相对同图的历史 S，峰值低 19.43%，相对历史 D 低 11.23%。** S 是保留缓存的 TrEnv-X 同栈代理，D 在 S 上增加保存时清缓存。[当前结果表](../../evaluation/test1-e2e/ACCEPTANCE.md#当前默认-idax-的-c4-bpo-结果)列出了两组差值、并发均值、内存时间积、RAM 导出及对应时延。原生 TrEnv-X 尚未独立对测。
 
-| 组别 | 构建摘要 | 峰值 GiB | 并发均值 GiB | 内存时间积 GiB·s | 墙钟 s | 两次保存合计 s | 新增 RAM MiB |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 原 S，保留缓存 | `0ff3a448` | 9.999 | 8.502 | 935.39 | 183.88 | 2.17 | 1614.71 |
-| 原 D，保存时清缓存 | `0ff3a448` | 9.076 | 7.622 | 799.48 | 178.78 | 1.97 | 901.12 |
-| 原 I | `0ff3a448` | 8.659 | 7.338 | 781.63 | 179.32 | 2.58 | 925.39 |
-| [新默认 I，独立批](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/cost.csv) | `946901b4` | **8.056** | **6.185** | **661.98** | **174.36** | 2.82 | **615.08** |
+### 哪些结果可以直接比较
 
-- [同版比较](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/effects.csv)中，原 I 相对 S 峰值低 13.40%，墙钟短 2.48%。相对 D 峰值低 4.60%，墙钟长 0.30%。
-- [独立工程比较](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)沿用同图、同镜像配方与资源限制，替换 guest 内核，重新制备后备。新默认 I 与原 S 的数值差为峰值低 19.43%、墙钟短 5.18%。相对原 D 峰值低 11.23%、墙钟短 2.47%，两次保存仍多用 0.85 秒。这里复用了旧对照，不能分离批次波动或推断稳定加速。
+| 要回答的问题 | 使用哪份回执 | 证据边界 |
+| --- | --- | --- |
+| 当前默认版完成同样工作要多少资源 | [新批 `kVXvC4gp`](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/cost.csv) 的 `trial/I`，构建 `946901b4` | [工程复测](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)只测 I。同图同镜像配方，更新 guest 内核并重新制备后备。与历史 D 比，整图少 4.42 秒，保存多 0.85 秒 |
+| 哪一批对照锁定了相同内核与 VMM | [原批 `40N9xYUg` 的 S、D、I](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/cost.csv)，构建 `0ff3a448` | [旧版同批差值](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/effects.csv)只能用于解释旧版。其 I 峰值为 8.659 GiB，新成本表的 `r1/I` 也指这次执行 |
+| 目前能否归因于按版本共享 | [后继并发区间](../../evaluation/workloads/common/replay/cost.py)与[末波](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/terminal.csv)结合单独的文件页诊断 | 全组内存还包含 RAM 镜像、匿名页、其他文件后备和服务。新版本在这张图上尚无同条件逐页归因 |
 
-**证据范围。** 每台 VM 1 vCPU、4 GiB，整组 12 GiB 无交换，末波四路。按原命令回放，模型等待归零，27/27 反馈精确匹配。峰值取整组 cgroup 的 `memory.peak`，并发均值按并发区间积分，RAM 导出只累计两个新增层。原批三图已冻结，PaTR 首差后停查，正式计时仅 BPO 三组通过。详见[轨迹长度与执行状态](trajectories.md#c4-的三个计数口径)。
+复算时先核对 `graph`、`digest`、`round`、`variant`、`build`、`backing` 和 `result_sha256`。对同一指标分别计算 `(I / S − 1) × 100%` 和 `(I / D − 1) × 100%`，取整前计算。`peak_gib` 是整组 cgroup 的 `memory.peak`。`concurrent_avg_gib` 只对至少两台后继已恢复且尚未开始退出的时段积分后除以时长。`gib_s` 覆盖整图。`ram_mib` 是两次新增 RAM 层的累计大小。
+
+每台 VM 1 vCPU、4 GiB，整组 12 GiB 无交换，末波四路，去除模型等待。默认 I 的 27/27 份反馈精确匹配。原批三图已冻结，PaTR 首差后停查，正式计时仅 BPO 三组通过。详见[轨迹长度与执行状态](trajectories.md#c4-的三个计数口径)。
 
 ### 哪些数据能说明共享
 
 1. [旧版 C4 独立页诊断](../../evaluation/test1-e2e/c4/batches/ITKvs5XD/ANALYSIS.md)中，旧 I 与 D 在三路复制源上都形成了约 600.55 MiB 的额外普通缓存。两组峰值有差，仍不能据此证明这些文件页已经去重。
 2. [默认版双 VM 测试](../../improvements/dax-readahead/results/batched-pages.csv)中，23,055 个有封存来源的整页均指向相同宿主页框，读取时新增普通源页为零。单独一个空洞没有来源帧。复制目标合计 1,536 页，实际写者新增四页。这是专用样例，不能替代新版 C4 的逐页测量。
 3. [末波时间序列](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/terminal.csv)中，相对仅在保存时报告小块的版本，默认版在首路至末路完成期间总内存均值少 665 MiB，其中匿名少 611 MiB。该结果支持优先检查客体空闲页的宿主驻留。报告数含重复和继承，不能直接折算节省量。
+4. [历史 Maven BPO 的独立页诊断](../../evaluation/test1-e2e/maven/batches/tdBcsxQa/PAGE_CACHE.md#1-先固定同一批真实读者)给出了有实际文件读者的例子。按 D 对 I 冗余差最大的三组共同观测点选取，11,419 个候选页中对齐了 5,137 页。相同版本与偏移、相同读者集合下，S、D、I 各占 43.25、82.21、20.07 MiB。I 比 S 少 23.18 MiB 实际副本，其中 [21.89 MiB 来自跨父快照的副本](../../evaluation/test1-e2e/maven/batches/tdBcsxQa/PAGE_CACHE.md#2-bpo-揭示了两种共享机会)。该数只适用于这组页和这个时点，不能外推到整张图或新版 C4。
+
+## 从受控场景到开放式任务
+
+早期受控基准适合在已知工作集上查机制。预设产物、操作与分叉也会影响哪些文件留在父 RAM 中，哪些由多个后继重读，以及可合并的步骤有多少。[当前方法](../../evaluation/test1-e2e/README.md#为什么换成开放式采样)让模型在上游 VM 自主选择命令，用真实反馈修订，再由 Codex 依据完整轨迹和逐步读写选择分叉。三组无模型执行同一张冻结图，锁定命令、父链和验收条件，避免各自求解造成工作量差异。
+
+[选题](../../evaluation/test1-e2e/README.md#寻找什么样的工作负载)关注分叉后还有多少工作、真实后继是否读取同版增量、改写后还有哪些旧页继续被需要。只有全程可复现、同图同内核的系统对照才能检验当前实现相对 S 的增益。D 用来检验简单清缓存能解释多少现象。若只观察到 RAM 导出缩小，要单独报告，不推断并发页副本已减少。
 
 ## 其他负载与历史证据
 
@@ -30,7 +37,7 @@
 
 [GPT 两系统复测](../../improvements/rollouts/controlled/gpt/PERFORMANCE.md)的 48 对峰值内存几何平均下降 14.66%。[测试方式与任务限制](../../improvements/rollouts/controlled/gpt/README.md)说明哪些读写行为由研究者指定。
 
-[论文主线](../design/08-paper-narrative.md#evaluation)研究跨代文件共享能节省多少资源，以及工具和检查点时延是否受影响。[主实验方案](../../evaluation/docs/README.md#选择对照系统)统一定义五个系统、24 张图、每组干净起点与[五类指标](../../evaluation/docs/README.md#每组的五类指标)。**五系统主表尚未完成。** TrEnv-X 用同栈仅共享基底的 S 代理。早期上游 AgentENV 的结果、同栈 S/I 的局部复测和待接入的原生 Firecracker、E2B 不能拼接成一张主表。
+[论文主线](../design/08-paper-narrative.md#evaluation)研究跨代文件共享能节省多少资源，以及工具和检查点时延是否受影响。[早期五系统方案](../../evaluation/docs/README.md#选择对照系统)统一定义五个系统、24 张图、每组干净起点与[五类指标](../../evaluation/docs/README.md#每组的五类指标)。**五系统主表尚未完成。** TrEnv-X 用同栈仅共享基底的 S 代理。早期上游 AgentENV 的结果、同栈 S/I 的局部复测和待接入的原生 Firecracker、E2B 不能拼接成一张主表。
 
 ## 八任务回放与慢样本
 

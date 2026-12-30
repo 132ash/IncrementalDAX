@@ -2,6 +2,8 @@
 
 [返回评测指导](README.md#1-端到端实验) · [现有图与任务](../workloads/README.md) · [历史候选](../../docs/evaluation/archive/planning/candidates.md) · [早期试跑](../../docs/evaluation/archive/planning/pilot.md)
 
+**当前选题先看真实 BPO。** [C4 与 Maven](../test1-e2e/NEXT.md#1-先复查现有两题)分别提供大分片共读和长工具序列参照。优先寻找同时具备这两个特征、经过局部改写仍要重读旧版本的工作负载。优先区分同父继承和[跨父快照重读](../test1-e2e/maven/batches/tdBcsxQa/PAGE_CACHE.md#2-bpo-揭示了两种共享机会)。用[逐候选记录](../test1-e2e/NEXT.md#3-用同一张表选题)核对父代写入、后继读者、分叉后的实际工作和反馈可复现性。保留弱共享和失败分母，再按[现行方法](../test1-e2e/README.md#现在怎样采样和回放)做系统对照。下文的五图和受控图保留原批口径。
+
 **先找产物，再找消费者。** 一次安装留下的依赖树若被四个后继加载，比四个叶子各自写出更大的临时目录更能检验增量共享。还要查父 RAM 快照是否已经覆盖这些读请求。以下把选题线索、共读机会和实测收益分开。
 
 受控测试见[八任务 GPT 图](../../improvements/rollouts/controlled/gpt/WORKLOADS.md)。早期[六题十八图](../archive/workloads/README.md#运行图)的筛选依据见[单轮选型](#单轮选型)。设计新对照见[缓存热度变化与跨代共享](cache-reuse.md)。下文的五图缺口与候选表保留早期选型依据。标准 C4 各路读取同一份语料并输出分片目录，另有[四次发布变体](../archive/workloads/README.md#c4-四次发布实验)观察换阶段后不再读取的正文和跨根共同需求。

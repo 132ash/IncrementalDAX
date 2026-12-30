@@ -6,17 +6,15 @@
 
 ## 当前实验
 
-[当前测试进度](evaluation/test1-e2e/ACCEPTANCE.md) · [实采轨迹和冻结图](evaluation/workloads/trajectories/README.md) · [下一步先用 BPO 选题](evaluation/test1-e2e/NEXT.md)
+[C4 四路 BPO 的当前结果](evaluation/test1-e2e/ACCEPTANCE.md#当前默认-idax-的-c4-bpo-结果) · [采样与回放方法](evaluation/test1-e2e/README.md) · [可复用轨迹与冻结图](evaluation/workloads/trajectories/README.md) · [下一步选题](evaluation/test1-e2e/NEXT.md)
 
-在仓库根运行 `evaluation/run.sh corpus verify` 即可离线核对 C4、Maven 的六条采样序列和八张冻结图。C4 的四路后继各继续 0–3 次工具，Maven 的六个侧枝各继续 17–37 次。下一步关注长后缀中的同版共读和局部改写。
+**当前默认 IDAX 在 C4 BPO 的整组峰值为 8.056 GiB，整图 174.36 秒。** 相比保留缓存的 TrEnv-X 同栈代理 S，峰值低 19.43%，整图少 9.52 秒。相比保存时清缓存的 D，峰值低 11.23%，整图少 4.42 秒，两次保存合计多用 0.85 秒。[默认版本](evaluation/setup/README.md#idax-默认配置)为 `standard-kvm-batched-report`。新版只重跑了 I，这里复用同图的历史 S、D，属于跨内核的单次观察。原生 TrEnv-X 尚未独立对测。
 
-**新 IDAX 批次默认使用 [standard-kvm-batched-report](evaluation/setup/README.md#idax-默认配置)**（构建 `946901b4`）。共享读取保留 Linux 自动预读，索引交接后向宿主报告客体已释放的小块。未开启读后回收。[C4 四路 BPO 单次对照](evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)峰值 8.056 GiB、整图 174.36 秒，相对 D 分别低 11.23% 和 2.47%。原正式三组仍按登记构建复算。
+**为什么重新采样。** 早期受控任务预设了中间产物和分叉，可能放大写后不再使用的缓存或固定步骤的共享。现在先让模型在上游 A 的隔离 VM 内自主解题，再由 Codex 依据实际工具读写、反馈和文件版本设计分叉。在线采样结束后冻结图，S、D、I 分别冷启并执行相同工具，去掉模型等待，核对反馈和终验。这样既能观察后继实际需要哪些文件，又能用相同工作量比较系统。见[方法与证据边界](evaluation/test1-e2e/README.md#为什么换成开放式采样)。
 
-从 [evaluation/test1-e2e](evaluation/test1-e2e/README.md) 进入。[C4 批次 40N9xYUg](evaluation/test1-e2e/c4/batches/40N9xYUg/ACCEPTANCE.md)冻结 3/3 图，计时通过 3/9 组。BPO 有三个后继使用同一版约 301 MiB 分片。I 的整组峰值本次比 S 低 13.40%、比 D 低 4.60%，对 D 的整图时延高 0.30%。PaTR 首代 S 的磁盘空间反馈相差 4 KiB，按首差规则停止。见[时序、范围与首差分析](evaluation/test1-e2e/c4/batches/40N9xYUg/ANALYSIS.md)，可用 `evaluation/run.sh e2e verify c4` 复核。
+**选题先看 BPO。** C4 有三路重读同版约 301 MiB 的分片，但每路只再执行 0–3 次工具。Maven 的六个侧枝各继续 17–37 次。下一步找既有长后续工作、又有同版共读和局部改写的任务，保留低共享对照。入选后在同批补齐 PaTR、TVCache，再执行每题九次的三组对照。当前 C4 已冻结三图，原正式计时通过 3/9，PaTR 首差后停查。详见[测试进度](evaluation/test1-e2e/ACCEPTANCE.md)。
 
-后续按 BPO → PaTR → TVCache 复用同题轨迹。[Codex 根据完整轨迹与逐工具读写设计三图](improvements/current/SAMPLING_DESIGN.md)，C4 显式登记 [`--codex-design`](evaluation/workloads/SAMPLING.md#c4-逐次决定与续采) 后按指定位置续采和核验。三图通过核验后，逐图冷启保留缓存的 TrEnv-X 同栈代理、保存前清缓存的代理和 IDAX 各一次。每题共 9 次无模型整图回放，比较内存、RAM 镜像和耗时。采样与回放均为每台 VM 1 vCPU、4 GiB，每波最多四台。
-
-[构建环境](evaluation/setup/README.md) · [开放式任务设计](improvements/current/SAMPLING_DESIGN.md) · [采样与冻结](evaluation/workloads/SAMPLING.md) · [TVCache 分叉规则](evaluation/workloads/TVCACHE.md) · [系统回放](evaluation/workloads/REPLAY.md)
+[构建环境](evaluation/setup/README.md) · [采样与冻结](evaluation/workloads/SAMPLING.md) · [TVCache 分叉规则](evaluation/workloads/TVCACHE.md) · [系统回放](evaluation/workloads/REPLAY.md)
 
 ## 已有实验
 
@@ -36,7 +34,7 @@
 
 ## 从哪里开始
 
-在仓库根运行 `evaluation/run.sh test`，快速检查采样、分支合并及快照释放。无需 VM 或模型凭据。仅查看图摘要可用 `evaluation/run.sh check`。修改评测逻辑后按[模块范围](evaluation/README.md)补充检查。
+在仓库根运行 `evaluation/run.sh test`，快速检查采样、分支合并及快照释放。无需 VM 或模型凭据。当前真实轨迹与冻结图用 `evaluation/run.sh corpus verify` 核对，历史图集用 `evaluation/run.sh check`。修改评测逻辑后按[模块范围](evaluation/README.md)补充检查。
 
 [构建集成环境](IDAX_sandbox/docs/runbook.md)需要 Linux x86_64、KVM、ublk 和锁定工具链。实验构建有单独的[依赖和限制](evaluation/setup/README.md)。还原已发布结果优先从回执复算。
 

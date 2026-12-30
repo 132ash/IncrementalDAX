@@ -2,6 +2,8 @@
 
 [工作负载](../workloads/README.md) · [冻结图摘要](../workloads/graphs/agent/digests.csv) · [来源核账](../../improvements/rollouts/controlled/llm/results/sampling.csv) · [性能与局限](../../improvements/rollouts/controlled/llm/results/ACCEPTANCE.md)
 
+本文复现早期受限工具的八任务实验。当前 [test1-e2e](../test1-e2e/README.md) 由模型自主选择命令，先用 [BPO](../test1-e2e/NEXT.md) 筛选工作负载，三图冻结后再按同栈三组执行。
+
 ## 轨迹的来源
 
 本组测量 **真实 LLM 在固定搜索策略下通过受限工具进行决策** 的执行成本。每张图都在上游 AgentENV A 中独立采样。模型接收任务、工具参数范围、祖先参数、保留路径的工具输出和已有得分。每步返回一个 JSON 参数对象。[采样器](../archive/workloads/agent.py)在宿主验证参数并展开为固定工具命令，在当前 VM 中执行，保存真实返回值、候选得分和反馈摘要。模型看到的是每次祖先 TOOL 标准输出的前 1,400 个字符。模型不接触宿主目录、系统开关、性能结果或评测凭据。
@@ -64,7 +66,7 @@ sudo -n /usr/bin/python3 -EB -m improvements.rollouts.controlled.llm.scripts.pro
 
 ## 性能回放
 
-**本节只复现仓库已有的两轮 readahead 数据。** 新的[五系统主实验](README.md)采用相同冻结图、独立的逐组环境检查及 [main-report](../workloads/runner/main_report.py)。旧批次只在每轮前检查宿主平稳，未按五系统主实验运行。
+**本节只复现仓库已有的两轮 readahead 数据。** 另列的[五系统方案](README.md)拟采用相同冻结图、独立的逐组环境检查及 [main-report](../workloads/runner/main_report.py)。旧批次只在每轮前检查宿主平稳，未按五系统主实验运行。
 
 以下步骤使用仓库发布版，独立于在线采样。先保证没有其他服务占用实验机。镜像制备、计时、反馈验证和内存积分沿用[配对方法](replay.md#指标与核账)。先完成所有镜像制备再开始整轮回放。磁盘空间不足时先保存采样证据，确认采样运行层与后备没有外部引用后释放它们。
 

@@ -2,7 +2,9 @@
 
 **当前 IDAX 评测默认构建为 `standard-kvm-batched-report`（`946901b4`）。** [代码版本 `2d0cbfb8` 的构建与回退](implementation/03-build-and-environment.md#当前-idax-评测构建)保留 Linux 自动预读，读封存文件时尽量复用同版来源，分支运行中批量向宿主报告客体已经释放的小块内存。
 
-[C4 四路 BPO](evaluation/README.md#c4-四路-bpo) 的新版单次峰值为 **8.056 GiB**，整图耗时 **174.36 秒**。相对历史清缓存对照 D，峰值低 11.23%，耗时少 4.42 秒。保留缓存的 TrEnv-X 同栈代理 S 与 D 分列，原同版对照与新版工程结果分列。
+[C4 四路 BPO](evaluation/README.md#c4-四路-bpo) 的新版单次峰值为 **8.056 GiB**，整图耗时 **174.36 秒**。与同图历史组相比，峰值比保留缓存的 TrEnv-X 同栈代理 S 低 19.43%，比保存时清缓存的 D 低 11.23%。新版尚未完成同内核三组复测，保存开销见[当前数据表](../evaluation/test1-e2e/ACCEPTANCE.md#当前默认-idax-的-c4-bpo-结果)。
+
+[当前实验方法](../evaluation/test1-e2e/README.md)说明为什么从固定工具和分叉改为自主解题、离线同图回放，怎样用 BPO 选择长序列工作负载，以及如何区分 RAM 导出、并发内存和文件页共享。
 
 [HPDC ’27 论文主线](design/08-paper-narrative.md)从检查点封层出发，解释多个子沙箱怎样复用同一份历史文件页，以及各自写入后如何继续分叉。
 

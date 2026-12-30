@@ -2,9 +2,11 @@
 
 [主实验](../README.md) · [选题指引](../NEXT.md) · [采样序列](../../workloads/trajectories/c4/40N9xYUg/) · [冻结输入](../../workloads/graphs/rollout/c4/40N9xYUg/) · [目录约束](../AGENTS.md) · [任务与终验](../../workloads/tasks/c4/contract.py) · [单图工程验收](../../../improvements/current/results/ACCEPTANCE.md#统一协议与-c4-单图验证)
 
-**[默认版 kVXvC4gp](batches/kVXvC4gp/ACCEPTANCE.md)** 在索引交接后报告已空闲的小块，保留原 2 秒合并延迟。单次峰值 8.056 GiB，耗时 174.36 秒，相对 D 分别降低 11.23% 和 2.47%。[0.5 秒版 pHyXVrZU](batches/pHyXVrZU/ACCEPTANCE.md)峰值 7.683 GiB，耗时 180.27 秒。两版均未使用读后回收。[终验重叠与末波](batches/kVXvC4gp/rollout/terminal.csv)单独核算。
+**[当前默认版 kVXvC4gp](../ACCEPTANCE.md#当前默认-idax-的-c4-bpo-结果)** 使用 `batched-report`，峰值 8.056 GiB，整图 174.36 秒。相对同图历史 S，峰值低 19.43%，整图少 9.52 秒。相对历史 D，峰值低 11.23%，整图少 4.42 秒，两次保存多用 0.85 秒。新版只重跑了 I。原生 TrEnv-X 尚未单独测量，S 为同栈代理。[末波窗口与版本选择](batches/kVXvC4gp/ACCEPTANCE.md)记录了空闲页报告的贡献线索和代价。
 
-**[三图批 40N9xYUg](batches/40N9xYUg/ACCEPTANCE.md)冻结 3/3，计时通过 3/9。** BPO 两次保存都保留了同一版约 301 MiB 的分片，四路中三路实际使用。PaTR 完成四代，TVCache 只补一条，在 T2、T5、T9 分叉。BPO 的 I 峰值比 S 低 13.40%，比 D 低 4.60%，对 D 的保存时间增加 30.50%。PaTR 首代 S 的空间报告相差 4 KiB，未继续后五组。详见[分片与时间窗口分析](batches/40N9xYUg/ANALYSIS.md)和[公开表](batches/40N9xYUg/rollout/)。在仓库根运行 `evaluation/run.sh e2e verify c4`，核对表摘要、来源、分叉、保存、效果和缺项。
+**[原三图批 40N9xYUg](batches/40N9xYUg/ACCEPTANCE.md)冻结 3/3，计时通过 3/9。** 原同版三组使用 clear 内核。[逐工具分析](batches/40N9xYUg/ANALYSIS.md)表明，主干 T5、T9 保留约 301 MiB 的同版分片。四路后继中三路实际复制并解码，各路只再执行 3、3、0、1 次工具。此图覆盖大文件共读，长序列需要另选工作负载。PaTR 在 S 的空间反馈相差 4 KiB 后停查，TVCache 未计时。用 `evaluation/run.sh e2e verify c4` 复核[原表](batches/40N9xYUg/rollout/)与后续各工程批。
+
+## 各阶段的证据
 
 [独立工程批 ITKvs5XD](batches/ITKvs5XD/ANALYSIS.md)复用上面的冻结 BPO。三路已读完同版分片后，D、I 对齐 76,871 个完整页，两者普通缓存冗余均为 600.55 MiB。常规工具反馈窗口中单次最多确认两个脚本共 12 KiB 的 D/I 共享差额。见[分阶段成本、页证据与复算](batches/ITKvs5XD/ACCEPTANCE.md)。带探针回执只用于独立诊断。
 
@@ -53,7 +55,7 @@ sudo -n /usr/bin/python3 -EB -m evaluation.workloads.common.replay.verify_fork "
 | PaTR | Codex 结合来源轨迹指定每代的比较边界，按本代真实进展选一个未提交的可继续父代，记录剪枝依据。每代四路，最多四代。[复用 BPO 决策](../../workloads/common/sampling/shared.py)仅限相同历史，仍须实际执行 |
 | TVCache | Codex 从前两图指定四条完整提交及[早中晚三个分叉](../../workloads/TVCACHE.md)，依次分出 1+3、1+2、1+1 路。只补缺口，最多四条。逐路无模型复验，保留自然图及受控派生来源 |
 
-整批冻结后用 `prepare c4` 制备。按 BPO、PaTR、TVCache 逐图执行 S、D、I 各一次冷启动整图回放，共 9 次。[回放不重现模型等待](../../workloads/REPLAY.md#模型等待与单机规格)。本轮省去页诊断、单独后缀和重复轮次，报告整组与后继重叠期内存、RAM 镜像、保存和恢复时延及工具结果。
+已登记的 clear 三组在整批冻结后用 `prepare c4` 制备。按 BPO、PaTR、TVCache 逐图执行 S、D、I 各一次冷启动整图回放，计划共 9 次。[回放不重现模型等待](../../workloads/REPLAY.md#模型等待与单机规格)。本轮省去页诊断、单独后缀和重复轮次，报告整组与后继重叠期内存、RAM 镜像、保存和恢复时延及工具结果。
 
 ## 怎样解释页缓存收益
 

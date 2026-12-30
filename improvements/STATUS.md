@@ -8,13 +8,13 @@
 
 ## 当前选择
 
-**新建 IDAX 批次默认** [standard-kvm-batched-report](dax-readahead/results/ACCEPTANCE.md#默认配置与回退)（`946901b455de050e98399fcf587c08146027c2a4ce3b2cdca3e46f7345d26930`）。`evaluation/run.sh init BATCH` 的 C 路用 1×4096、buffered RAM、guest expedited 和 indexed。共享读、封存尾页、原生自动预读和空闲小块报告开启，读后回收和清缓存关闭。报告沿用原 2 秒延迟。看 `page_reporting` 的 `checkpoint_small_pages` 和 `live_small_pages`，后者包含祖先工作。用 [C4 独立批 kVXvC4gp](../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)选定，本次 8.056 GiB、174.36 秒，跨任务待测。
+**新建 IDAX 批次默认** [standard-kvm-batched-report](dax-readahead/results/ACCEPTANCE.md#默认配置与回退)（`946901b455de050e98399fcf587c08146027c2a4ce3b2cdca3e46f7345d26930`）。`evaluation/run.sh init BATCH` 的 C 路用 1×4096、buffered RAM、guest expedited 和 indexed。共享读、封存尾页、原生自动预读和空闲小块报告开启，读后回收和清缓存关闭。报告沿用原 2 秒延迟。看 `page_reporting` 的 `checkpoint_small_pages` 和 `live_small_pages`，后者包含祖先工作。用 [C4 独立批 kVXvC4gp](../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)选定，本次 8.056 GiB、174.36 秒。相对历史 S、D 峰值分别低 19.43%、11.23%。这是同图跨批比较，[同版复测与跨任务覆盖](../evaluation/test1-e2e/ACCEPTANCE.md#下一步要补的证据)待完成。
 
 **显式版本** [0.5 秒合并](../evaluation/test1-e2e/c4/batches/pHyXVrZU/ACCEPTANCE.md)用 `--standard-live-report`（`a8aef438`），峰值更低，时延略高于 D。只保留保存时报告用 `--standard-free-report`。旧通用入口可选 `--opt19-next`。显式安装参数和原对照保持固定。
 
 ### 先前对照
 
-[C4 批次 40N9xYUg](../evaluation/test1-e2e/c4/batches/40N9xYUg/ACCEPTANCE.md)显式使用 `codex-design-v1`，三图均冻结。系统端 `standard-kvm-clear`、buffered、guest expedited，S 保留缓存，D 打开 `--clear-cache`，I 用 `C --handoff indexed`。BPO 的 I 峰值本次比 S 低 13.40%、比 D 低 4.60%，相对 D 保存时间增加 30.50%。PaTR 的 S 组首差触发停止，计时通过 3/9，未改变默认开关。原[自动试点 rqWPq8JD](../evaluation/test1-e2e/c4/batches/rqWPq8JD/ACCEPTANCE.md)只运行了上游 A。
+[C4 批次 40N9xYUg](../evaluation/test1-e2e/c4/batches/40N9xYUg/ACCEPTANCE.md)显式使用 `codex-design-v1`，三图均冻结。系统端 `standard-kvm-clear`、buffered、guest expedited，S 保留缓存，D 打开 `--clear-cache`，I 用 `C --handoff indexed`。本组 I 为旧构建 `0ff3a448`，仅见[旧版同内核三组实测](../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/effects.csv)。PaTR 的 S 组首差触发停止，计时通过 3/9，未改变默认开关。原[自动试点 rqWPq8JD](../evaluation/test1-e2e/c4/batches/rqWPq8JD/ACCEPTANCE.md)只运行了上游 A。
 
 [C4 工程批 ITKvs5XD](../evaluation/test1-e2e/c4/batches/ITKvs5XD/ACCEPTANCE.md)显式使用独立的 [copy_probe](../evaluation/checkpoint/rollout/copy_probe.py) 和 [copy_trace](../evaluation/checkpoint/probes/copy_trace.c)，沿用 standard-kvm-clear 和原 file_rq。仅工程批在 guest 中加载，相应回执排除出计时。该批仅定位原内核行为。
 
