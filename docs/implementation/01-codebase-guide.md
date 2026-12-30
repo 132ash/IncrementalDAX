@@ -1,6 +1,18 @@
 # 实现与源码地图
 
-[文件系统](../../idaxfs/README.md)实现可独立验证的存储和 guest 内核路径。[集成目录](../../IDAX_sandbox/README.md)把它们接入 AgentENV 与 Firecracker。以下比较沿用[真实任务初测](../../improvements/agent-rollout/results/ACCEPTANCE.md)的上游 A 与标准 KVM 组合 C。
+[文件系统](../../idaxfs/README.md)实现可独立验证的存储和 guest 内核路径。[集成目录](../../IDAX_sandbox/README.md)把它们接入 AgentENV 与 Firecracker。上游 A 用于采样，评测表中的 I 对应执行器的 C 路。S 和 D 的定义及实际对照见 [C4 四路 BPO](../evaluation/README.md#c4-四路-bpo)。
+
+## 默认构建的源码路径
+
+核对 `standard-kvm-batched-report` 时，同时看通用驱动和构建器应用的补丁。评测内核在独立源码树逐级派生，直接打开基础 `native_cache.c` 看不到全部行为。
+
+| 要追踪的动作 | 从哪里读代码 | 需要区分的行为 |
+| --- | --- | --- |
+| 选择构建和交接模式 | [默认值](../../evaluation/workloads/runner/backends.py) → [按臂选择配置](../../evaluation/workloads/runner/host.py) → [回放策略](../../evaluation/workloads/runner/run.py) | 无显式版本的新 C 路使用 indexed。原正式 S、D、I 共用固定的 clear 构建 |
+| 读取封存文件和复制源 | [块来源](../../idaxfs/linux/idax/native_block.inc) → [共享读补丁](../../idaxfs/linux/idax/standard-kvm/shared-reads.patch) | 文件到管道的读取经 `copy_splice_read` 进入 `read_iter`。管道传输页、目标文件页和普通源页分别计数 |
+| 自动预读和尾页 | [恢复 Linux 自动预读](../../evaluation/setup/native_ra_build.py) → [精简查询与尾页读取](../../idaxfs/linux/idax/standard-kvm/light-read.patch) | 保留显式预读的来源检查。合格的封存尾页只复制 EOF 以内的字节，遇修改、版本变化或已有普通页时走相应回退路径 |
+| 向宿主归还空闲块 | [保存](../../idaxfs/linux/idax/standard-kvm/free-report.patch) → [运行时](../../idaxfs/linux/idax/standard-kvm/live-report.patch) → [合并间隔](../../idaxfs/linux/idax/standard-kvm/batched-report.patch) | 首次 indexed 非清除保存后，后台报告也可处理低阶空闲块。沿用 Linux 的 2 秒延迟 |
+| 验证实际效果 | [guest 读回](../../evaluation/workloads/runner/vm/damon.py) → [C4 分支与窗口核算](../../evaluation/test1-e2e/c4/scripts/readahead.py) | 对照整组峰值、末波匿名与文件内存，另用[双 VM 样例](../../improvements/dax-readahead/results/ACCEPTANCE.md#默认配置与回退)核验物理共享 |
 
 ## 与原生 AgentENV 的差异
 

@@ -2,7 +2,7 @@
 
 **运行新实验请从 [evaluation/test1-e2e](../evaluation/test1-e2e/README.md) 开始。** [Maven](../evaluation/test1-e2e/maven/README.md)和[C4](../evaluation/test1-e2e/c4/README.md)按任务隔离，遵循[目录约束](../evaluation/test1-e2e/AGENTS.md)。新 rollout 的[采样与回放规格](../evaluation/workloads/REPLAY.md#模型等待与单机规格)已统一。本目录保存系统优化依据、已确定的计划和历史验收。当前的 [Maven 分析](../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md)、[重复文件页归因](../evaluation/test1-e2e/maven/batches/tdBcsxQa/PAGE_CACHE.md)、[公开表](../evaluation/test1-e2e/maven/batches/tdBcsxQa/rollout/)和[下一步](../evaluation/test1-e2e/NEXT.md)在实验目录。
 
-[构建与开关](STATUS.md) · [旧路径和只读计划](REFERENCES.md) · [目录合并验收](rollouts/results/ACCEPTANCE.md#目录合并验收) · [脚本整理验收](../evaluation/test1-e2e/ACCEPTANCE.md#脚本整理验收) · [验收模板](ACCEPTANCE_TEMPLATE.md)
+[优化后的测试进度](../evaluation/test1-e2e/ACCEPTANCE.md) · [构建与开关](STATUS.md) · [旧路径和只读计划](REFERENCES.md) · [目录合并验收](rollouts/results/ACCEPTANCE.md#目录合并验收) · [脚本整理验收](../evaluation/archive/test1-e2e.md#脚本整理验收) · [验收模板](ACCEPTANCE_TEMPLATE.md)
 
 **当前 IDAX 默认** [末波内存与配置选择](dax-readahead/results/ACCEPTANCE.md#默认配置与回退)比较[后台合并 0.5 秒](../evaluation/test1-e2e/c4/batches/pHyXVrZU/ACCEPTANCE.md)和[原间隔 2 秒](../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)。选择后者 `946901b4`。本次峰值 8.056 GiB、并发均值 6.185 GiB、耗时 174.36 秒，保持 Linux 自动预读，不启用读后回收。
 
@@ -37,7 +37,7 @@
 
 ## 离线检查
 
-从仓库根按需选择。公共采样和回放见[测试分工](../evaluation/workloads/README.md#测试分工)。历史阶段与归档的[精简验收](../evaluation/test1-e2e/ACCEPTANCE.md#离线回归精简验收)记录保留范围。
+从仓库根按需选择。公共采样和回放见[测试分工](../evaluation/workloads/README.md#测试分工)。历史阶段与归档的[精简验收](../evaluation/archive/test1-e2e.md#离线回归精简验收)记录保留范围。
 
 ~~~bash
 evaluation/run.sh e2e verify

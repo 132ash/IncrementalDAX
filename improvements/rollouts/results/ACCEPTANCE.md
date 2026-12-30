@@ -271,14 +271,14 @@ git diff --check
 
 - 迁移 145 个文件，76 个数据和摘要文件的 SHA-256 全部一致。各批原始计量与失败记录仍分开。15 份已锁定计划及本轮涉及的其他计划均核对原路径和文件摘要。
 - 从 GPT 批次的原始回执离线重算 96 次系统执行。[复算命令](../controlled/gpt/results/EVIDENCE.md#验证与清理)生成的制备、逐组、配对、汇总、PaTR 工具和证据六表与原件逐字节一致。用同一组公开数据分别调用迁移前后的代码，固定拓扑与受控图的 18 行对照、预读复核的 25 行对照完全一致。公开 CSV 已经舍入，复算个别值与原始全精度计算后再舍入的值可有微小差异。
-- 五图计划直达 [Xarray 导入器](../../../evaluation/workloads/tasks/xarray/legacy.py)。仓库发布规则会排除 evaluation 下名为 results 的生成目录，Maven 的 [12 张公开表与摘要](../../../evaluation/test1-e2e/maven/batches/tdBcsxQa/rollout/)和[迁移验收](../../../evaluation/test1-e2e/ACCEPTANCE.md)由主实验维护。未修改发布规则或计划校验。
+- 五图计划直达 [Xarray 导入器](../../../evaluation/workloads/tasks/xarray/legacy.py)。仓库发布规则会排除 evaluation 下名为 results 的生成目录，Maven 的 [12 张公开表与摘要](../../../evaluation/test1-e2e/maven/batches/tdBcsxQa/rollout/)和[迁移验收](../../../evaluation/archive/test1-e2e.md)由主实验维护。未修改发布规则或计划校验。
 - 执行[离线检查](../../README.md#离线检查)，六项冒烟通过。扩展运行下列全套回归，通过 1,155 项及 15 个子测试。核对镜像制备、冷态检查和成本矩阵入口，检查现行链接、脚本语法、回归收集与发布路径。
 
 ~~~bash
 evaluation/run.sh test all
 ~~~
 
-上面保留当时的通过数量。后续测试分组和一项旧自测的移除见[脚本整理验收](../../../evaluation/test1-e2e/ACCEPTANCE.md#脚本整理验收)。
+上面保留当时的通过数量。后续测试分组和一项旧自测的移除见[脚本整理验收](../../../evaluation/archive/test1-e2e.md#脚本整理验收)。
 
 本次没有重新采集、启动 VM 或测量性能。保留原构建和实验结论。新增独立实验继续使用 [evaluation](../../../evaluation/README.md)。变更构建或协议时再做对应的独立验证。迁移快照、临时报告及校验文件检查后清理，原始私有回执保留原位。
 

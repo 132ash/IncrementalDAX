@@ -1,6 +1,6 @@
 # C4 · 可逆分片与跨分支重读
 
-[主实验](../README.md) · [新批执行指引](../NEXT.md) · [目录约束](../AGENTS.md) · [任务与终验](../../workloads/tasks/c4/contract.py) · [单图工程验收](../../../improvements/current/results/ACCEPTANCE.md#统一协议与-c4-单图验证)
+[主实验](../README.md) · [选题指引](../NEXT.md) · [采样序列](../../workloads/trajectories/c4/40N9xYUg/) · [冻结输入](../../workloads/graphs/rollout/c4/40N9xYUg/) · [目录约束](../AGENTS.md) · [任务与终验](../../workloads/tasks/c4/contract.py) · [单图工程验收](../../../improvements/current/results/ACCEPTANCE.md#统一协议与-c4-单图验证)
 
 **[默认版 kVXvC4gp](batches/kVXvC4gp/ACCEPTANCE.md)** 在索引交接后报告已空闲的小块，保留原 2 秒合并延迟。单次峰值 8.056 GiB，耗时 174.36 秒，相对 D 分别降低 11.23% 和 2.47%。[0.5 秒版 pHyXVrZU](batches/pHyXVrZU/ACCEPTANCE.md)峰值 7.683 GiB，耗时 180.27 秒。两版均未使用读后回收。[终验重叠与末波](batches/kVXvC4gp/rollout/terminal.csv)单独核算。
 

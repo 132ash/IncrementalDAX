@@ -1,6 +1,32 @@
 # 论文评测证据
 
-[Maven 的三策略实测](../../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md)分别核对 RAM 镜像、整组峰值与分叉后同版文件页的副本。见[构建和回放](../../evaluation/test1-e2e/README.md)及[证据边界](../../evaluation/test1-e2e/NEXT.md)。
+[实采轨迹与冻结图](trajectories.md) · [主实验登记](../../evaluation/test1-e2e/README.md) · [当前安装](../implementation/03-build-and-environment.md#当前-idax-评测构建) · [离线复算](../implementation/04-testing-and-verification.md#当前评测的核验入口)
+
+## C4 四路 BPO
+
+**同版对照表明，在此图上，IDAX 比保留缓存的 TrEnv-X 同栈代理 S 使用更少的内存。** [原三组](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/cost.csv)使用相同的 `standard-kvm-clear` 内核和 VMM。S 共享基底并保留父 RAM 缓存，D 在同一代理上增加保存时清缓存，I 允许按块版本共享增量来源并主动交接。S、D 均为同栈代理。没有直接运行原生 TrEnv-X。
+
+| 组别 | 构建摘要 | 峰值 GiB | 并发均值 GiB | 内存时间积 GiB·s | 墙钟 s | 两次保存合计 s | 新增 RAM MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 原 S，保留缓存 | `0ff3a448` | 9.999 | 8.502 | 935.39 | 183.88 | 2.17 | 1614.71 |
+| 原 D，保存时清缓存 | `0ff3a448` | 9.076 | 7.622 | 799.48 | 178.78 | 1.97 | 901.12 |
+| 原 I | `0ff3a448` | 8.659 | 7.338 | 781.63 | 179.32 | 2.58 | 925.39 |
+| [新默认 I，独立批](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/cost.csv) | `946901b4` | **8.056** | **6.185** | **661.98** | **174.36** | 2.82 | **615.08** |
+
+- [同版比较](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/effects.csv)中，原 I 相对 S 峰值低 13.40%，墙钟短 2.48%。相对 D 峰值低 4.60%，墙钟长 0.30%。
+- [独立工程比较](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)沿用同图、同镜像配方与资源限制，替换 guest 内核，重新制备后备。新默认 I 与原 S 的数值差为峰值低 19.43%、墙钟短 5.18%。相对原 D 峰值低 11.23%、墙钟短 2.47%，两次保存仍多用 0.85 秒。这里复用了旧对照，不能分离批次波动或推断稳定加速。
+
+**证据范围。** 每台 VM 1 vCPU、4 GiB，整组 12 GiB 无交换，末波四路。按原命令回放，模型等待归零，27/27 反馈精确匹配。峰值取整组 cgroup 的 `memory.peak`，并发均值按并发区间积分，RAM 导出只累计两个新增层。原批三图已冻结，PaTR 首差后停查，正式计时仅 BPO 三组通过。详见[轨迹长度与执行状态](trajectories.md#c4-的三个计数口径)。
+
+### 哪些数据能说明共享
+
+1. [旧版 C4 独立页诊断](../../evaluation/test1-e2e/c4/batches/ITKvs5XD/ANALYSIS.md)中，旧 I 与 D 在三路复制源上都形成了约 600.55 MiB 的额外普通缓存。两组峰值有差，仍不能据此证明这些文件页已经去重。
+2. [默认版双 VM 测试](../../improvements/dax-readahead/results/batched-pages.csv)中，23,055 个有封存来源的整页均指向相同宿主页框，读取时新增普通源页为零。单独一个空洞没有来源帧。复制目标合计 1,536 页，实际写者新增四页。这是专用样例，不能替代新版 C4 的逐页测量。
+3. [末波时间序列](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/terminal.csv)中，相对仅在保存时报告小块的版本，默认版在首路至末路完成期间总内存均值少 665 MiB，其中匿名少 611 MiB。该结果支持优先检查客体空闲页的宿主驻留。报告数含重复和继承，不能直接折算节省量。
+
+## 其他负载与历史证据
+
+[Maven 的三策略实测](../../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md)分别核对 RAM 镜像、整组峰值与分叉后同版文件页的副本。[单路长度](trajectories.md#长序列已有覆盖与缺口)明显超过 C4，使用旧版协议和构建。评估新版本的长序列表现仍需同条件验证。
 
 [GPT 两系统复测](../../improvements/rollouts/controlled/gpt/PERFORMANCE.md)的 48 对峰值内存几何平均下降 14.66%。[测试方式与任务限制](../../improvements/rollouts/controlled/gpt/README.md)说明哪些读写行为由研究者指定。
 
@@ -26,7 +52,7 @@
 
 [读路径复核](../../improvements/rollouts/runtime/stream/results/ACCEPTANCE.md)只覆盖四张图。在同一批只读后备上，SQLite PATR 的交接页重读提示从每图约 63,416 次降至 983 次。工具均值相对 S 的变化从 +8.82% 变成 −1.76%，两个构建各两对。DistilBERT 仍出现长尾。不能用这些结果覆盖原批次中的慢样本。
 
-[最新逐组复核](../../improvements/rollouts/runtime/latency/results/ACCEPTANCE.md#本次逐组复核结果)在 stream 上测了 DistilBERT BPO、C4 BPO、SQLite PATR，共六对。工具均值回退超过 5% 为 0/6，最差 +3.77%。峰值内存、宿主文件缓存均值、保存、恢复和整图的几何平均变化分别为 −19.20%、−20.15%、−17.99%、+4.07%、−4.99%。BPO 的额外耗时集中在并发恢复请求。扩大基础镜像预读使两边的绝对时间都上升，主实验保留 stream。两轮不足以估计长尾发生率。
+[历史逐组复核](../../improvements/rollouts/runtime/latency/results/ACCEPTANCE.md#本次逐组复核结果)在 stream 上测了 DistilBERT BPO、C4 BPO、SQLite PATR，共六对。工具均值回退超过 5% 为 0/6，最差 +3.77%。峰值内存、宿主文件缓存均值、保存、恢复和整图的几何平均变化分别为 −19.20%、−20.15%、−17.99%、+4.07%、−4.99%。BPO 的额外耗时集中在并发恢复请求。扩大基础镜像预读使两边的绝对时间都上升，该批保留 stream。两轮不足以估计长尾发生率。
 
 [受控六任务](../../improvements/rollouts/runtime/readiness/results/ACCEPTANCE.md)使用固定手工参数，见[与采样图的逐图比较](../../improvements/rollouts/controlled/llm/results/comparison.csv)。[缓存热度](../../improvements/standard-kvm/results/indexed-handoff/ACCEPTANCE.md#缓存热度与归还)、[写入索引与独立归还](../../improvements/standard-kvm/results/indexed-handoff/ACCEPTANCE.md)和[负载筛选](../../evaluation/docs/workloads.md#单轮选型)另有专用输入。复核各阶段须区分[构建和开关](../../improvements/STATUS.md)、图摘要、等待和资源预算。
 

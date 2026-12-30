@@ -8,7 +8,7 @@
 | 修改如何隔离并进入下一代 | [页粒度写隔离与检查点交接](08-paper-narrative.md#机制二-页粒度写隔离与检查点交接) | [写入与页安装](../../idaxfs/linux/idax/native_cache.c) · [冻结与发布](../../IDAX_sandbox/src/agentenv/broker_capture.rs) |
 | 历史层退出时怎样保留共享 | [选择性压实与安全回收](08-paper-narrative.md#机制三-保留共享的历史层回收) | [选择来源](../../IDAX_sandbox/src/storage/shared_compact.rs) · [回收租约](../../IDAX_sandbox/src/agentenv/native_gc.rs) |
 
-实验选用的优化见[构建与开关](../../improvements/STATUS.md)。[评测证据](../evaluation/README.md)区分标准 KVM、历史同栈实验及独立文件系统的结论。
+当前 [IDAX 读路径与空闲页报告](08-paper-narrative.md#当前实现中的优化)对应 `standard-kvm-batched-report`。从[构建与开关](../../improvements/STATUS.md)核对版本，从 [C4 真实工具图](../evaluation/trajectories.md)和[评测证据](../evaluation/README.md)区分同版系统对照、独立工程批与历史实验。
 
 ## 独立研究与历史资料
 

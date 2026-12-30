@@ -27,7 +27,7 @@ Guest 侧所有根挂载、驻留页枚举、交接与诊断均通过字符设�
 - **`native_cache` 模块参数**（`/sys/module/native_cache/parameters/`）：
   - `compact_windows`（启用 1 GiB 紧凑 mmap 窗口）、`short_read`（启用 `< 512 KiB` 短期 read 窗口）、`tail_read`、`tail_full_page_files`、`tail_small_files`、`tail_read_only`、`tail_exec_fallback`、`demand_batch`、`cache_source_policy`、`source_policy_epoch`、`profile`（诊断时钟，正常实验关闭）。
 - **页回收与设备描述参数**：
-  - `/sys/module/page_reporting/parameters/checkpoint_flush`：写入 `1` 同步推进最多 16 轮 `order=9` 空闲页报告；`checkpoint_flush_passes` 只读查询推进轮次。
+  - 保存流程向 `/sys/module/page_reporting/parameters/checkpoint_flush` 写入 `1`，同步推进最多 16 轮报告。`checkpoint_flush_passes` 记录推进轮次。当前评测的通知门槛与遍历范围见[空闲小块报告](#14-空闲小块报告)。
   - `idax.lazy_memmap=1`：按需 2 MiB `dev_pagemap` 登记（Firecracker 默认自动附加）。
   - `idax_fault_around_pages`（默认 `64`）、`idax_write_check_fast`（默认 `true`）。
 - **Firecracker Platform-MMIO 内核启动参数**（由 Firecracker 自动附加）：
@@ -40,7 +40,7 @@ Guest 侧所有根挂载、驻留页枚举、交接与诊断均通过字符设�
 
 ### 1.3 按写入索引交接与独立归还
 
-[实验 guest](../../evaluation/setup/README.md#索引交接-guest) 沿用原有 ranges 和 handoff 接口。由[回放参数](../../evaluation/archive/workloads/README.md#按写入索引交接)同时设置并读回两个 `native_cache` 模块参数。默认值分别为 0 和 N，常规构建不自动开启实验。
+[索引交接 guest](../../evaluation/setup/README.md#索引交接-guest) 沿用原有 ranges 和 handoff 接口。冷启动时 `native_cache` 的 `handoff_mode=0`、`discard_handoff=N`、`clear_cache=N`。新建 IDAX 批次的 C 路由[执行器](../../evaluation/workloads/runner/run.py)选择 [indexed](../../evaluation/workloads/runner/vm/host_source.py)，设置并读回 `handoff_mode=3`、`discard_handoff=Y`，保持 `clear_cache=N`。只有正式对照 D 开启保存时清缓存。核对运行中的分支，冷启动值只能说明初始状态。
 
 - [`handoff_mode`](../../idaxfs/linux/idax/native_handoff.inc) 决定如何发现候选。0 用驻留集合，2 维护逐页版本与写回提示，3 维护当代写入位图。非零模式要求有 ext4 钩子，启用后禁止中途切换。位图记录成功缓冲写覆盖的坐标和可写映射故障的候选坐标。写故障可能早于实际改写，重复登记合并到同一位。文件布局失效或 inode 退出会撤销当代文件登记。
 - [文件页移除钩子](../../idaxfs/linux/patches/linux-indexed.patch)在普通页退出文件缓存时撤销当代对应位，空窗口和空文件记录立即释放。再次写入会重新登记。封存的位图只读，冻结后离开的页由安装点跳过。模式 3 的 `handoff_counts` 中 `reject` 统计实际清掉的位，旧模式 2 在同一位置统计被拒绝的写回提示。
@@ -48,6 +48,18 @@ Guest 侧所有根挂载、驻留页枚举、交接与诊断均通过字符设�
 - [`discard_handoff`](../../idaxfs/linux/idax/native_discard.inc) 决定是否定向归还被替换的旧 RAM，与候选来源独立。开启后仅处理已成功安装且通过独占检查的页。guest 同步等待 VMM，暂停时重验，失败时保留常规 RAM 处理。原逐页采样、超时和复用注入仍限旧模式 2。以 `discard_counts` 中的确认、忙页和失败数核账。一个父根的计数在每个后继中都会出现。
 
 ---
+
+### 1.4 空闲小块报告
+
+当前默认 guest 使用 `page_reporting.page_reporting_order=6`。4 KiB 页下，常规释放通知门槛为连续 64 页，即 256 KiB。首次 indexed 非清除保存时，原工作线程可以从设备支持的最低阶开始处理已空闲块。保存结束后，原有通知和未完成的报告工作继续触发后台处理。没有独立的周期扫描。若只释放小块且没有报告工作待处理，宿主可能暂时收不到报告。
+
+| `/sys/module/page_reporting/parameters/` 下的字段 | 解释 |
+| --- | --- |
+| `page_reporting_order` | 常规通知门槛。允许报告更小的空闲块时该值仍为 6 |
+| `checkpoint_small_pages` | 在保存轮次中成功报告的低阶块，按基础页累计。同一检查点的多个后继会继承同一份计数 |
+| `live_small_pages` | 后台轮次中成功报告的低阶块，含共同前缀和可能的重报。按分支保留，不能跨分支求和 |
+
+[实现](../../idaxfs/linux/idax/standard-kvm/live-report.patch)在每轮开始时决定计数归属，低阶后台批预算约为相应链表的四分之一。保存与高阶保持原十六分之一预算。[默认补丁](../../idaxfs/linux/idax/standard-kvm/batched-report.patch)将通知合并延迟恢复为 2 秒。这个延迟不要求工具或终验额外等待。报告的是伙伴系统里的空闲块，与交接时定向归还旧页、DAMON 淘汰文件缓存分别核算。示例见[保存计数](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/free.csv)和[后台计数](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/live.csv)。
 
 ## 2. VMM 硬件寄存器 ABI（`idaxfs/linux/idax/protocol.h`）
 
@@ -67,6 +79,8 @@ QEMU PCI 设备（BAR0 `128 KiB` + BAR2 `4 GiB`）与 Firecracker Platform-MMIO 
 ---
 
 ## 3. Host KVM 扩展接口（`kvm-source-mapping.patch`）
+
+本节适用于使用宿主扩展的版本。当前标准 KVM 评测用 `host_source=off`，通过 [VMM 只读内存槽](../../IDAX_sandbox/src/firecracker/idax.rs)访问封存来源，不依赖以下私有 ioctl。
 
 - **`KVM_IDAX_SOURCE`**（VM 级 ioctl，命令码 `_IOW(KVMIO, 0xe1, struct kvm_idax_source_args)` = `0x4028_aee1`）：
   - `flags=0`：注册只读来源的预取范围；
@@ -148,7 +162,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
 
 ### 6.1 AgentENV 外部与内部接口
 - **外部接口零变更**：标准 `aenv start` / `aenv exec` / `aenv upload` / `aenv download` / `aenv delete` / `aenv snapshot create` 及 `POST /sandboxes/<id>/fork` 保持完全原样。
-- **内部节点配置**由 [configure.py](../../IDAX_sandbox/scripts/configure.py) 根据构建清单生成。以下片段来自 `--backend idax-full`（C）。`agentenv-upstream`（A）沿用上游协议，不写 `storage_mode`、`idax_*` 或 `body_direct_io`。当前实验 B 对应 guest 后台写回水位，见[实验开关](../../improvements/STATUS.md)。
+- **内部节点配置**由 [configure.py](../../IDAX_sandbox/scripts/configure.py) 根据构建清单生成。以下是常规 `--backend idax-full` 的基础模板。[评测运行时](../../evaluation/AgentSandboxBench/scripts/evaluation_runtime.py)按实际安装解析制品，标准 KVM 默认目标将 `idax_require_kvm_source` 设为 `false`。`agentenv-upstream`（A）沿用上游协议，不写 `storage_mode`、`idax_*` 或 `body_direct_io`。
   ```toml
   [firecracker]
   storage_mode = "idax"
@@ -162,7 +176,7 @@ idax-native materialize <GLOBAL_JSON> <IMAGE_JSON> <OUT_DIR> <SIZE_BYTES>
   ```
   A 的常规配置默认启用 DAMON。公平对照批次锁定正文直接 I/O 与 DAMON，具体见[运行配置](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)。
 
-  空闲页报告状态从运行中的 VMM 核对，配置中不注入 `free_page_reporting`。C 会拒绝 `pool.firecracker.enabled`、`pool.block.enabled` 或 `damon_reclaim.enabled=Y`。只有历史调试入口 `--mode idax` 接受 `--allow-unpatched-host`。
+  空闲页报告状态从运行中的 VMM 核对，配置中不注入 `free_page_reporting`。常规调试配置和评测批次的 guest 参数分别核对。当前[评测回读](../../evaluation/workloads/runner/vm/damon.py)要求 `damon_reclaim.enabled=Y`、`skip_anon=Y`。标准 KVM 评测通过已校验的构建选择宿主策略。
 
 ### 6.2 每沙箱 Broker（`work/idax-broker.sock`）与 Guest Helper（`AF_VSOCK :10555`）
 - **Broker JSON 操作**：`fresh`（首次冻结并安装初始根）、`capture`（含 `destination`，执行冻结→封层→切根→交接→report→同盘 hardlink 打包）、`restore-ready`（绑定来源 FD + 恢复窗口/预填）、`thaw`（重连 VSOCK + `restore-transaction` 核验后解冻）、`metrics`、`probe-mmap`、`verify-reuse`、`stop`。

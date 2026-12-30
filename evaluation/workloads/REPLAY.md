@@ -4,6 +4,8 @@
 
 **正式三图由 Codex 按[同批真实轨迹](../../improvements/current/SAMPLING_DESIGN.md)设计并在计时前锁定。** 单题按 BPO → PaTR → TVCache 的顺序，每图 S、D、I 各冷启动一次，共 9 次。现有 `shared-rollout-v1` 冻结包仍按原登记复算。当前命令见[正式系统对照](#正式系统对照)和[执行](#执行)。
 
+[仓内冻结输入](trajectories/README.md#离线核验和导出)可先通过 `evaluation/run.sh corpus verify` 检查。用 `evaluation/run.sh corpus export c4 "$D"` 导出至尚不存在的仓库外绝对路径，再按对应范围制备。Maven 的原三策略实测组合用 `maven-prefix`，早晚分叉只测 TVCache 的组合用 `maven-stages`。导出保留原审核结果，不改变构建与回放准入。
+
 ## 模型等待与单机规格
 
 本阶段的 rollout 回放不重现模型请求、重试或排队耗时。[冻结导出](common/graphs/portable.py)移除模型等待事件，[执行器](runner/run.py)要求 `--wait zero`。工具命令、工具自身的等待、VM 启停、保存恢复和分支同步仍然实际执行。历史其他类型的图可以有不同的等待策略。

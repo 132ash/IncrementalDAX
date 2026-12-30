@@ -4,6 +4,8 @@ set -euo pipefail
 usage() {
     cat <<'USAGE'
 evaluation/run.sh e2e verify [maven|c4]
+evaluation/run.sh corpus verify [--raw]
+evaluation/run.sh corpus export c4|maven|maven-prefix|maven-stages OUTPUT_DIR
 evaluation/run.sh e2e BASE prepare maven|c4|full
 evaluation/run.sh e2e BASE run|report OUTPUT_DIR
   Shared batches run S, D, I once per complete graph with up to 4 VMs per wave, no page probes or solo suffixes.
@@ -95,6 +97,10 @@ shift || :
 case "$stage" in
     help|-h|--help) usage; exit 0 ;;
     e2e) exec bash evaluation/test1-e2e/run.sh "$@" ;;
+    corpus)
+        unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY CODEX_HOME
+        umask 077
+        exec "${py[@]}" -E -m evaluation.workloads.common.graphs.corpus "$@" ;;
     kvm-probe) [[ $# == 1 && ( $1 == stock || $1 == patched ) ]] || invalid
         exec "${py[@]}" -m evaluation.setup.kvm_probe "$1" ;;
     test)
@@ -123,7 +129,7 @@ case "$stage" in
             guest) exec "${pytest[@]}" "${guest[@]}" ;;
             rollout) exec "${pytest[@]}" "${smoke[@]}" "${guest[@]}" "$pilot[c4-fork]" \
                 "$tests/sampling/test_shared_batch.py" "$tests/sampling/test_shared_frontier.py" \
-                "$tests/sampling/test_design.py" \
+                "$tests/sampling/test_design.py" "$tests/graphs/test_corpus.py" \
                 "$tests/sampling/test_shared_billing.py" "$tests/graphs/test_shared_tree.py" \
                 "$tests/runner/test_suite.py::test_shared_sweep_is_one_clean_round_per_graph" \
                 "$tests/runner/test_suite.py::test_shared_controls_fail_before_any_run" \

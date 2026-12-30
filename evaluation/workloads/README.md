@@ -2,6 +2,19 @@
 
 [主实验](../test1-e2e/README.md) · [下一步](../test1-e2e/NEXT.md) · [采样与冻结](SAMPLING.md) · [TVCache 分叉规则](TVCACHE.md) · [无模型回放](REPLAY.md)
 
+## 当前输入
+
+[按任务与批次查轨迹、冻结图和受控树](trajectories/README.md) · [选题与测试](../test1-e2e/NEXT.md) · [结果与缺项](../test1-e2e/ACCEPTANCE.md)
+
+| 目录 | 内容 |
+| --- | --- |
+| [trajectories/](trajectories/) | 采样顺序、真实工具、退出和反馈摘要。按任务与来源批次保存，上游等待和固定检查单列 |
+| [graphs/rollout/](graphs/README.md) | 可回放三图、输入声明与审计清单，受控 TVCache 只保存相对自然图的差异和独立核验记录 |
+| [tasks/](tasks/) · [common/](common/) · [runner/](runner/) | 任务协议与终验、公共采样和构图、VM 与回放执行 |
+| [test1-e2e/](../test1-e2e/README.md) | 任务报告与脚本，按批次保存精简结果和验收。历史图集仍按[原入口](#历史图集与工程核验)核对 |
+
+`evaluation/run.sh corpus verify` 核对仓内输入。`evaluation/run.sh corpus export c4 "$D"` 在新的仓库外绝对路径 `D` 恢复可核验的 C4 冻结包。Maven 的自然图、原实测组合与早晚分叉分别用 `maven`、`maven-prefix`、`maven-stages`。
+
 ## 开放式 rollout
 
 三图按 **BPO → PaTR → TVCache** 复用同批同题的真实轨迹。由 Codex 通读轨迹、核对逐工具读写和后续工作，选择 BPO 切点、PaTR 比较边界与父代、TVCache 四路来源与分叉。自动识别器只提供参考。执行器按指定位置重建真实前缀，核对来源和反馈。采样与回放每台 VM 1 vCPU、4 GiB，每波最多四台，回放[不模拟模型等待](REPLAY.md#模型等待与单机规格)。
@@ -16,6 +29,8 @@
 | [`--pilot c4-fork` 或 `--pilot maven-fork`](SAMPLING.md#单图工程验证) | 单切点 BPO 工程图，恢复两路 | [同图两次 S 回放](REPLAY.md#单图工程回放)，只验正确性 |
 
 采样使用 [native-rollout-v2](SAMPLING.md#响应和动作怎样核验) 和 EPCC `deepseek-v4-flash`，开启思考、请求 `high`。仅宿主采样客户端持有密钥。见[持久 Bash 防护](SAMPLING.md#持久-bash-的边界)、[未执行决策的自动复核](SAMPLING.md#回执异常时怎样处理)和[反馈比较](REPLAY.md#反馈一致性)。[单路检查](SAMPLING.md#单路-maven-验证)不用于构图。
+
+## IDAX 独立工程验证
 
 [C4 分片诊断](../test1-e2e/c4/batches/ITKvs5XD/ACCEPTANCE.md)独立核对 cp 的 splice 返回、索引项转换与稳定物理帧。工程回执与正式成本分离，仓内复核沿用 `evaluation/run.sh e2e verify c4`。
 
@@ -52,6 +67,7 @@
 | --- | --- | --- |
 | 评测入口 | `evaluation/run.sh test` | 持久 shell、原生工具调用、工具中断、前缀树、登记、快照释放 |
 | VM 规格 | `evaluation/run.sh test guest` | 登记与采样、回放读取同一输入，恢复时拒绝漂移，历史批只读 |
+| 已发布输入 | `evaluation/run.sh corpus verify` | 采样顺序、自然图、受控树来源和回放清单，相关[回归](tests/graphs/test_corpus.py)随 `test rollout` 执行 |
 | 公共 rollout | `evaluation/run.sh test rollout` | 同批复用与补采、四叶树、单轮调度、C4 工程分叉、冻结去除模型等待、拒绝重复派发、首差停查和清缓存边界 |
 | C4 | `evaluation/run.sh test c4` | 三图和单图的采集与冻结、脚本切点、隔离和产物上限 |
 | Maven | `evaluation/run.sh test maven` | 三图和单图的采集与冻结、交付、调度与受控前缀树 |

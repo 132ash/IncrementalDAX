@@ -6,13 +6,17 @@
 
 ## 当前实验
 
+[当前测试进度](evaluation/test1-e2e/ACCEPTANCE.md) · [实采轨迹和冻结图](evaluation/workloads/trajectories/README.md) · [下一步先用 BPO 选题](evaluation/test1-e2e/NEXT.md)
+
+在仓库根运行 `evaluation/run.sh corpus verify` 即可离线核对 C4、Maven 的六条采样序列和八张冻结图。C4 的四路后继各继续 0–3 次工具，Maven 的六个侧枝各继续 17–37 次。下一步关注长后缀中的同版共读和局部改写。
+
 **新 IDAX 批次默认使用 [standard-kvm-batched-report](evaluation/setup/README.md#idax-默认配置)**（构建 `946901b4`）。共享读取保留 Linux 自动预读，索引交接后向宿主报告客体已释放的小块。未开启读后回收。[C4 四路 BPO 单次对照](evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)峰值 8.056 GiB、整图 174.36 秒，相对 D 分别低 11.23% 和 2.47%。原正式三组仍按登记构建复算。
 
 从 [evaluation/test1-e2e](evaluation/test1-e2e/README.md) 进入。[C4 批次 40N9xYUg](evaluation/test1-e2e/c4/batches/40N9xYUg/ACCEPTANCE.md)冻结 3/3 图，计时通过 3/9 组。BPO 有三个后继使用同一版约 301 MiB 分片。I 的整组峰值本次比 S 低 13.40%、比 D 低 4.60%，对 D 的整图时延高 0.30%。PaTR 首代 S 的磁盘空间反馈相差 4 KiB，按首差规则停止。见[时序、范围与首差分析](evaluation/test1-e2e/c4/batches/40N9xYUg/ANALYSIS.md)，可用 `evaluation/run.sh e2e verify c4` 复核。
 
 后续按 BPO → PaTR → TVCache 复用同题轨迹。[Codex 根据完整轨迹与逐工具读写设计三图](improvements/current/SAMPLING_DESIGN.md)，C4 显式登记 [`--codex-design`](evaluation/workloads/SAMPLING.md#c4-逐次决定与续采) 后按指定位置续采和核验。三图通过核验后，逐图冷启保留缓存的 TrEnv-X 同栈代理、保存前清缓存的代理和 IDAX 各一次。每题共 9 次无模型整图回放，比较内存、RAM 镜像和耗时。采样与回放均为每台 VM 1 vCPU、4 GiB，每波最多四台。
 
-[下一步](evaluation/test1-e2e/NEXT.md) · [构建环境](evaluation/setup/README.md) · [开放式任务设计](improvements/current/SAMPLING_DESIGN.md) · [采样与冻结](evaluation/workloads/SAMPLING.md) · [TVCache 分叉规则](evaluation/workloads/TVCACHE.md) · [系统回放](evaluation/workloads/REPLAY.md)
+[构建环境](evaluation/setup/README.md) · [开放式任务设计](improvements/current/SAMPLING_DESIGN.md) · [采样与冻结](evaluation/workloads/SAMPLING.md) · [TVCache 分叉规则](evaluation/workloads/TVCACHE.md) · [系统回放](evaluation/workloads/REPLAY.md)
 
 ## 已有实验
 

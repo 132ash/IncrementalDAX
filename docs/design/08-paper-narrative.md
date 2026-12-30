@@ -12,7 +12,9 @@ IncrementalDAX（IDAX）利用封层产生的不可变性，把共享从磁盘�
 
 ### Relevance to HPDC Community
 
-以 [C4 BPO](../../evaluation/workloads/graphs/agent/c4-agent-bpo.json) 为例，主干分四次生成训练块、验证块和索引，每次发布后保留一个检查点。四个检查点各派生两路，八台 VM 在同一台主机上共用 12 GiB 的内存预算。不同分支读取各自版本的累计验证集，早期生成的验证块可能在多代反复使用，训练块却可能不再被读。这样的读写分布会同时留下热门的共享输入和逐渐失去用途的私有缓存。论文研究在保持写隔离和反馈等价的条件下，跨代共享能省下多少内存，以及缺页、交接和恢复给并行执行带来多少等待。
+在 [C4 真实 BPO](../../evaluation/test1-e2e/c4/batches/40N9xYUg/ANALYSIS.md) 中，主干第 5 次工具把 9,898 个文件打包成 22 个分片，第 9 次工具修订了脚本，分片版本保持不变。两个检查点各派生两路。末波四台 VM 在同一台主机上共用 12 GiB 预算，其中三路读同一版约 301 MiB 的分片，各自复制、解码和验证。源文件可共享，复制目标和验证临时文件仍需独立写入。论文研究在保持写隔离和反馈等价的条件下，跨代共享能省下多少内存，以及缺页、交接和恢复给并行执行带来多少等待。
+
+[早期四次发布、八路恢复的 C4 图](../../evaluation/workloads/graphs/agent/c4-agent-bpo.json)使用另一套工作负载与调度。[当前三图的来源和调用次数](../evaluation/trajectories.md)以冻结清单为准。
 
 ## 三个挑战
 
@@ -70,13 +72,19 @@ IDAX 分开决定**哪些数据需要搬迁、哪些映射可以撤销、哪些�
 
 ## 当前实现中的优化
 
-[主实验](../../evaluation/docs/README.md#选择对照系统)显式选择标准 KVM 构建。仅共享基础镜像的 S 与完整 IDAX（I）使用相同的 guest 和 VMM，统一启用 RAM 下层缓冲 I/O、加速 RCU 与基底按需预读。I 通过 `C --handoff indexed` 启用增量映射、按写入索引交接和定向归还。实际构建、开关读回与常规安装的区别见[开关清单](../../improvements/STATUS.md#当前选择)。
+[新建 IDAX 评测批次](../implementation/03-build-and-environment.md#当前-idax-评测构建)使用标准 KVM 的 `batched-report`。C 路在回放时采用 indexed 交接、定向归还、buffered RAM 下层和加速 RCU。原 C4 三组对照均使用 `clear` 版本，只有 D 在保存时清理可回收的普通文件缓存。版本和准入范围见[开关清单](../../improvements/STATUS.md#当前选择)。
 
-[stream](../../improvements/rollouts/runtime/stream/results/ACCEPTANCE.md)优化已安装交接页的对齐 4 KiB 重读。确认命中后跳过重复解析，后续 filemap 仍要取得并验证条目。回访已读页时重置顺序预测，减少反复提示。读过的标记可以被后继继承，不能证明宿主页仍驻留，因此也可能错失有用的预读。大读、私有页和不合格范围沿用相应的原路径。
+**共享读覆盖复制源。** 早期 [stream](../../improvements/rollouts/runtime/stream/results/ACCEPTANCE.md) 减少了已安装交接页的重复解析。[旧 C4 页诊断](../../evaluation/test1-e2e/c4/batches/ITKvs5XD/ANALYSIS.md)发现，文件到管道的 `splice` 仍会为源文件建立普通缓存。现在这条路径经 `read_iter` 解析来源，管道短期持有传输页。复制目标仍由各分支写入。对于有完整封存块的未改尾页，按 EOF 截断后复制有效字节。没有把部分尾页直接映射给用户。
+
+**保留 Linux 自动预读。** 显式预读可在窗口内解析合格的整页。普通自动预读保留 Linux 的批量读能力，私有数据顺序扫描不必逐页请求。文件中存在分散写入时，仍可能为两次写入之间的干净区间建立普通缓存。[混合文件验证](../../improvements/dax-readahead/results/ANALYSIS.md)限定了零额外插入的适用范围。默认关闭顺序读后回收。
+
+**把已空闲的内存还给宿主。** 从首次 indexed 非清除保存开始，空闲页报告也覆盖小于 256 KiB 的空闲块。后继沿用原有释放通知和 2 秒合并延迟。工作线程只接触已回到伙伴系统的空闲块，文件页是否淘汰仍由原回收机制决定。[末波对照](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md#降的是哪部分)中，首路至末路完成期间的匿名内存均值比仅保存时报告版低 611 MiB。整组峰值差不能直接换算为少了多少份同版文件页。
 
 ## Evaluation
 
 ### 相同的并行工作，整图用时和内存成本怎样变化
+
+[原同版 C4 BPO](../evaluation/README.md#c4-四路-bpo) 中，I 相对保留缓存的 TrEnv-X 同栈代理 S 峰值低 13.40%，墙钟低 2.48%。另测的当前默认 I 用时 174.36 秒，峰值 8.056 GiB。结果覆盖一次真实四路 BPO，对照未使用独立部署的原生 TrEnv-X。跨负载与长序列覆盖见[轨迹索引](../evaluation/trajectories.md#长序列已有覆盖与缺口)。
 
 [五系统主实验](../../evaluation/docs/README.md)将同一套 IDAX 分别与 TrEnv-X（同栈基底共享代理 S）、AgentENV + OverlayBD、原生 Firecracker + XFS reflink、E2B 比较。固定八个任务各三种分叉策略，镜像预先制备，每组独立冷启动，排除模型等待。逐组报告内存占用、宿主 page cache 占用、工具时延、保存与恢复时延和端到端时延。主表不做组件消融。
 

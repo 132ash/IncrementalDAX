@@ -4,6 +4,8 @@
 
 [阶段索引](README.md) · [目录对照](REFERENCES.md#一级目录合并) · [历史机制与批次](rollouts/README.md) · [工程验证](current/results/ACCEPTANCE.md) · [受控 GPT 测试](rollouts/controlled/gpt/README.md) · [构建与环境](../evaluation/setup/README.md) · [当前回放命令](../evaluation/workloads/REPLAY.md) · [历史来源](REFERENCES.md)
 
+[轨迹与冻结图](../evaluation/workloads/trajectories/README.md)现可用 `evaluation/run.sh corpus verify` 离线核对。[新工作负载](../evaluation/test1-e2e/NEXT.md)先分析 BPO，再决定是否补齐三图。[测试进度](../evaluation/test1-e2e/ACCEPTANCE.md)区分同版三组、单组工程验证与历史调度。
+
 ## 当前选择
 
 **新建 IDAX 批次默认** [standard-kvm-batched-report](dax-readahead/results/ACCEPTANCE.md#默认配置与回退)（`946901b455de050e98399fcf587c08146027c2a4ce3b2cdca3e46f7345d26930`）。`evaluation/run.sh init BATCH` 的 C 路用 1×4096、buffered RAM、guest expedited 和 indexed。共享读、封存尾页、原生自动预读和空闲小块报告开启，读后回收和清缓存关闭。报告沿用原 2 秒延迟。看 `page_reporting` 的 `checkpoint_small_pages` 和 `live_small_pages`，后者包含祖先工作。用 [C4 独立批 kVXvC4gp](../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)选定，本次 8.056 GiB、174.36 秒，跨任务待测。

@@ -29,6 +29,8 @@
 
 ## 采样入口与范围
 
+先查[已有采样和冻结输入](trajectories/README.md)。[下一步](../test1-e2e/NEXT.md)先根据 BPO 轨迹筛选工作负载，记录每个候选的取舍。筛选中止的批次保留缺项，不进入正式三组回放。
+
 **新 rollout 批次从采样到回放统一使用每台 VM 1 vCPU、4096 MiB。** 适用于独立客户端检查、单图工程批、Maven 前缀验证、C4 与 Maven 三图和全量采样。规格随输入写入登记摘要，并与实际 VM 回执核对。历史 2 vCPU、8192 MiB 的登记只用于离线核账，不能续采，已有冻结图及结果保留原摘要。
 
 [执行约束](../../improvements/current/SAMPLING_DESIGN.md#epcc-采样与离线构图) · [阶段验收](../../improvements/current/results/ACCEPTANCE.md) · [回放与复算](REPLAY.md)

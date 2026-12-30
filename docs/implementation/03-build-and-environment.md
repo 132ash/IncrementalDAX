@@ -1,12 +1,47 @@
 # 03. 环境准备与完整构建指南（Build & Environment）
 
-> **一句话理解本章**：本章给出从零构建 **独立文件系统（`idaxfs/`）** 与 **AgentENV/Firecracker 沙箱版（`IDAX_sandbox/`）** 所需的硬件/工具链前提、标准构建与增量重编命令，以及向 Git 提交代码/实验摘要前必须通过的 **1 MiB 单文件与内容规范检查**。
+## 当前 IDAX 评测构建
+
+代码版本 `2d0cbfb8` 的[默认评测安装](../../evaluation/setup/README.md#idax-默认配置)是 `IDAX_sandbox/build/standard-kvm-batched-report/integrated/`。用该目录的 `build-manifest.json` 和[回执表](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/cost.csv)中 `trial` 行的 `build` 核对身份。
+
+| 项目 | 默认 I |
+| --- | --- |
+| `build_id` | `946901b455de050e98399fcf587c08146027c2a4ce3b2cdca3e46f7345d26930` |
+| Guest 内核 | `6.19.9-idax-asb-guest`，SHA-256 为 `496af0d2c6ba7b94fd0925c80b8a9a8e702b38058e4b4ec13e215ba76e80478a` |
+| 运行参数 | 1 vCPU、4096 MiB、buffered RAM、磁盘正文直接 I/O、guest expedited、indexed 交接 |
+| 读与回收 | 共享来源读取、Linux 自动预读、保存时及后台空闲小块报告，关闭清缓存和顺序读后回收 |
+
+### 选择入口
+
+下表的 `B` 指向仓库外的新批次绝对路径。初始化只生成配置。复用旧目标时先核对其构建和开关。
+
+| 用途 | 命令与生效范围 |
+| --- | --- |
+| 通用评测 | `evaluation/run.sh init "$B"` 对新建的默认 C 目标选择上述安装。上游、其他臂、显式选版、`2x768` 和旧目标保留原选择 |
+| [独立 C4 BPO](../../evaluation/workloads/REPLAY.md#idax-独立回放) | `evaluation/run.sh e2e "$B" idax-prepare c4` 映射到 `batched-report-prepare`，只测 I，沿用原冻结图 |
+| [正式三组](../../evaluation/workloads/REPLAY.md#正式系统对照) | `evaluation/run.sh e2e "$B" prepare c4` 锁定 `standard-kvm-clear`（`0ff3a448`），仅 D 打开清缓存 |
+
+显式固定当前版用 `--guest 1x4096 --standard-batched-report buffered --guest-expedited`，回放选 `C --handoff indexed`。将版本开关换为 `--standard-live-report` 可测试 0.5 秒通知合并，换为 `--standard-free-report` 只在保存时增加小块报告。旧通用配置用 `--opt19-next`。选择依据和代价见[默认配置与回退](../../improvements/dax-readahead/results/ACCEPTANCE.md#默认配置与回退)。
+
+### 缺少安装时
+
+先按[依赖](../../evaluation/setup/README.md#缺失安装时)和[清除版](../../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存)制备父构建。从已验证的 clear 依次派生 `shared_reads_build`、`native_ra_build`、`light_read_build`、`free_report_build`、`live_report_build`、`batched_report_build`。只补缺少的阶段。已有完整的 live-report 时，在仓库根目录运行最后一步。
+
+~~~bash
+(
+    umask 022
+    source IDAX_sandbox/scripts/env.sh
+    /usr/bin/python3 -EBu -m evaluation.setup.batched_report_build
+)
+~~~
+
+第 3 节的 `build.sh --flavor integrated` 构建常规集成栈。评测构建还应用[各阶段补丁](01-codebase-guide.md#默认构建的源码路径)。C4 采样的上游 A 使用[独立版本锁](../../IDAX_sandbox/config/agentenv-fair.lock.json)，对应 AgentENV `69097cfa`、Firecracker `1.15.1-patch-v3`、内核 `6.18.0-agentenv-nestedvirt` 和 tools `0.1.2`。
 
 ---
 
 ## 1. 硬件、内核与软件栈前提
 
-### 核心版本基线
+### 独立原型与常规集成构建的版本基线
 | 组件 | 固定版本 / 提交 | 说明 |
 | :--- | :--- | :--- |
 | **Linux 内核（Guest & L1 Host）** | `6.19.9`（源码基线 `4a2b0ed2ac7a` + IDAX 补丁） | A 使用上游 `6.1.175` guest，C 使用集成内核。公平实验按[评测构建](../../evaluation/setup/README.md)选择安装 |
@@ -20,7 +55,7 @@
 - 在 x86-64 Linux 上构建，使用 Python 3.11 或更高版本（需支持 `tarfile` 的 `data` 解包过滤器）。准备 `git`、`curl`、`ripgrep`、`binutils`、`util-linux`、`clang`、`gcc`、`make`、`pkg-config`、`musl-tools`、`libelf-dev`、`libssl-dev`、`flex`、`bison`、`cpio`、`e2fsprogs` 和 `zstd`。
 - 运行 VM 需要 `root` 或免密 `sudo -n`，以及 KVM、`ublk`、TUN、网络 namespace、`iptables` 和 cgroup v2。PFN 校准要求能读取 `pagemap`，持久性校验需要 `strace`。历史实验和镜像准备按需使用嵌套 KVM、`busybox-static`、`qemu-system-x86`、`qemu-utils`、`docker`、`jq` 和 `umoci`。
 
-A 的标准宿主部署与 KVM 扩展宿主对照应分开记录。C 需要 `KVM_IDAX_SOURCE`，可在已有扩展宿主或带补丁的嵌套 L1 上运行。历史 L1 镜像步骤仅在需要嵌套实验时执行。
+默认评测使用标准 KVM，`host_source=off`，无需宿主 `KVM_IDAX_SOURCE` 扩展。第 2 节的嵌套 L1 用于独立原型和扩展宿主对照，相关结果单列。
 
 ---
 

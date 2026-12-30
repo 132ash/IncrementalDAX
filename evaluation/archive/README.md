@@ -4,6 +4,7 @@
 
 | 需要复查的历史工作 | 实现与输入 |
 | --- | --- |
+| test1-e2e 迁移和旧调度 | [历次目录验收](test1-e2e.md) · [当前进度](../test1-e2e/ACCEPTANCE.md) |
 | GPT / Flash 的受控多分支、固定策略 EPCC、早期探索与人工受控图 | [归档代码](workloads/) · [历史任务和图集](workloads/README.md) · [分支命令](../docs/branching.md) |
 | 旧 Codex CLI 回执 | [客户端与隔离记录](workloads/codex_provider.py) · [账本](workloads/codex_ledger.py) · [批次说明](../../improvements/rollouts/CODEX.md) |
 | 旧检查点、内容重叠、写入者、未保存分支和所有权报告 | [报告实现](checkpoint/) · [命令对照](COMMANDS.md) |

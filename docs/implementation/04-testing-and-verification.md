@@ -1,6 +1,22 @@
 # 04. 测试与验证体系（Testing & Verification）
 
-应用采样、回放和诊断的离线检查见[评测入口](../../evaluation/archive/COMMANDS.md#日常只运行一次离线检查)。以下单独说明内核、存储和集成测试。
+## 当前评测的核验入口
+
+复算[实采轨迹与图记录](../evaluation/trajectories.md)的公开表时，在仓库根目录运行下列命令。它们不调用模型、不启动 VM。修改评测入口时先按[测试分工](../../evaluation/workloads/README.md#测试分工)运行 `evaluation/run.sh test`。
+
+~~~bash
+evaluation/run.sh corpus verify
+evaluation/run.sh e2e verify c4
+evaluation/run.sh e2e verify maven
+~~~
+
+| 要核验的问题 | 证据与口径 |
+| --- | --- |
+| 是否跑了同一张图 | 对照[采样表](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/sampling.csv)、[原三组](../../evaluation/test1-e2e/c4/batches/40N9xYUg/rollout/cost.csv)和[工程批](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/cost.csv)的 `digest`。另核对 `build`、后备、资源预算和反馈。冻结成功与计时通过分开记录 |
+| 整组是否省内存 | 取 cgroup 峰值、并发均值及内存时间积，结合[终验窗口](../../evaluation/test1-e2e/c4/batches/kVXvC4gp/rollout/terminal.csv)判断峰值阶段。检查点与后台报告计数会被继承，不能相加充当节省量 |
+| 封存文件是否物理共享 | [独立双 VM 验证](../../improvements/dax-readahead/results/ACCEPTANCE.md)核对同版本、同偏移的宿主页框、普通源页新增量和写入隔离。正式成本回放不加页探针 |
+
+下文覆盖独立文件系统、集成栈和早期宿主扩展测试。应用评测以[统一命令](../../evaluation/README.md)和各批次验收范围为准。
 
 ---
 
@@ -67,10 +83,10 @@ cargo test --features ublk --bin idax-overlaybd
 | 压实与固定页 | [压实检查](../../IDAX_sandbox/tests/p3_compact.py) 借用 P4 的 Xarray 镜像，核对旧兄弟可读、写隔离和 `vmsplice` 固定页保护。Python broker 的独立检查见 [fork_compact](../../IDAX_sandbox/tests/fork_compact.py) |
 | RAM 导出 | [常规构建](../../IDAX_sandbox/docs/runbook.md)检查 ZERO 与非连续 GPA。[实验构建](../../evaluation/setup/README.md)额外检查定向丢弃、旧脏位和无软件标记的重用 |
 
-## 3. 通用验收红线清单
+## 3. 独立机制与集成测试验收
 
 构建阶段的 SHA-256 校验用于确认输入与产物身份。实验仍须按测量目标核对共享链路、结果、I/O、资源清理和发布内容。
-1. **完整共享链路铁证**：验证新文件页共享时，必须核对 `mmap` 的 **`文件偏移 → Guest PTE/GPA → VMM HVA → Host PFN`** 四元组逐页一致，不以 `read()` 匿名副本或 RSS 充数；
+1. **物理共享。** 独立页诊断验证 `mmap` 共享时，逐页核对 `文件偏移 → Guest PTE/GPA → VMM HVA → Host PFN`。`read()` 的用户缓冲区和进程 RSS 无法证明文件页共享。
 2. **数据与执行一致性**：所有分支终态补丁（`git diff --binary`）逐字节相等，命令退出码向量与 pytest/Jest 计数一致；
 3. **存储与回收核验。** 用根盘文件描述符的 `/proc/<pid>/fdinfo` 核对各层 `O_DIRECT`。A 的只读下层遵循 `a_direct_io`，可写上层始终缓冲，另核对 `a_damon` 与 guest 回读。C 需要正文直接 I/O 和持久 FLUSH 证据。分别记录 VMM 缓存和气球状态，A→C 仅报告系统整体差异。
 4. **宿主资源零残留**：每组销毁后，新增的 Firecracker / `idax-native` / `broker` 进程、`/dev/ublkb*` 设备、native 来源 FD 差集均为 `0`，服务 `cgroup` 清空并删除，物理机 cpufreq 与 KSM 恢复原状；

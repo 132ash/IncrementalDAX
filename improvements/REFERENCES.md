@@ -15,7 +15,7 @@
 
 ## 实验入口迁移
 
-- [主实验](../evaluation/test1-e2e/README.md)接收原 `current/results/maven-three/` 的[公开表](../evaluation/test1-e2e/maven/batches/tdBcsxQa/rollout/)与[对应验收](../evaluation/test1-e2e/ACCEPTANCE.md)。[后续方向](../evaluation/test1-e2e/NEXT.md)和新批次记录在 evaluation 中维护。
+- [主实验](../evaluation/test1-e2e/README.md)接收原 `current/results/maven-three/` 的[公开表](../evaluation/test1-e2e/maven/batches/tdBcsxQa/rollout/)与[对应验收](../evaluation/archive/test1-e2e.md)。[后续方向](../evaluation/test1-e2e/NEXT.md)和新批次记录在 evaluation 中维护。
 - `rollouts/scripts/` 和 `current/scripts/` 中的共用工具进入 [workloads/common](../evaluation/workloads/common/)、[任务目录](../evaluation/workloads/tasks/)、[checkpoint/rollout](../evaluation/checkpoint/rollout/)和 [setup/experiment](../evaluation/setup/experiment/)。相应测试随实现移动。操作说明见[采样与构图](../evaluation/workloads/SAMPLING.md)、[回放](../evaluation/workloads/REPLAY.md)和[逐页观测](../evaluation/checkpoint/rollout/OBSERVATIONS.md)。
 - [历史实验](../evaluation/archive/README.md)按工作负载、诊断和安装分开。历史锁定计划的引用按下方[只读计划](#只读计划)查找。
 

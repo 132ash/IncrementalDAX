@@ -1,12 +1,14 @@
 # Maven · Log4j2 三策略回放
 
+[采样序列](../../workloads/trajectories/maven/tdBcsxQa/) · [自然图与受控树](../../workloads/graphs/rollout/maven/) · [按实测组合导出](../../workloads/trajectories/README.md#离线核验和导出)
+
 本文保留两批 Maven 的原始方法与结果。**新登记**由 Codex 根据完整轨迹、依赖写入和后继重读设计三图，按[四路共用轨迹](../../workloads/SAMPLING.md#新三图共用轨迹)采集，依次为 BPO、PaTR、TVCache。每图 S、D、I 各回放一次，不跑页级诊断或单独后缀。以下八路和双轮结果仅适用于对应历史批次。
 
 [早晚分叉对照 nZFxdK9O](batches/nZFxdK9O/ACCEPTANCE.md) · [交互树](batches/nZFxdK9O/rollout/tree.html) · [派生与重建](../../workloads/SAMPLING.md#从准备到交付的八路分叉) · [单图执行与复算](../../workloads/REPLAY.md#单独比较-maven-tvcache)
 
 `nZFxdK9O` 在第 4 步分开准备路线，在第 19、20 步分开编译后的排查，再在第 28 至 30 步分开交付前的验证。八路来自同一条实采 t4 的受控选择。下文三策略数据属于先前的独立批次。
 
-[Maven 结果与首差](batches/tdBcsxQa/ANALYSIS.md) · [分叉后重复文件页](batches/tdBcsxQa/PAGE_CACHE.md) · [数据](batches/tdBcsxQa/rollout/) · [下一步](../NEXT.md) · [迁移验收](../ACCEPTANCE.md) · [公共工具](../../README.md)
+[Maven 结果与首差](batches/tdBcsxQa/ANALYSIS.md) · [分叉后重复文件页](batches/tdBcsxQa/PAGE_CACHE.md) · [数据](batches/tdBcsxQa/rollout/) · [下一步](../NEXT.md) · [迁移验收](../../archive/test1-e2e.md) · [公共工具](../../README.md)
 
 [主实验](../README.md)的 Maven 批次 `tdBcsxQa` 让八条独立路径、主干与分支、四代搜索分别完成 Log4j2 的离线构建和日志脚本交付。问题是同一张图由不同系统执行时，保存多少 RAM，分叉后重用了多少物理文件页，整组峰值、内存积分和耗时怎样变化。
 
