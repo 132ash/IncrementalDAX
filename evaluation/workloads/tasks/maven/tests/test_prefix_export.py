@@ -12,15 +12,17 @@ from evaluation.workloads.common.sampling import flash
 from evaluation.workloads.tasks.maven import maven_prefix
 from evaluation.workloads.common.sampling.request_queue import RequestQueue
 from evaluation.workloads.common.graphs.rollout_inventory import (
+    FLASH_REGISTRATION,
     approved,
     check_registration,
     control_receipt,
     register,
+    registration,
 )
 from evaluation.workloads.runner.engine import Engine, graph_id
 from evaluation.workloads.runner.events import canonical, identity
 from evaluation.workloads.runner.metrics import verify_events
-from evaluation.workloads.runner.run import approved_rollout, read_graph
+from evaluation.workloads.runner.run import API_KEYS, approved_rollout, read_graph
 from evaluation.workloads.common.graphs.suffix import leaves, single
 from evaluation.workloads.tests.epcc_fixtures import mock_epcc
 from evaluation.workloads.tests.fixtures import Playback
@@ -56,6 +58,8 @@ def _trace(base):
 
 @pytest.fixture
 def batch(tmp_path, monkeypatch):
+    for key in API_KEYS:
+        monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(isolation, "require_offline", lambda: None)
     monkeypatch.setattr(collect, "sampling_lease", nullcontext)
     monkeypatch.setattr(sampling, "physical_paths", lambda *args: None)
@@ -64,7 +68,9 @@ def batch(tmp_path, monkeypatch):
     monkeypatch.setattr(zero_residency, "audit_zero_residency", lambda *args: None)
     base = tmp_path / "original"
     base.mkdir()
-    register(base, pilot="maven")
+    # Recreate the historical eight-path source offline, including its original order.
+    rows = registration(pilot="maven", batch_id="a" * 32, schedule=flash.MAVEN_SCHEDULE)
+    (base / FLASH_REGISTRATION).write_bytes(canonical(rows) + b"\n")
     starts = iter(f"ls -1 dir{i}" for i in range(8))
     def choose(data):
         history = data["history"]

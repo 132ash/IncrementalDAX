@@ -51,10 +51,6 @@ def verify(folder, manifest, graph, target, ready, result):
     check(begin > ready["samples"][-1]["ns"] and result["elapsed_ns"] > 0, "premature start")
     # Reconstruct commands, shell feedback, private writes, VM identities, RAM
     # lineage, DAX generations and all retirement / retain / release barriers.
-    if graph.get("source", graph).get("schedule"):
-        from evaluation.workloads.common.replay.replay import MAVEN_UNITS
-        check(all(e.get("reader") == MAVEN_UNITS for e in result["events"]
-                  if e["kind"] in ("TOOL", "ARTIFACT", "VERIFY")), "inconsistent Maven runtime reader")
     rollout.paths(folder, graph, result)
     return dict(backing=identity(payload), precheck_ns=ready["samples"][0]["ns"],
                 finish_ns=begin + result["elapsed_ns"])

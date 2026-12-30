@@ -384,8 +384,16 @@ class Control(BaseHTTPRequestHandler):
             if payload == {'ping': True}:
                 response = shell.check()
             else:
+                if payload.get('c4_frontier'):
+                    try:
+                        cwd = os.readlink('/proc/%d/cwd' % shell.process.pid)
+                    except OSError:
+                        cwd = None
+                    self.server.shards.before(payload['command'], cwd)
                 response = shell.run(payload['command'], payload['timeout'], payload.get('output_limit', OUTPUT_LIMIT),
                                      guard=payload.get('guard', False), digest=payload.get('digest', False))
+                if payload.get('c4_frontier'):
+                    response['c4_frontier'] = self.server.shards.after(response)
                 if payload.get('c4_scripts'):
                     response['c4_scripts'] = c4_scripts()
                 if payload.get('root_space'):
@@ -407,6 +415,9 @@ def launch(options):
     environment.update(options['env'])
     server = ControlServer(('0.0.0.0', 0), Control)
     server.token = secrets.token_urlsafe(32)
+    if options.get('c4_frontier'):
+        from c4_frontier import ShardProbe
+        server.shards = ShardProbe(watch=options['c4_frontier'] == 'watch')
     if os.fork():
         print(json.dumps(dict(token=server.token, port=server.server_port)))
         return

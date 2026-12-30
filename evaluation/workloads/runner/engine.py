@@ -7,6 +7,7 @@ import time
 import uuid
 from pathlib import Path
 
+from evaluation.workloads.common.sampling import flash
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.vm.damon import GuestChecks, sample_guest
 from evaluation.workloads.runner.vm.dax_evidence import record_dax, record_prior_upper, validate_dax
@@ -41,6 +42,10 @@ def rollout_shell(graph):
     return graph.get("strategy", "").startswith("rollout-") or graph.get("record_type") == "rollout-check"
 
 
+def c4_frontier(source):
+    return source.get("task") == "c4" and source.get("schedule") in flash.FOUR_WAY
+
+
 def observable(result, *, command=None, verbatim=False):
     """Normalize timing noise. Raw stdout and stderr stay in the private receipt."""
     view = {
@@ -59,8 +64,9 @@ def observable(result, *, command=None, verbatim=False):
     if verbatim:
         if "subshell" in result:
             view["subshell"] = result["subshell"]
-        if "c4_scripts" in result:
-            view["c4_scripts"] = result["c4_scripts"]
+        for field in ("c4_scripts", "c4_frontier"):
+            if field in result:
+                view[field] = result[field]
         for stream in ("stdout", "stderr"):
             if stream + "_sha256" in result:
                 view[stream + "_sha256"] = result[stream + "_sha256"]
@@ -184,11 +190,11 @@ class PathRun:
             if "shell_limit" in source and self.e.replay:
                 row["shell_limit"] = source["shell_limit"]
                 work = dict(work, shell_limit=row["shell_limit"])
-            if source.get("schedule"):
-                from evaluation.workloads.common.sampling.flash import MAVEN_SCHEDULE, maven_settings
-                settings = maven_settings()
-                check(source["schedule"] == MAVEN_SCHEDULE and all(
-                    source["limits"][k] == v for k, v in settings.items()), "changed Maven process defaults")
+            if c4_frontier(source):
+                work = dict(work, c4_frontier="watch" if source["schedule"] == flash.DESIGNED else True)
+            if flash.maven_graph(source):
+                settings = flash.maven_settings()
+                check(all(source["limits"][k] == v for k, v in settings.items()), "changed Maven process defaults")
                 row["shell_limit"] = settings["process_limit"]
                 row["shell_env_id"] = identity(settings["shell_env"])
                 work = dict(work, shell_limit=row["shell_limit"], env={**work["env"], **settings["shell_env"]})
@@ -252,6 +258,8 @@ class PathRun:
                     step["output_limit"] = source["limits"]["feedback_policy"]["capture_bytes"]
             if kind == "TOOL" and source.get("scope") == "c4-fork":
                 step["c4_scripts"] = True
+            if kind == "TOOL" and c4_frontier(source):
+                step["c4_frontier"] = True
             reader = getattr(self.e, "runtime_reader", None)
             if reader and op.get("expected") in reader.get("available", {}):
                 step["root_space"] = True
@@ -401,7 +409,7 @@ class Engine:
         self.collect, self.wait, self.replay = run, wait, run is None
         self.runtime_reader = None
         source = graph.get("source", graph)
-        if self.replay and source.get("schedule") and self.out.parent.parent.name == "replay":
+        if self.replay and source.get("schedule") == flash.MAVEN_SCHEDULE and self.out.parent.parent.name == "replay":
             from evaluation.workloads.tasks.maven.jvm import load
             self.runtime_reader = load(self.out.parents[3], source)
         self.reclaim, self.probe = reclaim, probe

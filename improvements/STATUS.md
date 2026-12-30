@@ -1,10 +1,30 @@
 # IDAX 构建与生效开关
 
-当前实验用 [test1-e2e](../evaluation/test1-e2e/README.md) 和[清除版构建](../evaluation/setup/README.md#test1-e2e-的构建和制备)。`evaluation/run.sh e2e verify maven` 在仓内核对 Maven 主表和文件页表。[C4 工程图](../evaluation/test1-e2e/c4/README.md)另行核验，尚无三组内存对照。按[改动范围](../evaluation/workloads/README.md#测试分工)选择离线检查。公共采样与回放用 `evaluation/run.sh test rollout`，跨历史阶段核对用 `evaluation/run.sh test history`。
+新 IDAX 批次用[默认构建](../evaluation/setup/README.md#idax-默认配置)，[test1-e2e](../evaluation/test1-e2e/README.md) 已登记的正式三组仍用[清除版构建](../evaluation/setup/README.md#test1-e2e-的构建和制备)。`evaluation/run.sh e2e verify c4` 在仓内核对 C4 三图、BPO 三组成本与 PaTR 首差。`evaluation/run.sh e2e verify maven` 核对 Maven 主表和文件页表。按[改动范围](../evaluation/workloads/README.md#测试分工)选择离线检查。公共采样与回放用 `evaluation/run.sh test rollout`，跨历史阶段核对用 `evaluation/run.sh test history`。
 
 [阶段索引](README.md) · [目录对照](REFERENCES.md#一级目录合并) · [历史机制与批次](rollouts/README.md) · [工程验证](current/results/ACCEPTANCE.md) · [受控 GPT 测试](rollouts/controlled/gpt/README.md) · [构建与环境](../evaluation/setup/README.md) · [当前回放命令](../evaluation/workloads/REPLAY.md) · [历史来源](REFERENCES.md)
 
 ## 当前选择
+
+**新建 IDAX 批次默认** [standard-kvm-batched-report](dax-readahead/results/ACCEPTANCE.md#默认配置与回退)（`946901b455de050e98399fcf587c08146027c2a4ce3b2cdca3e46f7345d26930`）。`evaluation/run.sh init BATCH` 的 C 路用 1×4096、buffered RAM、guest expedited 和 indexed。共享读、封存尾页、原生自动预读和空闲小块报告开启，读后回收和清缓存关闭。报告沿用原 2 秒延迟。看 `page_reporting` 的 `checkpoint_small_pages` 和 `live_small_pages`，后者包含祖先工作。用 [C4 独立批 kVXvC4gp](../evaluation/test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)选定，本次 8.056 GiB、174.36 秒，跨任务待测。
+
+**显式版本** [0.5 秒合并](../evaluation/test1-e2e/c4/batches/pHyXVrZU/ACCEPTANCE.md)用 `--standard-live-report`（`a8aef438`），峰值更低，时延略高于 D。只保留保存时报告用 `--standard-free-report`。旧通用入口可选 `--opt19-next`。显式安装参数和原对照保持固定。
+
+### 先前对照
+
+[C4 批次 40N9xYUg](../evaluation/test1-e2e/c4/batches/40N9xYUg/ACCEPTANCE.md)显式使用 `codex-design-v1`，三图均冻结。系统端 `standard-kvm-clear`、buffered、guest expedited，S 保留缓存，D 打开 `--clear-cache`，I 用 `C --handoff indexed`。BPO 的 I 峰值本次比 S 低 13.40%、比 D 低 4.60%，相对 D 保存时间增加 30.50%。PaTR 的 S 组首差触发停止，计时通过 3/9，未改变默认开关。原[自动试点 rqWPq8JD](../evaluation/test1-e2e/c4/batches/rqWPq8JD/ACCEPTANCE.md)只运行了上游 A。
+
+[C4 工程批 ITKvs5XD](../evaluation/test1-e2e/c4/batches/ITKvs5XD/ACCEPTANCE.md)显式使用独立的 [copy_probe](../evaluation/checkpoint/rollout/copy_probe.py) 和 [copy_trace](../evaluation/checkpoint/probes/copy_trace.c)，沿用 standard-kvm-clear 和原 file_rq。仅工程批在 guest 中加载，相应回执排除出计时。该批仅定位原内核行为。
+
+**显式实验** [standard-kvm-shared-reads](shared-reads/results/ACCEPTANCE.md)从 clear 单独派生，用 `--guest 1x4096 --standard-shared-reads buffered --guest-expedited` 和 `C --handoff indexed`。改动只在[实验内核](../idaxfs/linux/idax/standard-kvm/shared-reads.patch)生效，探针和非内核制品与 clear 一致。新内核单独核验[冻结 C4 BPO](../evaluation/test1-e2e/c4/batches/SDVhpHJd/ACCEPTANCE.md)，不启用清缓存。相对原 D，[单次峰值低 10.78%，墙钟增加 61.42%，内存时间积增加 54.86%](../evaluation/test1-e2e/c4/batches/SDVhpHJd/ANALYSIS.md)。暂不推广，主实验继续沿用 clear。
+
+**显式实验** [DAX 预读与顺序读取](dax-readahead/results/ACCEPTANCE.md)从共享读取构建派生。两者都用 `--guest 1x4096`、`buffered --guest-expedited`、`C --handoff indexed`，保留清除关闭。见[构建与选择](../evaluation/setup/README.md#idax-的-dax-预读实验)。[预读版](../evaluation/test1-e2e/c4/batches/n8FhoSpj/ACCEPTANCE.md)用 `--standard-dax-readahead`，单次峰值比 D 高 2.59%，耗时高 2.47%。[增加顺序读回收](../evaluation/test1-e2e/c4/batches/p21vxrkR/ACCEPTANCE.md)用 `--standard-dax-scan`，单次峰值比 D 低 19.86%，内存时间积低 12.59%，整图耗时相差 0.17%。后者保留作读后回收实验。重复私有扫描及频繁保存的代价待测，未切换主实验默认。
+
+**待验证** [分散写入后的预读](dax-readahead/results/ANALYSIS.md)在 `dirty_gaps=N` 时会把两次写入之间的未改页一起放入普通缓存。`dax-readahead BATCH LABEL --gaps` 只选择诊断样例。位图策略和未确定来源的保守回退尚未作对照。
+
+**显式对照** [Linux 自动预读](dax-readahead/results/ACCEPTANCE.md#linux-自动预读对照)用 `--guest 1x4096 --standard-native-ra buffered --guest-expedited`，未加读后回收。仅供机制隔离和[独立 C4 对照](../evaluation/test1-e2e/c4/batches/xYcqxhTg/ACCEPTANCE.md)，保留共享复制与显式预读保护，通用自动预读的未解析混合区间仍待核验。
+
+**显式实验** [共享尾页与减少查询](dax-readahead/results/ACCEPTANCE.md#共享尾页与减少重复查询)用 `--standard-light-read`。[保存时报告空闲小块](dax-readahead/results/ACCEPTANCE.md#保存时报告空闲小块)用 `--standard-free-report`。两版都加 `--guest 1x4096`、`buffered --guest-expedited`、`C --handoff indexed`，保持自动预读，未加读后回收。前者[一次 C4](../evaluation/test1-e2e/c4/batches/gOuhHhid/ACCEPTANCE.md)为 171.90 秒、9.193 GiB。后者在原保存报告期间同时覆盖低阶空闲块，读回 `page_reporting.checkpoint_small_pages`。后者[一次 C4](../evaluation/test1-e2e/c4/batches/xAnwZB8T/ACCEPTANCE.md)为 169.23 秒、8.329 GiB，峰值比关闭普通预读版高 237 MiB，并发均值低 163 MiB。后续运行时报告对照以此为基准。
 
 **新 rollout 从采样到回放统一为每台 1 vCPU、4 GiB。** 上游 `init "$B/upstream" --guest 1x4096`，工程与正式回放均采用[零模型等待](../evaluation/workloads/REPLAY.md#模型等待与单机规格)。旧 2 vCPU、8 GiB 采样批只读核账，重新采样需独立登记。
 
@@ -12,9 +32,11 @@
 
 **[单图工程批](../evaluation/workloads/SAMPLING.md#单图工程验证)** 显式登记 `--pilot c4-fork` 或 `--pilot maven-fork`。C4 在交付脚本首次出现时保存，Maven 在首次构建命令返回后保存。均恢复两路，新批采样和回放每台 1 vCPU、4 GiB，固定 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited`，只做 [S 双次无模型回放](../evaluation/workloads/REPLAY.md#单图工程回放)。[C4 工程验收](current/results/ACCEPTANCE.md)使用 `rollout BATCH tool-diagnostics` 从原轨迹独立导出，恢复实测 shell 上限后每轮 24 份反馈精确匹配、4 份按工程规则匹配。上一版 Maven 需显式复算 `maven-diagnostics-v2` 才通过，保留原始差异。
 
-**新登记的 [Maven 三图](../evaluation/workloads/SAMPLING.md#maven-三策略)采用 `maven-frontier-v1`。** `--pilot maven` 在原生协议上增加 TVCache 分路建议、BPO 至多三处候选和单胜者 PaTR，按 3/3 核账。预登记进程上限、Maven 默认参数与每流 512 KiB 捕获上限，模型可见窗口保持 12 KiB。`--pilot c4` 仍要求 3/3，省略选项仍要求 24/24，均沿用原调度。[旧 Maven 试点](current/results/ACCEPTANCE.md#旧版-maven-三策略试点)仅复算，完整轨迹 0/3。
+**C4 显式登记 [`--pilot c4 --codex-design`](../evaluation/workloads/SAMPLING.md#c4-逐次决定与续采)。** `codex-design-v1` 先采自然主干，按完整工具边界记录 BPO 决定、PaTR 进展与唯一父代、TVCache 补采和四路来源。运行中用 `review` 和 `decide`。重建前缀逐条严格核对，`/app/shards` 的布局与版本观测独立于 P0 标签。离线核账和系统准入均验证来源。沿用上游 A 和 clear 构建，未增加内核开关。其余任务尚未接入人工调度。
 
-正式对照的专用构建 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 只供已通过整批核验的新图。S 默认 `native_cache.clear_cache=N`，D 显式使用 `S --clear-cache`，I 保持 `C --handoff indexed` 且清除关闭。仅 D 在每次实际保存的一致性确认后、RAM 导出前清理可回收的 guest 普通文件页。[构建与计数](../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [配对和复算](../evaluation/workloads/REPLAY.md)。本轮 Maven 原图 3/3 冻结。额外的 `maven-module-tree-v5` 仅重建 TVCache，受控树在深度 1、2、3 分叉。BPO 和 PaTR 沿用同批原图。加上已记录的诊断字段核对后，9 组页诊断、18 组整图与 54 组独跑完成。六对整图的新增 RAM 镜像均减少，峰值下降 12.4% 至 17.9%。系统验证与原始失败分列在[三图验收](../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md#maven-三策略与多深度前缀树)。
+**未指定该选项仍使用 [shared-rollout-v1](../evaluation/workloads/SAMPLING.md#新三图共用轨迹)。** 单题 `--pilot c4` 或 `--pilot maven` 核验 3/3，省略选项核验 24/24。BPO 建池，PaTR 核对父历史并补齐四路，TVCache 按四条完整提交构造[不对称树](../evaluation/workloads/TVCACHE.md)，仅按缺口补采。每张图要有四路并发波次。S、D、I 各冷启动回放一次，每题九次，不做页级诊断、后缀或复测。新批尚无实测收益。历史 `maven-frontier-v1` 只读复核。
+
+正式对照的专用构建 `init BATCH --guest 1x4096 --standard-clear buffered --guest-expedited` 只供已通过整批核验的新图。S 默认 `native_cache.clear_cache=N`，D 显式使用 `S --clear-cache`，I 保持 `C --handoff indexed` 且清除关闭。仅 D 在每次实际保存的一致性确认后、RAM 导出前清理可回收的 guest 普通文件页。[构建与计数](../evaluation/setup/README.md#每次保存清除-guest-普通文件缓存) · [配对和复算](../evaluation/workloads/REPLAY.md)。历史 Maven 原图 3/3 冻结。额外的 `maven-module-tree-v5` 仅重建 TVCache，受控树在深度 1、2、3 分叉。BPO 和 PaTR 沿用同批原图。加上已记录的诊断字段核对后，9 组页诊断、18 组整图与 54 组独跑完成。六对整图的新增 RAM 镜像均减少，峰值下降 12.4% 至 17.9%。系统验证与原始失败分列在[三图验收](../evaluation/test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md#maven-三策略与多深度前缀树)。
 
 新增的 [Maven 文件页分析](../evaluation/test1-e2e/maven/batches/tdBcsxQa/PAGE_CACHE.md)只复算已有回执。BPO 三组同点确认跨父快照复用，D 的兄弟分支还会重建被清除的页。各次运行的物理页观测和无探针整图计时分开报告，构建与开关不变。
 

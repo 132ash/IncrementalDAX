@@ -3,7 +3,6 @@ import json
 
 from evaluation.archive.workloads import codex_provider as cli
 from evaluation.archive.workloads.codex_ledger import CodexProvider
-from evaluation.workloads.common.graphs import sampling
 from evaluation.workloads.common.graphs.rollout_inventory import check_registration
 from evaluation.workloads.common.sampling import flash, provenance
 from evaluation.workloads.common.sampling.request_queue import RequestQueue
@@ -52,7 +51,9 @@ async def submit_batch(base, entry, *, first_tools=False, epcc=False):
     else:
         client = codex_client(base, label, first_tools=first_tools)
     engine = Engine(entry["strategy"], task=entry["task"])
+    engine.out = folder
     raw = engine.graph
+    raw["capacity"] = entry["capacity"]
     cpu, mib = entry["vcpu"], entry["memory_mib"]
     raw["input"] = workload(entry["task"], vcpu=cpu, memory_mib=mib)
     raw.update(origin=flash.ORIGIN if epcc else "codex-cli")
@@ -67,12 +68,6 @@ async def submit_batch(base, entry, *, first_tools=False, epcc=False):
     if native:
         raw["native"] = True
     await Rollout(raw, client)(engine)
-    for path in sampling.segments(raw):
-        if path["save"]:
-            continue
-        artifact = next(op for op in path["ops"] if op["kind"] == "ARTIFACT")
-        artifact["feedback"]["stdout"] = "ABSENT\n"
-        artifact["expected"] = identity(artifact["feedback"])
     raw["digest"] = graph_id(raw)
     result = dict(status="PASS", variant="A", backend="agentenv-upstream", build_id=provenance.rollout.BUILDS["A"],
                   graph_id=raw["digest"], wait="recorded", input_digest=raw["input"]["input_digest"],

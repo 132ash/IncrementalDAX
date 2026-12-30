@@ -1,0 +1,34 @@
+--- a/mm/page_reporting.c
++++ b/mm/page_reporting.c
+@@ -60,13 +60,6 @@
+ extern bool idax_indexed_reporting(void);
+ static bool live_fragments __read_mostly;
+ 
+-/* Keep the usual order threshold for notifications on the free path.
+- * After handoff, coalesce bursts for half a second. No polling timer. */
+-static unsigned long report_delay(void)
+-{
+-	return READ_ONCE(live_fragments) ? HZ / 2 : PAGE_REPORTING_DELAY;
+-}
+-
+ /* request page reporting */
+ static void
+ __page_reporting_request(struct page_reporting_dev_info *prdev)
+@@ -89,7 +82,7 @@
+ 	/*
+ 	 * Delay the start of work to allow a sizable queue to build.
+ 	 */
+-	schedule_delayed_work(&prdev->work, report_delay());
++	schedule_delayed_work(&prdev->work, PAGE_REPORTING_DELAY);
+ }
+ 
+ /* notify prdev of free page reporting request */
+@@ -495,7 +488,7 @@
+ 	 */
+ 	state = atomic_cmpxchg(&prdev->state, state, PAGE_REPORTING_IDLE);
+ 	if (state == PAGE_REPORTING_REQUESTED)
+-		schedule_delayed_work(&prdev->work, report_delay());
++		schedule_delayed_work(&prdev->work, PAGE_REPORTING_DELAY);
+ }
+ 
+ static DEFINE_MUTEX(page_reporting_mutex);

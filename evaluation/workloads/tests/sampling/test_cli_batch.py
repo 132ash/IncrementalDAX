@@ -134,7 +134,10 @@ def test_failed_trace_links_unfinished_dispatch_scores_and_completed_feedback(tm
         answers = iter([("inspect", "ls"), ("inspect", "ls")])
         mock_epcc(monkeypatch, lambda data: ("submit", None) if data["history"] else next(answers, ("submit", None)),
                   native=True)
-    register(tmp_path, codex=not epcc, pilot="maven" if epcc else None)
+        old = registration(pilot="maven", batch_id="e"*32, schedule=flash.MAVEN_SCHEDULE)
+        (tmp_path / FLASH_REGISTRATION).write_bytes(canonical(old))
+    else:
+        register(tmp_path, codex=True)
     entry = next(r for r in check_registration(tmp_path, codex=not epcc) if r["strategy"] == "rollout-patr")
     label, u = entry["graph"], tmp_path / "upstream"
     asyncio.run(submit_batch(tmp_path, entry, first_tools=True, epcc=epcc))
@@ -415,7 +418,8 @@ def _reject_foreign_pilot(base, replay, rows, pilot):
     other = base.with_name("other")
     other.mkdir()
     if "protocol" in rows[0]:
-        register(other, pilot=pilot)
+        different = registration(pilot=pilot, batch_id="7" * 32, schedule=rows[0].get("schedule"))
+        (other / FLASH_REGISTRATION).write_bytes(canonical(different))
     else:
         different = registration(pilot=pilot, batch_id="7" * 32, shell_policy=flash.SHELL_POLICY, protocol=None)
         (other / FLASH_REGISTRATION).write_bytes(canonical(different))
@@ -524,7 +528,11 @@ def test_flash_batch_requires_matching_probe_and_all_registered_trajectories(
 
     base = tmp_path / "flash-batch"
     base.mkdir()
-    if protocol:
+    if protocol and pilot not in FORK_SCOPES:
+        old = registration(pilot=pilot, batch_id="c" * 32,
+                           schedule=flash.MAVEN_SCHEDULE if pilot == "maven" else None)
+        (base / FLASH_REGISTRATION).write_bytes(canonical(old))
+    elif protocol:
         register(base, pilot=pilot)
     else:
         old = registration(pilot=pilot, batch_id="c" * 32, shell_policy=flash.SHELL_POLICY, protocol=None)
@@ -548,7 +556,7 @@ def test_flash_batch_requires_matching_probe_and_all_registered_trajectories(
         assert {r["scope"] for r in entries} == {pilot}
         assert len({r["batch_id"] for r in entries}) == 1
     else:
-        assert entries == registration(batch_id=entries[0]["batch_id"]) and len(entries) == 24
+        assert entries == registration(batch_id=entries[0]["batch_id"], schedule=None) and len(entries) == 24
         assert entries != registration() and all("scope" not in entry for entry in entries)
     assert all(r["reasoning_effort"] == "high" and r["thinking"] == "enabled"
                and not {"stages", "max_tokens", "max_usd"} & r["limits"].keys() for r in entries)
@@ -686,7 +694,7 @@ def test_flash_batch_requires_matching_probe_and_all_registered_trajectories(
             # A matching graph and manifest name cannot substitute for a different full registration.
             graph = json.loads(paths[0].read_bytes())
             with pytest.raises(ValueError, match="foreign pilot"):
-                check_binding(graph, registration())
+                check_binding(graph, registration(schedule=None))
             for key in ("protocol", "native", "registration_digest", "shell_policy"):
                 with pytest.raises(ValueError):
                     check_binding({k: v for k, v in graph.items() if k != key}, entries)

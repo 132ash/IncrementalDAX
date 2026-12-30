@@ -1,4 +1,4 @@
-"""Counterbalanced clean runs with independent proof checks, including each solo suffix."""
+"""Check one clean S/D/I run per shared graph and the registered historical matrices."""
 import argparse
 from collections import Counter
 import json
@@ -6,18 +6,32 @@ from pathlib import Path
 
 from IDAX_sandbox.scripts.build_manifest import build_identity
 from evaluation.workloads.runner.audit import clear_samples
-from evaluation.workloads.runner.backends import CLEAR_BUILD
+from evaluation.workloads.runner.backends import CLEAR_BUILD, SHARED_READ_BUILDS
 from evaluation.workloads.runner.events import canonical, check
 from evaluation.workloads.runner.main_report import measure
 from evaluation.workloads.runner.metrics import blocks, dump, metrics
 from evaluation.workloads.runner.run import approved_rollout, read_graph
 from evaluation.workloads.runner.waves import memory_bins
 from evaluation.workloads.common.graphs.suffix import leaves, single
+from evaluation.workloads.common.sampling import flash
 from evaluation.setup.experiment.readiness import validate_ready
 from evaluation.setup.experiment.readiness import execute
 from evaluation.workloads.common.replay.receipts import release_runtime, serial, shared_seed, verify
 
 ORDER = {"r1": "SDI", "r2": "IDS"}
+SHARED_ROUNDS = ("r1",)
+
+
+def shared(graph):
+    """Check physical replay waves before any cell, including standalone matrix calls."""
+    if graph.get("source", graph).get("schedule") not in flash.FOUR_WAY:
+        return False
+    check("leaf" not in graph and graph["strategy"] != "rollout-single",
+          "shared batches replay complete graphs only")
+    widths = [len(w["paths"]) for w in graph["waves"]]
+    check(widths and min(widths) > 0 and max(widths) == 4,
+          "shared replay requires a peak wave of four VMs")
+    return True
 
 
 def intervals(events):
@@ -55,10 +69,15 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def report(base, batch, label, arm, graph, rnd, variant):
+def report(base, batch, label, arm, graph, rnd, variant, *, shared_reads=False):
+    if shared_reads:
+        from evaluation.workloads.tasks.c4.shared_reads import GROUP, DIGEST, LABEL
+        check((batch, label, arm, graph["digest"], rnd, variant) ==
+              (base / GROUP, LABEL, "C", DIGEST, "trial", "I"), "not a shared reader trial")
+    expected = SHARED_READ_BUILDS if shared_reads else (CLEAR_BUILD,)
     manifest = read(base / "manifest.json")
     check(build_identity(manifest) == manifest["build_id"] and
-          manifest["standard_kvm"]["build"] == CLEAR_BUILD, "different installation")
+          manifest["standard_kvm"]["build"] in expected, "different installation")
     ready = validate_ready(batch, manifest, [(label, arm)], 20)
     folder = batch / "replay" / label / arm
     target = read(batch / "target.json")
@@ -74,9 +93,12 @@ def report(base, batch, label, arm, graph, rnd, variant):
     columns = ("digest", "build", "result_sha256", "seconds", "peak_gib", "avg_gib", "gib_s", "peak_ambiguous",
                "tool_mean_ms", "tool_p95_ms", "checkpoint_sum_ms", "restore_mean_ms", "first_count",
                "first_mean_ms", "first_p95_ms", "cap_hits", "oom", "oom_kill")
-    out = dict(graph=label, round=rnd, variant=variant, position=ORDER[rnd].index(variant)+1,
+    out = dict(graph=label, round=rnd, variant=variant, position=1 if shared_reads else ORDER[rnd].index(variant)+1,
                **evidence, **{k: row.get(k) for k in columns}, **overlap(r, samples))
     out.update(source=graph.get("source", graph)["digest"], solo=int("leaf" in graph))
+    if shared(graph):
+        check(r["peak_live"] == max(len(w["paths"]) for w in graph["waves"]), "wrong VM concurrency")
+        out["peak_live"] = r["peak_live"]
     out.update({k: common[k] for k in ("calls", "ends", "passed", "saves", "read_mib", "write_mib", "ram_mib")})
     events = r["events"]
     passes = clear_samples(r)
@@ -108,10 +130,15 @@ def report(base, batch, label, arm, graph, rnd, variant):
     return out, cuts
 
 
-def matrix(base, source, rounds, run=False, solo=False):
+def matrix(base, source, rounds=None, run=False, solo=False):
     original = read_graph(source)
     inventory = approved_rollout(source, original)
     check(source in inventory and source.parent.parent == base, "expected an approved full graph")
+    current = shared(original)
+    if rounds is None:
+        rounds = SHARED_ROUNDS if current else tuple(ORDER)
+    if current:
+        check(tuple(rounds) == SHARED_ROUNDS and not solo, "shared replay requires one S/D/I round without solos")
     if run:
         shared_seed(base)
     graphs = {source.stem: (source, original)}
@@ -159,12 +186,12 @@ if __name__ == "__main__":
     p.add_argument("base", type=Path)
     p.add_argument("graph", type=Path)
     p.add_argument("mode", choices=("run", "report"))
-    p.add_argument("--rounds", choices=ORDER, nargs="+", default=list(ORDER))
+    p.add_argument("--rounds", choices=ORDER, nargs="+")
     p.add_argument("--solo", action="store_true")
     p.add_argument("--output", type=Path)
     args = p.parse_args()
     check(args.output or args.mode == "run", "missing report destination")
-    check(len(set(args.rounds)) == len(args.rounds), "duplicate round")
+    check(not args.rounds or len(set(args.rounds)) == len(args.rounds), "duplicate round")
     rows, cuts = matrix(args.base.resolve(strict=True), args.graph.resolve(strict=True),
                         args.rounds, args.mode == "run", args.solo)
     if args.output:

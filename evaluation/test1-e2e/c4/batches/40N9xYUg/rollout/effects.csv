@@ -1,0 +1,3 @@
+graph,digest,round,baseline,solo,seconds_pct,peak_gib_pct,avg_gib_pct,gib_s_pct,concurrent_avg_gib_pct,concurrent_gib_s_pct,first_p95_ms_pct,tool_p95_ms_pct,ram_mib_pct,checkpoint_sum_ms_pct,suffix_s_pct,suffix_gib_s_pct,suffix_avg_gib_pct
+c4-rollout-bpo,4dcd9e11f6b566ef362196cf92adaac8111dd1ec269d30e7e1c1588a3b8ac524,r1,S,0,-2.481173,-13.403594,-14.312147,-16.438212,-13.686005,-16.715088,-2.736054,-0.450844,-42.690394,18.837663,,,
+c4-rollout-bpo,4dcd9e11f6b566ef362196cf92adaac8111dd1ec269d30e7e1c1588a3b8ac524,r1,D,0,0.301206,-4.595157,-2.526124,-2.232528,-3.722706,-4.063759,12.533879,0.377764,2.692381,30.49577,,,

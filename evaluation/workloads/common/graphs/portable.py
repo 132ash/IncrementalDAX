@@ -11,6 +11,7 @@ from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.engine import graph_id, validate
 from evaluation.workloads.inputs import recorded_workload
 from evaluation.workloads.common.sampling.rollout import TRACE_ORIGINS
+from evaluation.workloads.common.sampling import flash
 
 
 def portable(graph, *, clock_profile=None):
@@ -24,7 +25,7 @@ def portable(graph, *, clock_profile=None):
         del frozen["record_type"]
     frozen["sample_digest"] = graph["digest"]
     frozen["digests_only"] = True
-    if graph.get("schedule"):
+    if flash.maven_graph(graph):
         from evaluation.workloads.common.replay.replay import maven_presentation
         frozen["presentation"] = maven_presentation()
     if clock_profile is not None:
@@ -33,6 +34,14 @@ def portable(graph, *, clock_profile=None):
               "clock profile outside engineering fork")
         frozen["clock_profile"] = clock_profile
         frozen["base_digest"] = portable(graph)["digest"]
+    shared_tv = frozen["strategy"] == "rollout-tvcache" and graph.get("schedule") in flash.FOUR_WAY
+    if shared_tv:
+        from evaluation.workloads.common.graphs import shared_tree
+        from evaluation.workloads.common.sampling.shared import canonical_ops, split_tv
+        extras, finals = split_tv(graph)
+        frozen["supplements"] = [dict(p, ops=canonical_ops(graph, p)) for p in extras]
+        frozen["waves"] = shared_tree.fold([dict(id=p["id"], ops=canonical_ops(graph, p)) for p in finals])
+        frozen["layout"] = "offline"
     for wave in frozen["waves"]:
         for path in wave["paths"]:
             if traced:
@@ -70,7 +79,11 @@ def portable(graph, *, clock_profile=None):
                             # Keep the original key. Two timed outputs never merge by normalization.
                             op["replay_expected"] = replay
                     op["status"] = op.pop("feedback")["exit_code"]
-    if frozen["strategy"] == "rollout-tvcache":
+    if graph.get("schedule") == flash.DESIGNED and graph["strategy"] == "rollout-bpo":
+        # Keep the metered discovery run as provenance. Only the reconstructed
+        # backbone and its four offspring execute on the compared systems.
+        frozen["natural"], = frozen["waves"].pop(0)["paths"]
+    if frozen["strategy"] == "rollout-tvcache" and not shared_tv:
         from evaluation.workloads.common.graphs.trie import fold
         frozen["waves"] = fold([p for w in frozen["waves"] for p in w["paths"]])
         frozen["layout"] = "offline"
@@ -86,7 +99,11 @@ def portable(graph, *, clock_profile=None):
         def actions(data):
             return [(p["id"], [action_key(o) for o in p["ops"] if o["kind"] != "WAIT"])
                     for p in logical_paths(data)]
-        check(actions(frozen) == actions(graph), "changed actions or feedback after compilation")
+        if shared_tv:
+            check([(p["id"], p["ops"]) for p in logical_paths(frozen)]
+                  == [(p["id"], canonical_ops(graph, p)) for p in logical_paths(graph)], "changed TVCache inputs")
+        else:
+            check(actions(frozen) == actions(graph), "changed actions or feedback after compilation")
     return frozen
 
 

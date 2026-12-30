@@ -21,7 +21,7 @@ from evaluation.workloads.tests.fixtures import Engine, Path, Playback, reject
 def sample(tmp_path, monkeypatch, strategy, choose):
     engine = Engine("rollout-" + strategy)
     raw = engine.graph
-    registered = registration(pilot="maven", batch_id="d" * 32)
+    registered = registration(pilot="maven", batch_id="d" * 32, schedule=flash.MAVEN_SCHEDULE)
     label = raw["task"] + "-" + raw["strategy"]
     raw.update(input=rollout_workload("maven"), origin=flash.ORIGIN, schedule=flash.MAVEN_SCHEDULE, protocol=flash.PROTOCOL, native=True,
                registration_digest=identity(registered), shell_policy=flash.SHELL_POLICY)

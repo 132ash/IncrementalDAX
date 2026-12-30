@@ -232,8 +232,8 @@ def _rollout_barriers(graph, events):
     source = graph["source"] if graph.get("strategy") == "rollout-single" else graph
     if source.get("strategy") != "rollout-patr":
         return
-    from evaluation.workloads.common.sampling.flash import MAVEN_SCHEDULE
-    frontier = source.get("schedule") == MAVEN_SCHEDULE
+    from evaluation.workloads.common.sampling.flash import MAVEN_SCHEDULE, FOUR_WAY
+    frontier = source.get("schedule") in (MAVEN_SCHEDULE, *FOUR_WAY)
     by_branch = defaultdict(list)
     for event in events:
         if (event["kind"] in ("SCORE", "ARTIFACT", "VERIFY", "SNAPSHOT", "RETIRE")

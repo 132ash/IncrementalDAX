@@ -1,0 +1,62 @@
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -2813,6 +2813,24 @@
+ 	return copied ? (ssize_t)copied : -EFAULT;
+ }
+ 
++/*
++ * A large streaming read can leave the same private bytes in guest RAM
++ * and in the host backing cache. Keep small files and random reads warm.
++ * Only offer a consumed ordinary folio to the non-forcing removal path.
++ * Range invalidation would also tear down immutable IDAX entries.
++ */
++static void idax_finish_scan(struct address_space *mapping, struct folio *folio)
++{
++	if (folio_test_dirty(folio) || folio_test_writeback(folio) ||
++	    folio_test_unevictable(folio) || folio_mapped(folio) ||
++	    folio_maybe_dma_pinned(folio) || !folio_trylock(folio))
++		return;
++	if (folio->mapping == mapping && !folio_mapped(folio) &&
++	    !folio_test_unevictable(folio) && !folio_maybe_dma_pinned(folio))
++		mapping_evict_folio(mapping, folio);
++	folio_unlock(folio);
++}
++
+ /**
+  * filemap_read - Read data from the page cache.
+  * @iocb: The iocb to read.
+@@ -2838,6 +2856,8 @@
+ 	bool writably_mapped;
+ 	loff_t isize, end_offset;
+ 	loff_t last_pos = ra->prev_pos;
++	loff_t scan_start = iocb->ki_pos;
++	bool scan;
+ 
+ 	if (unlikely(iocb->ki_pos < 0))
+ 		return -EINVAL;
+@@ -2847,6 +2867,15 @@
+ 		return 0;
+ 
+ 	iov_iter_truncate(iter, inode->i_sb->s_maxbytes - iocb->ki_pos);
++	/* A contiguous continuation or a bulk request. Avoid dropping a
++	 * partial page, touching a live writer or changing direct I/O. */
++	scan = idax_shared_reader(mapping) && mapping_idax_native(mapping) &&
++		!inode_is_open_for_write(inode) && !mapping_mapped(mapping) &&
++		!(iocb->ki_flags & (IOCB_DIRECT | IOCB_NOIO | IOCB_NOWAIT |
++				    IOCB_WAITQ | IOCB_DONTCACHE)) &&
++		i_size_read(inode) >= SZ_2M &&
++		(iov_iter_count(iter) >= SZ_128K ||
++		 (scan_start && scan_start == last_pos && iov_iter_count(iter) >= PAGE_SIZE));
+ 	folio_batch_init(&fbatch);
+ 
+ 	do {
+@@ -2949,6 +2978,9 @@
+ 		for (i = 0; i < folio_batch_count(&fbatch); i++) {
+ 			struct folio *folio = fbatch.folios[i];
+ 
++			if (scan && folio_pos(folio) >= scan_start &&
++			    folio_pos(folio) + folio_size(folio) <= iocb->ki_pos)
++				idax_finish_scan(mapping, folio);
+ 			filemap_end_dropbehind_read(folio);
+ 			folio_put(folio);
+ 		}

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from evaluation.workloads.runner.engine import Engine, graph_id, validate
 from evaluation.workloads.runner.events import canonical, check
-from evaluation.workloads.runner.host import ready
+from evaluation.workloads.runner.host import ready, target_for_arm
 from evaluation.workloads.runner.metrics import verify_events
 from evaluation.workloads.runner.policy import (
     AGENT_CAPS, AGENT_TASKS, AGENT_WIDTHS, BRANCH_CAPS, BRANCH_WIDTHS, CAPS, EXPLORE_CAPS,
@@ -109,6 +109,9 @@ def approved_rollout(path, graph, *, engineering=False):
     if graph.get("source", graph).get("scope") in FORK_SCOPES:
         check(engineering and graph["strategy"] == "rollout-bpo", "engineering graph outside fork verification")
     check(graph.get("source", graph).get("origin") == flash.ORIGIN, "expected the current EPCC Flash batch")
+    if graph.get("source", graph).get("schedule") in flash.FOUR_WAY:
+        from evaluation.workloads.common.replay.cost import shared
+        shared(graph)
     if graph["strategy"] == "rollout-single":
         # validate() has already regenerated the projection from this source.
         original = graph["source"]
@@ -181,13 +184,27 @@ def check_inputs(directory=GRAPHS, caps=CAPS, *, model=None):
     return inventory
 
 
+def replay_profile(args, target):
+    target = target_for_arm(target, args.arm)
+    if target.get("idax_default"):
+        check(args.handoff in (None, "indexed") and not args.clear_cache and not args.reclaim
+              and not getattr(args, "audit_release", False)
+              and not any(v for k, v in vars(args).items() if k.startswith("trace_")),
+              "default IDAX replay requires indexed handoff without tracing or reclaim")
+        args.handoff = "indexed"
+    return target
+
+
 async def execute(args, queue=None, *, sampling_key=None):
     if args.replay:
-        from .backends import CLEAR_BUILD
+        from .backends import CLEAR_BUILD, SHARED_READ_BUILDS
         graph = read_graph(args.replay)
         check(graph["task"] == args.task, "different task")
-        target = json.loads(args.target.read_bytes()) if args.target is not None else {}
-        if getattr(args, "clear_cache", False) or target.get("optimization_build") == CLEAR_BUILD:
+        target = replay_profile(args, json.loads(args.target.read_bytes())) if args.target is not None else {}
+        # The default C profile also serves ordinary application replays.
+        # Every rollout still passes through inventory and trial admission below.
+        if getattr(args, "clear_cache", False) or (not target.get("idax_default") and
+                target.get("optimization_build") in (CLEAR_BUILD, *SHARED_READ_BUILDS)):
             check(graph["strategy"].startswith("rollout-"), "clear experiments require audited rollout inputs")
         if graph["strategy"] in EXPLORE_STRATEGIES and args.cap is None:
             args.cap = EXPLORE_CAPS[f"{args.task}-{graph['strategy']}"]
@@ -195,10 +212,18 @@ async def execute(args, queue=None, *, sampling_key=None):
             check(graph["strategy"] == "bpo-release", "expected C4 release graph")
         if graph["strategy"].startswith("rollout-"):
             approved_rollout(args.replay, graph, engineering=args.arm == "S" and not args.clear_cache)
+            if graph.get("schedule") in flash.FOUR_WAY:
+                check(not any(v for k, v in vars(args).items() if k.startswith("trace_")),
+                      "shared replay excludes diagnostic probes")
             check((target.get("replay_vcpus"), target.get("replay_guest_mib")) == ROLLOUT_GUEST,
                   "rollout replay requires 1x4096")
-            check(target["optimization_build"] == CLEAR_BUILD and target.get("guest_expedited")
-                  and target.get("ram_lower") == "buffered", "wrong rollout guest or build")
+            if target["optimization_build"] in SHARED_READ_BUILDS:
+                from evaluation.workloads.tasks.c4.shared_reads import authorize
+                authorize(args, graph, target["optimization_build"])
+            else:
+                check(target["optimization_build"] == CLEAR_BUILD, "wrong rollout guest or build")
+            check(target.get("guest_expedited") and target.get("ram_lower") == "buffered",
+                  "wrong rollout guest or build")
             check(args.wait == "zero" and args.cap in (None, 12) and not args.reclaim
                   and ((args.arm == "S" and not args.handoff) or (args.arm == "C" and args.handoff == "indexed")),
                   "expected 12 GiB zero-wait S, S --clear-cache or C --handoff indexed")
@@ -370,7 +395,8 @@ def parse_args(argv=None):
                                or args.reclaim or any(v for k, v in vars(args).items() if k.startswith("trace_"))):
         parser.error("release audit requires a standalone C4 S/C replay")
     if args.sample in WIDTHS:
-        if args.task not in AGENT_TASKS or args.size != WIDTHS[args.sample]:
+        if args.task not in AGENT_TASKS or (args.size != WIDTHS[args.sample]
+                and not (args.sample in ROLLOUT_WIDTHS and args.size == 4)):
             parser.error("expected an agent workload with policy width 8, 4 or 2")
     elif args.sample and args.task not in ("django", "ruff"):
         parser.error("online sampling requires Django or Ruff")
@@ -413,6 +439,8 @@ if __name__ == "__main__":
                       "unexpected non-EPCC credentials")
                 from .events import identity
                 expected = next_sample(base, label)
+                if args.size != next(row["capacity"] for row in expected if row["graph"] == label):
+                    raise SystemExit("sampling capacity differs from registration")
                 args.registration_digest = identity(expected)
                 args.protocol = expected[0]["protocol"]
                 args.schedule = expected[0].get("schedule")

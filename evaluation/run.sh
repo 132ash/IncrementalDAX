@@ -3,9 +3,14 @@
 set -euo pipefail
 usage() {
     cat <<'USAGE'
-evaluation/run.sh e2e verify [maven]
+evaluation/run.sh e2e verify [maven|c4]
 evaluation/run.sh e2e BASE prepare maven|c4|full
 evaluation/run.sh e2e BASE run|report OUTPUT_DIR
+  Shared batches run S, D, I once per complete graph with up to 4 VMs per wave, no page probes or solo suffixes.
+evaluation/run.sh e2e BASE idax-prepare|shared-reads-prepare|native-ra-prepare|light-read-prepare|free-report-prepare|live-report-prepare|batched-report-prepare|dax-readahead-prepare|dax-scan-prepare c4
+evaluation/run.sh e2e BASE shared-reads-run ORIGINAL_BATCH
+evaluation/run.sh e2e BASE shared-reads-report ORIGINAL_BATCH OUTPUT_DIR [EARLIER_BATCH PREVIOUS_BATCH]
+  Historical Maven batches also support these dedicated commands.
 evaluation/run.sh e2e BASE prefix-run|prefix-deep|prefix-export
 evaluation/run.sh e2e BASE tvcache-run|tvcache-report OUTPUT_DIR
 evaluation/run.sh e2e BASE tree OUTPUT.html
@@ -15,8 +20,10 @@ evaluation/run.sh test [guest|rollout|c4|maven|history|all]
   Default: smoke tests. Select one scope for a change. History and all are opt-in.
 evaluation/run.sh main-report OUTPUT_DIR BATCH [BATCH ...]
 evaluation/run.sh kvm-probe stock|patched
-evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead,stream,demand,readaround,clear} [buffered]]
-  --standard-{handoff,wake,indexed,firstread,bulk,readahead,stream,demand,readaround,clear} buffered also accepts --guest-expedited
+evaluation/run.sh init BATCH [--guest 1x4096|2x768] [--opt19-next | --versions off|discard|defer|reuse | --late-binding | --host-source on|off | --standard-kvm off|hints|read|mmap|both | --standard-restore read|mmap|both | --standard-cold file|near | --standard-fast lookup|stream|restore|fastlookup|faststream|full | --standard-sequential | --standard-sparse [buffered] | --standard-ahead [buffered] | --standard-report [buffered] | --standard-combined [buffered] | --standard-{local,keyboard,publish,base,window,tuned,lean,quick,swift,slim,holes,placement,handoff,handoff-placement,wake,indexed,firstread,bulk,readahead,stream,demand,readaround,clear,shared-reads,native-ra,light-read,free-report,live-report,batched-report,dax-readahead,dax-scan} [buffered]]
+  New IDAX batches default to batched-report, 1x4096, buffered RAM, expedited RCU and indexed handoff.
+  Use --opt19-next for legacy batches. Explicit builds and upstream sampling keep their own settings.
+  --standard-{handoff,wake,indexed,firstread,bulk,readahead,stream,demand,readaround,clear,shared-reads,native-ra,light-read,free-report,live-report,batched-report,dax-readahead,dax-scan} buffered also accepts --guest-expedited
 evaluation/run.sh late BATCH off|copy|bind|reject|truncate
 evaluation/run.sh inputs BATCH
 evaluation/run.sh prepare BATCH [ARMS [TASK ...]]
@@ -26,7 +33,9 @@ evaluation/run.sh sample BATCH TASK STRATEGY SIZE [--model gpt-6.1-sol]
 evaluation/run.sh record BATCH TASK STRATEGY
 evaluation/run.sh derive OUTPUT_DIR
 evaluation/run.sh freeze SAMPLE_GRAPH OUTPUT_DIR
+evaluation/run.sh rollout BATCH register --pilot c4 --codex-design
 evaluation/run.sh rollout BATCH register [--pilot maven-fork|c4-fork|maven|c4]
+evaluation/run.sh rollout BATCH review|decide
 evaluation/run.sh rollout BATCH probe|sample|audit [REPORT_DIR]
 evaluation/run.sh rollout BATCH log4j|maven-diagnostics|guest-files|tool-diagnostics
 evaluation/run.sh rollout CHECK_BATCH client-check|maven-check|client-report
@@ -35,8 +44,8 @@ evaluation/run.sh catalog OUTPUT_DIR [--agent|--branch|--branch-gpt]
 evaluation/run.sh replay BATCH GRAPH ARM [--wait recorded|zero] [--cap GiB] [--clear-cache|--reclaim|--trace-sources|--trace-layout|--trace-content|--trace-writers|--trace-branches|--trace-fork|--trace-readers] [--first-wave]
   Rollout upstream and --standard-clear guests use 1 vCPU and 4096 MiB. Rollout replay requires --wait zero.
   Other historical experiments retain their own guest defaults and explicit --guest overrides.
-  C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, demand or readaround accepts --handoff journal|discard without reclaim or tracing.
-  The indexed, firstread, bulk, readahead, stream, demand and readaround builds also accept --handoff indexed|indexed-only|resident-discard under the same conditions.
+  C on buffered expedited wake, indexed, firstread, bulk, readahead, stream, clear, shared-reads, native-ra, light-read, free-report, live-report, batched-report, dax-readahead, dax-scan, demand or readaround accepts --handoff journal|discard without reclaim or tracing.
+  The indexed, firstread, bulk, readahead, stream, clear, shared-reads, native-ra, light-read, free-report, live-report, batched-report, dax-readahead, dax-scan, demand and readaround builds also accept --handoff indexed|indexed-only|resident-discard under the same conditions.
   C4 bpo-release S/C: [--audit-release] for an independent diagnostic run.
 evaluation/run.sh diagnose BATCH TASK ARM
 evaluation/run.sh ownership BATCH TASK
@@ -48,6 +57,10 @@ evaluation/run.sh content-report BATCH OUTPUT_DIR
 evaluation/run.sh writer-report BATCH OUTPUT_DIR
 evaluation/run.sh branch-report BATCH OUTPUT_DIR GRAPH [GRAPH ...] [--workers N]
 evaluation/run.sh file-build BATCH
+evaluation/run.sh shared-reads BATCH LABEL
+evaluation/run.sh dax-readahead BATCH LABEL [--gaps|--tails]
+evaluation/run.sh dax-readahead-report CONTROL_RUN CANDIDATE_RUN [SCAN_RUN|--gaps|--tails]
+evaluation/run.sh shared-reads-report CONTROL_RUN CANDIDATE_RUN [SCAN_RUN]
 evaluation/run.sh file-io BATCH PHASE ARM LABEL
 evaluation/run.sh file-pmem BATCH LABEL TEST [TEST ...]
 File diagnostics: C gate|refault|ept|ept-held|ept-n|main|requests|holes|small|ranges|cap2|cap8|cap32|coverage, M/S small.
@@ -61,7 +74,8 @@ Use absolute paths for all batches, archives, graph files and directories.
 TASK: c4 | sqlite | hf | tokens | retail | maven | django | ruff | xarray. GRAPH: frozen name from check or absolute .json file.
 record: c4 | sqlite | hf | tokens | retail | maven (controlled, on A). Strategies: explore-bpo | explore-tvcache | explore-patr.
 sample: 8 tasks excluding Ruff with branch-bpo 8, branch-tvcache 8 or branch-patr 4 (online).
-        rollout-bpo 8 | rollout-tvcache 8 | rollout-patr 4 use independent shell commands on A (EPCC deepseek-v4-flash high, no token or trajectory budget).
+        New registered batches run rollout-bpo 4, rollout-patr 4, rollout-tvcache 4 in order on A.
+        Reuse verified decisions within one task. Only new decisions call EPCC deepseek-v4-flash high.
         Register the batch above upstream/ first. One graph at a time, up to four requests including retries.
         New batches use native-rollout-v2. Freeze all registered samples (maven-fork or c4-fork 1, maven or c4 3, full 24).
         Single-fork graphs are for replay checks only. The clear build requires approved offline rollout inputs.
@@ -107,15 +121,22 @@ case "$stage" in
             '') [[ $# == 0 ]] || invalid
                 exec "${pytest[@]}" "${smoke[@]}" ;;
             guest) exec "${pytest[@]}" "${guest[@]}" ;;
-            rollout) exec "${pytest[@]}" "${smoke[@]}" "${guest[@]}" "$pilot[maven]" "$pilot[c4-fork]" \
+            rollout) exec "${pytest[@]}" "${smoke[@]}" "${guest[@]}" "$pilot[c4-fork]" \
+                "$tests/sampling/test_shared_batch.py" "$tests/sampling/test_shared_frontier.py" \
+                "$tests/sampling/test_design.py" \
+                "$tests/sampling/test_shared_billing.py" "$tests/graphs/test_shared_tree.py" \
+                "$tests/runner/test_suite.py::test_shared_sweep_is_one_clean_round_per_graph" \
+                "$tests/runner/test_suite.py::test_shared_controls_fail_before_any_run" \
                 "$tests/sampling/test_collect.py::test_native_review_drains_four_requests_and_keeps_valid_siblings" \
                 "$tests/graphs/test_rollout.py::test_dispatched_command_without_feedback_stops_retry[epcc]" \
                 "$tests/replay/test_consistency.py::test_runner_preserves_raw_evidence_and_stops_on_first_difference" \
                 "$tests/runner/test_branch_clear.py::test_cache_clear_is_exclusive_to_the_prepared_s_guest" ;;
-            c4) exec "${pytest[@]}" "$pilot[c4]" "$pilot[c4-fork]" \
+            c4) exec "${pytest[@]}" "$pilot[c4-fork]" evaluation/workloads/tasks/c4/tests/test_frontier.py "$tests/sampling/test_design.py" \
+                "$tests/sampling/test_shared_batch.py::test_reused_decisions_are_audited_once_and_only_four_leaves_replay[c4-False]" \
                 "$tests/graphs/test_rollout_tasks.py::test_c4_checks_are_isolated_and_oversize_is_a_failed_attempt" \
                 "$tests/replay/test_consistency.py::test_c4_observes_real_scripts_only" ;;
             maven) exec "${pytest[@]}" "$pilot[maven]" "$pilot[maven-fork]" \
+                "$tests/sampling/test_shared_batch.py::test_reused_decisions_are_audited_once_and_only_four_leaves_replay[maven-True]" \
                 "$tests/graphs/test_rollout_tasks.py::test_maven_run_checks_arguments_and_stderr" \
                 evaluation/workloads/tasks/maven/tests ;;
             history) exec "${pytest[@]}" evaluation/archive improvements ;;
@@ -159,11 +180,11 @@ case "$stage" in
             guest=$2
             shift 2
         fi
-        [[ $# == 0 || ( $# == 1 && ( $1 == --late-binding || $1 == --standard-sequential ) ) ||
+        [[ $# == 0 || ( $# == 1 && ( $1 == --opt19-next || $1 == --late-binding || $1 == --standard-sequential ) ) ||
              ( $# == 2 && $1 == --versions && $2 =~ ^(off|discard|defer|reuse)$ ) ||
              ( $# == 2 && $1 == --host-source && $2 =~ ^(on|off)$ ) ||
-             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake|indexed|firstread|bulk|readahead|stream|demand|readaround|clear)$ ) ||
-             ( $# == 3 && $1 =~ ^--standard-(handoff|wake|indexed|firstread|bulk|readahead|stream|demand|readaround|clear)$ && $2 == buffered && $3 == --guest-expedited ) ||
+             ( ( $# == 1 || ( $# == 2 && $2 == buffered ) ) && $1 =~ ^--standard-(sparse|ahead|report|combined|local|keyboard|publish|base|window|tuned|lean|quick|swift|slim|holes|placement|handoff|handoff-placement|wake|indexed|firstread|bulk|readahead|stream|demand|readaround|clear|shared-reads|native-ra|light-read|free-report|live-report|batched-report|dax-readahead|dax-scan)$ ) ||
+             ( $# == 3 && $1 =~ ^--standard-(handoff|wake|indexed|firstread|bulk|readahead|stream|demand|readaround|clear|shared-reads|native-ra|light-read|free-report|live-report|batched-report|dax-readahead|dax-scan)$ && $2 == buffered && $3 == --guest-expedited ) ||
              ( $# == 2 && $1 == --standard-kvm && $2 =~ ^(off|hints|read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-restore && $2 =~ ^(read|mmap|both)$ ) ||
              ( $# == 2 && $1 == --standard-cold && $2 =~ ^(file|near)$ ) ||
@@ -171,7 +192,7 @@ case "$stage" in
         exec "${py[@]}" - "$root" "${2:-}" "${1:-}" "${3:-}" "$guest" <<'PY'
 import json, sys
 from pathlib import Path
-from evaluation.workloads.runner.backends import AHEAD_BUILD, COMBINED_BUILD, COMBINED_BUILDS, TUNING, REPORT_BUILD, SPARSE_BUILD, COLD_BUILD, FAST_BUILD, HOST_BUILD, LATE_BUILD, RESTORE_BUILD, SEQUENTIAL_BUILD, STANDARD_BUILD, STANDARD_VMM, VERSION_BUILD
+from evaluation.workloads.runner.backends import DEFAULT_IDAX, AHEAD_BUILD, COMBINED_BUILD, COMBINED_BUILDS, TUNING, REPORT_BUILD, SPARSE_BUILD, COLD_BUILD, FAST_BUILD, HOST_BUILD, LATE_BUILD, RESTORE_BUILD, SEQUENTIAL_BUILD, STANDARD_BUILD, STANDARD_VMM, VERSION_BUILD
 root = Path(sys.argv[1]).resolve()
 mode, flag, expedited, guest = sys.argv[2:]
 if flag == "--standard-clear" or (not flag and root.name == "upstream"):
@@ -182,7 +203,10 @@ ordered = {"--standard-restore": RESTORE_BUILD, "--standard-cold": COLD_BUILD, "
 new = {"--standard-sequential": SEQUENTIAL_BUILD, "--standard-sparse": SPARSE_BUILD, "--standard-ahead": AHEAD_BUILD,
        "--standard-report": REPORT_BUILD, "--standard-combined": COMBINED_BUILD}
 new.update({"--standard-" + name: "standard-kvm-" + name for name in TUNING})
-if flag in new:
+if not flag and root.name != "upstream" and guest != "2x768":
+    options = dict(DEFAULT_IDAX, idax_default=True, explicit_guest=bool(guest))
+    build = options.pop("optimization_build")
+elif flag in new:
     build = new[flag]
     options = dict(host_source="off", standard_prefault="ahead" if build in (AHEAD_BUILD, *COMBINED_BUILDS) else "fastlookup",
                    restore_order="longest")
@@ -253,7 +277,8 @@ PY
     derive) [[ $# == 0 ]] || invalid
         exec "${py[@]}" -m evaluation.archive.workloads.derive "$root" ;;
     rollout)
-        [[ ( $# == 1 && $1 =~ ^(register|probe|sample|log4j|maven-diagnostics|guest-files|tool-diagnostics|client-check|maven-check|client-report)$ ) ||
+        [[ ( $# == 1 && $1 =~ ^(register|review|decide|probe|sample|log4j|maven-diagnostics|guest-files|tool-diagnostics|client-check|maven-check|client-report)$ ) ||
+           ( $# == 4 && $1 == register && $2 == --pilot && $3 == c4 && $4 == --codex-design ) ||
            ( $# == 3 && $1 == register && $2 == --pilot && $3 =~ ^(maven-fork|c4-fork|maven|c4)$ ) ||
            ( $# == 2 && $1 == audit && $2 = /* ) ]] || invalid
         unset DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
@@ -341,6 +366,15 @@ else:
     file_rq()
 PY
         gcc -O2 -Wall -Werror -static -s evaluation/checkpoint/files/fixture.c -lcrypto -o "$root/fixture" ;;
+    dax-readahead) [[ ( $# == 1 || ( $# == 2 && $2 =~ ^--(gaps|tails)$ ) ) &&
+                       -f $target && $1 =~ ^[a-zA-Z0-9]+$ && ! -e $root/reads/$1 ]] || invalid
+        exec "${as_root[@]}" improvements.dax-readahead.tests.run "$root" "$@" ;;
+    dax-readahead-report) [[ $# == 1 && $1 = /* || $# == 2 && $1 = /* && ( $2 = /* || $2 =~ ^--(gaps|tails)$ ) ]] || invalid
+        exec "${as_root[@]}" improvements.dax-readahead.tests.verify "$root" "$@" ;;
+    shared-reads) [[ $# == 1 && -f $target && $1 =~ ^[a-zA-Z0-9]+$ && ! -e $root/reads/$1 ]] || invalid
+        exec "${as_root[@]}" improvements.shared-reads.tests.run "$root" "$1" ;;
+    shared-reads-report) [[ $# == 1 && $1 = /* || $# == 2 && $1 = /* && $2 = /* ]] || invalid
+        exec "${as_root[@]}" improvements.shared-reads.tests.verify "$root" "$@" ;;
     file-io) [[ $# == 3 && -f $target && -x $root/fixture && $3 =~ ^[a-zA-Z0-9_-]+$ ]] || invalid
         case "$1/$2" in
             time-pread/A|time-mmap/A|time-shuffle/A|time-write/[AC]|time-random/[AC]) ;;

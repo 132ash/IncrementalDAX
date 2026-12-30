@@ -293,3 +293,56 @@ source IDAX_sandbox/scripts/env.sh
 [内核入口](../../idaxfs/linux/idax/standard-kvm/clear.patch)位于冻结、封层、根确认后的 `checkpoint_flush`。[扫描](../../idaxfs/linux/idax/standard-kvm/clear.inc)遍历根盘和工具盘上普通文件的真实 folio，跳过共享映射条目、影子和非磁盘文件系统。沿用内核 `mapping_evict_folio` 的引用与脏页检查，不强制解映射，不另加同步。锁定、写回中、固定、不可回收或无法为复查分配记录的页保留。按成功范围记录 inode 与偏移，原空闲页报告完成后、RAM 导出前复查其中重新驻留的普通页，随即释放临时引用。复查之后与 VMM 暂停之间仍有短窗口，逐页判断还需独立[诊断](../checkpoint/probes/clear.patch)。
 
 [回执核验](../workloads/runner/audit.py)从 `native_cache.clear_counts` 读取本路径的清除次数及每次的尝试、清除、跳过、复查时重新驻留页数、扫描清除耗时和复查耗时。前四项按 4 KiB 页计，后两项按 ns 计，已包含在 `capture.stages.report_free_ioctl_ns` 和 SNAPSHOT 内。最多保留一条父链的 24 次清除，超出时直接报错。按实际保存节点去重，包含单路续跑的切点。任一后继的继承记录不同或缺失即拒收。
+
+### IDAX 默认配置
+
+新建批次 `evaluation/run.sh init BATCH` 自动选择 `standard-kvm-batched-report`（`946901b455de050e98399fcf587c08146027c2a4ce3b2cdca3e46f7345d26930`）。C 路回放使用 1 vCPU、4096 MiB，buffered RAM、guest expedited 和 indexed 交接。保留磁盘 Direct、Linux 自动预读，关闭清除和读后回收。原上游 `upstream`、其他臂、显式构建、2×768 及已有目标文件不切换。旧通用入口用 `--opt19-next`。正式三组的 `prepare` 仍锁定 clear。
+
+从本节的共享读取安装依次构建 native-ra、light-read、free-report、[live-report](live_report_build.py) 和 [batched-report](batched_report_build.py)。每个阶段核对父构建和配置，只补缺少的阶段。最后两步在仓库根执行。
+
+~~~bash
+(
+    umask 022
+    source IDAX_sandbox/scripts/env.sh
+    /usr/bin/python3 -EBu -m evaluation.setup.live_report_build
+    /usr/bin/python3 -EBu -m evaluation.setup.batched_report_build
+)
+~~~
+
+[后台小块报告](../../idaxfs/linux/idax/standard-kvm/live-report.patch)只在 indexed 且清除关闭时启动。[默认版](../../idaxfs/linux/idax/standard-kvm/batched-report.patch)保留原 2 秒通知延迟。显式固定用 `--guest 1x4096 --standard-batched-report buffered --guest-expedited`，回放用 `C --handoff indexed`。换为 `--standard-live-report` 测 0.5 秒合并。读回 `/sys/module/page_reporting/parameters/{checkpoint_small_pages,live_small_pages}` 核对两种报告，不能按分支求和。[版本数据与回退](../../improvements/dax-readahead/results/ACCEPTANCE.md#默认配置与回退)
+
+### IDAX 共享读取实验
+
+[构建器](shared_reads_build.py)要求已验证的 clear 安装。仅在首次构建时执行以下命令。生成独立的 `IDAX_sandbox/build/standard-kvm-shared-reads/integrated`，保留原安装。构建时允许服务读取生成的内核，私有实验目录继续独立管理。
+
+~~~bash
+(
+    umask 022
+    source IDAX_sandbox/scripts/env.sh
+    /usr/bin/python3 -EBu -m evaluation.setup.shared_reads_build
+)
+~~~
+
+`evaluation/run.sh init BATCH --guest 1x4096 --standard-shared-reads buffered --guest-expedited` 选择[共享读取补丁](../../idaxfs/linux/idax/standard-kvm/shared-reads.patch)。工程样例使用 `prepare BATCH C django`，按[双分支验收](../../improvements/shared-reads/results/ACCEPTANCE.md)检查读取、目标写和隔离。冻结图仅开放[独立 C4 BPO 复测](../test1-e2e/c4/batches/SDVhpHJd/ACCEPTANCE.md)的 I 组。正式三图仍要求原构建。
+
+### IDAX 的 DAX 预读实验
+
+[Linux 自动预读对照](native_ra_build.py)从共享读取版派生，单独恢复原 `mm/readahead.c`，保留复制路径和显式 WILLNEED 的共享保护。构建前校验共享读取版及原 Linux 文件摘要。按上一节的环境执行 `/usr/bin/python3 -EBu -m evaluation.setup.native_ra_build`，安装到 `IDAX_sandbox/build/standard-kvm-native-ra/integrated`。选择 `--standard-native-ra buffered --guest-expedited`。本构建专用于隔离自动预读影响，未加入读后回收。见[机制结果](../../improvements/dax-readahead/results/ACCEPTANCE.md#linux-自动预读对照)。
+
+[共享尾页读取](light_read_build.py)锁定上面的 native-ra 安装。用同一构建环境执行 `/usr/bin/python3 -EBu -m evaluation.setup.light_read_build`，安装到 `IDAX_sandbox/build/standard-kvm-light-read/integrated`。通过 `--standard-light-read buffered --guest-expedited` 选择。[补丁](../../idaxfs/linux/idax/standard-kvm/light-read.patch)减少重复块查询，允许缓冲读直接复制已确认封存的文件尾部，保留原 Linux 自动预读。沿用原配置和探针，显式实验内核只用于[独立验证](../../improvements/dax-readahead/results/ACCEPTANCE.md#共享尾页与减少重复查询)。
+
+[保存时报告空闲小块](free_report_build.py)锁定 light-read，在同一环境执行 `/usr/bin/python3 -EBu -m evaluation.setup.free_report_build`。安装在 `IDAX_sandbox/build/standard-kvm-free-report/integrated`。用 `--standard-free-report buffered --guest-expedited` 显式选择。[补丁](../../idaxfs/linux/idax/standard-kvm/free-report.patch)在清缓存关闭的既有保存报告窗口内，额外允许报告设备支持的低阶空闲块。后台门槛仍为 6。检查 `page_reporting.checkpoint_small_pages` 的分支继承值。见[样例](../../improvements/dax-readahead/results/ACCEPTANCE.md#保存时报告空闲小块)。
+
+[独立构建器](dax_readahead_build.py)校验上一节的安装，加入[区间预读补丁](../../idaxfs/linux/idax/standard-kvm/dax-readahead.patch)，只更换内核。安装目录为 `IDAX_sandbox/build/standard-kvm-dax-readahead/integrated`。从仓库根首次构建可执行以下命令。
+
+~~~bash
+(
+    umask 022
+    source IDAX_sandbox/scripts/env.sh
+    /usr/bin/python3 -EBu -m evaluation.setup.dax_readahead_build
+)
+~~~
+
+通过 `evaluation/run.sh init BATCH --guest 1x4096 --standard-dax-readahead buffered --guest-expedited` 显式选择。两路样例使用[机制验证命令](../../improvements/dax-readahead/results/ACCEPTANCE.md)。C4 独立单组入口用 `dax-readahead-prepare c4` 选择内核，再用同一个 `shared-reads-run` 和 `shared-reads-report`。执行器根据独立批的清单核验实际安装，保留原图、单轮和冷态准入。
+
+[大文件顺序读取后回收](../../improvements/dax-readahead/FOLLOWUP.md)使用单独的[派生构建器](dax_scan_build.py)。已安装 DAX 预读构建后，运行同样的构建命令，将模块改为 `evaluation.setup.dax_scan_build`。安装目录为 `IDAX_sandbox/build/standard-kvm-dax-scan/integrated`。单独选择 `--standard-dax-scan buffered --guest-expedited` 或独立 C4 的 `dax-scan-prepare c4`，其余执行入口一致。两套实验内核均不改变默认制备。

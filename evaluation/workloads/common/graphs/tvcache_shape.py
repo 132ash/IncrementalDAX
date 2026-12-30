@@ -41,12 +41,21 @@ def _starts_execution(task, op):
         from evaluation.workloads.tasks.maven.frontier import event_for
         return event_for(op) in ("build", "build-ok", "runtime")
     if task == "c4":
+        if "c4_frontier" in op:
+            return op["c4_frontier"]["pack"] != "none"
         # Script text in a here-document does not execute the packer.
         command = op["command"].replace("\\\n", " ").split("<<", 1)[0]
         return bool(re.search(
             r"""(?:^|[;&|(])\s*(?:\S*/)?python3?\s+['"]?(?:/app/|\./)?compress\.py['"]?\s+"""
             r"""['"]?/app/c4_sample/?['"]?\s+[^\s;&|]+""", command, re.M))
     return bool(_action(op))
+
+
+def _successful_execution(task, op):
+    if task == "c4" and "c4_frontier" in op:
+        from evaluation.workloads.tasks.c4.frontier import event_for
+        return event_for(op) == "P0"
+    return op.get("status") == 0 and bool(_action(op))
 
 
 def _witnesses(branches, totals, cut, *, early):
@@ -86,7 +95,7 @@ def measure(waves, *, task=None):
                 for i, op in enumerate(tools, depth[parent] + 1):
                     if _starts_execution(task, op):
                         started[name] = True
-                        if op.get("status") == 0 and _action(op):
+                        if _successful_execution(task, op):
                             execution[name] = i
                             break
             for pair in combinations(sorted(node["traces"]), 2):
@@ -119,10 +128,27 @@ def measure(waves, *, task=None):
 
 
 def report(natural, controlled=None):
-    """Compare only a derivative of this exact natural graph. Approval is separate."""
+    """Inspect a shared batch, or a historical natural graph and its derivative."""
+    from evaluation.workloads.common.sampling.flash import DESIGNED, FOUR_WAY
+
     check(natural.get("strategy") == "rollout-tvcache" and natural.get("digests_only")
           and natural.get("layout") == "offline" and "control" not in natural,
-          "expected a frozen natural TVCache graph")
+          "expected a frozen TVCache graph")
+    if natural.get("schedule") in FOUR_WAY:
+        from evaluation.workloads.common.graphs import shared_tree
+
+        sources = natural["sources"]
+        check(controlled is None and len(sources) == 4, "expected one four-source shared graph")
+        paths = shared_tree.expand(natural["waves"])
+        pool = {name: dict(id=name, ops=p["ops"]) for name, p in zip(sources, paths, strict=True)}
+        if natural["schedule"] == DESIGNED:
+            from evaluation.workloads.common.sampling.design import tree
+            result = tree(natural["design"]["t" + str(len(natural["requests"]))], pool)
+        else:
+            result = shared_tree.plan(list(pool.values()), task=natural["task"])
+        check(result["sources"] == sources and result["waves"] == natural["waves"], "invalid shared TVCache tree")
+        return dict(task=natural["task"], shared=dict(digest=natural["digest"], sources=sources,
+                                                   supplements=len(natural["requests"]), **result["shape"]))
     before = measure(natural["waves"], task=natural["task"])
     result = dict(task=natural["task"], natural=dict(digest=natural["digest"], **before))
     if controlled is not None:

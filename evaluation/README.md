@@ -1,11 +1,16 @@
 # 实验入口
 
-[主实验 test1-e2e](test1-e2e/README.md) 使用 Maven / Log4j2 作为第一个完整实例。三种策略分别采集，BPO 和 PaTR 保留实采图。TVCache 保留原图、准备阶段受控树和[早晚均分叉的八路树](test1-e2e/maven/batches/nZFxdK9O/ACCEPTANCE.md)。每批三组系统共用该批冻结输入。
+[主实验 test1-e2e](test1-e2e/README.md) 的新批按 BPO → PaTR → TVCache 复用同题真实轨迹。由 [Codex 分析工具读写并设计三图](../improvements/current/SAMPLING_DESIGN.md)，C4 在登记时指定 [`--pilot c4 --codex-design`](workloads/SAMPLING.md#c4-逐次决定与续采)。每题冻结三图，每图 S、D、I 各冷启一次，共 9 次整图计时。采样和回放每台 VM 1 vCPU、4 GiB，每波最多四台。
 
-在仓库根运行下面的命令。第一个命令只用 Python 标准库检查仓内数据，第二个运行冒烟测试，第三个核对历史图集和检查点片段。
+[下一步](test1-e2e/NEXT.md) · [采样与冻结](workloads/SAMPLING.md) · [TVCache 分叉规则](workloads/TVCACHE.md) · [系统回放](workloads/REPLAY.md)
+
+[默认 IDAX 配置](setup/README.md#idax-默认配置)采用 `standard-kvm-batched-report`。见 [C4 末波验收](test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)和[默认独立回放](workloads/REPLAY.md#idax-独立回放)。原正式三组保持登记时的同版内核。
+
+在仓库根运行下面的命令。前两个命令只用 Python 标准库检查仓内数据，后两个分别运行冒烟测试和核对历史图集与检查点片段。
 
 ~~~bash
 evaluation/run.sh e2e verify maven
+evaluation/run.sh e2e verify c4
 evaluation/run.sh test
 evaluation/run.sh check
 ~~~
@@ -14,12 +19,16 @@ evaluation/run.sh check
 
 | 要完成的工作 | 入口 |
 | --- | --- |
-| 查本次内存收益、首差和覆盖限制 | [分析](test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md) · [数据](test1-e2e/maven/batches/tdBcsxQa/rollout/) · [迁移验收](test1-e2e/ACCEPTANCE.md) |
+| 复核 C4 三图及首差 | [40N9xYUg 分析](test1-e2e/c4/batches/40N9xYUg/ANALYSIS.md) · [3/9 组验收](test1-e2e/c4/batches/40N9xYUg/ACCEPTANCE.md) · [公开表](test1-e2e/c4/batches/40N9xYUg/rollout/) |
+| 验证共享源读取 | [双分支页验证](../improvements/shared-reads/results/ACCEPTANCE.md) · [C4 无探针单组对照](test1-e2e/c4/batches/SDVhpHJd/ACCEPTANCE.md) |
+| 验证 DAX 预读 | [双分支、混合页与私有扫描](../improvements/dax-readahead/results/ACCEPTANCE.md) · [无探针 C4 BPO 对照](test1-e2e/c4/batches/n8FhoSpj/ACCEPTANCE.md) |
+| 隔离自动预读影响 | [保留共享读取、恢复原生预读](test1-e2e/c4/batches/xYcqxhTg/ACCEPTANCE.md) · [封存层与 RAM 驻留](test1-e2e/c4/batches/xYcqxhTg/rollout/backing.csv) |
+| 验证顺序读取回收 | [适用范围](../improvements/dax-readahead/FOLLOWUP.md) · [C4 BPO 复测](test1-e2e/c4/batches/p21vxrkR/ACCEPTANCE.md) |
+| 复核已完成的 Maven 实验 | [早晚分叉八路树](test1-e2e/maven/batches/nZFxdK9O/ACCEPTANCE.md) · [三图分析](test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md) · [数据](test1-e2e/maven/batches/tdBcsxQa/rollout/) · [迁移验收](test1-e2e/ACCEPTANCE.md) |
 | 准备镜像和主机 | [setup](setup/README.md) · [上游 A 与系统组的制备](setup/experiment/prepare.py) |
 | 登记任务、采集并冻结 | [工作负载](workloads/README.md) · [采样与离线构图](workloads/SAMPLING.md) |
 | 用冻结包启动系统实验 | [无模型回放](workloads/REPLAY.md#执行) · [统一命令](run.sh) |
-| 判断分叉后是否消除了文件页副本 | [checkpoint](checkpoint/README.md) · [逐页配对](checkpoint/rollout/OBSERVATIONS.md) |
-| 选下一项验证 | [后续方向](test1-e2e/NEXT.md) |
+| 复算历史批次的文件页副本 | [checkpoint](checkpoint/README.md) · [逐页配对](checkpoint/rollout/OBSERVATIONS.md) |
 | 复查历史实验 | [归档索引](archive/README.md) · [旧版命令](archive/COMMANDS.md) |
 
 ## 新实验放在哪里

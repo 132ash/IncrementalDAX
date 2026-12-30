@@ -16,19 +16,24 @@ from evaluation.workloads.tests.fixtures import operation, response
 
 
 def registered():
-    return inventory.registration(pilot="maven", batch_id="a" * 32)
+    # The historical JVM references and space sidecars belong to this schedule.
+    return inventory.registration(pilot="maven", batch_id="a" * 32, schedule=flash.MAVEN_SCHEDULE)
 
 
 def test_historical_maven_stays_offline(tmp_path):
     prior = inventory.registration(pilot="maven", batch_id="a" * 32, schedule=None)
     assert len(prior) == len(registered()) == 3
     assert all("schedule" not in row and row["limits"]["feedback_policy"] == replay.policy() for row in prior)
-    (tmp_path / inventory.FLASH_REGISTRATION).write_text(json.dumps(prior))
-    assert inventory.check_registration(tmp_path) == prior
-    with pytest.raises(ValueError, match="historical Maven"):
-        inventory.check_registration(tmp_path, online=True)
-    for pilot in ("maven-fork", "c4-fork", "c4", None):
+    for rows in (prior, registered()):
+        (tmp_path / inventory.FLASH_REGISTRATION).write_text(json.dumps(rows))
+        assert inventory.check_registration(tmp_path) == rows
+        with pytest.raises(ValueError, match="historical rollout schedule is offline only"):
+            inventory.check_registration(tmp_path, online=True)
+    for pilot in ("maven-fork", "c4-fork"):
         assert not any("schedule" in row for row in inventory.registration(pilot=pilot, batch_id="b" * 32))
+    for pilot in ("maven", "c4", None):
+        assert all(row["schedule"] == flash.SHARED_SCHEDULE
+                   for row in inventory.registration(pilot=pilot, batch_id="b" * 32))
 
 
 @pytest.mark.parametrize("suffix", [False, True])

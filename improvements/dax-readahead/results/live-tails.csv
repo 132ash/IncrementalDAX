@@ -1,0 +1,7 @@
+kernel,branch,file,bytes,read_insertions,edit_insertions
+standard-kvm-live-report,left,short,1536,0,1
+standard-kvm-live-report,left,cross,12800,0,1
+standard-kvm-live-report,left,pipe,81408,0,1
+standard-kvm-live-report,right,short,1536,0,0
+standard-kvm-live-report,right,cross,12800,0,0
+standard-kvm-live-report,right,pipe,81408,0,0

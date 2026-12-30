@@ -1,16 +1,103 @@
 """Offline controls only. No model, service, VM or frozen user input is required."""
 import csv
+from importlib import import_module
 import json
 
 import pytest
 
 from evaluation.workloads.common.graphs import rollout_inventory
+from evaluation.workloads.common.sampling import flash
 from evaluation.workloads.runner import run
 from evaluation.workloads.runner.backends import BRANCH_VARIANTS
 from evaluation.setup.experiment.readiness import validate_ready
 from evaluation.setup.experiment.readiness import CPUS
 from evaluation.workloads.common.replay import cost, receipts, suite
 from evaluation.checkpoint.rollout import pages
+
+
+@pytest.mark.parametrize("pilot", ["c4", "maven", None])
+def test_shared_sweep_is_one_clean_round_per_graph(tmp_path, monkeypatch, pilot):
+    entries = rollout_inventory.registration(pilot=pilot, batch_id="1" * 32)
+    labels = [row["graph"] for row in entries]
+    graphs = {tmp_path / "frozen" / (e["graph"] + ".json"): dict(e, digest=e["graph"], waves=[dict(paths=[{}]*4)])
+              for e in entries}
+    monkeypatch.setattr(suite, "approved", lambda base, **kw: list(graphs))
+    monkeypatch.setattr(cost, "approved_rollout", lambda *a: list(graphs))
+    monkeypatch.setattr(cost, "read", lambda _: dict(build_id="build"))
+    monkeypatch.setattr(cost, "shared_seed", lambda _: None)
+    for module in (suite, cost):
+        monkeypatch.setattr(module, "read_graph", graphs.__getitem__)
+        monkeypatch.setattr(module, "leaves", lambda _: pytest.fail("built solo projections"))
+    monkeypatch.setattr(pages, "report", lambda *a, **kw: pytest.fail("scheduled a diagnostic"))
+    launches, released = [], []
+    def execute(base, name, order, **options):
+        assert options["quiet_intervals"] == 20 and set(options["caps"].values()) == {12}
+        assert set(options["graph_paths"].values()) == set(graphs)
+        launches.append((name, order, options["clear"]))
+    monkeypatch.setattr(cost, "execute", execute)
+    monkeypatch.setattr(cost, "release_runtime", lambda path, row: released.append(path.parents[2].name))
+    def report(base, batch, label, arm, graph, rnd, variant):
+        pos = "SDI".index(variant) + 1
+        begin = 10 * labels.index(label) + 2 * pos
+        return dict(source=label, graph=label, digest=label, round=rnd, variant=variant, position=pos, solo=0,
+                    build="build", backing=graph["task"], calls=1, saves=0, ends=1, passed=1,
+                    precheck_ns=begin, finish_ns=begin+1, result_sha256=batch.name), []
+    monkeypatch.setattr(cost, "report", report)
+    for mode in ("run", "report"):
+        out = tmp_path / mode
+        suite.suite(tmp_path, out, run=mode == "run")
+        assert {p.name for p in out.iterdir()} == {"cost.csv", "effects.csv", "status.csv"}
+        expected = [(f"{p.stem}-r1-{v}", [(p.stem, "C" if v == "I" else "S")], v == "D")
+                    for p in graphs for v in "SDI"]
+        assert launches == expected and released == [name for name, _, _ in expected]
+        for table, count in (("status", 1), ("cost", 3), ("effects", 2)):
+            with (out / (table + ".csv")).open() as f:
+                rows = list(csv.DictReader(f))
+            assert len(rows) == count * len(graphs)
+            if table == "status":
+                assert all(r["diagnostics"] == "excluded" and r["timing"] == "verified" and r["solo_paths"] == "0"
+                           for r in rows)
+            if mode == "report":
+                assert (tmp_path / "run" / (table + ".csv")).read_bytes() == (out / (table + ".csv")).read_bytes()
+
+
+def test_shared_controls_fail_before_any_run(tmp_path, monkeypatch):
+    sources = [tmp_path / "frozen" / f"maven-rollout-{s}.json" for s in ("bpo", "tvcache", "patr")]
+    graphs = {p: dict(digest=p.stem, strategy=p.stem[6:], schedule=flash.SHARED_SCHEDULE,
+                      waves=[dict(paths=[{}]*4)]) for p in sources}
+    tv = import_module("evaluation.test1-e2e.maven.scripts.tvcache_compare")
+    for module in (suite, tv):
+        monkeypatch.setattr(module, "approved", lambda *a, **k: sources)
+        monkeypatch.setattr(module, "read_graph", graphs.__getitem__)
+    for name in (*run.API_KEYS, "CODEX_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(cost, "approved_rollout", lambda *a: sources)
+    monkeypatch.setattr(cost, "read_graph", graphs.__getitem__)
+    monkeypatch.setattr(cost, "shared_seed", lambda _: pytest.fail("started timing"))
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="all three graphs"):
+        tv.compare(tmp_path, out, run=True)
+    for options in (dict(rounds=["r1", "r2"]), dict(solo=True)):
+        with pytest.raises(ValueError, match="one S/D/I"):
+            cost.matrix(tmp_path, sources[0], run=True, **options)
+    for size in (1, 2):
+        graphs[sources[-1]]["waves"][0]["paths"] = [{}] * size
+        with pytest.raises(ValueError, match="four VMs"):
+            suite.suite(tmp_path, out, run=True)
+    graphs[sources[-1]]["waves"][0]["paths"] = [{}] * 5
+    with pytest.raises(ValueError, match="four VMs"):
+        suite.suite(tmp_path, out, run=True)
+    assert not out.exists()
+    graphs[sources[-1]]["waves"][0]["paths"].pop()
+    monkeypatch.setattr(cost, "read", lambda _: dict(build_id="build"))
+    def fail(base, source, rounds, *, run, solo):
+        assert source == sources[0] and run and rounds == ["r1"] and not solo
+        raise ValueError("first divergence")
+    monkeypatch.setattr(cost, "matrix", fail)
+    with pytest.raises(ValueError, match="first divergence"):
+        suite.suite(tmp_path, out, run=True)
+    with (out / "status.csv").open() as f:
+        assert [r["timing"] for r in csv.DictReader(f)] == ["incomplete", "pending", "pending"]
 
 
 def test_seed_requires_same_payload_inodes_and_private_metadata(tmp_path):

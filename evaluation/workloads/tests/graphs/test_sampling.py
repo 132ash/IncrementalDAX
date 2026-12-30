@@ -123,8 +123,9 @@ def test_failed_child_needs_an_unreleased_checkpoint_and_a_retired_parent():
     parent = dict(id="trunk0", parent=None, save="trunk0")
     child = dict(id="b0p0", parent="trunk0", save=None)
     paths = {p["id"]: p for p in (parent, child)}
-    graph = dict(waves=[dict(paths=[parent])], limits=dict(resolver_options="attempts:0", process_limit=8192,
-                                                          shell_env={}))
+    from evaluation.workloads.common.sampling import flash
+    graph = dict(task="maven", schedule=flash.SHARED_SCHEDULE, waves=[dict(paths=[parent])],
+                 limits=dict(resolver_options="attempts:0", process_limit=8192, shell_env={}))
     events = [
         dict(branch_id="trunk0", kind="START", end_ns=1, resolver_options="attempts:0",
              shell_env_id=identity({}), shell_limit=8192),

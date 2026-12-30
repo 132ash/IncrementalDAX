@@ -122,10 +122,34 @@ BULK_BUILD = 'standard-kvm-bulk'
 READAHEAD_BUILD = 'standard-kvm-readahead'
 STREAM_BUILD = 'standard-kvm-stream'
 CLEAR_BUILD = 'standard-kvm-clear'
+SHARED_READS_BUILD = 'standard-kvm-shared-reads'
+NATIVE_RA_BUILD = 'standard-kvm-native-ra'
+LIGHT_READ_BUILD = 'standard-kvm-light-read'
+FREE_REPORT_BUILD = 'standard-kvm-free-report'
+LIVE_REPORT_BUILD = 'standard-kvm-live-report'
+BATCHED_REPORT_BUILD = 'standard-kvm-batched-report'
+DAX_RA_BUILD = 'standard-kvm-dax-readahead'
+DAX_SCAN_BUILD = 'standard-kvm-dax-scan'
+# Immediate parent for each native readahead comparison. Both guest
+# fixtures and independent C4 reports must use the same version chain.
+TAIL_READ_PARENTS = {
+    LIGHT_READ_BUILD: NATIVE_RA_BUILD,
+    FREE_REPORT_BUILD: LIGHT_READ_BUILD,
+    LIVE_REPORT_BUILD: FREE_REPORT_BUILD,
+    BATCHED_REPORT_BUILD: LIVE_REPORT_BUILD,
+}
+SHARED_READ_BUILDS = (SHARED_READS_BUILD, NATIVE_RA_BUILD, *TAIL_READ_PARENTS, DAX_RA_BUILD, DAX_SCAN_BUILD)
+# The default applies to new IDAX targets. Formal suites pass an explicit
+# version and old target files never acquire new settings during replay.
+DEFAULT_IDAX_BUILD = BATCHED_REPORT_BUILD
+DEFAULT_IDAX = dict(optimization_build=DEFAULT_IDAX_BUILD, standard_prefault="ahead", host_source="off",
+                    restore_order="longest", ram_lower="buffered", guest_expedited=True,
+                    replay_vcpus=1, replay_guest_mib=4096)
+
 DEMAND_BUILD = 'standard-kvm-demand'
 READAROUND_BUILD = 'standard-kvm-readaround'
 INDEXED_BUILDS = (INDEXED_BUILD, FIRSTREAD_BUILD, BULK_BUILD, READAHEAD_BUILD, STREAM_BUILD, CLEAR_BUILD, DEMAND_BUILD,
-                  READAROUND_BUILD)
+                  READAROUND_BUILD, *SHARED_READ_BUILDS)
 # Each derivative locks its guest, advice and longest-first budget.
 TUNING = {
     "local": ("local",),
@@ -150,13 +174,23 @@ TUNING["bulk"] = (*TUNING["firstread"], "bulk")
 TUNING["readahead"] = (*TUNING["firstread"], "base")
 TUNING["stream"] = (*TUNING["readahead"], "stream")
 TUNING["clear"] = (*TUNING["stream"], "clear")
+TUNING["shared-reads"] = (*TUNING["clear"], "shared_reads")
+TUNING["native-ra"] = (*TUNING["shared-reads"], "native_ra")
+TUNING["light-read"] = (*TUNING["native-ra"], "light_read")
+TUNING["free-report"] = (*TUNING["light-read"], "free_report")
+TUNING["live-report"] = (*TUNING["free-report"], "live_report")
+TUNING["batched-report"] = (*TUNING["live-report"], "batched_report")
+TUNING["dax-readahead"] = (*TUNING["shared-reads"], "dax_readahead")
+TUNING["dax-scan"] = (*TUNING["dax-readahead"], "dax_scan")
 TUNING["demand"] = (*TUNING["stream"], "demand")
 TUNING["readaround"] = (*TUNING["stream"], "readaround")
 TUNING_COMPONENTS = {"local": "aenv", "keyboard": "firecracker", "publish": "server",
                      "window": "kernel", "base": "firecracker", "lean": "kernel", "quick": "server",
                      "wake": "server", "slim": "kernel", "indexed": "kernel", "firstread": "kernel", "bulk": "kernel",
                      "stream": "kernel", "clear": "kernel", "demand": "kernel", "holes": "firecracker", "handoff": "firecracker",
-                     "readaround": "firecracker", "placement": "idax-native"}
+                     "readaround": "firecracker", "placement": "idax-native", "shared_reads": "kernel",
+                     "native_ra": "kernel", "light_read": "kernel", "free_report": "kernel", "live_report": "kernel",
+                     "batched_report": "kernel", "dax_readahead": "kernel", "dax_scan": "kernel"}
 DERIVATIVES = {"standard-kvm-" + name: features for name, features in TUNING.items()}
 PUBLISH_BUILDS = tuple(k for k, v in DERIVATIVES.items() if "publish" in v)
 COMBINED_BUILDS = (COMBINED_BUILD, *DERIVATIVES)

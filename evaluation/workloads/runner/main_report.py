@@ -10,7 +10,7 @@ from statistics import mean
 from evaluation.workloads.common.sampling.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.workloads.inputs import LEGACY_GUEST, ROLLOUT_GUEST, guest_size, workload
 from . import audit, ram_verify
-from .backends import BRANCH_VARIANTS, CLEAR_BUILD, READAHEAD_BUILD, READAROUND_BUILD, STREAM_BUILD
+from .backends import BRANCH_VARIANTS, CLEAR_BUILD, READAHEAD_BUILD, READAROUND_BUILD, SHARED_READ_BUILDS, STREAM_BUILD
 from .events import check
 from .metrics import G, dump, percentile, verify_events
 from .policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, BRANCH_WIDTHS
@@ -168,7 +168,8 @@ def verify_environment(folder, graph, target, r):
     build = target["optimization_build"]
     env = services["server"]["env"]
     flush, = r["evidence"]["flush_audits"]
-    check(build in (STREAM_BUILD, READAHEAD_BUILD, READAROUND_BUILD, CLEAR_BUILD) and install == (build, "integrated")
+    check(build in (STREAM_BUILD, READAHEAD_BUILD, READAROUND_BUILD, CLEAR_BUILD, *SHARED_READ_BUILDS)
+          and install == (build, "integrated")
           and target["guest_expedited"] and target["host_source"] == env["IDAX_HOST_SOURCE"] == "off"
           and target["ram_lower"] == services["uvm-ublk-daemon"]["ram_lower"] == "buffered"
           and target["standard_prefault"] == env["IDAX_STANDARD_PREFAULT"] == "ahead"

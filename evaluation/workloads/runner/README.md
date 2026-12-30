@@ -6,6 +6,8 @@
 
 [命令](../../README.md) · [输入和策略](../README.md) · [保存与恢复的诊断](../../checkpoint/README.md)
 
+由 Codex 分析真实轨迹后设计的 [三图](../SAMPLING.md#新三图共用轨迹)按 BPO → PaTR → TVCache 采集。执行器负责核对指定前缀和真实反馈，按冻结父链保存与恢复。当前自动调度仍按原协议执行，指定位置续采尚待接入。每图至少一波四路，单机 1 vCPU、4 GiB。PaTR 在同代自主操作全部结束后再做终验。TVCache 的三个父快照保留至同一末波的四条路径全部退出。[新批系统回放](../REPLAY.md#执行)只按冻结命令和预期反馈运行整图，S、D、I 各一次，无模型等待、页级诊断或独立后缀。
+
 采样、整图回放和短片段共用 [Engine](engine.py)。本目录承接原 `evaluation/rollout` 的现行代码。旧矩阵和另一套事件回放器已移除。
 
 1. [host](host.py) 选择构建并准备或核验镜像。[run](run.py) 为 `agent-*` 策略接入 [EPCC 工具决策](../../archive/workloads/agent.py)，历史在线任务使用[原采样器](../../archive/workloads/search.py)，受控任务使用[录制器](../../archive/workloads/record.py)。回放时载入冻结图，按图中记录的命令、反馈摘要和等待驱动引擎。

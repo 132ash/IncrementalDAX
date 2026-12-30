@@ -1,7 +1,7 @@
 """Check effective capture and guest switches. Retire only verified disposable RAM links."""
 from pathlib import Path
 import re
-from evaluation.workloads.runner.backends import BRANCH_VARIANTS, CLEAR_BUILD, INDEXED_BUILDS, PUBLISH_BUILDS, get_profile
+from evaluation.workloads.runner.backends import BRANCH_VARIANTS, CLEAR_BUILD, SHARED_READ_BUILDS, INDEXED_BUILDS, PUBLISH_BUILDS, get_profile
 from evaluation.workloads.runner.events import check
 from .policy import COMPACT
 from .ram_verify import validate_timing
@@ -39,9 +39,11 @@ def clear_samples(receipt):
     """Recover each actual save once, including a root observed only via children."""
     flags = receipt["switches"]
     enabled = "clear_cache" in flags
-    if _server_build(receipt) != CLEAR_BUILD:
+    build = _server_build(receipt)
+    if build != CLEAR_BUILD:
         check(not enabled, "guest clear switch on unsupported build")
-        return {}
+        if build not in SHARED_READ_BUILDS:
+            return {}
     if enabled:
         check(receipt["variant"] == "S" and flags == {"clear_cache": "Y"}
               and not receipt["reclaim"], "invalid guest cache clearing arm")

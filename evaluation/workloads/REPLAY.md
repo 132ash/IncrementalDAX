@@ -2,6 +2,8 @@
 
 [执行约束](../../improvements/current/ADJUSTMENTS.md) · [采样与输入核账](SAMPLING.md#采样入口与范围) · [阶段验收](../../improvements/current/results/ACCEPTANCE.md) · [清除版构建](../setup/README.md#每次保存清除-guest-普通文件缓存) · [逐页诊断口径](../checkpoint/rollout/OBSERVATIONS.md)
 
+**正式三图由 Codex 按[同批真实轨迹](../../improvements/current/SAMPLING_DESIGN.md)设计并在计时前锁定。** 单题按 BPO → PaTR → TVCache 的顺序，每图 S、D、I 各冷启动一次，共 9 次。现有 `shared-rollout-v1` 冻结包仍按原登记复算。当前命令见[正式系统对照](#正式系统对照)和[执行](#执行)。
+
 ## 模型等待与单机规格
 
 本阶段的 rollout 回放不重现模型请求、重试或排队耗时。[冻结导出](common/graphs/portable.py)移除模型等待事件，[执行器](runner/run.py)要求 `--wait zero`。工具命令、工具自身的等待、VM 启停、保存恢复和分支同步仍然实际执行。历史其他类型的图可以有不同的等待策略。
@@ -14,17 +16,17 @@
 
 | 记录 | 比较方式 |
 | --- | --- |
-| 原始反馈 `expected` | 按图逐条执行原命令，核对退出状态、信号、工作目录和 Bash 开关摘要、子 shell 标志、标准输出与错误、截断标志。C4 工程图还检查两份脚本的状态。TVCache 只按完整操作和原始摘要折叠 |
-| 长输出与解码损失 | Maven 三图新调度每条流最多捕获 524,288 字节，其余各批按原登记捕获 24,576 字节。发生截断或出现替代字符时，VM 还返回总长度及全流 SHA-256，按原始字节摘要严格核对。模型单次可见上限另为 12,288 字节 |
+| 原始反馈 `expected` | 按图逐条执行原命令，核对退出状态、信号、工作目录和 Bash 开关摘要、子 shell 标志、标准输出与错误、截断标志。原协议 C4 三图批还核对每个 TOOL 返回的分片和恢复状态 `c4_frontier`，单图工程批核对 `c4_scripts`。TVCache 只按完整操作和原始摘要折叠 |
+| 长输出与解码损失 | 新批 Maven 每条流最多捕获 524,288 字节，其余任务为 24,576 字节。历史批沿用原登记。发生截断或出现替代字符时，VM 还返回总长度及全流 SHA-256，按原始字节摘要严格核对。模型单次可见上限另为 12,288 字节 |
 | 自主 `TOOL` | 仅为命中规则的完整流另存 `replay_expected` 与 `replay_rules`。通用规则识别长文件清单日期、测试汇总耗时、三行 Bash 计时和 pytest 的实例标识。保留测试数量、结果、路径、文件大小和同一流内的对象引用关系 |
 | Maven 工具 | 额外识别 Maven 汇总、Log4j 时钟、指定调试行中已知类型的对象编号，以及同源文件同检查器的相邻完整编译警告换序。保留 grep 行号序列、位置、正文和重复次数 |
 | `SCORE`、`ARTIFACT`、`VERIFY` | 始终使用原始摘要，评分、产物和终验不应用工具规则 |
 
 持久 Bash 启动时固定 `RES_OPTIONS=attempts:0`，避免外网关闭后 DNS 缓存改变工具报错。采样和回放分别保留实际反馈。完成时复核原始和比较摘要。首次反馈不符立即停查，私有 `first-divergence.json` 按实际完成次序记录图、路径、操作号、错误类别和预期及实测摘要。缺失响应时从失败事件和私有日志核对派发状态。不要修改图或替换命令。
 
-Maven 三图在首次冻结时另行绑定日志格式 `maven-log-view-v1`。采样时发现三种排版。对 `grep -n` 的完整 `[INFO]` 汇总行，保留十进制行号和匹配行的冒号或上下文行的连字符。对 `exit=数字 stdout=…| stderr=` 的单行记录，仅在出错流为空且有结尾分隔符时，逐段解析以竖线替换换行的日志。对行首的 `stdout=` 和 `stderr=` 及其 `INFO_`、`DEBUG_` 变体，保留标签，单独解析其后的日志消息。三种格式都用采样登记里的消息正则，编号、分隔符、标签、正文、状态和顺序仍须匹配。图内的 `presentation` 和清单的 `presentation_digest` 固定格式，`stability.csv` 单列 `numbered-info`、`pipe-log` 和 `stream-label`。该补充晚于采样登记，原始摘要、前缀合并和任务终验不变。
+Maven 任务的三张图绑定日志格式 `maven-log-view-v1`。采样时发现三种排版。对 `grep -n` 的完整 `[INFO]` 汇总行，保留十进制行号和匹配行的冒号或上下文行的连字符。对 `exit=数字 stdout=…| stderr=` 的单行记录，仅在出错流为空且有结尾分隔符时，逐段解析以竖线替换换行的日志。对行首的 `stdout=` 和 `stderr=` 及其 `INFO_`、`DEBUG_` 变体，保留标签，单独解析其后的日志消息。三种格式都用采样登记里的消息正则，编号、分隔符、标签、正文、状态和顺序仍须匹配。图内的 `presentation` 和清单的 `presentation_digest` 固定格式，`stability.csv` 单列 `numbered-info`、`pipe-log` 和 `stream-label`。该规则沿用原始摘要、前缀合并及任务终验。
 
-[Maven 三策略](SAMPLING.md#maven-三策略)的采样、诊断、计时和独跑都在每个冷启动的 guest 内设定并读回进程与待处理信号上限 8192，设置 `MAVEN_OPTS="-XX:ActiveProcessorCount=1 -XX:+UseSerialGC -Xmx1024m"`、`SOURCE_DATE_EPOCH=1704067200` 和 `PYTHONHASHSEED=0`，后继继承真实状态。启动回执核对上限和环境配置摘要。模型仍可按题意配置 shell，真实命令和结果均需复现。采样和回放的 VM 规格不同，仍需检查是否观察了资源、系统版本及不稳定日志等信息。
+[Maven 三策略](SAMPLING.md#maven-三策略)采样和回放都在每个冷启动的 guest 内设定并读回进程与待处理信号上限 8192，设置 `MAVEN_OPTS="-XX:ActiveProcessorCount=1 -XX:+UseSerialGC -Xmx1024m"`、`SOURCE_DATE_EPOCH=1704067200` 和 `PYTHONHASHSEED=0`，后继继承真实状态。启动回执核对上限和环境配置摘要。模型仍可按题意配置 shell，真实命令和结果均需复现。旧批曾因采样与回放的 VM 规格不同而出现反馈分歧。新批固定相同规格，仍需检查资源读数、系统版本及不稳定日志。
 
 ### 工程批的环境差异
 
@@ -90,18 +92,68 @@ done
 sudo -n /usr/bin/python3 -EB -m evaluation.workloads.common.replay.verify_fork "$D"
 ~~~
 
+## IDAX 独立回放
+
+普通新建批次用 `evaluation/run.sh init BATCH`。C 路默认 [batched-report](../setup/README.md#idax-默认配置) 和 indexed，不与诊断、清缓存或读后回收混用。历史通用构建可显式指定 `--opt19-next`。
+
+独立 C4 工程验证只接收 [40N9xYUg](../test1-e2e/c4/batches/40N9xYUg/ACCEPTANCE.md) 的完整三图审计和原 BPO。制备新批用 `evaluation/run.sh e2e "$B" idax-prepare c4`，当前映射到 `batched-report-prepare`。执行与复算见 [kVXvC4gp](../test1-e2e/c4/batches/kVXvC4gp/ACCEPTANCE.md)。`live-report-prepare` 固定 0.5 秒版。两者均只执行 I 一次，复用原 D、I 回执。`terminal.csv` 按实际终验边界核对后段占用，`live.csv` 按分支保留累计后台计数。下节正式入口沿用登记版本。
+
 ## 正式系统对照
 
-**[试点](../../improvements/current/ADJUSTMENTS.md#先做哪几张图)先做 Maven，按需另做 C4。** 每批的全部图先通过冻结复核，再按同图、同后备做三组诊断。诊断通过后才做两轮反序计时。下表为计划组数，独跑后缀另计。
+[清单检查](common/graphs/rollout_inventory.py)按登记范围重建完整列表，核对每题的 BPO、PaTR、TVCache 及复用来源。使用同一批次的 `audit/manifest.csv`、`frozen/` 中的图和固定输入。拒绝缺图、跨批混用、未核验的输入和工程单图。
 
-| 独立批次 | 输入 | 冻结图 | 页级诊断 | 无探针整图计时 |
-| --- | ---: | ---: | ---: | ---: |
-| Maven 或 C4 单题试点，每批 | 1 | 3 | 9 | 18 |
-| 后续八题全量 | 8 | 24 | 72 | 144 |
+新批还须核对 Codex 记录的切点、父链、PaTR 剪枝和 TVCache 路径与冻结拓扑一致。回放只执行这套图，不能因自动识别器漏判而重选、跳过或移动切点。真实反馈不符仍在首差停止。C4 的 [设计记录](common/sampling/design.py)随 `codex-design-v1` 冻结。独立准入时从完整三图再验一次。自然主干和补采证据不重复进入系统波次。
 
-[清单检查](common/graphs/rollout_inventory.py)按登记重建图和输入的完整列表，逐图核对试点的登记摘要，拒绝额外输入、缺图与跨批混用。系统测试端需要仓外批次目录 `B` 下的 `audit/manifest.csv`、`frozen/` 中的冻结图和对应输入，不需要原始采样、历史模型回答或任何 API 凭据。旧图、残缺图、未核账的完整图及来自另一批次的独跑投影均不可用。
+| 新登记范围 | 冻结图 | S | D | I | 无探针整图总次数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C4 或 Maven 单题 | 3 | 3 | 3 | 3 | **9** |
+| 八题全量 | 24 | 24 | 24 | 24 | **72** |
 
-若使用[多深度受控 TVCache](SAMPLING.md#从同批-tvcache-构造多深度受控前缀)，将下面的 `B` 设为独立导出的 `controlled/` 目录。该目录额外要求 `audit/control.json`，先用原清单核对还原的八路原图和另两图，再核对受控树和执行回执摘要。两种输入各自独立，系统对照中不能切换或混用。工程单图的离线扩展仍不可进入对照。
+每波最多 4 台 VM。BPO 有两个有效切点时各恢复两路，只有一个时从该点恢复四路。没有有效切点时保留记录并停止四路对照。PaTR 每代最多四路，全部同代工具结束后才能执行终验，不加 `SCORE`。TVCache 有四条完整路径，折叠共同前缀后按图逐波恢复。复用已有决策的操作仍在本组实际执行。只对同图的系统成本做配对。
+
+[整批入口](common/replay/suite.py)按冻结清单运行。每图依次执行 S（TrEnv-X 同栈代理）、D（S 每次保存开启 `--clear-cache`）、I（IDAX，`C --handoff indexed`）。D 在一致性确认后、导出 RAM 前尝试清除可安全回收的普通文件页。每组使用 `repeat` 和 `replay` 创建独立运行目录，共用同题只读后备。组前检查零驻留与连续 20 个一秒平稳区间。
+
+## 执行
+
+从仓库根运行。用绝对路径 `B` 指向仓外离线批次，确认本地只读镜像仓库可用且已安装 [clear 构建](../setup/README.md#每次保存清除-guest-普通文件缓存)。首次制备核验图清单、波宽及实际构建，按每 VM 1 vCPU、4096 MiB、buffered、guest expedited 建立 seed。制备与实跑固定 NUMA 0 和 CPU 8 至 54 的偶数编号。以下为 C4 单题，Maven 改用 `prepare maven`，全量改用 `prepare full`。
+
+~~~bash
+set -euo pipefail
+unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY CODEX_HOME
+evaluation/run.sh e2e "$B" prepare c4
+evaluation/run.sh e2e "$B" run "$B/report"
+~~~
+
+已有完整制备时跳过 `prepare`。批次的登记调度决定[计时矩阵](common/replay/cost.py)。新批只跑一轮整图，不做页级诊断、反序复测或独立后缀，不启动历史 Maven 专用流程。原协议 C4 分片状态随原有工具响应核验，不读取物理页框。
+
+- [逐组核对](common/replay/receipts.py)命令、持久 shell 反馈、终验、私写隔离、父退出、RAM 层、增量来源、FLUSH、开关读回和资源释放。三组同图、同构建、同后备且时段不重叠。每组核对零模型等待、12 GiB 无交换和实际并发上限。
+- 首差、回执缺失、内存上限命中或其他核验失败时停止。保留本组私有证据和全批 `status.csv`。已有组目录只核验，不覆盖或重试。通过核验后自动释放本次新建组的临时运行层，保留释放回执。完成或中断后检查本批进程、句柄、映射、快照与挂载，再按仓库约定释放其余一次性资源。
+
+## 输出与复算
+
+保留原路径上的离线包、`manifest.json`、`seed/target.json`、各运行组的 `target.json`、`ready.json` 和 `replay/` 回执。已有结果只用 `report`，输出路径必须未创建。复算无需再次制备、启动 VM 或调用模型。
+
+~~~bash
+evaluation/run.sh e2e "$B" report "$B/recomputed"
+sudo -n diff -qr "$B/report" "$B/recomputed"
+~~~
+
+| 新批输出 | 核算内容 |
+| --- | --- |
+| `status.csv` | 保留全部 3 图或 24 图。新批 `diagnostics=excluded`、`solo_paths=0`，每图 `timing=verified` 才完成 |
+| `cost.csv` | 单题 9 行，全量 72 行。每行记录系统、图和构建摘要、实际并发峰值 `peak_live`、调用及终验计数、整组峰值、内存积分、并发后继窗口、耗时和块读写 |
+| `saves.csv` | 每次实际保存一行，记录最新 RAM 层、保存耗时、增量安装页数与 D 清除计数。清除扫描和确认时间已计入保存，无保存事件时无此表 |
+| `effects.csv` | 单题 6 行，全量 48 行。同图相对 S、D 分别计算 `100 × (I / 基线 − 1)`，零分母和未观察的字段留空 |
+
+`successor` 和 `concurrent` 分别取至少一路、至少两路后继同时处在 FORK 完成至 RETIRE 开始之间的时段并集。按整组内存曲线在窗口内积分，三路并发只算一段。窗口为空时总时长和积分为零，均值留空。
+
+**解读边界。** 一次固定顺序不能验证稳定加速或排除顺序影响。新增 RAM 层是累计导出量，整组峰值包括服务、VM 和文件后备。缺少同一时点的物理帧配对和单路对照时，不能从峰值差、镜像差或清除页数推算分叉后消除的重复缓存量。详见[内存对照](../../improvements/current/ADJUSTMENTS.md)。
+
+## 历史批次的对照与复算
+
+保留[Maven 三图](../test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md)和[早晚分叉单图](../test1-e2e/maven/batches/nZFxdK9O/ACCEPTANCE.md)的原始调度和验收范围。仓内表可运行 `evaluation/run.sh e2e verify maven`。原三图按旧清单执行[旧批命令](#执行)中的 `prepare maven`、`run` 或 `report`。旧协议先做 S、D、I 页级诊断，再按 S/D/I、I/D/S 做两轮无探针计时，另对符合条件的最后分叉做[独立后缀](common/graphs/suffix.py)计时。原三图批共 9 次诊断、18 次整图、54 次独跑。旧批复算还需[诊断事件和帧样本](../checkpoint/rollout/OBSERVATIONS.md)。`sharing.csv`、`diagnostics.csv`、`versions.csv`、`operations.csv` 仅适用于有诊断的批次。
+
+若使用[多深度受控 TVCache](SAMPLING.md#从同批-tvcache-构造多深度受控前缀)，将[执行命令](#执行)中的 `B` 设为独立导出的 `controlled/` 目录。该目录额外要求 `audit/control.json`，先用原清单核对还原的八路原图和另两图，再核对受控树和执行回执摘要。两种输入各自独立，系统对照中不能切换或混用。工程单图的离线扩展仍不可进入对照。
 
 受控图还需核对一份重复显示的 Log4j 报错。在 `maven-module-tree-v5` 中，若一条命令同时显示完整错误行和该行的 `od -An -t x1`，按实际文本重算十六进制，要求每个字节、换行和排版都一致。再仅将原时钟代回两处，要求整个原始反馈的摘要与采样原件一致，之后才按旧规则比较。原始摘要与实际时间仍保留。检查只用于受控 TVCache 的该类完整输出，不能用于截断、独立的十六进制流或不同的错误内容。
 
@@ -109,39 +161,19 @@ sudo -n /usr/bin/python3 -EB -m evaluation.workloads.common.replay.verify_fork "
 
 ### Maven 三图回放的附加核对
 
-本次从 A 的 2 vCPU、8 GiB 切换至系统组的 1 vCPU、4 GiB 后，原始读法在 S 停下。[验收](../test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md#maven-三策略与多深度前缀树)保留每次首差。后续在相同输入上使用下列附加读法，单独报告结果。它们只作用于回放反馈，不改变采样、构树判等、冻结摘要、工具或终验。
+历史批从 A 的 2 vCPU、8 GiB 切换至系统组的 1 vCPU、4 GiB 后，原始读法在 S 停下。[验收](../test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md#maven-三策略与多深度前缀树)保留每次首差。后续在相同输入上使用下列附加读法，单独报告结果。它们只作用于回放反馈，不改变采样、构树判等、冻结摘要、工具或终验。
 
 - `maven-runtime-units-v1` 对已登记 Maven 耗时的汇总行识别分钟和秒两种表示，仍核对完整状态、模块和其他文本。
+- 以下 JVM 和磁盘空间附加记录只用于旧调度。新批 Maven 沿用耗时单位核对，其他任务不启用 Maven 读法。
 - [JVM 诊断读取](tasks/maven/jvm.py)使用独立的 `audit/jvm.json`。在原始采样机执行 `python3 -EB -m evaluation.workloads.tasks.maven.jvm "$B"`，此处 `B` 指含 `controlled/` 的原批。命令从经核验的 A 原件提取少量对象标识，绑定三图摘要和规则版本。分发时连同附加记录复制。系统机不需要 A 的原件。逐事件保留读法与该记录的摘要，复算时核对，独跑投影沿用源图。
 - 只在已识别的诊断输出内按一一对应关系还原 `identityHashCode`、工厂、上下文和类加载器标识。保留对象别名关系、类型、状态和相等判断。Log4j 搜索测试配置的候选文件名和打印的 logger 名中也可能带有这个编号。仅当同一份输出中存在相同的上下文名和类加载器编号时才接受。若一条命令还测量了同一调试文件的字节数，只扣回最后 30 行中可见标识的实际长度差，前面的 grep 摘录不重复计算。其他长度差仍停查。保持原始反馈摘要和实际值。
 - 仅 PaTR 另带 [`audit/space.json`](tasks/maven/space.py)，由上述同一条命令从已核验的原件生成。仅对已绑定的 `df -P /data /opt /root` 操作，在同一次工具响应中附上 guest 根文件系统的 `statvfs` 可用 KiB。要求三个挂载点均为根目录、三项数值完全相同、与本机独立读数逐 KiB 相符、与采样时的整 MiB 数相同。只还原这三个字段，其他内容及整条反馈摘要必须与原件一致。原始读数和比较读法摘要一起留存。
 
 诊断器将模块上传到 guest 临时文件。内核加载成功后立即删除此次上传，避免改变输入目录清单。计时组始终不安装探针。
 
-## 执行
-
-从仓库根运行。系统端只需要完整的离线包、本地镜像仓库和已安装的 [clear 构建](../setup/README.md#每次保存清除-guest-普通文件缓存)。用绝对路径 B 指向含 `audit/` 和 `frozen/` 的新私有目录。Maven 受控图直接用解包目录或原始批次的子目录 `controlled/`。采样和 A 端验证已结束，模型凭据已移除。首次制备按清单校验范围，保存安装清单，再按 1 vCPU、4 GiB、buffered、guest expedited 建立 seed。制备与实跑固定 NUMA 0 和 CPU 8 至 54 的偶数编号。
-
-~~~bash
-set -euo pipefail
-unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
-evaluation/run.sh e2e "$B" prepare maven
-evaluation/run.sh e2e "$B" run "$B/report"
-~~~
-
-C4 用 `prepare c4`，全量用 `prepare full`。已有完整制备时跳过 prepare。保留同一后备与原清单，已有结果只用 report 复算。运行示例与覆盖范围见[Maven](../test1-e2e/maven/README.md)和[C4](../test1-e2e/c4/README.md)。
-
-[整批入口](common/replay/suite.py)先按清单逐图执行独立的 S、D、I 三组[诊断](../checkpoint/rollout/diagnose.py)，试点共 9 组，全量共 72 组。逐组核验后再进入[无探针计时](common/replay/cost.py)。S 为只共享基底的同栈代理，D 为同一代理且每次实际保存开启 `--clear-cache`，I 为 `C --handoff indexed`。诊断在同一执行器上附加 file_rq 和宿主页框采样。计时使用 `evaluation/run.sh repeat` 和 `replay`，每个试次新建独立目录并执行组前检查。两类回放均使用原冻结图、零等待、每 VM 1 vCPU 和 4 GiB、整组 12 GiB、无交换、20 个连续一秒平稳区间和同任务的只读镜像后备。
-
-- 每张完整图第一轮按 S、D、I，第二轮反序，整图计时试点共 18 组，全量共 144 组。图即使没有共享、提前结束、工具报错或交付失败也保留。每图另选按冻结图次序最后一个直接后继均为终局的真实分叉点，各后继分别生成[单路投影](common/graphs/suffix.py)。按同一三组两轮执行，第二轮同时反转后缀次序。独跑重建原祖先链并执行原命令和原检查，后缀窗口从该路 FORK 开始到 RETIRE 完成。没有这种分叉时 `solo_paths=0`，不制造额外分叉。
-- [回执核对](common/replay/receipts.py)重算命令、含持久 shell 状态的反馈、退出状态、隔离、父退出、RAM 层、增量来源及保存释放顺序。核对实际构建、开关、零驻留、FLUSH、资源释放、组间无重叠和同一后备。单独保留真实耗时及慢样本，不把探针数据混入成本。
-- 发生首处分歧、回执缺失、资源上限异常或其他核验失败时立即退出。保留组目录内的反馈、失败事件和原始回执，`status.csv` 列出未完成项。已有目录只核验，不覆盖或自动重试。先查明失败原因，核对本批进程、挂载、快照、打开文件和磁盘占用。归档核验所需材料后，按仓库约定仅释放本批一次性资源。
-
-正式批优先使用 `suite run`。每个新建组在核验成功后释放自己的临时运行层，保留释放回执、只读后备和完整的 `replay/` 证据，包括帧样本与事件流。预留这些诊断数据的磁盘空间。失败组、已有目录、单独的 `diagnose` 和纯复算不自动清理。
-
 ### 单独比较 Maven TVCache
 
-在[派生八路](SAMPLING.md#从准备到交付的八路分叉)后，或把同一冻结包解压到新的私有系统目录后运行。下例 `D` 指向派生批次，`S`、`D`、`I` 三种系统的名称和开关与三图实验一致。每台 1 vCPU、4096 MiB，整组 12 GiB，无交换，零模型等待。
+**仅适用于历史 Maven 调度。** 在[派生八路](SAMPLING.md#从准备到交付的八路分叉)后，或把同一冻结包解压到新的私有系统目录后运行。下例 `D` 指向派生批次，`S`、`D`、`I` 三种系统的名称和开关与三图实验一致。每台 1 vCPU、4096 MiB，整组 12 GiB，无交换，零模型等待。
 
 ~~~bash
 set -euo pipefail
@@ -165,23 +197,3 @@ sudo -n diff -qr "$base/report" "$base/recomputed"
 sudo -n numactl --physcpubind="$(seq -s, 8 2 54)" --membind=0 /usr/bin/python3 -EBu \
     -m evaluation.test1-e2e.maven.scripts.tvcache_pages "$base" "$D/latest" --latest --run
 ~~~
-
-## 输出与复算
-
-仅复算时执行下列命令。需要原路径上的冻结输入、批准清单、构建清单、`seed/target.json`、各组的 `target.json`、`ready.json` 和 `replay/` 回执，含[诊断流及帧样本](../checkpoint/rollout/OBSERVATIONS.md)。不需要再次制备、启动 VM、联系模型或保留独跑派生图。输出目录必须未创建。
-
-~~~bash
-evaluation/run.sh e2e "$B" report "$B/recomputed"
-~~~
-
-| 输出 | 核算内容 |
-| --- | --- |
-| `status.csv` | 保留登记的全部 3 图或 24 图，逐图记录诊断和计时状态、独跑后缀数。仅全表两阶段均为 `verified` 时完成。 |
-| `sharing.csv` | 每图、基线、共同进度点、分叉点及子集的读者、覆盖率、冗余、增益和消除比例。无分叉为零，未配对留空。整图只取去重后的单点最大值。离散观测不估算驻留积分。 |
-| `diagnostics.csv`、`versions.csv`、`operations.csv` | 诊断覆盖、增量文件及版本页、清理状态、后继跨时间需求，区分 TOOL、评分、交付摘要与终验。跨时间需求不能替代并发帧数。 |
-| `cost.csv`、`saves.csv` | 整图与独跑分行。新增 RAM 按每次实际保存的最新层累计。清除扫描与复查已包含在保存耗时。恢复到首个 TOOL 反馈只统计有 TOOL 的恢复。每组列出整图峰值、时延、工具 p95、GiB·s 及后继窗口。 |
-| `effects.csv` | 同图同轮相对 S、D 各自计算 `100 × (I / 基线 − 1)`，零分母或未观测项留空。独跑不并入整图估计。 |
-
-`successor` 和 `concurrent` 分别取至少一路、至少两路后继同时处在 FORK 完成至 RETIRE 开始之间的时段并集。按整组内存曲线在窗口内积分，三路并发只算一段。窗口为空时总时长和积分为零，均值留空。独跑的跨分支共享为零。全组内存还包括服务、后备和 RAM，不能据此反推共享帧数，也不能把共享增益与父 RAM 的变化相加。
-
-共享表中的 `no_fork` 也涵盖每个保存点至多只恢复一路的链。真实分叉却无共同进度点记 `unaligned`，没有完整帧对记 `no_observed_pair`，两类都保留未知增益。`unaligned_S`、`unaligned_D`、`unaligned_I` 按各组未对齐的时点统计候选页观测次数，同一页跨时点可能重计，不能换算成驻留量。`after_clear` 的覆盖率以 D 已确认直接后继共同重建的页为分母，两边帧不完整或读者不齐也进入分母。

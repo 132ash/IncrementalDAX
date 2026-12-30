@@ -1,7 +1,7 @@
 """Prepare or verify the image cache for one workload and backend."""
 
 import asyncio
-from .backends import VERSION_BUILD, version_options
+from .backends import DEFAULT_IDAX, VERSION_BUILD, version_options
 import json
 from pathlib import Path
 
@@ -32,9 +32,24 @@ def repeat(source, destination):
         json.dump(config, stream, indent=2)
 
 
+def target_for_arm(config, variant):
+    """Unqualified init selects the IDAX profile only for C in a mixed batch."""
+    if "idax_default" not in config:
+        return config
+    if (config["idax_default"] is not True or type(config.get("explicit_guest")) is not bool
+            or not DEFAULT_IDAX.items() <= config.items()):
+        raise ValueError("inconsistent default IDAX profile")
+    if variant == "C":
+        return config
+    other = {k: v for k, v in config.items() if k not in DEFAULT_IDAX and k not in ("idax_default", "explicit_guest")}
+    if config["explicit_guest"]:
+        other.update(replay_vcpus=config["replay_vcpus"], replay_guest_mib=config["replay_guest_mib"])
+    return dict(other, optimization_build="opt19-next")
+
+
 async def ready(target_file, name, variant, build=False, *, version_trace=False,
                 synthetic=None, prepare_local=None, replay=False, rollout=False):
-    config = json.loads(Path(target_file).read_bytes())
+    config = target_for_arm(json.loads(Path(target_file).read_bytes()), variant)
     if "repeat_of" in config and (build or not replay):
         raise ValueError("a repeat batch is replay-only, prepare images in the source batch")
     backend = BRANCH_VARIANTS[variant]

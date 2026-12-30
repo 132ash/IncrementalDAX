@@ -1,4 +1,4 @@
-"""Run or recompute both offline phases of a fully audited rollout batch."""
+"""Run or recompute a frozen batch according to its registered replay schedule."""
 import argparse
 from collections import defaultdict
 from pathlib import Path
@@ -51,37 +51,55 @@ def effects(rows):
             yield row
 
 
-def suite(base, output, *, run=False):
-    sources = approved(base)
-    tables = defaultdict(list)
-    status, backing = {}, {}
+def plan(base, *, scope=None):
+    """Check the entire inventory before preparation or the first timed group."""
+    sources = approved(base) if scope is None else approved(base, scope=scope)
+    status = {}
+    shared = None
     for source in sources:
         graph = read_graph(source)
         check(graph.get("scope") not in FORK_SCOPES, "engineering graphs cannot enter system comparisons")
-        status[source] = dict(graph=source.stem, digest=graph["digest"], solo_paths=len(leaves(graph)),
-                              diagnostics="pending", timing="pending")
+        current = cost.shared(graph)
+        check(shared is None or shared == current, "mixed replay schedules")
+        shared = current
+        status[source] = dict(graph=source.stem, digest=graph["digest"], solo_paths=0 if shared else len(leaves(graph)),
+                              diagnostics="excluded" if shared else "pending", timing="pending")
+    check(status, "empty replay inventory")
+    return status, shared
+
+
+def suite(base, output, *, run=False):
+    status, shared = plan(base)
+    tables, backing = defaultdict(list), {}
+    rounds = list(cost.SHARED_ROUNDS if shared else cost.ORDER)
+    expected = [(rnd, variant) for rnd in rounds for variant in cost.ORDER[rnd]]
     manifest = cost.read(base / "manifest.json")
     output.mkdir(mode=0o700)
     try:
-        for source in sources:
-            status[source]["diagnostics"] = "incomplete"
-            batches = [base / f"{source.stem}-diag-{v}" for v in pages.ARMS]
-            result = pages.report(source, batches, manifest, run=run)
-            check(result["graph"] == status[source]["digest"], "diagnostic graph changed")
-            for row in result["runs"].values():
-                task = source.stem.split("-")[0]
-                check(backing.setdefault(task, row["backing"]) == row["backing"], "changed task backing")
-            observations(source.stem, result, tables)
-            serial(tables["diagnostics"])
-            status[source]["diagnostics"] = "verified"
-        for source in sources:
+        if not shared:
+            for source in status:
+                status[source]["diagnostics"] = "incomplete"
+                batches = [base / f"{source.stem}-diag-{v}" for v in pages.ARMS]
+                result = pages.report(source, batches, manifest, run=run)
+                check(result["graph"] == status[source]["digest"], "diagnostic graph changed")
+                for row in result["runs"].values():
+                    task = source.stem.split("-")[0]
+                    check(backing.setdefault(task, row["backing"]) == row["backing"], "changed task backing")
+                observations(source.stem, result, tables)
+                serial(tables["diagnostics"])
+                status[source]["diagnostics"] = "verified"
+        for source in status:
             status[source]["timing"] = "incomplete"
-            runs, cuts = cost.matrix(base, source, list(cost.ORDER), run=run, solo=True)
-            check(len(runs) == 6 * (1 + status[source]["solo_paths"])
-                  and all(row["source"] == status[source]["digest"] and row["build"] == manifest["build_id"]
-                          and row["backing"] == backing[source.stem.split("-")[0]] for row in runs),
+            runs, cuts = cost.matrix(base, source, rounds, run=run, solo=not shared)
+            task = source.stem.split("-")[0]
+            digest = status[source]["digest"]
+            check(len(runs) == len(expected) * (1 + status[source]["solo_paths"])
+                  and [(r["round"], r["variant"]) for r in runs if not r["solo"]] == expected
+                  and all(row["source"] == digest and row["build"] == manifest["build_id"]
+                          and (row["solo"] or (row["graph"] == source.stem and row["digest"] == digest))
+                          and row["backing"] == backing.setdefault(task, row["backing"]) for row in runs),
                   "incomplete timing or changed graph, build or backing")
-            serial(tables["diagnostics"] + tables["cost"] + runs)
+            serial(tables.get("diagnostics", []) + tables["cost"] + runs)
             tables["effects"].extend(effects(runs))
             tables["cost"].extend(runs)
             tables["saves"].extend(cuts)

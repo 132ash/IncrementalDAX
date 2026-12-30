@@ -1,8 +1,10 @@
 # Maven · Log4j2 三策略回放
 
+本文保留两批 Maven 的原始方法与结果。**新登记**由 Codex 根据完整轨迹、依赖写入和后继重读设计三图，按[四路共用轨迹](../../workloads/SAMPLING.md#新三图共用轨迹)采集，依次为 BPO、PaTR、TVCache。每图 S、D、I 各回放一次，不跑页级诊断或单独后缀。以下八路和双轮结果仅适用于对应历史批次。
+
 [早晚分叉对照 nZFxdK9O](batches/nZFxdK9O/ACCEPTANCE.md) · [交互树](batches/nZFxdK9O/rollout/tree.html) · [派生与重建](../../workloads/SAMPLING.md#从准备到交付的八路分叉) · [单图执行与复算](../../workloads/REPLAY.md#单独比较-maven-tvcache)
 
-新批在第 4 步分开准备路线，在第 19、20 步分开编译后的排查，再在第 28 至 30 步分开交付前的验证。八路来自同一条实采 t4 的受控选择。下文三策略数据属于先前的独立批次。
+`nZFxdK9O` 在第 4 步分开准备路线，在第 19、20 步分开编译后的排查，再在第 28 至 30 步分开交付前的验证。八路来自同一条实采 t4 的受控选择。下文三策略数据属于先前的独立批次。
 
 [Maven 结果与首差](batches/tdBcsxQa/ANALYSIS.md) · [分叉后重复文件页](batches/tdBcsxQa/PAGE_CACHE.md) · [数据](batches/tdBcsxQa/rollout/) · [下一步](../NEXT.md) · [迁移验收](../ACCEPTANCE.md) · [公共工具](../../README.md)
 
@@ -54,7 +56,7 @@ D 的清除发生在一致性确认后、导出 RAM 前。写回文件与清除�
 
 ## 独立采集
 
-1. 按[登记和在线采样](../../workloads/SAMPLING.md#登记和在线采样)新建 `B`。本例使用 `--pilot maven`、EPCC `deepseek-v4-flash`、思考开启、请求 `high`、`native-rollout-v2` 和 `maven-frontier-v1`。历史批次的上游 A 为 2 vCPU、8 GiB。新批次使用独立持久 shell，每台 VM 统一为 1 vCPU、4 GiB，另行登记。登记、探测、制备、采集按顺序执行。
+1. 历史批 `tdBcsxQa` 使用 `--pilot maven`、EPCC `deepseek-v4-flash`、思考开启、请求 `high`、`native-rollout-v2` 和 `maven-frontier-v1`。上游 A 为 2 vCPU、8 GiB。旧登记只读核验。[后续三图](../../workloads/SAMPLING.md#新三图共用轨迹)每台 1 vCPU、4 GiB。现有 `shared-rollout-v1` 自动调度尚不支持由 Codex 指定分叉。以下为历史复算。
 2. 按[离线核验与冻结](../../workloads/SAMPLING.md#离线核验与冻结)移除凭据，核对三份原始回执。TVCache 对完整操作与反馈精确合并。BPO 与 PaTR 各有独立父链、反馈和剪枝记录。自然图系统测试用 `D="$B"`。
 3. 仅复现本例的树形干预时，按[Maven 前缀验证](../../workloads/SAMPLING.md#从同批-tvcache-构造多深度受控前缀)准备独立的 A，执行 `prefix-run`。命令核对八路并单独导出受控图及 JVM、空间记录。用 `D="$B/controlled"` 运行上节的制备与系统步骤。该变换依赖本批任务结构，新轨迹若不满足条件，应保留自然图和失败原因。
 

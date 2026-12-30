@@ -11,6 +11,9 @@ from evaluation.workloads.common.sampling.flash import (
     FEEDBACK_RULES,
     FORMAT,
     MAVEN_SCHEDULE,
+    SHARED_SCHEDULE,
+    DESIGNED,
+    FOUR_WAY,
     MAX_ATTEMPTS,
     ORIGIN,
     SHELL_NOTE,
@@ -18,7 +21,7 @@ from evaluation.workloads.common.sampling.flash import (
 )
 from evaluation.workloads.inputs import ROLLOUT_GUEST, guest_size, rollout_workload, workload
 from evaluation.workloads.common.sampling.request_queue import HTTP_CONCURRENCY
-from evaluation.workloads.common.sampling.rollout import FORK_SCOPES, PROTOCOL, WIDTHS, limits, provider_config
+from evaluation.workloads.common.sampling.rollout import FORK_SCOPES, PROTOCOL, SHARED_ORDER, WIDTHS, limits, provider_config
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.policy import AGENT_TASKS
 from evaluation.workloads.common.contracts import task_spec
@@ -47,9 +50,12 @@ def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_po
     check(protocol in (None, PROTOCOL), "unknown rollout protocol")
     current = protocol == PROTOCOL
     if schedule is _DEFAULT:
-        schedule = MAVEN_SCHEDULE if current and pilot == "maven" else None
-    check(schedule is None or current and pilot == "maven" and schedule == MAVEN_SCHEDULE,
+        schedule = SHARED_SCHEDULE if current and not legacy_guest and pilot not in FORK_SCOPES else None
+    shared = schedule in FOUR_WAY
+    check(schedule is None or current and (pilot == "maven" and schedule == MAVEN_SCHEDULE
+          or shared and pilot not in FORK_SCOPES and not legacy_guest),
           "unexpected rollout schedule")
+    check(schedule != DESIGNED or pilot == "c4", "Codex design requires a C4 triplet")
     fork_check = pilot in FORK_SCOPES
     if native is None:
         native = current or fork_check
@@ -83,11 +89,11 @@ def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_po
         spec = task_spec(task)
         if codex or flash:
             check(work["cwd"] == spec["cwd"], "unexpected rollout workload")
-        for strategy in (("rollout-bpo",) if fork_check else WIDTHS):
+        for strategy in (("rollout-bpo",) if fork_check else SHARED_ORDER if shared else WIDTHS):
             rows.append(dict(task=task, strategy=strategy, graph=task + "-" + strategy,
                              input_digest=work["input_digest"], image=work["spec"]["image"]["digest"],
-                             cwd=work["cwd"], contract=identity(spec), capacity=WIDTHS[strategy],
-                             limits=limits(strategy, open_ended=flash, scope=pilot, protocol=protocol, schedule=schedule),
+                             cwd=work["cwd"], contract=identity(spec), capacity=4 if shared else WIDTHS[strategy],
+                             limits=limits(strategy, open_ended=flash, scope=pilot, protocol=protocol, schedule=schedule, task=task),
                              max_attempts=MAX_ATTEMPTS if flash else 5, **provider))
             if codex or flash:
                 rows[-1].update(task_prompt_sha256=identity(spec["prompt"]), variant="A",
@@ -133,6 +139,8 @@ def check_binding(graph, expected):
     """Validate the registered scope and protocol on both raw and frozen inputs."""
     first = expected[0]
     check(graph.get("schedule") == first.get("schedule"), "foreign rollout schedule")
+    if first.get("schedule") in FOUR_WAY:
+        check(graph.get("capacity") == 4, "wrong shared rollout width")
     if _scope(first)["native"]:
         check(graph.get("native") is True, "missing native pilot protocol")
     else:
@@ -187,18 +195,20 @@ def check_registration(base, *, codex=False, flash=None, online=False):
         check(expected[0].get("protocol") == PROTOCOL, "historical rollout registration is offline only")
         check(all(guest_size(r) == ROLLOUT_GUEST for r in expected),
               "historical guest size is offline only, register a new 1x4096 batch")
-        check(expected[0].get("scope") != "maven" or expected[0].get("schedule") == MAVEN_SCHEDULE,
-              "historical Maven schedule is offline only")
+        check(expected[0].get("scope") in FORK_SCOPES or expected[0].get("schedule") in FOUR_WAY,
+              "historical rollout schedule is offline only")
     return expected
 
 
-def register(base, *, codex=False, flash=None, pilot=None):
+def register(base, *, codex=False, flash=None, pilot=None, design=False):
     """Allow a restart with prior failed attempts and their original ledgers."""
     if not codex and flash is not False and (base / FLASH_REGISTRATION).exists():
         expected = check_registration(base, flash=True, online=True)
-        check(expected[0].get("scope") == pilot, "rollout registration changed")
+        check(expected[0].get("scope") == pilot and (expected[0].get("schedule") == DESIGNED) == design,
+              "rollout registration changed")
         return
     expected = registration(codex=codex, flash=flash, pilot=pilot,
+                            schedule=DESIGNED if design else _DEFAULT,
                             batch_id=secrets.token_hex(16) if not codex and flash is not False else None)
     path = registration_path(base, expected)
     if path.exists():
@@ -218,7 +228,7 @@ def _trace_summary(row, graph, *, flash):
     """Check the portable portion of the audit, including held debits for failed calls."""
     config = graph["provider"]
     turns = [t for seq in graph["turns"].values() for t in seq]
-    actual = [t["inference"] for t in turns]
+    actual = [t["inference"] for t in turns if "inference" in t]
     complete = graph["scores"]
     tools = sum(t["role"] != "submit" for t in turns)
     replay = [p for w in graph["waves"] for p in w["paths"]]
@@ -229,6 +239,13 @@ def _trace_summary(row, graph, *, flash):
                     replay_paths=len(replay), decisions=len(turns), sample_tools=tools, failed_tools=failed,
                     catalog_digest=graph.get("catalog_digest", ""),
                     terminals=len(complete), passed=sum(s["passed"] for s in complete.values()))
+    if graph.get("schedule") in FOUR_WAY:
+        extras = graph.get("supplements", [])
+        extra_tools = [o for p in extras for o in p["ops"] if o["kind"] == "TOOL"]
+        expected.update(reused=len(turns)-len(actual), supplements=len(extras), supplement_tools=len(extra_tools),
+                        failed_tools=failed + sum(o["status"] != 0 for o in extra_tools))
+    if "natural" in graph:
+        expected["failed_tools"] += sum(o["kind"] == "TOOL" and o["status"] != 0 for o in graph["natural"]["ops"])
     if graph.get("scope") in FORK_SCOPES:
         # read_graph already verified the single save and both working successors.
         expected.update(complete=1, no_fork=0)
@@ -260,7 +277,7 @@ def _trace_summary(row, graph, *, flash):
         check(graph["origin"] == ORIGIN and usage["prompt_tokens"] + usage["completion_tokens"] == graph["tokens"]
               and abs(float(row["estimated_usd"]) - graph["estimated_usd"]) < 1e-8
               and int(row["provider_attempts"]) == int(row["provider_receipts"]) + int(row["provider_unknown"])
-              and int(row["attempts"]) >= 1 and (int(row["attempts"]) > 1 or count == len(turns))
+              and int(row["attempts"]) >= 1 and (int(row["attempts"]) > 1 or count == len(actual))
               and int(row["max_inflight"]) <= int(row["provider_attempts"])
               and 0 <= int(row["retries"]) <= int(row["provider_unknown"]) and int(row["backoff_ns"]) >= 0
               and all(usage[k] >= verified[k] for k in usage)
@@ -333,12 +350,24 @@ def approved(base, *, scope=None):
     check({p.name for p in directory.glob("*.json")} == names, "wrong frozen rollout inventory")
     receipt = identity(expected)
     paths = []
+    prior = {}
     for row, entry in zip(rows, expected, strict=True):
         task = entry["task"]
         path = directory / (entry["graph"] + ".json")
         graph = read_graph(path)
         check(path.read_bytes() == canonical(graph) + b"\n", "unverified noncanonical rollout " + entry["graph"])
         check_binding(graph, expected)
+        unmetered = False
+        if graph.get("schedule") in FOUR_WAY:
+            from evaluation.workloads.common.sampling.shared import check_sources
+            from evaluation.workloads.common.sampling.billing import is_unmetered_tv
+            check_sources(graph, prior.setdefault(task, {}))
+            prior[task][graph["strategy"]] = graph
+            unmetered = is_unmetered_tv(graph)
+            if unmetered:
+                check(all(int(row[k]) == 0 for k in ("provider_attempts", "provider_receipts", "provider_unknown",
+                          "verified_tokens", "retries", "backoff_ns", "queued_ns")) and float(row["estimated_usd"]) == 0,
+                      "unexpected usage for shared TVCache")
         check(("control" in graph) == (controlled and entry["strategy"] == "rollout-tvcache"),
               "unpaired Maven prefix control")
         if "control" in graph:
@@ -366,7 +395,8 @@ def approved(base, *, scope=None):
             verify_guest_projection(graph)
         check(_scope(row) == _scope(entry), "mixed rollout scopes or batch ids")
         check(row["registration_digest"] == receipt and row["http_concurrency"] == str(HTTP_CONCURRENCY)
-              and 1 <= int(row["max_inflight"]) <= HTTP_CONCURRENCY and int(row["queued_ns"]) >= 0
+              and (int(row["max_inflight"]) == 0 if unmetered else 1 <= int(row["max_inflight"]) <= HTTP_CONCURRENCY)
+              and int(row["queued_ns"]) >= 0
               and (codex or flash or all(row[k] == "" for k in ("rpm", "tpm", "limits_sha256")))
               and graph["digests_only"] and graph["provider"] == provider and not graph["errors"]
               and row["task"] == task == graph["task"] and row["strategy"] == entry["strategy"] == graph["strategy"]

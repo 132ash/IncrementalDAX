@@ -1,0 +1,57 @@
+--- a/mm/page_reporting.c
++++ b/mm/page_reporting.c
+@@ -186,6 +186,14 @@
+ };
+ module_param_cb(checkpoint_counts, &checkpoint_counts_ops, NULL, 0444);
+ 
++/* An explicit checkpoint can also report already-free fragments. The
++ * normal notification threshold and background worker policy stay put.
++ * One registered device runs one worker, serialized by the workqueue.
++ * The checkpoint writer holds page_reporting_mutex until the flush ends. */
++static bool checkpoint_fragments;
++static unsigned long checkpoint_small_pages;
++module_param_named(checkpoint_small_pages, checkpoint_small_pages, ulong, 0444);
++
+ static void
+ page_reporting_drain(struct page_reporting_dev_info *prdev,
+ 		     struct scatterlist *sgl, unsigned int nents, bool reported)
+@@ -207,6 +215,10 @@
+ 		/* If the pages were not reported due to error skip flagging */
+ 		if (!reported)
+ 			continue;
++		/* Count successful reports in base pages, including repeats. */
++		if (order < READ_ONCE(page_reporting_order))
++			WRITE_ONCE(checkpoint_small_pages,
++				   checkpoint_small_pages + (1UL << order));
+ 
+ 		/*
+ 		 * If page was not comingled with another page we can
+@@ -387,8 +399,12 @@
+ 	if (!zone_watermark_ok(zone, 0, watermark, 0, ALLOC_CMA))
+ 		return err;
+ 
+-	/* Process each free list starting from lowest order/mt */
+-	for (order = page_reporting_order; order < NR_PAGE_ORDERS; order++) {
++	/* The same isolation, reporting and putback cover lower orders.
++	 * Respect the device minimum and retain the original watermark. */
++	order = READ_ONCE(page_reporting_order);
++	if (READ_ONCE(checkpoint_fragments))
++		order = min_t(unsigned int, order, prdev->order);
++	for (; order < NR_PAGE_ORDERS; order++) {
+ 		for (mt = 0; mt < MIGRATE_TYPES; mt++) {
+ 			/* We do not pull pages from the isolate free list */
+ 			if (is_migrate_isolate(mt))
+@@ -487,11 +503,13 @@
+                 }
+                 idax_clear_cache();
+         }
++        WRITE_ONCE(checkpoint_fragments, !clear);
+         __page_reporting_request(prdev);
+         do {
+                 flush_delayed_work(&prdev->work);
+                 pass++;
+         } while (atomic_read(&prdev->state) != PAGE_REPORTING_IDLE && pass < 16);
++        WRITE_ONCE(checkpoint_fragments, false);
+         WRITE_ONCE(checkpoint_flush_passes, pass);
+         if (clear)
+                 confirm_clear();

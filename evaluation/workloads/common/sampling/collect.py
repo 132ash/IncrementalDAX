@@ -189,7 +189,7 @@ def offline(base, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path)
-    parser.add_argument("stage", choices=("register", "probe", "sample", "audit", "freeze", "offline-audit",
+    parser.add_argument("stage", choices=("register", "review", "decide", "probe", "sample", "audit", "freeze", "offline-audit",
                                           "log4j", "offline-log4j", "maven-diagnostics", "offline-maven-diagnostics",
                                           "guest-files", "offline-guest-files",
                                           "tool-diagnostics", "offline-tool-diagnostics",
@@ -197,7 +197,10 @@ if __name__ == "__main__":
                                           "offline-client-report"))
     parser.add_argument("output", nargs="?", type=Path)
     parser.add_argument("--pilot", choices=PILOT_TASKS)
+    parser.add_argument("--codex-design", action="store_true")
     args = parser.parse_args()
+    if args.codex_design and (args.stage != "register" or args.pilot != "c4"):
+        parser.error("--codex-design requires register --pilot c4")
     if args.pilot and args.stage != "register":
         parser.error("only register accepts --pilot")
     check(os.getuid() == 0 and args.base.is_absolute() and args.base == args.base.resolve(strict=True)
@@ -218,7 +221,11 @@ if __name__ == "__main__":
                 print(json.dumps(summary, sort_keys=True))
                 check(summary["verified"], "delivery failed, retain the original validation trace")
         elif args.stage == "register":
-            register(args.base, flash=True, pilot=args.pilot)
+            register(args.base, flash=True, pilot=args.pilot, design=args.codex_design)
+        elif args.stage in ("review", "decide"):
+            import sys
+            from .design import answer
+            answer(args.base, json.load(sys.stdin) if args.stage == "decide" else None)
         elif args.stage == "probe":
             probe(args.base)
         elif args.stage == "sample":

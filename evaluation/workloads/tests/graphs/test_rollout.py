@@ -518,7 +518,7 @@ def test_dispatched_command_without_feedback_stops_retry(tmp_path, codex):
     from evaluation.workloads.common.graphs.rollout_inventory import register
 
     register(tmp_path, codex=codex, flash=not codex)
-    label = "maven-rollout-tvcache"
+    label = "maven-rollout-tvcache" if codex else "maven-rollout-bpo"
     prior = tmp_path / "upstream/failed" / (label + "-1")
     prior.mkdir(parents=True)
     ledger = tmp_path / "upstream/costs" / (label + ".jsonl")

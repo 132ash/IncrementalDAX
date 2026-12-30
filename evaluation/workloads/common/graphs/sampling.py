@@ -16,6 +16,7 @@ from evaluation.workloads.common.sampling.rollout import (
     FORK_SCOPES,
     PROTOCOL,
     action_key,
+    bpo_children,
     hint,
     milestone,
     observation,
@@ -80,18 +81,29 @@ def _failed_frontier(graph, unfinished):
     if not unfinished:
         return
     waves, strategy = graph["waves"], graph["strategy"]
-    if strategy == "rollout-tvcache":
+    if strategy == "rollout-tvcache" and graph["schedule"] in flash.FOUR_WAY:
+        if "sources" in graph:
+            check(len(graph["requests"]) == len(waves), "extra failed TVCache verification")
+            jobs = [(f"t{i}", None) for i in range(4)]
+        else:
+            check(len(graph["requests"]) == len(waves) + 1, "missing failed TVCache request")
+            jobs = [(f"s{len(waves)}", None)]
+    elif strategy == "rollout-tvcache":
         check(len(waves) < 2, "extra failed TVCache wave")
         jobs = [(f"t{i}", None) for i in (range(2, 8) if waves else range(2))]
     elif strategy == "rollout-patr":
         check(len(waves) < 4 and len(graph["winners"]) == len(waves), "no parent for failed PaTR wave")
         parent = graph["winners"][-1]["parent"] if waves else None
         jobs = [(f"g{len(waves)}p{i}", parent) for i in range(4)]
+    elif graph["schedule"] == flash.DESIGNED and not waves:
+        jobs = [("natural", None)]
+    elif graph["schedule"] == flash.DESIGNED and (len(waves) == 1 or waves[-1]["paths"][0]["save"]):
+        jobs = [(f"trunk{len(waves)-1}", waves[-1]["paths"][0]["save"])]
     elif not waves or waves[-1]["paths"][0]["save"]:
         jobs = [(f"trunk{len(waves)}", waves[-1]["paths"][0]["save"] if waves else None)]
     else:
         check(len(waves[-1]["paths"]) == 1 and graph["selected"], "extra failed BPO wave")
-        jobs = [(f"b{i}p{j}", name) for i, name in enumerate(graph["selected"]) for j in range(2)]
+        jobs = bpo_children(graph["schedule"], graph["selected"])
     check([(p["id"], p["parent"]) for p in unfinished["paths"]] == jobs, "wrong failed frontier parents")
 
 
@@ -117,9 +129,12 @@ def _check_failed_owners(graph, paths, events):
                     check(event["parent_branch_id"] == event["checkpoint_id"] == parent
                           and event["snapshot_id"] == saved[parent], "wrong failed VM parent")
             elif "end_ns" in event:
-                check(event["resolver_options"] == limits["resolver_options"]
-                      and event["shell_limit"] == limits["process_limit"]
-                      and event["shell_env_id"] == identity(limits["shell_env"]), "wrong failed VM environment")
+                check(event["resolver_options"] == limits["resolver_options"], "wrong failed VM environment")
+                if flash.maven_graph(graph):
+                    check(event["shell_limit"] == limits["process_limit"]
+                          and event["shell_env_id"] == identity(limits["shell_env"]), "wrong failed VM environment")
+                else:
+                    check("shell_limit" not in event and "shell_env_id" not in event, "wrong failed VM environment")
             if "end_ns" in event:
                 owners.add(name)
             continue
@@ -161,13 +176,83 @@ def verify_errors(graph, entries):
               and error["reservations"] == [a["index"] for a in attempts]
               and all(a["prompt_sha256"] == error["prompt_sha256"] for a in attempts),
               "provider stop without an explicit rejection or exhausted retries")
-    issued = {t["inference"]["request_id"] for seq in graph["turns"].values() for t in seq}
+    issued = {t["inference"]["request_id"] for seq in graph["turns"].values() for t in seq if "reuse" not in t}
     check(requests.keys() == issued | {e["request_id"] for e in errors.values()}, "unreported request")
+
+
+def _failed_references(folder, raw, paths):
+    """Reconstruct legitimate reuse, even when the last TOOL never returned."""
+    from evaluation.workloads.common.graphs import shared_tree
+    from evaluation.workloads.common.sampling import design, shared
+    from evaluation.workloads.tasks.c4.frontier import validate_path
+
+    prior = shared.previous(raw, folder.parent.parent / "sample")
+    donors, pool = shared.sources(raw, prior)
+    check(raw["donors"] == donors, "changed failed donor digests")
+    refs, histories = {}, {None: []}
+    requests = raw.get("requests", [])
+    designed = raw.get("schedule") == flash.DESIGNED
+    for p in paths:
+        name, parent = p["id"], p["parent"]
+        history = histories[name] = histories[parent].copy()
+        donor, depth = None, 0
+        if designed and raw["strategy"] == shared.BPO and name.startswith("trunk"):
+            donor = design.natural(raw)
+            depth = len(donor["ops"]) - 1
+        elif raw["strategy"] == shared.PATR:
+            choices = shared.continuations(pool, history)
+            slot = int(name.split("p")[1])
+            if slot < len(choices):
+                donor = choices[slot]
+                depth = len(donor["origins"])
+        elif raw["strategy"] == shared.TV:
+            i = int(name[1:])
+            if name.startswith("s"):
+                plan = (design.tv_plan(raw, pool, i) if designed else
+                        shared_tree.plan(shared.pool_rows(pool), task=raw["task"], attempts=requests[:i]))
+                check(requests[i] == plan["request"], "changed failed TVCache request")
+                donor = pool.get(requests[i]["source"])
+                depth = requests[i]["depth"]
+            else:
+                if i == 0:
+                    plan = (design.tv_plan(raw, pool, len(requests)) if designed else
+                            shared_tree.plan(shared.pool_rows(pool), task=raw["task"], attempts=requests))
+                    check(plan["sources"] == raw["sources"], "changed failed TVCache selection")
+                donor = pool[raw["sources"][i]]
+                depth = len(donor["ops"]) - 1
+        tools = shared.tools(p)
+        turns = raw["turns"].get(name, [])
+        for i, turn in enumerate(turns):
+            n = len(history)
+            check(turn["stage"] == shared.stage(history) and turn["hint"] is None and turn["adopt"] is False,
+                  "changed interrupted pilot request")
+            if donor and n < depth and (raw["strategy"] == shared.TV or donor["ops"][:n] == history):
+                source = donor["ops"][n]
+                check("inference" not in turn and turn.get("reuse") == shared.reference(donor, n)
+                      and turn["role"] == source.get("role", "submit"), "changed failed reuse origin")
+                refs[name, i] = source
+                # Keep the first divergent TOOL itself as failure evidence.
+                if i < len(tools) and i + 1 < len(turns):
+                    if designed and name.startswith(("s", "trunk")):
+                        check(shared.public_op(raw, tools[i]) == source, "continued beyond raw divergence")
+                    elif raw["strategy"] == shared.TV:
+                        shared.checked_step(raw, tools[i], source)
+            else:
+                check("reuse" not in turn and "inference" in turn, "reuse beyond failed source prefix")
+            if i < len(tools):
+                history.append(shared.public_op(raw, tools[i]))
+        if raw["task"] == "c4":
+            validate_path(history)
+        if name.startswith("s") and len(raw["waves"]) > int(name[1:]):
+            entry = shared.supplement(raw, p)
+            if len(entry["ops"]) > 2:
+                pool[entry["id"]] = entry
+    return refs
 
 
 def _failed_trace(folder, label, spec, records, ledger, expected):
     """Match the interrupted VM log to metered decisions and actual shell responses."""
-    from evaluation.archive.workloads.branching import wait
+    from evaluation.workloads.runner.events import wait
     from evaluation.workloads.runner.engine import observable
     from evaluation.workloads.runner.vm.transport import _diagnostics
 
@@ -178,8 +263,9 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
     if epcc:
         check_binding(raw, expected)
     schedule = raw.get("schedule")
+    shared = schedule in flash.FOUR_WAY
     if schedule:
-        check(schedule == flash.MAVEN_SCHEDULE and "progress" not in raw
+        check((shared or schedule == flash.MAVEN_SCHEDULE) and "progress" not in raw
               and not any(e["kind"] == "SCORE" for e in events), "unexpected intermediate scoring")
         _failed_frontier(raw, unfinished)
     cfg = ledger[0]["configuration" if epcc else "cfg"]
@@ -192,8 +278,10 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
     check(len(paths) == len(by_name) and raw["turns"].keys() <= by_name.keys(), "wrong partial paths")
     if schedule:
         _check_failed_owners(raw, by_name, events)
+    reuse = _failed_references(folder, raw, paths) if shared and paths else {}
     metered = Counter(identity(flash.metadata(e) if epcc else e["meta"]) for e in ledger if e["event"] == "receipt")
-    decisions = Counter(identity(t["inference"]) for ts in raw["turns"].values() for t in ts)
+    decisions = Counter(identity(t["inference"]) for ts in raw["turns"].values() for t in ts
+                        if not shared or "reuse" not in t)
     check(decisions <= metered, "unmetered partial decision")
     catalog = {}
     if "catalog_digest" in raw:
@@ -239,13 +327,26 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
         history = histories[name] = histories[path["parent"]].copy()
         attempts = sum(item.get("role") == "attempt" for item in history)
         interrupted = path.get("interrupted")
-        for i, event in enumerate(log):
+        for i, event in enumerate([*log, None]):
+            # Reused decisions have no model WAIT. Submission may be the very
+            # last decision, including before a cancelled terminal check.
+            if (name, n) in reuse:
+                check(not pending, "unpaired failed reuse")
+                turn = turns[n]
+                n += 1
+                if turn["role"] == "submit":
+                    check(n == len(turns), "changed reused submission")
+                else:
+                    pending = turn
+            if event is None:
+                break
             kind, eid = event["kind"], event["event_id"]
             op = ops[i] if i < len(ops) else None
             check((op is not None and op["kind"] == kind) or
                   (op is None and "end_ns" not in event), "partial event mismatch")
             if kind == "WAIT":
-                check(not pending and n < len(turns) and op == wait(turns[n]["inference"], n + 1),
+                check(not pending and n < len(turns) and "inference" in turns[n]
+                      and op == wait(turns[n]["inference"], n + 1),
                       "partial wait without decision")
                 turn = turns[n]
                 n += 1
@@ -257,9 +358,12 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
                 if pilot:
                     # Even if the last command never returned, its input is
                     # reproducible from earlier replies on this parent chain.
-                    stage = milestone(raw["strategy"], name, attempts)
+                    stage = min(4, attempts + 1) if shared else milestone(raw["strategy"], name, attempts)
+                    branch = (shared and name.startswith("s")
+                              and n == raw["requests"][int(name[1:])]["depth"] + 1)
                     query = flash.prompt(spec, history, stage, None, offer, shell_policy=raw.get("shell_policy"),
-                                         scope=raw.get("scope"), protocol=raw.get("protocol"), schedule=schedule)
+                                         scope=raw.get("scope"), protocol=raw.get("protocol"), schedule=schedule,
+                                         task=raw["task"], branch=branch)
                     check(turn["stage"] == stage and turn["inference"]["prompt_sha256"] == identity(query)
                           and turn["inference"]["body_sha256"] == identity(
                               flash.payload(query, native=raw.get("native", False))),
@@ -295,14 +399,18 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
                 view = observable(result, command=cmd, verbatim=True)
                 if raw.get("protocol") == PROTOCOL:
                     from evaluation.workloads.common.replay.replay import check_capture
-                    check_capture(view, schedule=schedule)
+                    check_capture(view, schedule=schedule, task=raw["task"])
+                    if shared and raw["task"] == "c4" and kind == "TOOL":
+                        from evaluation.workloads.tasks.c4.frontier import validate
+                        validate(op or dict(command=cmd, feedback=view, c4_frontier=view.get("c4_frontier")))
                     if raw.get("scope") == "c4-fork" and kind == "TOOL":
                         check(type(view.get("c4_scripts")) is int and 0 <= view["c4_scripts"] <= 3
                               and (op is None or op.get("c4_scripts") == view["c4_scripts"]),
                               "changed C4 script evidence")
                 check("before" in event and record["branch"] == name and record["expected"] is None
                       and event["exit_code"] == result["exit_code"] and event["feedback_id"] == identity(view)
-                      and re.fullmatch("[a-f0-9]{64}", view["shell_state_id"] or ""), "changed failed feedback")
+                      and (re.fullmatch("[a-f0-9]{64}", view["shell_state_id"] or "")
+                           or shared and op is None and view["timed_out"] is True), "changed failed feedback")
                 if op is not None:
                     check(op["command"] == cmd and op["expected"] == event["feedback_id"] and op["feedback"] == view
                           and op["timeout"] == 900 and op["stdin"] == "", "changed partial operation")
@@ -316,8 +424,9 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
                     check(offer and name not in ("t0", "t1") and pending["hint"] == identity(offer)
                           and offer["command"] == cmd and pending["role"] == offer["role"],
                           "changed partial adoption")
-                check(pending["inference"]["response_sha256"] == identity(answer)
-                      and (op is None or op["role"] == pending["role"]), "changed failed tool")
+                matched = (reuse[name, n - 1]["command"] == cmd if "reuse" in pending
+                           else pending["inference"]["response_sha256"] == identity(answer))
+                check(matched and (op is None or op["role"] == pending["role"]), "changed failed tool")
                 if op is not None:
                     prefix.append(action_key(op))
                     if pilot:
@@ -350,15 +459,18 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
         sent, done = issued["TOOL"] - before[0], completed["TOOL"] - before[1]
         parent = path["parent"]
         lineage[name] = lineage[parent] + done
-        submit = turns[-1]["inference"] if turns and turns[-1]["role"] == "submit" else {}
+        submitted = turns and turns[-1]["role"] == "submit"
+        submit = turns[-1].get("inference", {}) if submitted else {}
         score = outcomes["VERIFY"].get(name, {})
         evidence = _frontier_path(raw, name)
+        if shared:
+            evidence.update(reused=sum("reuse" in t for t in turns), supplement=int(name.startswith("s")))
         if pilot and raw["task"] == "maven":
             evidence.update(maven_columns([op for op in ops if op["kind"] == "TOOL"]))
         path_rows.append(dict(graph=label, branch=name, parent=parent, decisions=n, dispatched_tools=sent,
                               completed_tools=done, missing_tool_feedback=sent-done, failed_tools=failed_tools-before[2],
                               hints=sum(t["hint"] is not None for t in turns), adopted=sum(t["adopt"] for t in turns),
-                              tools_before_submit=lineage[name] if submit else None,
+                              tools_before_submit=lineage[name] if submitted else None,
                               submit_prompt_tokens=submit.get("prompt_tokens"),
                               submit_output_tokens=submit.get("completion_tokens"), artifact_present=artifact,
                               score=score.get("score"), passed=score.get("passed"), **evidence))
@@ -367,7 +479,9 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
           "unmatched failed receipt or score")
     return dict(failed_events_sha256=rollout.digest(event_file), partial_sha256=rollout.digest(trace_file),
                 event_rows=len(events), feedback_rows=len(records), observed_paths=len({r["branch"] for r in records}),
-                partial_paths=len(paths), decisions=decisions.total(), unapplied_decisions=metered.total()-decisions.total(),
+                partial_paths=len(paths), decisions=decisions.total() + len(reuse),
+                **(dict(reused=len(reuse)) if shared else {}),
+                unapplied_decisions=metered.total()-decisions.total(),
                 dispatched_tools=issued["TOOL"], missing_tool_feedback=issued["TOOL"]-completed["TOOL"],
                 completed_tools=completed["TOOL"], failed_tools=failed_tools, artifacts=completed["ARTIFACT"],
                 scored=completed["SCORE"], passed_scores=passed["SCORE"], verified=completed["VERIFY"],
@@ -440,7 +554,12 @@ def prefix_rows(label, source, frozen):
     """
     tv = source["strategy"] == "rollout-tvcache"
     logical = segments(source)
-    if tv:
+    if tv and source.get("schedule") in flash.FOUR_WAY:
+        from evaluation.workloads.common.graphs import shared_tree
+        from evaluation.workloads.common.sampling.shared import canonical_ops
+        check([dict(id=p["id"], ops=canonical_ops(source, p)) for p in source["waves"][-1]["paths"]]
+              == shared_tree.expand(frozen["waves"]), "different TVCache source after compilation")
+    elif tv:
         original = {p["id"]: [action_key(o) for o in p["ops"] if o["kind"] != "WAIT"] for p in logical}
         unfolded = {p["id"]: [action_key(o) for o in p["ops"]] for p in expand(frozen["waves"])}
         check(original == unfolded, "different logical actions after offline compilation")
@@ -509,7 +628,7 @@ def path_rows(label, source):
     bounds = dict(budget=sum(source["limits"]["stages"])) if "stages" in source["limits"] else {}
     paths = segments(source)
     catalog = (suggestions(paths[:2], source["turns"], schedule=source.get("schedule"))
-               if source["strategy"] == "rollout-tvcache" else {})
+               if source["strategy"] == "rollout-tvcache" and source.get("schedule") not in flash.FOUR_WAY else {})
     decisions, tools = {None: 0}, {None: 0}
     for path in paths:
         name, parent = path["id"], path["parent"]
@@ -542,20 +661,22 @@ def path_rows(label, source):
             check(offered and seq[-1]["hint"] == identity(offered), "unexpected submission hint")
             origins.append("+".join(offered["origins"]))
         evidence = _frontier_path(source, name)
+        if source.get("schedule") in flash.FOUR_WAY:
+            evidence.update(reused=sum("reuse" in t for t in seq), supplement=int(name.startswith("s")))
         if source.get("origin") == flash.ORIGIN and source["task"] == "maven":
             evidence.update(maven_columns(actions))
         yield dict(graph=label, branch=name, parent=parent, **bounds, prior_decisions=decisions[parent],
                    decisions=len(seq), lineage_decisions=decisions[name], tools=len(actions),
                    lineage_tools=tools[name], failed_tools=sum(o["status"] != 0 for o in prefix),
                    roles=" ".join(t["role"] for t in seq),
-                   submit_output_tokens=seq[-1]["inference"]["completion_tokens"] if submitted else None,
+                   submit_output_tokens=seq[-1].get("inference", {}).get("completion_tokens") if submitted else None,
                    tools_before_submit=tools[name] if submitted else None,
                    artifact_present=int(artifact != "ABSENT") if artifact is not None else None,
                    hint_origins=" ".join(origins), catalog_digest=source.get("catalog_digest"),
                    hints=sum(t["hint"] is not None for t in seq), adopted=how["adopt"],
                    retyped=how["retyped"], changed=how["changed"],
-                   prompt_tokens=sum(t["inference"]["prompt_tokens"] for t in seq),
-                   completion_tokens=sum(t["inference"]["completion_tokens"] for t in seq),
+                   prompt_tokens=sum(t["inference"]["prompt_tokens"] for t in seq if "inference" in t),
+                   completion_tokens=sum(t["inference"]["completion_tokens"] for t in seq if "inference" in t),
                    error_reservations=len(source.get("errors", {}).get(name, {}).get("reservations", [])),
                    progress=source.get("progress", {}).get(name, {}).get("score"),
                    decision=path.get("decision"), ending=source["endings"].get(name),
@@ -574,37 +695,52 @@ def sample_counts(g, paths):
                       score_ops=sum(o["kind"] == "SCORE" for p in segments(g) for o in p["ops"]))
         check(not totals["score_ops"] and all(p["hints"] <= (p["assigned_tools"] or 0) for p in paths),
               "unexpected frontier scoring or advice")
+    if g.get("schedule") in flash.FOUR_WAY:
+        totals.update(reused=sum(p["reused"] for p in paths),
+                      supplements=len(g.get("requests", [])),
+                      supplement_tools=sum(p["tools"] for p in paths if p["supplement"]))
     return totals
 
 
 def counts(g, paths, nodes):
     sums = sample_counts(g, paths)
+    shared = g.get("schedule") in flash.FOUR_WAY
+    # Keep every supplement in the sample denominator. Its two terminal
+    # operations and autonomous tools are absent from the replay graph.
+    extras = sums.get("supplements", 0)
     sums.update({k: sum(p[k] for p in paths) for k in ("hints", "adopted", "retyped", "changed")})
     sums.update({k: sum(n[k] for n in nodes) for k in ("merged_unhinted", "merged_visible", "merged_fixed")})
     physical = sum(n["tools"] for n in nodes)
     fixed = sum(o["kind"] in ("ARTIFACT", "VERIFY", "SCORE") for p in segments(g) for o in p["ops"])
+    replay_fixed = sum(n["fixed"] for n in nodes)
+    natural = [p for p in paths if p["branch"] == "natural"]
+    if natural:
+        sums.update(discovery_tools=natural[0]["tools"], discovery_fixed=2)
     check(sums["sample_tools"] == physical + sums["merged_visible"] + sums["merged_unhinted"]
-          and fixed == sum(n["fixed"] for n in nodes) + sums["merged_fixed"], "inconsistent operation totals")
+          + sums.get("supplement_tools", 0) + sums.get("discovery_tools", 0)
+          and fixed == replay_fixed + sums["merged_fixed"] + 2 * (extras + len(natural)),
+          "inconsistent operation totals")
     ends = Counter(g["endings"].values())
     saves, forks = sum(n["saved"] for n in nodes), sum(n["parent"] is not None for n in nodes)
     complete = {
         "rollout-bpo": (saves, forks, len(g["endings"])) == (
             (1, 2, 2) if g.get("scope") in FORK_SCOPES else (3, 9, 7)),
-        "rollout-tvcache": len(g["endings"]) == 8,
+        "rollout-tvcache": len(g["endings"]) == (4 + extras if shared else 8),
         "rollout-patr": len(g["waves"]) == 4 and saves == 9 and forks == 12 and ends["prune"] == 3,
     }[g["strategy"]]
     if g.get("schedule"):
         if g["strategy"] == "rollout-bpo":
-            check(saves == sums["candidates"] and forks == saves + 2 * sums["selected"]
-                  and ends["submitted"] == 1 + 2 * sums["selected"], "wrong BPO candidate totals")
-            complete = sums["selected"] == 3
+            n = len(bpo_children(g["schedule"], g["selected"]))
+            check(saves == sums["candidates"] and forks == saves + n
+                  and ends["submitted"] == len(natural) + 1 + n, "wrong BPO candidate totals")
+            complete = n == 4 if shared else sums["selected"] == 3
         elif g["strategy"] == "rollout-patr":
             check(saves == sums["winners"] == len(g["waves"]) - 1 and forks == 4 * saves
                   and ends["submitted"] + ends["prune"] == 4 + 3 * saves, "wrong single-winner totals")
             complete = saves == 3
     exhaustion = dict(exhausted=ends["budget"]) if "stages" in g["limits"] else {}
     return dict(complete=int(complete and not ends["provider_error"]), replay_tools=physical,
-                sample_fixed=fixed, replay_fixed=fixed - sums["merged_fixed"], **sums,
+                sample_fixed=fixed, replay_fixed=replay_fixed, **sums,
                 roots=sum(n["parent"] is None for n in nodes), saves=saves, forks=forks,
                 submitted=ends["submitted"], **exhaustion, pruned=ends["prune"],
                 provider_errors=ends["provider_error"],
@@ -622,6 +758,12 @@ def audit(base, label, entries, groups, *, expected, before_freeze=False, codex=
               "noncanonical export")
     if epcc:
         check_binding(g, expected)
+    if g.get("schedule") in flash.FOUR_WAY:
+        from evaluation.workloads.common.sampling.shared import check_sources, previous
+        check_sources(g, previous(g, folder.parent))
+    if g.get("schedule") == flash.DESIGNED:
+        from evaluation.workloads.common.sampling.design import check_journal
+        check_journal(folder, g, result)
     physical_paths(folder, g, result)
     if codex or epcc:
         check(g["origin"] == (flash.ORIGIN if epcc else "codex-cli") and not (folder / "graph.json").exists()
@@ -899,6 +1041,8 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
                                             "complete", "no_fork", "decisions", "sample_tools", "failed_tools",
                                             "terminals", "passed")})
         row.update(status="frozen")
+        if entry.get("schedule") in flash.FOUR_WAY:
+            row.update({k: summary[k] for k in ("reused", "supplements", "supplement_tools")})
         if "presentation_digest" in summary:
             row["presentation_digest"] = summary["presentation_digest"]
         if traced:

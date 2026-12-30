@@ -1,0 +1,207 @@
+--- a/drivers/block/idax/native_catalog.inc
++++ b/drivers/block/idax/native_catalog.inc
+@@ -72,11 +72,11 @@
+ };
+ 
+ static int block_resolve_range(struct address_space *, pgoff_t, pgoff_t,
+-                               struct standard_scratch *);
++                               struct standard_scratch *, bool *);
+ 
+ static int block_resolve(struct address_space *mapping, pgoff_t first, pgoff_t last)
+ {
+-    return block_resolve_range(mapping, first, last, NULL);
++    return block_resolve_range(mapping, first, last, NULL, NULL);
+ }
+ 
+ static unsigned int standard_read_opt;
+@@ -473,11 +473,12 @@
+     struct native_source **plans = NULL;
+     u64 epoch, sequence, dirty_first = 0, dirty_last = 0, installed = 0, map_version;
+     unsigned int n, count = 0, nofs, retries = 0;
+-    bool dirty = false;
++    bool dirty = false, excluded = false;
+     int ret = 0;
+     if (!c) return 0;
+-    ret = block_resolve_range(mapping, first, max(requested_last, last), scratch);
+-    if (ret) return ret;
++    ret = block_resolve_range(mapping, first, max(requested_last, last),
++                              scratch, &excluded);
++    if (ret || excluded) return ret;
+     if (mapping_idax_native(mapping) && catalog_absent(c, mapping)) return 0;
+     last = min_t(pgoff_t, last, i_size_read(inode) >> PAGE_SHIFT);
+     if (mapping_idax_native(mapping) && (first >= last ||
+--- a/drivers/block/idax/native_block.inc
++++ b/drivers/block/idax/native_block.inc
+@@ -102,7 +102,7 @@
+ }
+ 
+ static int block_resolve_range(struct address_space *mapping, pgoff_t first,
+-                               pgoff_t last, struct standard_scratch *scratch)
++                               pgoff_t last, struct standard_scratch *scratch, bool *excluded)
+ {
+     struct inode *inode = mapping->host;
+     struct native_catalog *c = READ_ONCE(inode->i_sb->s_idax_catalog);
+@@ -118,6 +118,19 @@
+     end = min3(end, ALIGN((u64)i_size_read(inode), PAGE_SIZE), begin + SZ_64M);
+     mutex_lock(&c->lock);
+     ci = xa_load(&c->inodes, inode->i_ino);
++    /* Only activation can skip a lookup. The range exporter and stream
++     * lookahead still require actual extents. A dirty envelope excludes
++     * old sources, but proves neither residency nor the absence of holes.
++     * Keep disjoint bitmaps on the full path. Check the requested bytes,
++     * not the expanded small-file lookup or a rounded EOF. */
++    if (excluded && mapping_idax_native(mapping) && ci &&
++        ci->generation == inode->i_generation && ci->dirty && !catalog_map(ci) &&
++        ((u64)first << PAGE_SHIFT) >= catalog_dirty_first(ci) &&
++        min_t(u64, (u64)last << PAGE_SHIFT, i_size_read(inode)) <= catalog_dirty_last(ci)) {
++        *excluded = true;
++        mutex_unlock(&c->lock);
++        return 0;
++    }
+     /* File writes invalidate through CATALOG_DIRTY and commit replaces those
+      * records. A clean file still names the same immutable bytes after an
+      * unrelated root update, so retain its resolved source references. */
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -97,7 +97,9 @@
+             READ_ONCE(c->epoch) == epoch)
+             return standard_single(mapping, index);
+     }
+-    return block_resolve(mapping, index, end);
++    /* Without the short-copy consumer, ext4's activation will do this
++     * exact lookup. Leave true stream lookahead above intact. */
++    return short_read ? block_resolve(mapping, index, end) : -EOPNOTSUPP;
+ }
+ 
+ /* The caller holds e, hence its immutable binding and generation, until
+--- a/drivers/block/idax/native_short_read.inc
++++ b/drivers/block/idax/native_short_read.inc
+@@ -1,3 +1,78 @@
++/* A sealed partial page is not safe to export as a PTE or pipe page.
++ * Pin the resolved immutable binding, and copy just the requested bytes
++ * via the existing kernel read window. Never retain an EOF folio. */
++static ssize_t catalog_read_tail(struct kiocb *iocb, struct iov_iter *to)
++{
++    struct address_space *mapping = iocb->ki_filp->f_mapping;
++    struct inode *inode = mapping->host;
++    struct native_catalog *c = READ_ONCE(inode->i_sb->s_idax_catalog);
++    struct native_binding *b = NULL;
++    struct native_read_window *window;
++    struct catalog_inode *ci;
++    loff_t pos = iocb->ki_pos, size = i_size_read(inode);
++    pgoff_t index = pos >> PAGE_SHIFT;
++    u64 start = (u64)index << PAGE_SHIFT, offset = 0, epoch, seq;
++    size_t count, copied;
++    ssize_t ret = 0;
++    unsigned int n;
++    bool prepare, valid;
++
++    if (!c || pos < 0 || pos >= size || index != size >> PAGE_SHIFT ||
++        IS_VERITY(inode) || IS_ENCRYPTED(inode) ||
++        (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_NOIO | IOCB_WAITQ)) ||
++        xa_load(&mapping->i_pages, index))
++        return 0;
++    count = min_t(size_t, iov_iter_count(to), size - pos);
++    mutex_lock(&c->lock);
++    ci = xa_load(&c->inodes, inode->i_ino);
++    epoch = c->epoch;
++    seq = READ_ONCE(mapping->idax_catalog_seq);
++    if (c->block && ci && ci->generation == inode->i_generation &&
++        !ci->dirty && ci->resolved_epoch == epoch) {
++        for (n = 0; n < ci->count; n++) {
++            struct catalog_extent *e = &ci->extents[n];
++
++            if (start < e->logical || start - e->logical >= e->length ||
++                e->length - (start - e->logical) < PAGE_SIZE)
++                continue;
++            b = e->binding;
++            offset = e->offset + (start - e->logical);
++            refcount_inc(&b->refs);
++            break;
++        }
++    }
++    mutex_unlock(&c->lock);
++    if (!b)
++        return 0;
++    window = read_window_get(b, offset, PAGE_SIZE, &prepare);
++    if (IS_ERR(window))
++        goto put;
++    /* Mapping the window may sleep. Revalidate under the usual lock
++     * order. A destination fault can reenter this inode during copy. */
++    filemap_invalidate_lock_shared(mapping);
++    mutex_lock(&c->lock);
++    ci = xa_load(&c->inodes, inode->i_ino);
++    xa_lock_irq(&mapping->i_pages);
++    valid = c->epoch == epoch && ci && ci->generation == inode->i_generation &&
++            !ci->dirty && ci->resolved_epoch == epoch && i_size_read(inode) == size &&
++            seq == mapping->idax_catalog_seq && !xa_load(&mapping->i_pages, index);
++    xa_unlock_irq(&mapping->i_pages);
++    mutex_unlock(&c->lock);
++    filemap_invalidate_unlock_shared(mapping);
++    if (valid) {
++        copied = copy_to_iter((void __force *)window->address +
++                              (offset & (SZ_2M - 1)) + offset_in_page(pos), count, to);
++        ret = copied ? (ssize_t)copied : -EFAULT;
++        if (copied && trace_idax_native_access_enabled())
++            trace_idax_native_access(3, b->extent.binding, b->extent.generation,
++                                     offset, PAGE_SIZE);
++    }
++    read_window_put(b, window);
++put:
++    native_binding_put_catalog(b);
++    return ret;
++}
++
+ /* Called before generic buffered reads. Private pages, dirty coverage, holes
+  * and fragmented requests retain the normal filemap path. An explicitly
+  * covered EOF fragment can be copied without installing a shared tail page. */
+@@ -23,6 +98,15 @@
+     if (!iov_iter_count(to) || position >= size) return -ENODATA;
+     if (c && READ_ONCE(c->block) && position >= 0 &&
+         !(iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_NOIO))) {
++        /* Both hints are invalidated on removal or root change. They
++         * only skip catalog work. filemap must still check every slot. */
++        cached = READ_ONCE(mapping->idax_catalog_epoch);
++        count = min_t(u64, iov_iter_count(to), size - position);
++        if (!short_read && mapping_idax_native(mapping) &&
++            (cached & (CATALOG_PRESENT_PREFIX | CATALOG_DIRTY_PREFIX)) &&
++            ((cached & CATALOG_CACHE_EPOCH) >> 32) == READ_ONCE(c->epoch) &&
++            position + count <= (cached & U32_MAX) << PAGE_SHIFT)
++            return -ENODATA;
+         ret = standard_resolve(iocb, to, c, size,
+             DIV_ROUND_UP_ULL(min_t(u64, size, position + iov_iter_count(to)), PAGE_SIZE));
+         if (ret) return ret;
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -1120,6 +1120,8 @@
+ static void standard_advance(struct address_space *, struct native_entry *, u64 *,
+                              u64, pgoff_t, struct vm_area_struct *);
+ 
++static ssize_t catalog_read_tail(struct kiocb *, struct iov_iter *);
++
+ ssize_t idax_cache_read(struct kiocb *iocb, struct iov_iter *iter)
+ {
+     struct address_space *mapping = iocb->ki_filp->f_mapping;
+@@ -1142,7 +1144,7 @@
+     if (standard_enabled(STANDARD_READ) && !bulk && !track)
+         WRITE_ONCE(*word, 0);
+     if (!e)
+-        return 0;
++        return catalog_read_tail(iocb, iter);
+     if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_NOIO)) { entry_put(e); return -EAGAIN; }
+     /* An entry reference pins immutable coordinates and bytes. Its observed
+      * read bits only accumulate and are separate from a detached writer's
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -2858,7 +2858,10 @@
+ 			break;
+ 
+ 		if (unlikely(mapping_idax_native(mapping))) {
+-			ssize_t copied = READ_ONCE(mapping->nr_shared) ?
++			/* A file shorter than a page has no installed entry. */
++			bool tail = (iocb->ki_pos >> PAGE_SHIFT) ==
++				    (i_size_read(inode) >> PAGE_SHIFT);
++			ssize_t copied = (tail || READ_ONCE(mapping->nr_shared)) ?
+ 				idax_cache_read(iocb, iter) : 0;
+ 
+ 			if (!copied)

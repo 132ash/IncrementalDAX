@@ -1,0 +1,236 @@
+--- a/drivers/block/idax/native_cache.h
++++ b/drivers/block/idax/native_cache.h
+@@ -3,6 +3,16 @@
+ #define _LINUX_IDAX_NATIVE_CACHE_H
+ #include <linux/pagemap.h>
+ #include <linux/mm.h>
++
++/* An empty XArray may still name an immutable extent on first access. */
++static inline bool idax_shared_reader(struct address_space *mapping)
++{
++    struct inode *inode = mapping->host;
++
++    return IS_ENABLED(CONFIG_IDAX) &&
++        (READ_ONCE(mapping->nr_shared) ||
++         (inode && S_ISREG(inode->i_mode) && READ_ONCE(inode->i_sb->s_idax_catalog)));
++}
+ 
+ #ifdef CONFIG_IDAX
+ static inline void idax_catalog_invalidate(struct address_space *m)
+@@ -44,7 +54,6 @@
+ vm_fault_t idax_cache_mkwrite(struct vm_fault *);
+ void idax_cache_erase(struct address_space *, void *);
+ void idax_cache_invalidate(struct address_space *, pgoff_t, pgoff_t);
+-int idax_cache_materialize(struct address_space *, pgoff_t, pgoff_t);
+ #else
+ static inline void idax_catalog_invalidate(struct address_space *m) {}
+ static inline int idax_catalog_activate(struct address_space *m, pgoff_t first, pgoff_t last) { return 0; }
+@@ -69,6 +78,5 @@
+ static inline vm_fault_t idax_cache_mkwrite(struct vm_fault *v) { return VM_FAULT_SIGBUS; }
+ static inline void idax_cache_erase(struct address_space *m, void *e) { }
+ static inline void idax_cache_invalidate(struct address_space *m, pgoff_t s, pgoff_t e) { }
+-static inline int idax_cache_materialize(struct address_space *m, pgoff_t s, pgoff_t e) { return 0; }
+ #endif
+ #endif
+--- a/drivers/block/idax/native_cache.c
++++ b/drivers/block/idax/native_cache.c
+@@ -1413,26 +1413,6 @@
+     return ret ? VM_FAULT_OOM : VM_FAULT_NOPAGE;
+ }
+ 
+-int idax_cache_materialize(struct address_space *mapping, pgoff_t start, pgoff_t end)
+-{
+-    unsigned long index = start;
+-    void *entry;
+-    int ret;
+-    if (!READ_ONCE(mapping->nr_shared))
+-        return 0;
+-    filemap_invalidate_lock_shared(mapping);
+-    while ((entry = xa_find(&mapping->i_pages, &index, end, XA_PRESENT))) {
+-        if (xa_is_value(entry)) {
+-            ret = idax_cache_cow(mapping, index, mapping_gfp_mask(mapping));
+-            if (ret) { filemap_invalidate_unlock_shared(mapping); return ret; }
+-        }
+-        if (index++ == ULONG_MAX)
+-            break;
+-    }
+-    filemap_invalidate_unlock_shared(mapping);
+-    return 0;
+-}
+-
+ void idax_cache_invalidate(struct address_space *mapping, pgoff_t start, pgoff_t end)
+ {
+     unsigned long index = start;
+--- a/drivers/block/idax/native_catalog.inc
++++ b/drivers/block/idax/native_catalog.inc
+@@ -628,6 +628,17 @@
+ int idax_catalog_activate(struct address_space *mapping, pgoff_t first,
+                           pgoff_t last)
+ {
++    /* One block lookup is bounded by 64 MiB and 4096 extents. Cover
++     * large readv requests in pieces even for single-page extents, or
++     * filemap would instantiate the unresolved suffix as ordinary cache. */
++    while (last > first && last - first > 4096) {
++        pgoff_t next = first + 4096;
++        int ret = catalog_activate_range(mapping, first, next, next, NULL);
++
++        if (ret) return ret;
++        first = next;
++        cond_resched();
++    }
+     return catalog_activate_range(mapping, first, last, last, NULL);
+ }
+ 
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -2767,6 +2767,46 @@
+ 	}
+ }
+ 
++/*
++ * A hole has no source PFN. Ask the same read-only extent mapper used
++ * for IDAX activation, but never override an ordinary or shared entry.
++ * The sequence also catches a buffered write followed by eviction while
++ * the block lookup slept. Do not fault the destination under the lock.
++ */
++static ssize_t idax_read_hole(struct kiocb *iocb, struct iov_iter *iter)
++{
++	struct address_space *mapping = iocb->ki_filp->f_mapping;
++	struct inode *inode = mapping->host;
++	loff_t pos = iocb->ki_pos, size;
++	pgoff_t index = pos >> PAGE_SHIFT;
++	u64 physical = 0, mapped = 0, seq;
++	size_t bytes = 0, copied;
++
++	if (!inode->i_op->idax_map || !READ_ONCE(inode->i_sb->s_idax_catalog) ||
++	    IS_VERITY(inode) || (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT |
++						IOCB_NOIO | IOCB_WAITQ)) ||
++	    xa_load(&mapping->i_pages, index))
++		return 0;
++
++	filemap_invalidate_lock_shared(mapping);
++	seq = READ_ONCE(mapping->idax_catalog_seq);
++	if (!inode->i_op->idax_map(inode, round_down(pos, PAGE_SIZE), PAGE_SIZE,
++				    &physical, &mapped) && !physical && mapped == PAGE_SIZE) {
++		xa_lock_irq(&mapping->i_pages);
++		size = i_size_read(inode);
++		if (seq == mapping->idax_catalog_seq && size > pos &&
++		    !xa_load(&mapping->i_pages, index))
++			bytes = min3(iov_iter_count(iter), PAGE_SIZE - offset_in_page(pos),
++				     (size_t)(size - pos));
++		xa_unlock_irq(&mapping->i_pages);
++	}
++	filemap_invalidate_unlock_shared(mapping);
++	if (!bytes)
++		return 0;
++	copied = iov_iter_zero(bytes, iter);
++	return copied ? (ssize_t)copied : -EFAULT;
++}
++
+ /**
+  * filemap_read - Read data from the page cache.
+  * @iocb: The iocb to read.
+@@ -2817,8 +2857,12 @@
+ 		if (unlikely(iocb->ki_pos >= i_size_read(inode)))
+ 			break;
+ 
+-		if (unlikely(READ_ONCE(mapping->nr_shared))) {
+-			ssize_t copied = idax_cache_read(iocb, iter);
++		if (unlikely(mapping_idax_native(mapping))) {
++			ssize_t copied = READ_ONCE(mapping->nr_shared) ?
++				idax_cache_read(iocb, iter) : 0;
++
++			if (!copied)
++				copied = idax_read_hole(iocb, iter);
+ 			if (copied < 0) { error = copied; break; }
+ 			if (copied) {
+ 				already_read += copied;
+@@ -3091,11 +3135,14 @@
+ 	if (unlikely(*ppos >= in->f_mapping->host->i_sb->s_maxbytes))
+ 		return 0;
+ 
+-	if (len && READ_ONCE(in->f_mapping->nr_shared)) {
+-		error = idax_cache_materialize(in->f_mapping, *ppos >> PAGE_SHIFT,
+-			(*ppos + min_t(size_t, len, MAX_RW_COUNT) - 1) >> PAGE_SHIFT);
+-		if (error) return error;
+-	}
++	/*
++	 * Read through ->read_iter for both installed and cold IDAX pages.
++	 * The pipe owns bounded, anonymous buffers. Never export a device
++	 * page to pipe_buf_operations or turn the source into writable cache.
++	 */
++	if (len && idax_shared_reader(in->f_mapping))
++		return copy_splice_read(in, ppos, pipe, len, flags);
++
+ 	init_sync_kiocb(&iocb, in);
+ 	iocb.ki_pos = *ppos;
+ 
+--- a/mm/fadvise.c
++++ b/mm/fadvise.c
+@@ -15,6 +15,7 @@
+ #include <linux/pagemap.h>
+ #include <linux/backing-dev.h>
+ #include <linux/fadvise.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/writeback.h>
+ #include <linux/syscalls.h>
+ #include <linux/swap.h>
+@@ -103,6 +104,21 @@
+ 		if (!nrpages)
+ 			nrpages = ~0UL;
+ 
++		if (idax_shared_reader(mapping)) {
++			pgoff_t full = i_size_read(inode) >> PAGE_SHIFT;
++			unsigned long limit = max_t(unsigned long, bdi->io_pages,
++						    file->f_ra.ra_pages);
++
++			/* Best effort, like force_page_cache_ra. Resolve only
++			 * full pages and leave partial EOF handling to demand. */
++			if (start_index < full) {
++				nrpages = min3(nrpages, limit, full - start_index);
++				if (nrpages)
++					idax_catalog_activate(mapping, start_index,
++							      start_index + nrpages);
++			}
++			break;
++		}
+ 		force_page_cache_readahead(mapping, file, start_index, nrpages);
+ 		break;
+ 	case POSIX_FADV_NOREUSE:
+--- a/mm/readahead.c
++++ b/mm/readahead.c
+@@ -127,6 +127,7 @@
+ #include <linux/mm_inline.h>
+ #include <linux/blk-cgroup.h>
+ #include <linux/fadvise.h>
++#include <linux/idax_native_cache.h>
+ #include <linux/sched/mm.h>
+ 
+ #define CREATE_TRACE_POINTS
+@@ -226,8 +227,14 @@
+ 	 * filesystems already specify __GFP_NOFS in their mapping's
+ 	 * gfp_mask, but let's be explicit here.
+ 	 */
+-	unsigned int nofs = memalloc_nofs_save();
+-
++	unsigned int nofs;
++
++	/* IDAX handles lookahead during read/fault activation. A miss on
++	 * an ordinary page must not populate the neighbouring cold range. */
++	if (idax_shared_reader(mapping))
++		return;
++
++	nofs = memalloc_nofs_save();
+ 	trace_page_cache_ra_unbounded(mapping->host, index, nr_to_read,
+ 				      lookahead_size);
+ 	filemap_invalidate_lock_shared(mapping);
+@@ -475,6 +482,9 @@
+ 	gfp_t gfp = readahead_gfp_mask(mapping);
+ 	unsigned int new_order = ra->order;
+ 
++	if (idax_shared_reader(mapping))
++		return;
++
+ 	trace_page_cache_ra_order(mapping->host, start, ra);
+ 	if (!mapping_large_folio_support(mapping)) {
+ 		ra->order = 0;

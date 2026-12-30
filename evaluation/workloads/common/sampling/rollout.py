@@ -12,7 +12,7 @@ from evaluation.workloads.common.sampling.agent_provider import (
     _price,
     branch_config,
 )
-from evaluation.workloads.common.sampling import flash
+from evaluation.workloads.common.sampling import flash, shared_frontier
 from evaluation.workloads.common.sampling.request_queue import HTTP_CONCURRENCY
 from evaluation.workloads.runner.events import canonical, check, feedback, identity, wait
 from evaluation.workloads.runner.policy import AGENT_TASKS, BRANCH_DIR, BRANCH_GPT_DIR, DELIVERY, SMOKE
@@ -33,6 +33,8 @@ TRACE = "upstream-trace-v1"
 TRACE_ORIGINS = ("codex-cli", flash.ORIGIN)
 FLASH_FEEDBACK = 12288
 PROTOCOL = flash.PROTOCOL
+SHARED_ORDER = ("rollout-bpo", "rollout-patr", "rollout-tvcache")
+MAX_SUPPLEMENTS = 4
 FORK_SCOPES = ("maven-fork", "c4-fork")
 
 
@@ -43,7 +45,7 @@ def provider_config(*, open_ended=True, native=False):
                 decision_format="shell-v1")
 
 
-def limits(strategy, *, open_ended=True, scope=None, protocol=None, schedule=None):
+def limits(strategy, *, open_ended=True, scope=None, protocol=None, schedule=None, task=None):
     if open_ended:
         bounds = dict(timeout=900, visible_bytes=FLASH_FEEDBACK, termination="submit")
     else:
@@ -52,9 +54,29 @@ def limits(strategy, *, open_ended=True, scope=None, protocol=None, schedule=Non
     if protocol is not None:
         from evaluation.workloads.common.replay.replay import policy
         check(open_ended and protocol == PROTOCOL, "unknown rollout protocol")
-        bounds.update(review_policy=flash.AUTO_REVIEW, feedback_policy=policy(schedule=schedule),
+        bounds.update(review_policy=flash.AUTO_REVIEW, feedback_policy=policy(schedule=schedule, task=task),
                       stable_note_sha256=identity(flash.STABLE_NOTE), resolver_options="attempts:0")
-    if schedule is not None:
+    if schedule in flash.FOUR_WAY:
+        check(protocol == PROTOCOL and scope not in FORK_SCOPES and task in AGENT_TASKS,
+              "invalid shared schedule")
+        bounds.update(schedule=schedule, width=4, stage="attempt-count-v1")
+        if task == "maven":
+            bounds.pop("stable_note_sha256")
+            bounds.update(flash.maven_settings())
+        if task == "c4":
+            bounds["c4_note_sha256"] = identity(flash.DESIGN_NOTE if schedule == flash.DESIGNED else flash.C4_NOTE)
+        if schedule == flash.DESIGNED:
+            check(task == "c4", "unsupported designed task")
+            bounds.update(reviewer="codex", prefix="raw", observe="/app/shards",
+                          natural_trunk=True, boundary="completed-tool", selection="recorded")
+        if strategy == "rollout-bpo":
+            bounds.update(max_cuts=2, branches=4, allocation="even")
+        elif strategy == "rollout-patr":
+            bounds.update(generations=4, offspring=[4, 0, 0, 0], reuse="same-parent-bpo", tie="path index")
+        else:
+            bounds.update(tree="irregular-early-late", max_supplements=MAX_SUPPLEMENTS,
+                          branch_note_sha256=identity(flash.BRANCH_NOTE))
+    elif schedule is not None:
         check(schedule == flash.MAVEN_SCHEDULE and protocol == PROTOCOL and scope in (None, "maven"),
               "unknown rollout schedule")
         bounds.pop("stable_note_sha256")
@@ -289,6 +311,12 @@ def boundary(strategy, name, turns, attempts, *, scope=None, command=None, c4_sc
         return "cut"
 
 
+def bpo_children(schedule, selected):
+    """Four live branches even when the trunk yielded just one usable save."""
+    siblings = 4 if schedule in flash.FOUR_WAY and len(selected) == 1 else 2
+    return [(f"b{i}p{j}", parent) for i, parent in enumerate(selected) for j in range(siblings)]
+
+
 class ShellSession:
     """Decision and verification loop shared with the independent transport check."""
     def __init__(self, graph, provider, spec):
@@ -296,13 +324,16 @@ class ShellSession:
         self.scope = graph.get("scope")
         self.protocol = graph.get("protocol")
         self.schedule = graph.get("schedule")
-        if self.schedule is not None:
+        self.shared = self.schedule in flash.FOUR_WAY
+        self.task = graph["task"]
+        self.lineage = {None: []}
+        if self.schedule is not None and not self.shared:
             check(self.schedule == flash.MAVEN_SCHEDULE and graph["task"] == "maven" and self.scope is None
                   and self.protocol == PROTOCOL and graph.get("native") is True, "wrong Maven schedule")
         cfg, self.prompt, self.check_receipt = contract(graph["origin"], native=graph.get("native", False))
         if graph.get("shell_policy"):
             self.prompt = partial(self.prompt, shell_policy=graph["shell_policy"], scope=self.scope,
-                                  protocol=self.protocol, schedule=self.schedule)
+                                  protocol=self.protocol, schedule=self.schedule, task=self.task)
         check(provider.cfg == cfg, "wrong rollout client configuration")
         self.open_ended = graph["origin"] == flash.ORIGIN
         self.traced = graph["origin"] in TRACE_ORIGINS
@@ -322,6 +353,8 @@ class ShellSession:
                      endings=self.endings, scores=self.scores)
 
     async def path(self, path, *, stop, cut=False):
+        if self.shared:
+            return await self.session.path(path)
         name, parent = path.name, path.parent
         turns = self.turns[name] = []
         history = self.history[name] = self.history[parent].copy()
@@ -380,7 +413,7 @@ class Rollout(ShellSession):
     def __init__(self, graph, provider):
         super().__init__(graph, provider, task_spec(graph["task"]))
         graph.update(limits=limits(self.strategy, open_ended=self.open_ended, scope=self.scope,
-                                   protocol=self.protocol, schedule=self.schedule),
+                                   protocol=self.protocol, schedule=self.schedule, task=self.task),
                      prior=[] if self.scope in FORK_SCOPES else old_inputs(graph["task"], graph["input"]))
 
     async def tv(self, engine):
@@ -398,10 +431,19 @@ class Rollout(ShellSession):
                 engine.graph["catalog_digest"] = identity(self.catalog)
 
     async def __call__(self, engine):
+        if self.schedule == flash.DESIGNED:
+            engine.graph["design"] = {}
+        if self.shared:
+            from .shared import Session
+            self.session = Session(self, engine.graph, engine.out.parent)
         if self.strategy == "rollout-tvcache":
-            await self.tv(engine)
+            await (self.session if self.shared else self).tv(engine)
         elif self.strategy == "rollout-bpo":
-            await self.bpo(engine)
+            if self.schedule == flash.DESIGNED:
+                from . import design
+                await design.bpo(self, engine)
+            else:
+                await self.bpo(engine)
         else:
             await self.patr(engine)
         engine.graph.update(tokens=self.provider.tokens, estimated_usd=self.provider.cost)
@@ -419,7 +461,7 @@ class Rollout(ShellSession):
             paths = await engine.wave([(name, held[-1] if held else None, trunk)])
             done = name in self.endings
             if self.schedule and done:
-                selected = frontier.select(self.candidates, paths[0].path)
+                selected = (shared_frontier if self.shared else frontier).select(self.candidates, paths[0].path)
                 await engine.close_wave(paths, release=[p for p in held if p not in selected])
                 engine.graph["selected"] = held = selected
                 break
@@ -427,7 +469,8 @@ class Rollout(ShellSession):
             if done:
                 break
             if self.schedule:
-                self.candidates.append(dict(parent=name, reason=frontier.event_for(paths[0].path["ops"][-1])))
+                reason = self.session.stops[name] if self.shared else frontier.event_for(paths[0].path["ops"][-1])
+                self.candidates.append(dict(parent=name, reason=reason))
             held.append(name)
             if self.scope in FORK_SCOPES:
                 break
@@ -435,8 +478,8 @@ class Rollout(ShellSession):
             async def branch(p):
                 await self.path(p, stop=self.budget)
                 await self.finish(p)
-            paths = await engine.wave([(f"b{i}p{j}", parent, branch)
-                                       for i, parent in enumerate(held) for j in range(2)])
+            paths = await engine.wave([(name, parent, branch)
+                                       for name, parent in bpo_children(self.schedule, held)])
             await engine.close_wave(paths, release=held)
 
     async def patr(self, engine):
@@ -451,7 +494,12 @@ class Rollout(ShellSession):
                 break
             if not self.open_ended:
                 stop += STAGES[self.strategy][gen]
+            if self.schedule == flash.DESIGNED:
+                from . import design
+                until = await design.start_generation(self, engine, parents[0], gen)
             async def run(p):
+                if self.schedule == flash.DESIGNED:
+                    return await self.session.path(p, until=until)
                 await self.path(p, stop=stop)
                 if self.schedule:
                     return
@@ -460,7 +508,12 @@ class Rollout(ShellSession):
                 self.history[p.name].append(dict(progress=score))
             paths = await engine.wave([(f"g{gen}p{i}", parent, run) for i, parent in enumerate(parents)])
             if self.schedule:
-                winner = frontier.winner([p.path for p in paths], self.endings)
+                batch = [p.path for p in paths]
+                if self.schedule == flash.DESIGNED:
+                    winner = await design.end_generation(self, engine, parents[0], gen, batch, until)
+                else:
+                    winner = (shared_frontier.winner(self.task, batch, self.endings, self.lineage[parents[0]])
+                              if self.shared else frontier.winner(batch, self.endings))
                 count = {winner["parent"]: 4} if winner else {}
             else:
                 count = selection([p.name for p in paths if p.name not in self.endings],
@@ -488,7 +541,12 @@ def at_cut(used, role):
 
 
 def logical_paths(g):
+    if g.get("digests_only") and g.get("schedule") == flash.DESIGNED and g["strategy"] == "rollout-bpo":
+        return [g["natural"], *(p for w in g["waves"] for p in w["paths"])]
     if g["strategy"] == "rollout-tvcache" and g.get("digests_only"):
+        if g.get("schedule") in flash.FOUR_WAY:
+            from evaluation.workloads.common.graphs import shared_tree
+            return [*g["supplements"], *shared_tree.expand(g["waves"])]
         return expand(g["waves"])
     return [p for w in g["waves"] for p in w["paths"]]
 
@@ -498,6 +556,7 @@ def check_trace_format(g, frozen, tv):
     keys = {"schema", "origin", "task", "strategy", "capacity", "input", "provider", "limits",
             "contract", "prior", "waves", "turns", "scores", "endings", "errors", "tokens",
             "estimated_usd", "digest"}
+    shared = g.get("schedule") in flash.FOUR_WAY
     if g["origin"] == flash.ORIGIN and "registration_digest" in g:
         keys.add("registration_digest")
         if "protocol" in g:
@@ -505,14 +564,17 @@ def check_trace_format(g, frozen, tv):
                   and g.get("shell_policy") == flash.SHELL_POLICY, "invalid native rollout protocol")
             keys.update(("protocol", "native"))
             if "schedule" in g:
-                check(g["schedule"] == flash.MAVEN_SCHEDULE and g["task"] == "maven"
-                      and "scope" not in g, "unexpected Maven schedule")
+                check((shared or flash.maven_graph(g) and g["task"] == "maven")
+                      and "scope" not in g, "unexpected rollout schedule")
                 keys.add("schedule")
-                if frozen:
+                if shared:
+                    keys.add("donors")
+                if frozen and flash.maven_graph(g):
                     from evaluation.workloads.common.replay.replay import maven_presentation
                     check(g.get("presentation") == maven_presentation(), "changed Maven log reader")
                     keys.add("presentation")
-                keys.update({"rollout-tvcache": ("assignments",), "rollout-bpo": ("candidates", "selected"),
+                keys.update({"rollout-tvcache": ("requests", "sources") if shared else ("assignments",),
+                             "rollout-bpo": ("candidates", "selected"),
                              "rollout-patr": ("winners",)}[g["strategy"]])
         if "scope" in g:
             keys.add("scope")
@@ -548,8 +610,18 @@ def check_trace_format(g, frozen, tv):
         keys.add("record_type")
         check(g.get("record_type") == TRACE, "expected upstream trajectory")
     path = {"id", "parent", "save", "ops"}
+    if g.get("schedule") == flash.DESIGNED:
+        keys.add("design")
+        if frozen and g["strategy"] == "rollout-bpo":
+            keys.add("natural")
+            check(g["natural"].keys() == path, "unexpected natural trunk fields")
     if tv:
-        keys.update(("layout", "catalog_digest"))
+        keys.add("layout")
+        if not shared:
+            keys.add("catalog_digest")
+        elif frozen:
+            keys.add("supplements")
+            check(all(p.keys() == path for p in g["supplements"]), "unexpected supplemental fields")
         if frozen:
             path.add("traces")
     if g["strategy"] == "rollout-patr":
@@ -579,14 +651,15 @@ def audit(g):
     scope = g.get("scope")
     protocol = g.get("protocol")
     schedule = g.get("schedule")
+    shared = schedule in flash.FOUR_WAY
     if g.get("shell_policy"):
         make_prompt = partial(make_prompt, shell_policy=g["shell_policy"], scope=scope, protocol=protocol,
-                              schedule=schedule)
+                              schedule=schedule, task=task)
     if traced:
         check_trace_format(g, frozen, tv)
-    check(task in AGENT_TASKS and g["capacity"] == WIDTHS[strategy]
+    check(task in AGENT_TASKS and g["capacity"] == (4 if shared else WIDTHS[strategy])
           and g["contract"] == identity(spec)
-          and g["limits"] == limits(strategy, open_ended=open_ended, scope=scope, protocol=protocol, schedule=schedule)
+          and g["limits"] == limits(strategy, open_ended=open_ended, scope=scope, protocol=protocol, schedule=schedule, task=task)
           and g["provider"] == cfg
           and (g["prior"] == [] if scope in FORK_SCOPES else frozen or g["prior"] == old_inputs(task, g["input"])),
           "wrong rollout contract")
@@ -602,7 +675,7 @@ def audit(g):
         check(set(g["progress"]) == set(turns), "unmatched progress verdict")
         for score in g["progress"].values():
             validate_score(score)
-    if tv:
+    if tv and not shared:
         n = WIDTHS[strategy]
         check([p["id"] for p in paths] == [f"t{i}" for i in range(n)]
               and g["layout"] == ("offline" if frozen else "independent")
@@ -619,8 +692,13 @@ def audit(g):
         audit_schedule(g)
     seen, used, histories, trials = set(), {None: 0}, {None: []}, {None: 0}
     cost = tokens = 0
+    lineage = {None: []}
     for path in paths:
         name, parent = path["id"], path.get("parent")
+        if shared and task == "c4":
+            from evaluation.workloads.tasks.c4.frontier import validate_path
+            lineage[name] = lineage[parent] + path["ops"]
+            validate_path(lineage[name])
         check(("decision" in path) == (strategy == "rollout-patr"), "unexpected pruning decision")
         ops = iter(path["ops"])
         count = used[parent]
@@ -635,6 +713,10 @@ def audit(g):
             if traced and kind == "TOOL":
                 keys.add("role")
                 check(o and o.get("role") == role, "changed Codex action" if codex else "changed Flash action")
+            if shared and task == "c4" and kind == "TOOL":
+                keys.add("c4_frontier")
+                check(("observed" in o["c4_frontier"]) == (schedule == flash.DESIGNED),
+                      "missing or unregistered shard observation")
             if scope == "c4-fork" and kind == "TOOL":
                 keys.add("c4_scripts")
                 check(o and type(o.get("c4_scripts")) is int and 0 <= o["c4_scripts"] <= 3
@@ -656,7 +738,7 @@ def audit(g):
             if not frozen:
                 if protocol == PROTOCOL:
                     from evaluation.workloads.common.replay.replay import check_capture
-                    check_capture(o["feedback"], schedule=schedule)
+                    check_capture(o["feedback"], schedule=schedule, task=task)
                 check(type(o["feedback"]["exit_code"]) is int and not o["feedback"].get("timed_out")
                       and re.fullmatch("[a-f0-9]{64}", o["feedback"].get("shell_state_id") or ""),
                       "incomplete shell feedback")
@@ -665,13 +747,23 @@ def audit(g):
             return o
         stop = None
         for i, t in enumerate(turns[name], 1):
-            role, meta = t["role"], t["inference"]
-            offered = hint(catalog, prefix, name=name) if tv and name not in ("t0", "t1") else None
-            check(not stop and set(t) == {"adopt", "inference", "hint", "stage", "role"}
+            role = t["role"]
+            reused = "reuse" in t
+            if reused:
+                ref = t["reuse"]
+                check(shared and (strategy != "rollout-bpo" or schedule == flash.DESIGNED) and set(ref) == {"source", "index", "expected"}
+                      and isinstance(ref["source"], str) and type(ref["index"]) is int and ref["index"] >= 0
+                      and re.fullmatch("[a-f0-9]{64}", ref["expected"]), "invalid reuse reference")
+            else:
+                meta = t["inference"]
+            offered = hint(catalog, prefix, name=name) if tv and not shared and name not in ("t0", "t1") else None
+            phase = min(4, attempts + 1) if shared else (
+                milestone(strategy, name, attempts) if open_ended else stage_at(strategy, count))
+            check(not stop and set(t) == {"adopt", "reuse" if reused else "inference", "hint", "stage", "role"}
                   and type(t["adopt"]) is bool and (not t["adopt"] or offered and role != "submit")
-                  and t["stage"] == (milestone(strategy, name, attempts) if open_ended else stage_at(strategy, count))
+                  and t["stage"] == phase
                   and t["hint"] == (identity(offered) if offered else None), "invalid suggestion or stage")
-            if not (frozen and (traced or tv)):
+            if not reused and not (frozen and (traced or tv)):
                 check(next(ops, None) == wait(meta, i), "missing decision wait")
             if role == "submit":
                 op, command = None, None
@@ -683,13 +775,17 @@ def audit(g):
                 answer = dict(adopt=True) if t["adopt"] else dict(role=role, command=command)
             check(interpret(answer, offered) == (role, command), "changed shell decision")
             left = None if open_ended else sum(STAGES[strategy])-count
-            query = None if frozen else make_prompt(spec, previous, t["stage"], left, offered)
-            verify(meta, answer, f"{name}-{i}", seen, query)
+            if not reused:
+                kwargs = {}
+                if shared and name.startswith("s"):
+                    kwargs["branch"] = count == g["requests"][int(name[1:])]["depth"]
+                query = None if frozen else make_prompt(spec, previous, t["stage"], left, offered, **kwargs)
+                verify(meta, answer, f"{name}-{i}", seen, query)
+                if not codex:
+                    cost += meta["cost_usd"]
+                tokens += meta["prompt_tokens"] + meta["completion_tokens"]
             if not frozen and op:
                 previous.append(observation(op, open_ended=open_ended))
-            if not codex:
-                cost += meta["cost_usd"]
-            tokens += meta["prompt_tokens"] + meta["completion_tokens"]
             count += 1
             if op:
                 prefix.append(action_key(op))
@@ -731,6 +827,9 @@ def audit(g):
         else:
             check(not ending, "terminal checkpoint")
         check(next(ops, None) is None, "trailing action")
+    if shared and tv and not g["requests"]:
+        check(tokens == g["tokens"] == cost == g["estimated_usd"] == 0, "charged for shared TVCache")
+        return
     check(type(g["tokens"]) is int and 0 < tokens <= g["tokens"]
           and (open_ended or g["tokens"] <= 20000000), "unaccounted model usage")
     if codex:
@@ -740,15 +839,18 @@ def audit(g):
               "unaccounted model cost")
 
 
-def _frontier_stop(g, path, candidates):
+def _frontier_stop(g, path, candidates, ancestors=()):
     """Check the first eligible tool, even on a pruned or submitted path."""
     name = path["id"]
     reason = None
+    tools = list(ancestors)
     for op in path["ops"]:
         check(op["kind"] != "SCORE", "unregistered Maven score")
         if op["kind"] == "TOOL":
             check(reason is None, "skipped Maven frontier")
-            reason = frontier.pause(name, op, candidates)
+            tools.append(op)
+            reason = (shared_frontier.pause(g["task"], name, tools, candidates)
+                      if g["schedule"] in flash.FOUR_WAY else frontier.pause(name, op, candidates))
     submitted = g["turns"][name][-1]["role"] == "submit"
     check(submitted == (g["endings"].get(name) == "submitted") == (reason is None),
           "wrong Maven stopping point")
@@ -758,7 +860,29 @@ def _frontier_stop(g, path, candidates):
 def audit_frontier(g, *, partial=False):
     """Recompute the decisions in closed waves without rerunning tools or a verifier."""
     waves = g["waves"]
-    check(g.get("schedule") == flash.MAVEN_SCHEDULE, "wrong Maven schedule")
+    shared = g.get("schedule") in flash.FOUR_WAY
+    check(shared or g.get("schedule") == flash.MAVEN_SCHEDULE, "wrong rollout schedule")
+    if g.get("schedule") == flash.DESIGNED:
+        from . import design
+        if g["strategy"] == "rollout-bpo":
+            return design.audit_bpo(g, partial)
+        if g["strategy"] == "rollout-patr":
+            return design.audit_patr(g, partial)
+    if shared and g["strategy"] == "rollout-tvcache":
+        frozen = bool(g.get("digests_only"))
+        count = len(g["requests"])
+        paths = logical_paths(g)
+        check(count <= MAX_SUPPLEMENTS and g["layout"] == ("offline" if frozen else "independent")
+              and all(not p.get("parent") and not p.get("save") for p in paths), "bad TVCache verification")
+        ids = [f"s{i}" for i in range(count)] + [f"t{i}" for i in range(4)]
+        if partial:
+            ids = ids[:len(paths)]
+        check([p["id"] for p in paths] == ids and (frozen or (
+              [len(w["paths"]) for w in waves] == ([1] * min(count, len(paths)) + ([4] if len(paths) > count else []))
+              and not any(w["release"] for w in waves))), "changed shared TVCache waves")
+        if not partial or "sources" in g:
+            check(len(g["sources"]) == len(set(g["sources"])) == 4, "invalid TVCache sources")
+        return
     if g["strategy"] == "rollout-tvcache":
         if not waves:
             check(partial and "assignments" not in g and "catalog_digest" not in g, "unexpected pilot assignment")
@@ -773,19 +897,21 @@ def audit_frontier(g, *, partial=False):
         check(g.get("assignments") == catalog["assignments"] and g.get("catalog_digest") == identity(catalog),
               "changed pilot assignment")
         return
+    ancestors = []
     if g["strategy"] == "rollout-bpo":
         candidates, selected = [], []
         parent = None
         for i, wave in enumerate(waves):
             path, = wave["paths"]
             check((path["id"], path["parent"]) == (f"trunk{i}", parent), "wrong Maven backbone")
-            reason = _frontier_stop(g, path, candidates)
+            reason = _frontier_stop(g, path, candidates, ancestors)
+            ancestors.extend(o for o in path["ops"] if o["kind"] == "TOOL")
             if reason:
                 parent = path["id"]
                 check(path["save"] == parent and not wave["release"], "missing Maven candidate")
                 candidates.append(dict(parent=parent, reason=reason))
                 continue
-            selected = frontier.select(candidates, path)
+            selected = (shared_frontier if shared else frontier).select(candidates, path)
             released = [c["parent"] for c in candidates if c["parent"] not in selected]
             check(path["save"] is None and wave["release"] == released, "wrong Maven cut release")
             tail = waves[i+1:]
@@ -793,7 +919,7 @@ def audit_frontier(g, *, partial=False):
                 children, = tail
                 check(selected and children["release"] == selected and
                       [(p["id"], p["parent"], p["save"]) for p in children["paths"]]
-                      == [(f"b{i}p{j}", h, None) for i, h in enumerate(selected) for j in range(2)],
+                      == [(n, h, None) for n, h in bpo_children(g["schedule"], selected)],
                       "wrong Maven siblings")
                 for branch in children["paths"]:
                     _frontier_stop(g, branch, candidates)
@@ -812,10 +938,13 @@ def audit_frontier(g, *, partial=False):
               and [(p["id"], p["parent"]) for p in paths] == [(f"g{gen}p{i}", parent) for i in range(4)],
               "wrong Maven PaTR frontier")
         for path in paths:
-            _frontier_stop(g, path, [])
-        winner = frontier.winner(paths, g["endings"])
+            _frontier_stop(g, path, [], ancestors)
+        winner = (shared_frontier.winner(g["task"], paths, g["endings"], ancestors)
+                  if shared else frontier.winner(paths, g["endings"]))
         if winner:
             winners.append(winner)
+            segment = next(p for p in paths if p["id"] == winner["parent"])
+            ancestors.extend(o for o in segment["ops"] if o["kind"] == "TOOL")
         parent = winner["parent"] if winner else None
         for p in paths:
             name = p["id"]

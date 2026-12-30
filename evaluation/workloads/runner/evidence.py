@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 
+from evaluation.workloads.common.sampling import flash
 from evaluation.workloads.tasks.xarray import legacy as xarray
 from evaluation.workloads.runner import metrics
 from evaluation.workloads.runner.engine import observable, rollout_shell
@@ -46,13 +47,14 @@ def paths(folder, graph, r):
     check(len(raw) == len(feedback), "duplicate feedback")
     source = graph.get("source", graph)
     runtime_reader = None
-    if source.get("schedule") and graph.get("digests_only") and folder.parent.parent.name == "replay":
+    if (source.get("schedule") == flash.MAVEN_SCHEDULE and graph.get("digests_only")
+            and folder.parent.parent.name == "replay"):
         from evaluation.workloads.tasks.maven.jvm import load
         runtime_reader = load(folder.parents[3], source)
     if source.get("protocol"):
         check(all(e.get("resolver_options") == "attempts:0" for e in events if e["kind"] == "START"),
               "different shell resolver")
-    if source.get("schedule"):
+    if flash.maven_graph(source):
         check(all(e.get("shell_limit") == source["limits"]["process_limit"]
                   and e.get("shell_env_id") == identity(source["limits"]["shell_env"])
                   for e in events if e["kind"] == "START"), "different Maven process defaults")
@@ -120,7 +122,8 @@ def paths(folder, graph, r):
                         compare_operation,
                         guest_evidence,
                     )
-                    check(e.get("reader") in (None, MAVEN_UNITS), "unknown runtime reader")
+                    check(e.get("reader") == (MAVEN_UNITS if flash.maven_graph(source) else None),
+                          "inconsistent runtime reader")
                     guest = guest_evidence(r, e) if op.get("replay_rules") == [GUEST_RULE] else None
                     if op["expected"] in (runtime_reader or {}).get("available", {}):
                         guest = f["actual"].get("root_available_kib")

@@ -72,7 +72,7 @@ def sample(base, label, *, pilot=False):
 
 
 def physical_paths(folder, graph, result):
-    # TVCache's sample runs *all* eight paths. Its compressed replay cannot
+    # TVCache sampling includes every verification and supplement. Replay cannot
     # attest to those VM launches, commands, observations or retirements.
     waves, waits = [], {}
     for wave in graph["waves"]:

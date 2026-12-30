@@ -30,7 +30,7 @@ def contract(row):
     return config
 
 
-def queue_attempt(group, batch, schedule, *, legacy=False):
+def queue_attempt(group, batch, schedule, *, legacy=False, unmetered=False):
     """Reconstruct the live queue in journal order, including out-of-order completions."""
     native = batch[0].get("configuration", {}).get("response_format") == "tool_calls"
     group.update({k: batch[0].get(k) for k in THROTTLE})
@@ -102,7 +102,7 @@ def queue_attempt(group, batch, schedule, *, legacy=False):
             stopped = True
 
     group.update(queued_ns=queued, backoff_ns=backoff, retries=group["provider_attempts"]-len(issued),
-                 stopped=int(bool(active or stopped or retry or review or not issued)))
+                 stopped=int(bool(active or stopped or retry or review or (not issued and not unmetered))))
     if group.get("decision_format") == flash.FORMAT:
         group.update(reviewed=reviewed, review_ns=review_ns)
     if issued:
@@ -307,7 +307,42 @@ def graph_costs(graph, entries, groups):
                 decision_format=group["decision_format"], over_limit=group["over_limit"], **usage)
 
 
-def flash_usage(entries):
+def _local_catalog():
+    """Describe the pinned client. No provider price lookup or model invocation occurred."""
+    config = flash.config(native=True)
+    return dict(event="catalog", metering="reuse-only", models=[epcc.BRANCH_MODEL],
+                configuration=config, price_id=config["price_id"], http_concurrency=HTTP_CONCURRENCY,
+                review_policy=flash.AUTO_REVIEW)
+
+
+def record_unmetered_tv(provider):
+    """Journal a local attempt before verifying four previously chosen submissions."""
+    check(provider.graph.endswith("-rollout-tvcache") and provider.flash and provider.native
+          and provider.cfg == flash.config(native=True) and provider.available is None
+          and not provider.dispatches and provider.tokens == provider.cost == 0,
+          "expected a fresh Flash TVCache client")
+    provider._account(_local_catalog())
+
+
+def is_unmetered_tv(graph):
+    """Only a complete shared TVCache graph without any supplement can have zero receipts."""
+    turns, sources = graph.get("turns", {}), graph.get("sources", [])
+    if not (graph.get("schedule") in flash.FOUR_WAY and graph.get("strategy") == "rollout-tvcache"
+            and graph.get("protocol") == flash.PROTOCOL and graph.get("native") is True
+            and graph.get("origin") == flash.ORIGIN and graph.get("requests") == []
+            and not graph.get("supplements") and graph.get("tokens") == graph.get("estimated_usd") == 0
+            and len(sources) == len(set(sources)) == 4 and set(turns) == {"t0", "t1", "t2", "t3"}):
+        return False
+    for i, source in enumerate(sources):
+        path = turns[f"t{i}"]
+        if (len(path) < 2 or path[-1]["role"] != "submit"
+                or any("inference" in t or t.get("reuse", {}).get("source") != source
+                       or t["reuse"].get("index") != j for j, t in enumerate(path))):
+            return False
+    return True
+
+
+def flash_usage(entries, *, unmetered=False):
     receipts = [row for row in entries if row["event"] == "receipt"]
     calls = sum(row["event"] == "reserve" for row in entries)
     reasoning = [r["reasoning_tokens"] for r in receipts if r["reasoning_tokens"] is not None]
@@ -318,7 +353,7 @@ def flash_usage(entries):
                 cache_hit_tokens=sum(r["cache_hit_tokens"] for r in receipts),
                 reasoning_tokens=sum(reasoning) if reasoning else None, reasoning_receipts=len(reasoning),
                 effort_confirmed=sum(r["effort_observed"] == flash.EFFORT for r in receipts),
-                estimated_usd=round(fsum(r["cost_usd"] for r in receipts), 12) if receipts else None)
+                estimated_usd=round(fsum(r["cost_usd"] for r in receipts), 12) if receipts or unmetered else None)
 
 
 def flash_ledger(label, entries, seen, schedule, row, errors, *, archived=None):
@@ -328,6 +363,16 @@ def flash_ledger(label, entries, seen, schedule, row, errors, *, archived=None):
     policy = flash.review_policy(label, row.get("scope"), native=native)
     check(not policy or archived is None, "automatic review for an archived Flash client")
     groups, active, history, settled = [], {}, {}, set()
+    # A failed VM startup can leave an earlier local catalog. The failed
+    # attempt audit binds each to its own receipt. Never mix this journal
+    # with online catalog entries, reservations or settlements.
+    unmetered = any("metering" in e for e in entries)
+    if unmetered:
+        check(native and archived is None and row.get("native") is True
+              and row.get("schedule") in flash.FOUR_WAY and row.get("protocol") == flash.PROTOCOL
+              and row.get("strategy") == "rollout-tvcache" and label == f'{row["task"]}-rollout-tvcache'
+              and all(e == dict(_local_catalog(), graph=label, index=i, tokens=0, usd=0.)
+                      for i, e in enumerate(entries[1:], 1)), "invalid reuse-only Flash journal")
     for i, item in enumerate(entries[1:], 1):
         check(item["index"] == i and item["graph"] == label and type(item["tokens"]) is int,
               "Flash journal order")
@@ -379,26 +424,35 @@ def flash_ledger(label, entries, seen, schedule, row, errors, *, archived=None):
     check(groups and not active, "missing Flash settlement or catalog")
     for g, following in zip(groups, [*groups[1:], None], strict=True):
         batch = entries[g["start"]:following["start"] if following else None]
-        g.update(flash_usage(batch))
+        g.update(flash_usage(batch, unmetered=unmetered))
         # The original independent check recorded a stop for zero reasoning tokens.
         legacy = archived is not None or (label == "client-check" and any(
             e["event"] == "resume" and "reviewed_sha256" not in e for e in batch))
-        queue_attempt(g, batch, schedule, legacy=legacy)
+        queue_attempt(g, batch, schedule, legacy=legacy, unmetered=unmetered)
     errors.extend(queue_errors(entries, groups))
-    row.update(flash_usage(entries), max_inflight=max(g["max_inflight"] for g in groups))
+    row.update(flash_usage(entries, unmetered=unmetered), max_inflight=max(g["max_inflight"] for g in groups))
     row.update({k: sum(g[k] for g in groups) for k in ("queued_ns", "backoff_ns", "retries", "reviewed", "review_ns")})
     row["resumed_requests"] = row["provider_attempts"] - len(history) - row["retries"]
     return groups
 
 
 def flash_costs(graph, entries, groups, *, archived=None):
-    usage = flash_usage(entries)
-    meta = [t["inference"] for turns in graph["turns"].values() for t in turns]
+    unmetered = is_unmetered_tv(graph)
+    shared = (graph.get("schedule") in flash.FOUR_WAY and graph.get("native") is True
+              and (graph.get("strategy") in ("rollout-patr", "rollout-tvcache")
+                   or graph["schedule"] == flash.DESIGNED and graph["strategy"] == "rollout-bpo"))
+    turns = [t for seq in graph["turns"].values() for t in seq]
+    check(all(("inference" in t) != ("reuse" in t) and (shared or "reuse" not in t) for t in turns),
+          "invalid Flash decision origin")
+    check(unmetered == (entries[-1].get("metering") == "reuse-only"),
+          "reuse-only journal requires a four-path TVCache graph without supplements")
+    usage = flash_usage(entries, unmetered=unmetered)
+    meta = [t["inference"] for t in turns if "inference" in t]
     receipts = [flash.metadata(e) for e in entries[groups[-1]["start"]:] if e["event"] == "receipt"]
     check(graph["provider"] == flash.config(archived=archived, native=graph.get("native", False))
           and graph["origin"] == flash.ORIGIN
-          and len(meta) > 0 and Counter(map(identity, meta)) == Counter(map(identity, receipts))
+          and (meta or unmetered) and Counter(map(identity, meta)) == Counter(map(identity, receipts))
           and usage["verified_tokens"] == graph["tokens"] and close(usage["estimated_usd"], graph["estimated_usd"]),
           "Flash trajectory and ledger differ")
-    return dict(models=epcc.BRANCH_MODEL, decisions=len(meta), catalogs=len(groups),
+    return dict(models=epcc.BRANCH_MODEL, decisions=len(turns), catalogs=len(groups),
                 decision_format=flash.FORMAT, **usage)

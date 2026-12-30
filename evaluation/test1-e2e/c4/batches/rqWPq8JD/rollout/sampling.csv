@@ -1,0 +1,4 @@
+graph,status,sample_digest,provider_attempts,provider_receipts,provider_unknown,max_inflight,verified_tokens,reviewed,estimated_usd,ledger_sha256,dispatched,feedback,result_sha256,partial_sha256
+c4-rollout-bpo,missing_frozen,61d5db92bf62ba0648810e5ab2a6c1851a6da823b7859078b4309483f0e9c9b8,9,9,0,1,191642,0,0.11930622,d5da2d82dfafef7e18d42fa59983f5e359d54bb57893353dbd744b45b4440ced,10,10,e87b1d2ce09c026cfa769b151a4d7aa5debfdf7d19cb1ead5f159b52df0db843,
+c4-rollout-patr,failed,,62,59,3,4,1381872,3,0.79730172,c0cfda482247dc21c32e1e11c0cbb64bce1525e957137868254eafeafa912301,57,57,7cf8cf443045cb0d190d1f9690ba656e48ff12e4d8c6dd321c3734551bb36c05,d771f65c194fb2c3ca31ad5c24a14604dd80c62d04240f9a60d767a36b67026e
+c4-rollout-tvcache,missing,,,,,,,,,,,,,

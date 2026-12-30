@@ -3,6 +3,7 @@ import ast
 from hashlib import sha256
 import re
 
+from evaluation.workloads.common.sampling import flash
 from evaluation.workloads.runner.events import check, identity
 from evaluation.workloads.runner.engine import LIMIT
 from evaluation.workloads.tasks.maven.maven_smoke import feedback as provider_clock
@@ -30,9 +31,8 @@ def runtime_units(graph, op, view):
     Retain the entire message and only use the existing summary parser. No
     conversion at compilation, on a literal output or outside the matching rule.
     """
-    from evaluation.workloads.common.sampling.flash import MAVEN_SCHEDULE
     source = graph.get("source", graph)
-    if source.get("schedule") != MAVEN_SCHEDULE or op["kind"] != "TOOL":
+    if not flash.maven_graph(source) or op["kind"] != "TOOL":
         return view
     def seconds(m):
         if m[1].rstrip().endswith("[") != bool(m[4]) or not int(m[2]):
@@ -287,7 +287,7 @@ def _log_view(text, transform):
 
 def preflight(raw):
     """Locate environment-sensitive observations without changing replay eligibility."""
-    source = dict(raw, presentation=maven_presentation()) if raw.get("schedule") else raw
+    source = dict(raw, presentation=maven_presentation()) if flash.maven_graph(raw) else raw
     for wave in raw["waves"]:
         for path in wave["paths"]:
             index = 0
@@ -321,23 +321,23 @@ def preflight(raw):
                                review=" ".join(risks))
 
 
-def _capture_bytes(schedule):
-    from evaluation.workloads.common.sampling.flash import MAVEN_CAPTURE, MAVEN_SCHEDULE
-    check(schedule in (None, MAVEN_SCHEDULE), "unknown capture schedule")
-    return LIMIT if schedule is None else MAVEN_CAPTURE
+def _capture_bytes(schedule, task):
+    check(schedule in (None, flash.MAVEN_SCHEDULE, *flash.FOUR_WAY), "unknown capture schedule")
+    check(schedule not in flash.FOUR_WAY or task, "shared capture needs a task")
+    return flash.MAVEN_CAPTURE if flash.maven_graph(dict(schedule=schedule, task=task)) else LIMIT
 
 
-def policy(*, schedule=None):
+def policy(*, schedule=None, task=None):
     """Part of the registration, the trace and the replay input."""
     patterns = (_LIST_DATE, _TEST_DURATION, _SHELL_TIME, _PYTEST_INSTANCE, _DURATION, _TOTAL,
                 _FINISHED, _LOG_TIME, _STATUS_CLOCK, _PLUGIN_TIME, _WARNING, _LOGGER, _JAVA_ID)
     return dict(version="tool-feedback-v1", common=list(_COMMON), maven=list(_JAVA),
                 patterns_sha256=identity([(r.pattern, int(r.flags)) for r in patterns]),
-                truncated="full-sha256", capture_bytes=_capture_bytes(schedule), other="exact")
+                truncated="full-sha256", capture_bytes=_capture_bytes(schedule, task), other="exact")
 
 
-def check_capture(view, *, schedule=None):
-    limit = _capture_bytes(schedule)
+def check_capture(view, *, schedule=None, task=None):
+    limit = _capture_bytes(schedule, task)
     for stream in ("stdout", "stderr"):
         text = view[stream]
         truncated = view[stream + "_truncated"]
@@ -377,14 +377,14 @@ def comparison(graph, view):
     if "protocol" not in source:
         return replay_feedback(source["task"], view, scope=source.get("scope"),
                                profile=source.get("clock_profile")), []
-    from evaluation.workloads.common.sampling.flash import PROTOCOL
     schedule = source.get("schedule")
     if "presentation" in source:
         check(schedule and source["task"] == "maven" and source["presentation"] == maven_presentation(),
               "different Maven presentation")
-    check(source["protocol"] == PROTOCOL and source["limits"]["feedback_policy"] == policy(schedule=schedule),
+    expected = policy(schedule=schedule, task=source["task"])
+    check(source["protocol"] == flash.PROTOCOL and source["limits"]["feedback_policy"] == expected,
           "different feedback policy")
-    check_capture(view, schedule=schedule)
+    check_capture(view, schedule=schedule, task=source["task"])
     out, applied = view.copy(), []
     for stream in ("stdout", "stderr"):
         if view[stream + "_truncated"] or stream + "_sha256" in view:
@@ -429,18 +429,19 @@ def compare_feedback(graph, view):
 def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None):
     """Check a frozen v2 operation. Return both identities even on divergence."""
     raw = identity(view)
-    schedule = graph.get("source", graph).get("schedule")
+    source = graph.get("source", graph)
+    schedule = source.get("schedule")
     try:
+        check(reader is None or (reader == MAVEN_UNITS and flash.maven_graph(source)), "unexpected runtime reader")
+        check(not runtime or (reader == MAVEN_UNITS and schedule == flash.MAVEN_SCHEDULE), "unexpected JVM sidecar")
         if runtime and op["expected"] in runtime.get("available", {}):
             from evaluation.workloads.tasks.maven.space import restore as restore_space
-            check(reader == MAVEN_UNITS and schedule, "invalid filesystem space reader")
             view = restore_space(op, view, runtime["available"][op["expected"]], guest)
         if runtime and op["expected"] in runtime["references"]:
             from evaluation.workloads.tasks.maven.jvm import restore
-            check(reader == MAVEN_UNITS and schedule, "invalid JVM reference reader")
             view = restore(op, view, runtime["references"][op["expected"]])
         if op.get("replay_rules") == [GUEST_RULE]:
-            check_capture(view, schedule=schedule)
+            check_capture(view, schedule=schedule, task=source.get("task"))
             if not diagnostic_rule(graph.get("guest_profile"), [GUEST_RULE]) or guest is None:
                 return raw, None, "guest_evidence"
             compared = guest_inventory(view, *guest)
@@ -448,7 +449,7 @@ def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None)
                 return raw, None, "guest_inventory"
             rules = [GUEST_RULE]
         elif diagnostic_rule(graph.get("guest_profile"), op.get("replay_rules")):
-            check_capture(view, schedule=schedule)
+            check_capture(view, schedule=schedule, task=source.get("task"))
             compared, rule = diagnostic(graph, op, view)
             if compared is None:
                 return raw, None, "diagnostic"
@@ -461,12 +462,12 @@ def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None)
                       "log proof outside controlled tree")
                 message = verify_clock(view, op["clock_proof"])
             if "clock_proof" in op and op.get("replay_rules") == [JAR_RULE]:
-                check_capture(view, schedule=schedule)
+                check_capture(view, schedule=schedule, task=source.get("task"))
                 compared, rules = message, [JAR_RULE]
             else:
                 compared, rules = comparison(graph, message)
         else:
-            check_capture(view, schedule=schedule)
+            check_capture(view, schedule=schedule, task=source.get("task"))
             compared, rules = view, []
     except (KeyError, TypeError, ValueError):
         return raw, None, "capture"
@@ -476,6 +477,8 @@ def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None)
         reason = "status"
     elif "c4_scripts" in op and view.get("c4_scripts") != op["c4_scripts"]:
         reason = "script_state"
+    elif "c4_frontier" in op and view.get("c4_frontier") != op["c4_frontier"]:
+        reason = "c4_frontier"
     elif rules != op.get("replay_rules", []):
         reason = "rules"
     elif actual != op.get("replay_expected", op["expected"]):
@@ -484,7 +487,7 @@ def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None)
 
 
 def verify_operation(folder, graph, op, view, row, *, guest=None, runtime=None):
-    if graph.get("source", graph).get("schedule"):
+    if flash.maven_graph(graph.get("source", graph)):
         row["reader"] = MAVEN_UNITS
     if runtime:
         row["reader_digest"] = runtime["digest"]

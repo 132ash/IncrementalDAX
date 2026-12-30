@@ -2,7 +2,7 @@
 import pytest
 
 from evaluation.workloads.runner.audit import clear_samples
-from evaluation.workloads.runner.backends import CLEAR_BUILD, IDAX, STATIC, STREAM_BUILD
+from evaluation.workloads.runner.backends import CLEAR_BUILD, IDAX, SHARED_READ_BUILDS, STATIC, STREAM_BUILD
 from evaluation.workloads.runner.vm.host_source import check_clear
 
 
@@ -11,6 +11,7 @@ def test_cache_clear_is_exclusive_to_the_prepared_s_guest():
     flags = dict(clear_cache="Y")
     check_clear(target, flags)
     for bad in (dict(backend=IDAX), dict(optimization_build=STREAM_BUILD),
+                *(dict(optimization_build=b) for b in SHARED_READ_BUILDS),
                 dict(ram_lower="direct"), dict(guest_expedited=False)):
         with pytest.raises(ValueError):
             check_clear(target | bad, flags)
@@ -38,6 +39,22 @@ def sample():
     server = dict(executable=f"/build/{CLEAR_BUILD}/integrated/cargo/release/server")
     return dict(switches=dict(clear_cache="Y"), variant="S", reclaim=False, guest_capabilities=[guest()],
                 events=events, evidence=dict(services=dict(server=server)))
+
+
+@pytest.mark.parametrize("build", SHARED_READ_BUILDS)
+def test_shared_reader_requires_zero_clear_passes(build):
+    receipt = sample()
+    receipt["evidence"]["services"]["server"]["executable"] = f"/build/{build}/integrated/cargo/release/server"
+    with pytest.raises(ValueError, match="unsupported build"):
+        clear_samples(receipt)
+    receipt["switches"] = dict(handoff_mode="3", discard_handoff="Y")
+    for event in receipt["events"]:
+        if event["kind"] == "VERIFY":
+            event["guest_capabilities"] = guest()
+    assert clear_samples(receipt) == {}
+    receipt["events"][-1]["guest_capabilities"] = guest("1\n1 1 0 0 10 1")
+    with pytest.raises(ValueError, match="passes"):
+        clear_samples(receipt)
 
 
 def test_one_row_per_real_checkpoint_including_continuation_and_zero_released():

@@ -80,7 +80,8 @@ def test_cli_outside_checkout_needs_no_key_for_check_or_init(tmp_path):
     target = batch / "target.json"
     original = target.read_bytes()
     config = json.loads(original)
-    assert config["optimization_build"] == "opt19-next"
+    assert config["optimization_build"] == "standard-kvm-batched-report"
+    assert config["idax_default"] is True
     assert Path(config["runtime_root"]) == batch / "runtime"
     assert not config["drop_host_caches"] and config["require_prepared"]
     assert cli(tmp_path, "init", batch).returncode != 0

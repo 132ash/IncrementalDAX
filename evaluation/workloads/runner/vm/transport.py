@@ -202,6 +202,10 @@ class ShellTransport:
                        env=workload.get('env', {}))
         started = time.monotonic_ns()
         await command('upload', sid, Path(__file__).with_name('guest_shell.py'), path)
+        if workload.get('c4_frontier'):
+            from evaluation.workloads.tasks.c4 import frontier
+            await command('upload', sid, Path(frontier.__file__), '/opt/asb-input/c4_frontier.py')
+            options['c4_frontier'] = workload['c4_frontier']
         uploaded = time.monotonic_ns()
         launch = ['python3']
         if 'shell_limit' in workload:
@@ -234,7 +238,7 @@ class ShellTransport:
             try:
                 payload = dict(command=step['command'], timeout=timeout,
                                output_limit=step.get('output_limit', OUTPUT_LIMIT))
-                for option in ('guard', 'digest', 'c4_scripts', 'root_space'):
+                for option in ('guard', 'digest', 'c4_scripts', 'c4_frontier', 'root_space'):
                     if step.get(option):
                         payload[option] = True
                 result = await self._call(sid, self.endpoints[sid], payload, timeout + 10)

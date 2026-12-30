@@ -136,11 +136,30 @@ tasks, consider testing a small local round trip and comparing the restored name
 the originals. Use the actual results to decide which fixes and further checks are needed."""
 
 
+SHARED_SCHEDULE = "shared-rollout-v1"
+DESIGNED = "codex-design-v1"
+FOUR_WAY = (SHARED_SCHEDULE, DESIGNED)
+DESIGN_NOTE = """Keep your diagnostics repeatable across clean machines. Do not print directory
+timestamps, free space, host or process information. Use small fixtures for parameter experiments.
+Keep full packing and in-place restoration separate so you can debug the output in /app/shards.
+Use deterministic file order and metadata. Choose your own implementation and tests."""
+C4_NOTE = """Keep the full pack and in-place restore in separate shell calls. Prefer a direct
+python3 /app/compress.py /app/c4_sample /app/shards call and keep the resulting directory
+available for independent debugging before restoring. Use deterministic file order and metadata."""
+BRANCH_NOTE = """Continue from the current shell state. Choose a distinct meaningful next action
+for solving the task. Do not add filler or repeat a completed step."""
+
+
+def maven_graph(graph):
+    return graph.get("schedule") == MAVEN_SCHEDULE or (
+        graph.get("schedule") == SHARED_SCHEDULE and graph.get("task") == "maven")
+
+
 def prompt(spec, history, stage, left, offered, *, legacy_feedback=False, shell_policy=None, scope=None,
-           protocol=None, schedule=None):
+           protocol=None, schedule=None, task=None, branch=False):
     check(left is None, "unexpected trajectory budget")
     check(protocol is None or protocol == PROTOCOL and not legacy_feedback, "unknown Flash prompt protocol")
-    check(schedule is None or schedule == MAVEN_SCHEDULE and protocol == PROTOCOL, "unknown Flash schedule")
+    check(schedule is None or schedule in (MAVEN_SCHEDULE, *FOUR_WAY) and protocol == PROTOCOL, "unknown Flash schedule")
     data = dict(task=spec["prompt"], initial_directory=spec["cwd"], history=history, stage=stage)
     if not legacy_feedback:
         data["feedback_rules"] = FEEDBACK_RULES
@@ -148,7 +167,12 @@ def prompt(spec, history, stage, left, offered, *, legacy_feedback=False, shell_
         check(shell_policy == SHELL_POLICY, "unknown shell execution policy")
         data["feedback_rules"] += "\n" + SHELL_NOTE
     if protocol == PROTOCOL:
-        data["feedback_rules"] += "\n" + (MAVEN_NOTE if schedule else STABLE_NOTE)
+        data["feedback_rules"] += "\n" + (MAVEN_NOTE if maven_graph(dict(task=task, schedule=schedule)) else STABLE_NOTE)
+        if schedule in FOUR_WAY:
+            if task == "c4":
+                data["feedback_rules"] += "\n" + (DESIGN_NOTE if schedule == DESIGNED else C4_NOTE)
+            if branch:
+                data["feedback_rules"] += "\n" + BRANCH_NOTE
     elif scope == "maven-fork":
         data["feedback_rules"] += "\n" + FORK_NOTE
     if offered:

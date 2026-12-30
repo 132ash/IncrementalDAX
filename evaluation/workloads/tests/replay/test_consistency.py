@@ -6,13 +6,57 @@ from types import SimpleNamespace
 
 import pytest
 
-from evaluation.workloads.common.sampling import rollout
+from evaluation.workloads.common.sampling import flash, rollout
 from evaluation.workloads.runner.engine import LIMIT, PathRun
 from evaluation.workloads.runner.events import identity
+from evaluation.workloads.runner.metrics import verify_events
 from evaluation.workloads.runner.vm.guest_shell import Capture, c4_scripts
 from evaluation.workloads.common.replay import replay
 from evaluation.workloads.common.graphs.trie import fold
 from evaluation.workloads.tests.fixtures import graph, operation, response
+
+
+@pytest.mark.parametrize("task", ["c4", "maven", "sqlite"])
+def test_shared_replay_checks_task_feedback_without_wait(tmp_path, task):
+    schedule = flash.SHARED_SCHEDULE
+    limits = rollout.limits("rollout-tvcache", task=task, protocol=flash.PROTOCOL, schedule=schedule)
+    g = dict(graph(task), strategy="rollout-tvcache", schedule=schedule, limits=limits, shell_policy=flash.SHELL_POLICY)
+    data = dict(c4_frontier=dict(shards=True)) if task == "c4" else {}
+    view = response("x" * (LIMIT + 1) if task == "maven" else "ok", **data)
+    op = dict(operation(g, view), **data)
+
+    async def create(work):
+        assert bool(work.get("c4_frontier")) == (task == "c4")
+        assert ("shell_limit" in work) == (task == "maven")
+        return "sid"
+
+    async def execute(sid, step):
+        assert step["output_limit"] == (flash.MAVEN_CAPTURE if task == "maven" else LIMIT)
+        assert bool(step.get("c4_frontier")) == (task == "c4")
+        return view
+
+    backend = SimpleNamespace(create=create, exec=execute, session=SimpleNamespace(target={}),
+                              sandbox_ids={"sid": "root"}, root_io=lambda _: {})
+    engine = SimpleNamespace(rows=[], now=lambda: 0, replay=True, backend=backend, graph=g, probe=None,
+                             work={}, switches={}, out=tmp_path, checks=SimpleNamespace(visit=lambda *a, **kw: None))
+    path = PathRun(engine, dict(id="n0", parent=None, ops=[]))
+    asyncio.run(path.start())
+    asyncio.run(path.operation(op))
+    assert engine.rows[1].get("reader") == (replay.MAVEN_UNITS if task == "maven" else None)
+    if task == "c4":
+        assert replay.compare_operation(g, op, response("ok", c4_frontier=dict(shards=False)))[-1] == "c4_frontier"
+        assert replay.compare_operation(g, op, view, reader=replay.MAVEN_UNITS)[-1] == "capture"
+
+
+def test_shared_patr_barrier_waits_for_peer_without_scoring():
+    a, b = dict(id="a", ops=[dict(kind="TOOL")]), dict(id="b", ops=[dict(kind="ARTIFACT")])
+    graph = dict(task="c4", strategy="rollout-patr", schedule=flash.SHARED_SCHEDULE, waves=[dict(paths=[a, b])])
+    rows = [dict(kind="TOOL", branch_id="a", start_ns=0, end_ns=8),
+            dict(kind="ARTIFACT", branch_id="b", start_ns=8, end_ns=9)]
+    verify_events(graph, dict(events=rows))
+    rows[1]["start_ns"] = 7
+    with pytest.raises(ValueError, match="PaTR"):
+        verify_events(graph, dict(events=rows))
 
 
 @pytest.mark.parametrize("a,b,rule", [

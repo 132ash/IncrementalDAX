@@ -1,0 +1,237 @@
+--- a/drivers/block/idax/native_cache.h
++++ b/drivers/block/idax/native_cache.h
+@@ -23,6 +23,7 @@
+     }
+ }
+ int idax_catalog_activate(struct address_space *, pgoff_t, pgoff_t);
++int idax_catalog_readahead(struct address_space *, pgoff_t, pgoff_t);
+ ssize_t idax_catalog_read(struct kiocb *, struct iov_iter *);
+ int idax_catalog_fault(struct address_space *, pgoff_t, pgoff_t);
+ int idax_catalog_dirty(struct inode *, loff_t, loff_t);
+@@ -57,6 +58,7 @@
+ #else
+ static inline void idax_catalog_invalidate(struct address_space *m) {}
+ static inline int idax_catalog_activate(struct address_space *m, pgoff_t first, pgoff_t last) { return 0; }
++static inline int idax_catalog_readahead(struct address_space *m, pgoff_t first, pgoff_t last) { return 0; }
+ static inline ssize_t idax_catalog_read(struct kiocb *iocb, struct iov_iter *to) { return -EOPNOTSUPP; }
+ static inline int idax_catalog_fault(struct address_space *m, pgoff_t first, pgoff_t last) { return 0; }
+ static inline int idax_catalog_dirty(struct inode *i, loff_t s, loff_t e) { return 0; }
+--- a/drivers/block/idax/standard_stream.inc
++++ b/drivers/block/idax/standard_stream.inc
+@@ -172,6 +172,44 @@
+     return pos;
+ }
+ 
++/* The block resolver and the write/epoch checks are shared with demand
++ * reads and mmap faults. Resolve the entire window before filemap allocates
++ * any folio. Advice never marks a page read or pins a guest cache page. */
++int idax_catalog_readahead(struct address_space *mapping, pgoff_t first, pgoff_t last)
++{
++    struct native_catalog *c = READ_ONCE(mapping->host->i_sb->s_idax_catalog);
++    pgoff_t pos = first;
++    int ret;
++
++    if (!c || first >= last)
++        return 0;
++    ret = idax_catalog_activate(mapping, first, last);
++    if (ret || !standard_enabled(STANDARD_READ) || !READ_ONCE(mapping->nr_shared))
++        return ret;
++
++    /* An entry reference holds the binding while the host takes a bounded
++     * read hint. Never infer contiguity from adjacent logical offsets. */
++    while (pos < last && xa_find(&mapping->i_pages, &pos, last - 1, XA_PRESENT)) {
++        struct native_entry *e = entry_get(mapping, pos);
++        pgoff_t end;
++        u64 epoch;
++
++        if (!e) {
++            pos++;
++            continue;
++        }
++        epoch = READ_ONCE(c->epoch);
++        end = standard_limit(mapping, c, e, epoch, pos, min(last, pos + 512));
++        if (end > pos + 1 && epoch == READ_ONCE(c->epoch))
++            entry_predict(e->source,
++                ((u64)entry_pfn(e, pos) << PAGE_SHIFT) - e->source->dev->physical,
++                end - pos, STANDARD_HINT_READ);
++        entry_put(e);
++        pos = max(pos + 1, end);
++    }
++    return 0;
++}
++
+ /* The old prediction can cover a catalog extent beyond the current
+  * request, including a rounded-up EOF block or a later private page.
+  * Bound it by the locked entry (or locked fault-around run) first.
+--- a/mm/fadvise.c
++++ b/mm/fadvise.c
+@@ -15,7 +15,6 @@
+ #include <linux/pagemap.h>
+ #include <linux/backing-dev.h>
+ #include <linux/fadvise.h>
+-#include <linux/idax_native_cache.h>
+ #include <linux/writeback.h>
+ #include <linux/syscalls.h>
+ #include <linux/swap.h>
+@@ -104,21 +103,6 @@
+ 		if (!nrpages)
+ 			nrpages = ~0UL;
+ 
+-		if (idax_shared_reader(mapping)) {
+-			pgoff_t full = i_size_read(inode) >> PAGE_SHIFT;
+-			unsigned long limit = max_t(unsigned long, bdi->io_pages,
+-						    file->f_ra.ra_pages);
+-
+-			/* Best effort, like force_page_cache_ra. Resolve only
+-			 * full pages and leave partial EOF handling to demand. */
+-			if (start_index < full) {
+-				nrpages = min3(nrpages, limit, full - start_index);
+-				if (nrpages)
+-					idax_catalog_activate(mapping, start_index,
+-							      start_index + nrpages);
+-			}
+-			break;
+-		}
+ 		force_page_cache_readahead(mapping, file, start_index, nrpages);
+ 		break;
+ 	case POSIX_FADV_NOREUSE:
+--- a/mm/readahead.c
++++ b/mm/readahead.c
+@@ -217,6 +217,10 @@
+ 	unsigned long mark = ULONG_MAX, i = 0;
+ 	unsigned int min_nrpages = mapping_min_folio_nrpages(mapping);
+ 
++	struct inode *inode = mapping->host;
++	bool idax = idax_shared_reader(mapping) && !IS_VERITY(inode);
++	unsigned long mapped_end = 0;
++
+ 	/*
+ 	 * Partway through the readahead operation, we will have added
+ 	 * locked pages to the page cache, but will not yet have submitted
+@@ -229,10 +233,17 @@
+ 	 */
+ 	unsigned int nofs;
+ 
+-	/* IDAX handles lookahead during read/fault activation. A miss on
+-	 * an ordinary page must not populate the neighbouring cold range. */
+-	if (idax_shared_reader(mapping))
+-		return;
++	/* Activation takes invalidate_lock exclusively. Do it before the
++	 * shared lock and before collecting any locked folios. A failed
++	 * speculative lookup must not populate unclassified offsets. */
++	if (idax) {
++		pgoff_t full = i_size_read(inode) >> PAGE_SHIFT;
++
++		if ((current->flags & PF_MEMALLOC_NOIO) ||
++		    (index < full && idax_catalog_readahead(mapping, index,
++				index + min(nr_to_read, full - index))))
++			return;
++	}
+ 
+ 	nofs = memalloc_nofs_save();
+ 	trace_page_cache_ra_unbounded(mapping->host, index, nr_to_read,
+@@ -264,7 +275,9 @@
+ 		struct folio *folio = xa_load(&mapping->i_pages, index + i);
+ 		int ret;
+ 
+-		if (folio && !xa_is_value(folio)) {
++		/* A native XArray value is occupied. Leave it in place even
++		 * when the surrounding private extents need normal block I/O. */
++		if (folio && (!xa_is_value(folio) || mapping_idax_native(mapping))) {
+ 			/*
+ 			 * Page already present?  Kick off the current batch
+ 			 * of contiguous pages before continuing with the
+@@ -277,6 +290,28 @@
+ 			ractl->_index += min_nrpages;
+ 			i = ractl->_index + ractl->_nr_pages - index;
+ 			continue;
++		}
++
++		/* Do not instantiate empty ranges as speculative zero pages.
++		 * Cache the end of each mapped run, not a lookup per page. */
++		if (idax && inode->i_op->idax_map && i >= mapped_end) {
++			u64 phys = 0, bytes = 0;
++			int mapped = inode->i_op->idax_map(inode,
++				(loff_t)(index + i) << PAGE_SHIFT,
++				(u64)(nr_to_read - i) << PAGE_SHIFT, &phys, &bytes);
++
++			if (mapped < 0 && mapped != -EOPNOTSUPP)
++				break;
++			if (mapped == -EOPNOTSUPP || bytes < PAGE_SIZE)
++				mapped_end = nr_to_read;
++			else
++				mapped_end = i + min_t(u64, nr_to_read - i, bytes >> PAGE_SHIFT);
++			if (!mapped && !phys && bytes >= PAGE_SIZE) {
++				read_pages(ractl);
++				ractl->_index = index + mapped_end;
++				i = mapped_end;
++				continue;
++			}
+ 		}
+ 
+ 		folio = ractl_alloc_folio(ractl, gfp_mask,
+@@ -482,11 +517,10 @@
+ 	gfp_t gfp = readahead_gfp_mask(mapping);
+ 	unsigned int new_order = ra->order;
+ 
+-	if (idax_shared_reader(mapping))
+-		return;
+-
+ 	trace_page_cache_ra_order(mapping->host, start, ra);
+-	if (!mapping_large_folio_support(mapping)) {
++	/* Split at native entries rather than spanning them with a large
++	 * folio. Both automatic and explicit windows use the same path. */
++	if (idax_shared_reader(mapping) || !mapping_large_folio_support(mapping)) {
+ 		ra->order = 0;
+ 		goto fallback;
+ 	}
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -2713,6 +2713,12 @@
+ 		filemap_get_read_batch(mapping, index, last_index - 1, fbatch);
+ 	}
+ 	if (!folio_batch_count(fbatch)) {
++		/* A concurrent or synchronous lookahead can install a native
++		 * entry after the buffered read checked the slot. Retry there
++		 * instead of looping on filemap_add_folio(-EEXIST). */
++		if (!need_uptodate && mapping_idax_native(mapping) &&
++		    xa_is_value(xa_load(&mapping->i_pages, index)))
++			return AOP_TRUNCATED_PAGE;
+ 		err = filemap_create_folio(iocb, fbatch);
+ 		if (err == AOP_TRUNCATED_PAGE)
+ 			goto retry;
+@@ -2874,6 +2880,10 @@
+ 		}
+ 
+ 		error = filemap_get_pages(iocb, iter->count, &fbatch, false);
++		if (error == AOP_TRUNCATED_PAGE) {
++			error = 0;
++			continue;
++		}
+ 		if (error < 0)
+ 			break;
+ 
+@@ -3644,6 +3654,23 @@
+ 		if (!mapping_locked) {
+ 			filemap_invalidate_lock_shared(mapping);
+ 			mapping_locked = true;
++		}
++		/* Do not let FGP_CREAT convert a freshly prefetched source.
++		 * If the mmap lock was dropped the VMA must be found again. */
++		if (mapping_idax_native(mapping) &&
++		    xa_is_value(xa_load(&mapping->i_pages, index))) {
++			vm_fault_t native;
++
++			filemap_invalidate_unlock_shared(mapping);
++			mapping_locked = false;
++			if (fpin) {
++				folio = ERR_PTR(-EAGAIN);
++				goto out_retry;
++			}
++			native = idax_cache_fault(vmf);
++			if (native)
++				return ret | native;
++			goto retry_find;
+ 		}
+ 		folio = __filemap_get_folio(mapping, index,
+ 					  FGP_CREAT|FGP_FOR_MMAP,

@@ -2,12 +2,12 @@
 
 [Maven 实例](../test1-e2e/maven/README.md) · [C4 实例](../test1-e2e/c4/README.md) · [在线登记](#登记和在线采样) · [离线构图](#离线核验与冻结) · [独立回放](REPLAY.md)
 
-使用[既有的八份固定输入](inputs.py)。每题在对应镜像的原始工作目录启动。[题面与检查命令](common/contracts.py)只依赖任务名，兄弟分支使用同一份。交付接口约定最终如何调用程序或读取报告，工作过程中可直接用原输入、建索引或生成中间表示。模型能看到自己的工具反馈和已返回的过程分。下表的检查样本及预期值不进入题面。
+使用[既有的八份固定输入](inputs.py)。每题在对应镜像的原始工作目录启动。[题面与检查命令](common/contracts.py)只依赖任务名，兄弟分支使用同一份。交付接口约定最终如何调用程序或读取报告，工作过程中可直接用原输入、建索引或生成中间表示。模型看到本路及祖先的工具反馈。下表的检查样本及预期值不进入题面。
 
 | 任务 | 交付要求 | 如何检查 |
 | --- | --- | --- |
 | [Maven](tasks/maven/contract.py) | 离线从 Log4j2 工程源码构建 API、Core。在工程根提供 `bash smoke.sh LEVEL ID`，用日志调用做参数替换。 | 检查脚本语法、INFO 42 仅输出一行、DEBUG b007 输出两行，核对逐字节内容、尾换行、退出码及空 stderr。 |
-| [C4](tasks/c4/contract.py) | 在 `/app` 交付 `python3 compress.py INPUT OUTPUT` 与 `python3 decompress.py OUTPUT`，按原文件名与内容原地恢复。 | 枚举压缩目录，拒绝符号链接、非常规项、每级超过 30 项或任何文件超过 15 MiB。过程分用 33 个小文件，含空文件。终验用原始 9,898 个文件做一次往返，核对[整树摘要](tasks/c4/reference.py)。压缩输出放独立临时目录。 |
+| [C4](tasks/c4/contract.py) | 在 `/app` 交付 `python3 compress.py INPUT OUTPUT` 与 `python3 decompress.py OUTPUT`，按原文件名与内容原地恢复。 | 枚举压缩目录，拒绝符号链接、非常规项、每级超过 30 项或任何文件超过 15 MiB。历史过程分用 33 个小文件，含空文件。终验用原始 9,898 个文件做一次往返，核对[整树摘要](tasks/c4/reference.py)。压缩输出放独立临时目录。 |
 | [DistilBERT](tasks/hf/contract.py) | `/app/classify.py` 用本地 SST-2 权重离线完成 CPU 分类。标准输入为影评 JSON 数组，标准输出为同序整数标签。 | 一批五条，含两条结尾表明情感的影评和一条重复输入。严格区分布尔和整数。只验这批预测，资源约束在真实回放中检查。 |
 | [Tokens](tasks/tokens/contract.py) | `/app/search.py` 按零起算的 Parquet 行号、UTF-8 字节偏移和长度读取参考答案片段，返回每条查询在全部回答中精确命中的行号升序去重表。 | 16 个固定查询，三次空结果，另含多行命中、异题命中与起始点落在多字节字符内部的情况。漏项、多项、重复与错序均扣分。 |
 | [Retail](tasks/retail/contract.py) | 在 `/app/dbt_models_duckdb` 交付 `quality.json`。按 schema 和表名报告全部用户基础表行数及每列 SQL NULL 数。 | 核对 20 个 schema、803 张表、10,744 列、884,088 行和 955,479 个 NULL。还须匹配规范化报告摘要，以防总数相同但逐列结果错误。 |
@@ -15,7 +15,7 @@
 | [Django](tasks/django/contract.py) | 在 `/testbed` 修复 #16819，保留工作树和 `regression.py`。 | 核验八项迁移行为，含正确抵消、模型及索引名大小写、无关操作、屏障和反序。运行提交的回归。 |
 | [Xarray](tasks/xarray/contract.py) | 在 `/testbed` 修复 #6992，保留工作树和 `regression.py`。 | 核验六项坐标行为，覆盖简单索引、数据变量、辅助坐标、多层索引与部分删除。运行提交的回归。 |
 
-各项布尔判据通过得一分，全部通过才记交付检查通过。未提交、脚本报错和部分通过均保留。检查器在子 shell 中切回原工作目录。PaTR 过程检查与终验分开计，C4 另有轻量过程输入。评分、交付摘要与终验都不会算入自主 TOOL。Django 和 Xarray 直接对当前工作树运行[已有行为用例](../archive/workloads/tasks/agent_code.py)，不从 HEAD 重写文件。
+各项布尔判据通过得一分，全部通过才记交付检查通过。未提交、脚本报错和部分通过均保留。检查器在子 shell 中切回原工作目录。新 PaTR 只在各代工具结束后对提交或剪枝路径终验，旧批过程检查另计。评分、交付摘要与终验都不会算入自主 TOOL。Django 和 Xarray 直接对当前工作树运行[已有行为用例](../archive/workloads/tasks/agent_code.py)，不从 HEAD 重写文件。
 
 交付摘要只覆盖约定入口或报告。代码任务还包括相对 HEAD 的已跟踪 Python 差异。未纳入未跟踪的其他辅助文件或生成的二进制依赖。程序实际使用的库、权重、预测时有无偷看赛果、修复前是否真实复现，仍需结合原命令与反馈检查。举例来说，Maven 的脚本检查可以判别输出是否正确，无法独立证明该日志来自源码构建。交付检查也不能替代完整上游测试。
 
@@ -29,17 +29,33 @@
 
 ## 采样入口与范围
 
-**新 rollout 批次从采样到回放统一使用每台 VM 1 vCPU、4096 MiB。** 适用于独立客户端检查、单图工程批、Maven 前缀验证、C4 与 Maven 三图和全量采样。规格随输入写入登记摘要，并与实际 VM 回执核对。历史 2 vCPU、8192 MiB 的登记只用于离线核账，不能续采，已有冻结图及结果保留原摘要。新规格在原[采样设计](../../improvements/current/SAMPLING_DESIGN.md)之后确定。
+**新 rollout 批次从采样到回放统一使用每台 VM 1 vCPU、4096 MiB。** 适用于独立客户端检查、单图工程批、Maven 前缀验证、C4 与 Maven 三图和全量采样。规格随输入写入登记摘要，并与实际 VM 回执核对。历史 2 vCPU、8192 MiB 的登记只用于离线核账，不能续采，已有冻结图及结果保留原摘要。
 
 [执行约束](../../improvements/current/SAMPLING_DESIGN.md#epcc-采样与离线构图) · [阶段验收](../../improvements/current/results/ACCEPTANCE.md) · [回放与复算](REPLAY.md)
 
-**[正式试点](../../improvements/current/ADJUSTMENTS.md#先做哪几张图)只采 Maven 的 TVCache、BPO、PaTR，共 3 项。** C4 为可选的第二个独立试点。每个试点单独核验并冻结全部 3 项。[登记入口](common/graphs/rollout_inventory.py)仅在 `register` 时选择范围。同一题重开批次也须使用新目录。省略选项仍为全量 24 项。禁止事后截取或合并。
+**每题按 BPO → PaTR → TVCache 收齐 3/3，三图均由 Codex 读完真实来源轨迹后设计。** 八题全量为 24 图。每批只用自己的[登记](common/graphs/rollout_inventory.py)、输入与轨迹。具体步骤见 [C4 指引](../test1-e2e/NEXT.md)。
 
-所有决策统一使用 [EPCC 客户端](common/sampling/flash.py)的 `deepseek-v4-flash`，显式开启思考并请求 `high`。不设 token、决策次数、工具次数、轨迹总时长或费用上限。单次 HTTP 请求超时 300 秒，单条工具命令超时 900 秒。服务自身的上下文、配额与限流仍然有效。
+需要新决策时使用 [EPCC 客户端](common/sampling/flash.py)的 `deepseek-v4-flash`，显式开启思考并请求 `high`。不设 token、决策次数、工具次数、轨迹总时长或费用上限。单次 HTTP 请求超时 300 秒，单条工具命令超时 900 秒。服务自身的上下文、配额与限流仍然有效。
+
+### 新三图共用轨迹
+
+先收集自然主干。Codex 按[三图设计](../../improvements/current/SAMPLING_DESIGN.md)逐条检查 TOOL 的实际命令、退出状态、反馈、根盘读写、产生或失效的文件版本及剩余工作。每次续采前指定来源、父链、工具序号、精确前缀、选择理由和分支数。阶段识别器、任务专用探针和选树器可提供线索，不决定如何分叉。仅有设备读写量无法确认文件版本或共享。
+
+每图最大波宽四路，操作和反馈来自上游 A 的真实 VM。按记录恢复同批真实快照，或从干净 A 逐步复验已完成的原前缀，在完整 TOOL 返回后保存。复验首差停查。模型只看到本路和祖先，不能看到来源轨迹后半段、兄弟输出和系统目标。跨图[复用](common/sampling/shared.py)仍须逐条核对父链和原始历史，在目标 VM 实际执行。
+
+| 顺序 | 采集与冻结 |
+| --- | --- |
+| BPO | 主干完成并终验后，Codex 选择一至两个仍有实质后续工作的切点。重建并核对主干，两个切点各恢复两路，只有一点时恢复四路。主干另计。确无可复现位置才报告缺项 |
+| PaTR | 每代四路，最多四代。Codex 结合来源轨迹指定比较边界，根据本代各路截至边界的进展、退出状态及编号决定唯一可继续的未提交父代，记录剪枝理由。无胜者提早结束，末代到提交。同一来源决策同代仅用一次。全代结束后再对提交及剪枝路径终验，不运行中间评分 |
+| TVCache | Codex 从前两图完整提交中选取四路，确定[早中晚分叉](TVCACHE.md)和补采位置，只补缺口，至多四条。四路分别在干净 A 上无模型复验。保留自然图与派生关系，正式树按波宽 `1,1,1,4` 执行 |
+
+PaTR 和 TVCache 记录 `donors`，各条复用记录用 `reuse` 绑定原路径、位置和反馈，只有新决策带 `inference`。不同父状态下即使下一命令相同也不能合流。无补采的 TVCache 只写本地零费用记录。补采全部留在账本和采样统计，未选中的路径不进回放。整图计时在每个系统各做一次，[不跑页级诊断及后缀](REPLAY.md#执行)。
 
 ### Maven 三策略
 
-`--pilot maven` 登记 [maven-frontier-v1](common/sampling/rollout.py)。登记和图摘要覆盖具体调度、提示、进程环境与捕获上限。旧版 Maven 试点只能离线复算。C4 三图和八题全量沿用各自原有调度。
+新 Maven 同样由 Codex 看完整轨迹，结合依赖解包、构建、运行与后续重读选点。原 [Maven 环境与日志约定](tasks/maven/settings.py)保留。**以下八路调度及两种受控派生仅用于理解历史回执**，新批不走 `prefix-check`、`prefix-deep` 或旧图单独计时。
+
+历史 `maven-frontier-v1` 的登记和图摘要覆盖具体调度、提示、进程环境与捕获上限。
 
 | 策略 | 如何调度和核对 |
 | --- | --- |
@@ -59,7 +75,7 @@
 2. 按首次 `-pl` 选项逐项检查非空的项目文件。带 Java 9 模块的四模块组与只构建 API 和 Core 的双模块组在这里分开。
 3. 按原安装路径及解包选项安装并检查 JDK。只有操作与原始反馈相同的路径可继续共用。保留原准备命令的其余部分，把已经执行的解包替换为就绪检查。持久 Bash 的行号随输入累计。新前缀较短时，在修改的准备命令开头保留被移除的源代码行数，按每次派发的两行包装和命令内换行计算，不增加任何命令。`git status --short` 可能刷新工作树索引。若原先包含它的检查被替换，仍在准备命令中执行它，原本在后缀的检查留在原处。之后全部构建、修复、失败、产物和终验须逐条复现。
 
-先在新批次完成原始 3/3 的[核验和冻结](#离线核验与冻结)，保留只读镜像服务，`B` 指向原始采样批次目录。以下步骤无模型，复核已有回执只需 `evaluation/run.sh e2e "$B" prefix-export`。这两个入口也会从同批记录生成或核验 JVM 与空间核对记录。
+历史流程要求先完成原始 3/3 的[核验和冻结](#离线核验与冻结)，保留只读镜像服务，`B` 指向原始采样批次目录。以下步骤无模型，复核已有回执只需 `evaluation/run.sh e2e "$B" prefix-export`。这两个入口也会从同批记录生成或核验 JVM 与空间核对记录。
 
 ~~~bash
 set -euo pipefail
@@ -223,23 +239,48 @@ evaluation/run.sh rollout "$M" client-report
 
 ### 登记和在线采样
 
-**下例登记 Maven 单题试点。** 可选 C4 需在新目录单独登记。全量批使用不带选项的 `register`，按 Maven、C4、SQLite、DistilBERT、Tokens、Retail、Django、Xarray 排序。每题依次运行 TVCache、BPO、PaTR。无需交互终端。保持采样进程及其 VM 运行到结束。
+**C4 单题三图显式使用 `--pilot c4 --codex-design`。** [登记](common/graphs/rollout_inventory.py)固定 `codex-design-v1`、资源、模型、任务、反馈策略、分叉预算和诊断提示。旧 `--pilot c4`、Maven 和八题全量仍是自动调度 `shared-rollout-v1`，只用于原流程。两种登记不能互换。
 
 ~~~bash
 set -eu
 umask 077
 unset DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
-B=$(mktemp -d /data/idax-maven-pilot-XXXXXXXX)
-(unset EPCC_API_KEY && evaluation/run.sh rollout "$B" register --pilot maven)
+B=$(unset EPCC_API_KEY && mktemp -d /data/idax-c4-three-XXXXXXXX)
+printf '%s\n' "$B"
+(unset EPCC_API_KEY && evaluation/run.sh rollout "$B" register --pilot c4 --codex-design)
 evaluation/run.sh rollout "$B" probe
-setfacl -m u:root:--x "$B"
-(unset EPCC_API_KEY && sudo -n evaluation/run.sh init "$B/upstream" --guest 1x4096)
-evaluation/run.sh rollout "$B" sample
+(
+    trap 'unset EPCC_API_KEY; setfacl -b "$B"' EXIT
+    (unset EPCC_API_KEY && setfacl -m u:root:--x "$B" &&
+        sudo -n evaluation/run.sh init "$B/upstream" --guest 1x4096)
+    evaluation/run.sh rollout "$B" sample
+)
 unset EPCC_API_KEY
-setfacl -b "$B"
 ~~~
 
 每个新批次有独立的 `batch_id`。试点通过 `scope` 选择题目，省略选项时按全量登记。登记整表摘要写入每份轨迹和冻结图，防止换序、跨批或事后缩减范围。主机只为 ublk 服务临时增加 root 穿越权限。上游 A 每台 1 vCPU、4 GiB，AgentENV 与 guest 在独立网络命名空间中，只中继本地镜像仓库。
+
+### C4 逐次决定与续采
+
+`sample` 在每个决定前输出 `Review`、位置和摘要，保留当前会话。另在无凭据终端将 `B` 设为同一私有目录。查看当前请求、`upstream/sample/<图名>/dispatch.jsonl`、`feedback.jsonl` 和已完成的来源轨迹。将工具与 `io` 按事件号配对。根盘扇区数乘 512 得到字节。只在私有目录保存判断记录及命令原文。
+
+~~~bash
+unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY
+evaluation/run.sh rollout "$B" review
+evaluation/run.sh rollout "$B" decide < "$B/decision.json"
+~~~
+
+每次用新决定回答当前请求。JSON 对象写入请求的 `review` 摘要和 `why`，说明截至该步的产物、实际读写、剩余工作、取舍、缺口和路数。按下表添加字段。命令和反馈始终取自原轨迹。不得在回答中向 VM 下发命令。无法继续时提交 `stop` 为真并说明原因，保留中断现场及分母。
+
+| 位置 | 追加字段及含义 |
+| --- | --- |
+| `cuts` | `cuts` 为自然主干上一个或两个递增的完整 TOOL 序号，从 1 起算。切点后至少有一次 TOOL。主干先独立跑完并终验，再用干净 A 严格核对原始反馈，按序保存、退出父 VM 和恢复。主干重建及四路后继进入系统图。首次发现用的 `natural` 在冻结包中只供追溯，单独计入采样 |
+| `gN-boundary` | `until` 为本代各路的累计比较深度，含真实祖先。前三代逐次指定大于父代深度的整数，末代填 `null` 到提交。提前提交即停止该路 |
+| `gN-winner` | `progress`、`reasons` 为分支名到进展等级、逐路依据的映射。仅使用本代截至边界的操作和反馈。可继续者填非负整数，高者优先，平手按本步成功、编号较小排序。提交或不可继续者填 `null`。显式给出 `winner` 分支名，无胜者或末代填 `null`。核对后才终验和剪枝 |
+| `tN` 缺口 | `source` 为候选全名，`depth` 为原始前缀工具数，`reason` 为 `early`、`middle` 或 `deep`。无可用来源时才从根补一条，三项分别为 `null`、0 和 `root`。每前缀一次，最多四次。每次复读后再决定 |
+| `tN` 定稿 | `sources` 按早分出、中分出、晚分出两路的顺序列四个完整来源。`cuts` 填三个累计深度，`first_pack` 和 `packed` 分别填首次全量尝试和仍可继承的成功打包序号，`successors` 写两项晚分叉求解依据。严格折叠原始操作和反馈，在四台干净 A 上逐路复验 |
+
+[决定与核验](common/sampling/design.py)在每图私有目录下保留 `design/*.request` 和对应 `.json`。摘要绑定批次、来源摘要、父链和工具边界。人工判断负责说明文件语义。程序重算指定的拓扑、资格、并列次序、同代复用、路径展开和精确前缀。分片元数据 `observed` 只统计登记的 `/app/shards` 在工具返回时可见的合规布局。代号在该祖先内有效，跨独立 VM 的同号不代表同一文件。没有观测时需另据真实工具和反馈判断。
 
 ### 回执异常时怎样处理
 
@@ -248,17 +289,17 @@ setfacl -b "$B"
 3. 鉴权、额度、模型或参数冲突、截断、用量异常及次数耗尽均停止采样。已派发操作与反馈逐项配对，包括评分、产物及终验。缺少反馈时保留中断证据，不能在新 VM 中重发。命令非零退出有真实反馈，模型可以据此继续修改。
 4. 私有 `dispatch.jsonl` 在每次 RPC 前写入事件号与操作，`feedback.jsonl` 按完成顺序记录。核账时用事件号、分支和命令配对。失败、未知费用与清理结果分列，见[阶段验收](../../improvements/current/results/ACCEPTANCE.md)。
 
-[调度器](common/sampling/rollout.py)向模型展示本路和祖先的命令、实际反馈及已有过程分。单次反馈可见 12,288 字节，超长时保留首尾并标记截断。让模型自行复现、实现、排错和验证，保留零工具提交、失败和退化图。每条命令只在对应 VM 的持久 shell 中执行，思考原文不进入历史。
+[调度器](common/sampling/rollout.py)向模型展示本路和祖先的命令及实际反馈。单次反馈可见 12,288 字节，超长时保留首尾并标记截断。让模型自行复现、实现、排错和验证，保留零工具提交、失败和退化图。每条命令只在对应 VM 的持久 shell 中执行，思考原文不进入历史。
 
-- **TVCache** 先完成两条独立路径，后六路只在已有操作和反馈与前缀一致时可选用下一条原命令。八路分别运行到显式提交。
-- **BPO** 主干前三次 `attempt` 后若紧接 `inspect` 或 `prepare`，在该动作完成后保存。跳过的切点不补。每个实际切点派生两路，分别运行到提交。
-- **PaTR** 前三代在本代首次 `attempt` 得到反馈或提交后评分。全波评分后，未提交者按得分及原序分配 2、1、1、0 路。第四代运行到提交，剪枝路径也做终验。
+按[三图登记顺序](#新三图共用轨迹)核对每次复用与新决策。已确认的补采全部保留。用尽四次仍无法形成合格的 TVCache 树时停止，不能靠只跳步或拼接路径凑足四路。
 
 原始轨迹写入 `upstream/sample/<图名>/trajectory.json`，同图的失败和重试共用 `upstream/costs/` 下的账本。每题完成三种策略后，核对引用和清理回执，释放本题的一次性运行层和制备副本。中断时先核实服务、VM、快照、挂载、映射和打开文件已释放，再归档失败。只在原登记和原账本下继续未执行项。已经派发工具时不得从头重采。见[Maven 试点中断](../../improvements/current/results/ACCEPTANCE.md)。后续工具调用抛出异常时，`partial.json` 的未完成路径用 `interrupted` 私下保存命令、事件号、标准输入、超时和可得的 shell 诊断。事件行只记其摘要。核账检查原决策与派发记录的一致性，缺少反馈的命令不补退出状态。
 
 ### 离线核验与冻结
 
-试点和全量共用以下命令。在线队列清空且进程退出后执行。两条入口均隔离网络、主目录和模型凭据。缺项时可单独运行 `audit`，输出目录必须是批次下尚不存在的直接子目录。缺项会返回非零并列出登记的全部项目。发现越界输入时，`unexpected.csv` 按来源列出数量。冻结预检失败时生成 `gaps-*/`，不得作为回放清单。
+新批离线时核对 Codex 的三图记录和实际派发、保存、恢复、父退出、剪枝、补采及终验。按指定拓扑复算，不能让原自动规则重新选点或另选路径。所有模型补采须在离线前完成。保留自然图，必要时从同批已采路径无模型复验并独立冻结受控 TVCache 树，按来源分别记账。
+
+**离线核对与登记的调度相同。** 试点和全量共用以下命令。在线队列清空且进程退出后执行。两条入口均隔离网络、主目录和模型凭据。缺项时可单独运行 `audit`，输出目录必须是批次下尚不存在的直接子目录。缺项会返回非零并列出登记的全部项目。发现越界输入时，`unexpected.csv` 按来源列出数量。冻结预检失败时生成 `gaps-*/`，不得作为回放清单。
 
 ~~~bash
 set -eu
@@ -274,4 +315,5 @@ sudo -n cmp "$B/audit/manifest.csv" "$out/manifest.csv"
 - `stability.csv` 列出可能受执行环境影响的操作、原规则和待查项目。没有命中时省略。复核方法见[反馈一致性](REPLAY.md#反馈一致性)。
 - `probe.csv` 单列探测。`manifest.csv` 列出身份、摘要、用量和资格。推理 token 属于输出，缓存命中属于输入。费用采用核验目录中的最高时段倍率估算。无有效回执的调用单列未知，不按零费用结算。
 - `sampled_paths.csv` 记录未冻结片段。异常分别写入 `queue_errors.csv`、`failures.csv` 和 `failed_paths.csv`，区分已派发、已反馈、已提交和已终验。
+- 新批清单的 `decisions` 包括复用。用 `reused` 核对复用数，用 `provider_receipts` 核对实际推理回执。TVCache 的 `supplements`、`supplement_tools` 分别记录额外路径和工具数，计入采样分母。
 - `sampling.csv`、`paths.csv`、`prefixes.csv` 分别按图、片段与切点统计。按题检查真实工具、失败后修订、交付物和终验。结合原始记录核对源码构建及修复前后回归，缺证据处保留未知。祖先累计数不可跨片段求和。

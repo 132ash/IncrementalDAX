@@ -1,4 +1,4 @@
-"""Compare just the Maven TVCache graph after verifying the full frozen batch.
+"""Compare the historical Maven TVCache graph after verifying the full frozen batch.
 
 Prepare a separate system batch with `evaluation/run.sh e2e "$D" prepare maven`.
 Use the e2e CPU/NUMA binding for run. Report only reads existing receipts.
@@ -27,8 +27,10 @@ def compare(base, output, *, run=False):
               "use absolute private paths outside the repository without symlinks")
     sources = approved(base, scope="maven")
     source, = [p for p in sources if p.stem == "maven-rollout-tvcache"]
+    graph = read_graph(source)
+    check(not cost.shared(graph), "shared batches require e2e run or report for all three graphs")
     if run:
-        check(measure(read_graph(source)["waves"], task="maven")["meets_target"],
+        check(measure(graph["waves"], task="maven")["meets_target"],
               "Maven TVCache needs both early and late forks before comparison")
     manifest = cost.read(base / "manifest.json")
     # Keep all three digests in the receipt. No other graphs or solos are scheduled.

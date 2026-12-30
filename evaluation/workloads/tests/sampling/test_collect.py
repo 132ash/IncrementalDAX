@@ -195,7 +195,8 @@ def test_release_only_complete_unreferenced_task_layers(tmp_path, monkeypatch, e
         (folder / "result.json").write_text(json.dumps(data))
         trajectory = dict(digest="test")
         if epcc:
-            trajectory.update({k: row[k] for k in ("protocol", "shell_policy", "task", "strategy", "limits")})
+            trajectory.update({k: row[k] for k in ("protocol", "shell_policy", "task", "strategy", "limits",
+                                                    "schedule", "capacity")})
             trajectory.update(registration_digest=identity(registered), native=True,
                               input=dict(input_digest=row["input_digest"]))
         (folder / "trajectory.json").write_text(json.dumps(trajectory))

@@ -5,7 +5,7 @@ import re
 import tomllib
 import uuid
 
-from ..backends import CLEAR_BUILD, COMBINED_BUILDS, DERIVATIVES, READ_MODES, REPORT_BUILD, GUEST_LIMITS, HOST_BUILD, LATE_BUILD, STANDARD_BUILDS, STANDARD_GUEST, VERSION_BUILD
+from ..backends import CLEAR_BUILD, SHARED_READ_BUILDS, COMBINED_BUILDS, DERIVATIVES, READ_MODES, REPORT_BUILD, GUEST_LIMITS, HOST_BUILD, LATE_BUILD, STANDARD_BUILDS, STANDARD_GUEST, VERSION_BUILD
 from ..events import check, identity
 from .host_source import EXPEDITED_BUILDS
 
@@ -149,7 +149,7 @@ async def sample_guest(backend, sid, memory_mib, root=None):
         observe = ('dirty_gaps', 'gap_counts', 'full_overwrite', 'demand_batch',
                    'handoff_mode', 'handoff_counts', 'handoff_cost', 'count_writes',
                    'discard_handoff', 'discard_sample', 'discard_timeout', 'discard_reuse', 'discard_counts')
-    if target.get('optimization_build') == CLEAR_BUILD:
+    if target.get('optimization_build') in (CLEAR_BUILD, *SHARED_READ_BUILDS):
         observe += ('clear_cache', 'clear_counts')
     if target.get('standard_prefault') in STANDARD_GUEST:
         observe += ('standard_prefault',)
@@ -158,6 +158,11 @@ async def sample_guest(backend, sid, memory_mib, root=None):
     if "window" in DERIVATIVES.get(target.get("optimization_build"), ()):
         observe += ("standard_window_hits",)
     limits = {k: v[0] for k, v in GUEST_LIMITS.items()}
+    features = DERIVATIVES.get(target.get('optimization_build'), ())
+    if 'free_report' in features:
+        limits['checkpoint_small_pages'] = '/sys/module/page_reporting/parameters/checkpoint_small_pages'
+    if 'live_report' in features:
+        limits['live_small_pages'] = '/sys/module/page_reporting/parameters/live_small_pages'
     observe_rcu = target.get('optimization_build') in EXPEDITED_BUILDS
     if observe_rcu:
         limits.update({k: '/sys/module/rcupdate/parameters/' + k for k in RCU_PARAMS})
@@ -171,6 +176,12 @@ async def sample_guest(backend, sid, memory_mib, root=None):
     if target.get('optimization_build') in (REPORT_BUILD, *COMBINED_BUILDS):
         counts = data['checkpoint_counts']
         check(len(counts) == 4 and min(counts) >= 0 and counts[-1] == 0, 'guest report accounting drift')
+    if 'free_report' in features:
+        small = data.get('checkpoint_small_pages')
+        check(type(small) is int and small >= 0, 'missing free fragment count')
+    if 'live_report' in features:
+        live = data.get('live_small_pages')
+        check(type(live) is int and live >= 0, 'missing background fragment count')
     if 'standard_prefault' in target:
         standard_guest(target['standard_prefault'], data)
     if 'version_disk' in data:

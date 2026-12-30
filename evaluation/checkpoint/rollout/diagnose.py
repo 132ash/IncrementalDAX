@@ -194,7 +194,7 @@ class LatestReaderProbe(ReaderProbe):
     latest = True
 
 
-async def diagnose(seed, batch, label, graph, *, latest=False):
+async def diagnose(seed, batch, label, graph, *, latest=False, observer=None):
     check(all(p.is_absolute() for p in (seed, batch, graph)) and graph.is_file()
           and not batch.exists(), "expected graph and fresh absolute batch paths")
     inventory = approved_rollout(graph, read_graph(graph))
@@ -212,7 +212,8 @@ async def diagnose(seed, batch, label, graph, *, latest=False):
     preflight = dict(build=target["build_id"], cpus=CPUS, node=0, order=[[graph.stem, label]],
                      samples=settle(seed, 20))
     try:
-        await replay(seed, batch, arm, graph, LatestReaderProbe if latest else ReaderProbe, flags)
+        probe = observer or (LatestReaderProbe if latest else ReaderProbe)
+        await replay(seed, batch, arm, graph, probe, flags)
     finally:
         if batch.exists():
             save(batch, "ready.json", canonical(preflight))

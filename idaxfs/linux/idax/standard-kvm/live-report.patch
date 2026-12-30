@@ -1,0 +1,146 @@
+--- a/drivers/block/idax/native_handoff.inc
++++ b/drivers/block/idax/native_handoff.inc
+@@ -78,6 +78,13 @@
+ static bool indexed_handoff(void)
+ {
+     return READ_ONCE(handoff_mode) == HANDOFF_INDEXED;
++}
++
++/* Only an indexed handoff can opt the guest into live fragment reporting. */
++bool idax_indexed_reporting(void);
++bool idax_indexed_reporting(void)
++{
++    return indexed_handoff();
+ }
+ 
+ static void indexed_resident(unsigned int count)
+--- a/mm/page_reporting.c
++++ b/mm/page_reporting.c
+@@ -57,6 +57,16 @@
+ 	PAGE_REPORTING_ACTIVE
+ };
+ 
++extern bool idax_indexed_reporting(void);
++static bool live_fragments __read_mostly;
++
++/* Keep the usual order threshold for notifications on the free path.
++ * After handoff, coalesce bursts for half a second. No polling timer. */
++static unsigned long report_delay(void)
++{
++	return READ_ONCE(live_fragments) ? HZ / 2 : PAGE_REPORTING_DELAY;
++}
++
+ /* request page reporting */
+ static void
+ __page_reporting_request(struct page_reporting_dev_info *prdev)
+@@ -77,11 +87,9 @@
+ 		return;
+ 
+ 	/*
+-	 * Delay the start of work to allow a sizable queue to build. For
+-	 * now we are limiting this to running no more than once every
+-	 * couple of seconds.
+-	 */
+-	schedule_delayed_work(&prdev->work, PAGE_REPORTING_DELAY);
++	 * Delay the start of work to allow a sizable queue to build.
++	 */
++	schedule_delayed_work(&prdev->work, report_delay());
+ }
+ 
+ /* notify prdev of free page reporting request */
+@@ -187,10 +195,14 @@
+ module_param_cb(checkpoint_counts, &checkpoint_counts_ops, NULL, 0444);
+ 
+ /* An explicit checkpoint can also report already-free fragments. The
+- * normal notification threshold and background worker policy stay put.
++ * worker samples the mode once per pass, even across a flush boundary.
+  * One registered device runs one worker, serialized by the workqueue.
+  * The checkpoint writer holds page_reporting_mutex until the flush ends. */
+ static bool checkpoint_fragments;
++/* Only the single non-reentrant reporting work item sets or uses these. */
++static bool checkpoint_pass, live_pass;
++static unsigned long live_small_pages;
++module_param_named(live_small_pages, live_small_pages, ulong, 0444);
+ static unsigned long checkpoint_small_pages;
+ module_param_named(checkpoint_small_pages, checkpoint_small_pages, ulong, 0444);
+ 
+@@ -216,9 +228,14 @@
+ 		if (!reported)
+ 			continue;
+ 		/* Count successful reports in base pages, including repeats. */
+-		if (order < READ_ONCE(page_reporting_order))
+-			WRITE_ONCE(checkpoint_small_pages,
+-				   checkpoint_small_pages + (1UL << order));
++		if (order < READ_ONCE(page_reporting_order)) {
++			if (checkpoint_pass)
++				WRITE_ONCE(checkpoint_small_pages,
++					   checkpoint_small_pages + (1UL << order));
++			else if (live_pass)
++				WRITE_ONCE(live_small_pages,
++					   live_small_pages + (1UL << order));
++		}
+ 
+ 		/*
+ 		 * If page was not comingled with another page we can
+@@ -286,7 +303,12 @@
+ 	 * The division here should be cheap since PAGE_REPORTING_CAPACITY
+ 	 * should always be a power of 2.
+ 	 */
+-	budget = DIV_ROUND_UP(area->nr_free, PAGE_REPORTING_CAPACITY * 16);
++	/* Spend at most a quarter-list budget on fragmented orders per
++	 * background pass. Preserve the original checkpoint and large orders. */
++	if (live_pass && order < READ_ONCE(page_reporting_order))
++		budget = DIV_ROUND_UP(area->nr_free, PAGE_REPORTING_CAPACITY * 4);
++	else
++		budget = DIV_ROUND_UP(area->nr_free, PAGE_REPORTING_CAPACITY * 16);
+ 
+ 	/* loop through free list adding unreported pages to sg list */
+ 	list_for_each_entry_safe(page, next, list, lru) {
+@@ -402,7 +424,7 @@
+ 	/* The same isolation, reporting and putback cover lower orders.
+ 	 * Respect the device minimum and retain the original watermark. */
+ 	order = READ_ONCE(page_reporting_order);
+-	if (READ_ONCE(checkpoint_fragments))
++	if (checkpoint_pass || live_pass)
+ 		order = min_t(unsigned int, order, prdev->order);
+ 	for (; order < NR_PAGE_ORDERS; order++) {
+ 		for (mt = 0; mt < MIGRATE_TYPES; mt++) {
+@@ -448,6 +470,8 @@
+ 	 * to idle and quit scheduling reporting runs.
+ 	 */
+ 	atomic_set(&prdev->state, state);
++	checkpoint_pass = READ_ONCE(checkpoint_fragments);
++	live_pass = !checkpoint_pass && READ_ONCE(live_fragments);
+ 
+ 	/* allocate scatterlist to store pages being reported on */
+ 	sgl = kmalloc_array(PAGE_REPORTING_CAPACITY, sizeof(*sgl), GFP_KERNEL);
+@@ -466,12 +490,12 @@
+ err_out:
+ 	/*
+ 	 * If the state has reverted back to requested then there may be
+-	 * additional pages to be processed. We will defer for 2s to allow
++	 * additional pages to be processed. We will defer to allow
+ 	 * more pages to accumulate.
+ 	 */
+ 	state = atomic_cmpxchg(&prdev->state, state, PAGE_REPORTING_IDLE);
+ 	if (state == PAGE_REPORTING_REQUESTED)
+-		schedule_delayed_work(&prdev->work, PAGE_REPORTING_DELAY);
++		schedule_delayed_work(&prdev->work, report_delay());
+ }
+ 
+ static DEFINE_MUTEX(page_reporting_mutex);
+@@ -503,12 +527,13 @@
+                 }
+                 idax_clear_cache();
+         }
+-        WRITE_ONCE(checkpoint_fragments, !clear);
++        WRITE_ONCE(checkpoint_fragments, !clear && idax_indexed_reporting());
+         __page_reporting_request(prdev);
+         do {
+                 flush_delayed_work(&prdev->work);
+                 pass++;
+         } while (atomic_read(&prdev->state) != PAGE_REPORTING_IDLE && pass < 16);
++        WRITE_ONCE(live_fragments, READ_ONCE(checkpoint_fragments));
+         WRITE_ONCE(checkpoint_fragments, false);
+         WRITE_ONCE(checkpoint_flush_passes, pass);
+         if (clear)

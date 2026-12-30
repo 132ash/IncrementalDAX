@@ -55,6 +55,8 @@ class Path:
 
     async def exec(self, command, kind="TOOL"):
         out = json.dumps(dict(score=0, checks=dict(ok=False), passed=False))
+        if kind == "ARTIFACT":
+            out = "ABSENT\n"
         if command == "ls":
             out = "[INFO] Total time:  2.321 s\n[ERROR] failure\n"
         if command == "mvn -o compile":

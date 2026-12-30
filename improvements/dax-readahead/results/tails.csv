@@ -1,0 +1,13 @@
+kernel,branch,file,bytes,read_insertions,edit_insertions
+standard-kvm-native-ra,left,short,1536,1,0
+standard-kvm-native-ra,left,cross,12800,1,0
+standard-kvm-native-ra,left,pipe,81408,1,0
+standard-kvm-native-ra,right,short,1536,1,0
+standard-kvm-native-ra,right,cross,12800,1,0
+standard-kvm-native-ra,right,pipe,81408,1,0
+standard-kvm-light-read,left,short,1536,0,1
+standard-kvm-light-read,left,cross,12800,0,1
+standard-kvm-light-read,left,pipe,81408,0,1
+standard-kvm-light-read,right,short,1536,0,0
+standard-kvm-light-read,right,cross,12800,0,0
+standard-kvm-light-read,right,pipe,81408,0,0
