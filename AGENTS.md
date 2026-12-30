@@ -17,6 +17,7 @@
 
 ## 轨迹采样、离线构图与回放
 
+- 从 C4 起，后续含 TVCache 的实验按[共享与分叉规则](evaluation/workloads/TVCACHE.md)先冻结自然图。共享或分叉不足时，用同批真实准备操作构造并验证独立的多深度受控树。原图、BPO 和 PaTR 保持不变，系统对照前锁定用图。
 本轮按 [EPCC Flash 采样与离线构图](improvements/current/ADJUSTMENTS.md#epcc-采样与离线构图)独立开批。**先采齐八题三策略的 24 份原始轨迹，再离线构图、核账并冻结整批输入，最后才开始系统测试。** 旧 EPCC 和 Codex CLI 批次不续采、不混用，不拿旧图提前试跑。历史图的复算仍见[原采样与回放方法](evaluation/docs/branching.md)。
 
 1. **在线采样。** 宿主通过 EPCC 使用 `deepseek-v4-flash`，开启思考，推理强度固定为 `high`。仅给采样客户端提供 `EPCC_API_KEY`，不得传给 VM、制备进程或离线工具。登记输入、接口、阶段判据与模型配置，先核验模型、参数和最小决策回执。不得用旧版关闭思考的 Flash 或 Codex CLI 入口代替。

@@ -1,5 +1,7 @@
 # 八个工作负载与二十四张 EPCC 运行图
 
+从 C4 起，各任务在自然图冻结后、系统对照前执行 [TVCache 结构检查和前缀调整](TVCACHE.md)。
+
 各任务的固定行为、模型选择与后继读量见[八个任务的读写特征](../../improvements/current/WORKLOADS.md)。
 
 ## 开放式 rollout
