@@ -31,4 +31,5 @@
 | 迁移与导出 | `c4`、`maven`、`maven-prefix`、`maven-stages` 四套导出合计 26 个文件，逐字节匹配原批文件。各自通过 `suite.plan`，重复导出到已有目录均被拒绝。仅检出 Git 文件也能核验公开序列、导出原 Maven 实测组合并复核两题的公开表 |
 | 结果复算 | `evaluation/run.sh e2e verify c4` 与 `evaluation/run.sh e2e verify maven` 均通过。复核公开表，不改变已有计时缺项 |
 | 离线测试 | `evaluation/run.sh test` 6 项，`evaluation/run.sh test rollout` 41 项含冒烟和两项新增输入回归，另核对[目录测试](tests/test_layout.py)。未改系统、任务逻辑和计时路径，未跑全量历史回归 |
+| 交付检查 | `evaluation/run.sh check`、仓库布局、文档链接、暂存区及当前提交树检查通过。`check_git_contents.py --all-history` 仍报告 29 个历史生成目录路径。对照基线 `2d0cbfb8` 逐项相同，`evaluation/branching` 14 个、`evaluation/shale` 15 个。本次未改写历史 |
 | 清理与保留 | 已移除临时导出。未启动服务、VM、挂载或快照。原批仍被审计与复算引用，保持原位。实验机上的完整轨迹仅本地保留，Git 保存去除输出后的逐操作序列、审计清单和可复原的图 |
