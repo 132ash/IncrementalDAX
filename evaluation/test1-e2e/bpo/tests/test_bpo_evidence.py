@@ -64,5 +64,7 @@ def test_published_tables_match_costs():
 
     for name in catalog.SOURCES:
         rows = summary.observations(summary.E2E / name)
-        assert values("README.md", name, 4) == rounded("seconds", "0.01") + [rows[0]["passed"] + "/5"]
+        main = values("README.md", name, 5)
+        assert main[:3] == [summary.cell(row) for row in rows]
+        assert main[3:] == [rows[0]["passed"] + "/5", " / ".join(rounded("seconds", "0.01"))]
         assert values("RESULTS.md", name, 6) == rounded("peak_gib", "0.001") + rounded("gib_s", "0.1")

@@ -42,7 +42,8 @@ def _provider(codex, flash, *, native):
 
 
 def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_policy=None,
-                 native=None, protocol=PROTOCOL, schedule=_DEFAULT, legacy_guest=False, legacy_probe=False):
+                 native=None, protocol=PROTOCOL, schedule=_DEFAULT, legacy_guest=False, legacy_probe=False,
+                 continued_from=None):
     """Describe a batch. protocol=None reconstructs pre-v2 Flash receipts."""
     if flash is None:
         flash = not codex
@@ -56,9 +57,12 @@ def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_po
     check(schedule is None or current and (pilot == "maven" and schedule == MAVEN_SCHEDULE
           or shared and pilot not in FORK_SCOPES and not legacy_guest),
           "unexpected rollout schedule")
-    bpo_only = pilot in BPO_SCOPES
+    if continued_from is not None:
+        check(pilot in derived.SCOPES and schedule == DESIGNED and re.fullmatch("[0-9a-f]{64}", continued_from),
+              "expected a published BPO continuation")
+    bpo_only = pilot in BPO_SCOPES and not continued_from
     check(not bpo_only or schedule == DESIGNED, "BPO screening requires manual design")
-    check(schedule != DESIGNED or pilot == "c4" or bpo_only, "unsupported Codex design scope")
+    check(schedule != DESIGNED or pilot == "c4" or pilot in BPO_SCOPES, "unsupported Codex design scope")
     fork_check = pilot in FORK_SCOPES
     if native is None:
         native = current or fork_check
@@ -106,6 +110,8 @@ def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_po
                 rows[-1].update(require_reasoning_evidence=False, feedback_rules_sha256=identity(FEEDBACK_RULES))
             if pilot is not None:
                 rows[-1].update(scope=pilot)
+            if continued_from:
+                rows[-1]["continued_from"] = continued_from
             if batch_id is not None:
                 rows[-1].update(batch_id=batch_id)
             if shell_policy:
@@ -123,7 +129,7 @@ def _scope(first):
     # The portable manifest includes the input digest but not the VM dimensions.
     legacy = (first.get("protocol") == PROTOCOL
               and first.get("input_digest") == workload(first["task"])["input_digest"])
-    return dict(pilot=first.get("scope"), batch_id=first.get("batch_id"), shell_policy=first.get("shell_policy"),
+    return dict(pilot=first.get("scope"), continued_from=first.get("continued_from"), batch_id=first.get("batch_id"), shell_policy=first.get("shell_policy"),
                 native=first.get("response_format") == "tool_calls", protocol=first.get("protocol"),
                 schedule=first.get("schedule"), legacy_guest=legacy,
                 legacy_probe=first.get("contract") == FAILED_CONTRACT)
@@ -148,6 +154,14 @@ def expected_registration(base, *, codex=False, flash=None):
 def check_binding(graph, expected):
     """Validate the registered scope and protocol on both raw and frozen inputs."""
     first = expected[0]
+    if first.get("continued_from"):
+        if graph["strategy"] == "rollout-bpo":
+            # The pre-existing registration and all BPO bytes remain immutable.
+            if graph.get("digests_only"):
+                check(graph["digest"] == first["continued_from"], "wrong continuation anchor")
+            expected = [{k: v for k, v in first.items() if k != "continued_from"}]
+        else:
+            check(graph.get("continued_from") == first["continued_from"], "wrong continuation source")
     check(graph.get("schedule") == first.get("schedule"), "foreign rollout schedule")
     if first.get("schedule") in FOUR_WAY:
         check(graph.get("capacity") == 4, "wrong shared rollout width")
@@ -260,7 +274,7 @@ def _trace_summary(row, graph, *, flash):
     if graph.get("schedule") in FOUR_WAY:
         extras = graph.get("supplements", [])
         extra_tools = [o for p in extras for o in p["ops"] if o["kind"] == "TOOL"]
-        expected.update(reused=len(turns)-len(actual), supplements=len(extras), supplement_tools=len(extra_tools),
+        expected.update(reused=len(turns)-len(actual), supplements=len(graph.get("requests", [])), supplement_tools=len(extra_tools),
                         failed_tools=failed + sum(o["status"] != 0 for o in extra_tools))
     if "natural" in graph:
         expected["failed_tools"] += sum(o["kind"] == "TOOL" and o["status"] != 0 for o in graph["natural"]["ops"])

@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+maven-rollout-tvcache,r1,A,n0,2385.117618,1660.222656,
+maven-rollout-tvcache,r1,A,n2,3682.146265,811.050781,
+maven-rollout-tvcache,r1,A,n4,947.945333,231.871094,
+maven-rollout-tvcache,r1,S,n0,1730.669206,978.304688,0
+maven-rollout-tvcache,r1,S,n2,823.535836,368.503906,0
+maven-rollout-tvcache,r1,S,n4,322.481798,198.15625,0
+maven-rollout-tvcache,r1,I,n0,1218.417848,391.632812,153874
+maven-rollout-tvcache,r1,I,n2,486.076197,78.679688,876
+maven-rollout-tvcache,r1,I,n4,372.318066,84.226562,1

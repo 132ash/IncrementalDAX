@@ -68,7 +68,7 @@ def limits(strategy, *, open_ended=True, scope=None, protocol=None, schedule=Non
             if task == "c4":
                 bounds["observe"] = "/app/shards"
             else:
-                check(strategy == "rollout-bpo", "only BPO screening is supported for this task")
+                check(strategy == "rollout-bpo" or scope in derived.SCOPES, "missing BPO source")
             bounds.update(reviewer="codex", prefix="raw" if task == "c4" else flash.TOOL_PREFIX,
                           natural_trunk=True, boundary="completed-tool", selection="recorded")
             if scope in derived.SCOPES:
@@ -418,6 +418,8 @@ class ShellSession:
 
     async def finish(self, path):
         await path.exec(self.spec["artifact"], "ARTIFACT")
+        if self.shared and self.session.divergence is not None:
+            return
         result = await path.exec(self.spec["verify"], "VERIFY")
         self.scores[path.name] = verdict(result)
 
@@ -591,8 +593,11 @@ def check_trace_format(g, frozen, tv):
                              "rollout-patr": ("winners",)}[g["strategy"]])
         if g.get("scope") in derived.SCOPES:
             keys.add("scope")
-            check(g["scope"].startswith(g["task"] + "-") and g.get("schedule") == flash.DESIGNED
-                  and g["strategy"] == "rollout-bpo", "unexpected derived engineering scope")
+            check(g["scope"].startswith(g["task"] + "-") and g.get("schedule") == flash.DESIGNED,
+                  "unexpected derived scope")
+            if g["strategy"] != "rollout-bpo":
+                keys.add("continued_from")
+                check(re.fullmatch("[a-f0-9]{64}", g["continued_from"]), "missing BPO source")
         elif "scope" in g:
             keys.add("scope")
             check(g["scope"] in FORK_SCOPES and g["scope"] == g["task"] + "-fork" and g["strategy"] == "rollout-bpo"
@@ -746,7 +751,7 @@ def audit(g):
                 from evaluation.workloads.common.replay.replay import check_rules, diagnostic_rule, reviewed_display
                 check(frozen and kind == "TOOL" and re.fullmatch("[a-f0-9]{64}", o["replay_expected"])
                       and o["replay_expected"] != o["expected"], "invalid comparison digest")
-                display = reviewed_display(g, o) if name.startswith("b") else None
+                display = reviewed_display(g, o) if name.startswith("b") or tv and g.get("continued_from") else None
                 if display:
                     rules = o["replay_rules"]
                     check(display.RULE in rules and rules == sorted(set(rules)), "wrong reviewed diagnostic")
@@ -804,7 +809,7 @@ def audit(g):
             if not reused:
                 kwargs = {}
                 if shared and name.startswith("s"):
-                    kwargs["branch"] = count == g["requests"][int(name[1:])]["depth"]
+                    kwargs["branch"] = count == g["requests"][int(name[1])]["depth"]
                 query = None if frozen else make_prompt(spec, previous, t["stage"], left, offered, **kwargs)
                 verify(meta, answer, f"{name}-{i}", seen, query)
                 if not codex:
@@ -898,6 +903,10 @@ def audit_frontier(g, *, partial=False):
         frozen = bool(g.get("digests_only"))
         count = len(g["requests"])
         paths = logical_paths(g)
+        from . import checkpoints
+        if checkpoints.active(g):
+            check(g["schedule"] == flash.DESIGNED, "unregistered TVCache checkpoints")
+            return checkpoints.audit(g, paths, partial=partial)
         check(count <= MAX_SUPPLEMENTS and g["layout"] == ("offline" if frozen else "independent")
               and all(not p.get("parent") and not p.get("save") for p in paths), "bad TVCache verification")
         ids = [f"s{i}" for i in range(count)] + [f"t{i}" for i in range(4)]

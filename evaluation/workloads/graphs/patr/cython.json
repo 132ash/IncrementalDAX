@@ -1,0 +1,184 @@
+{
+  "task": "cython",
+  "sample": "fVJUAI6m",
+  "scope": "cython-derived-bpo",
+  "graph": "cython-rollout-patr",
+  "digest": "681d51e6943a10497420b8820ef8e5297b8f8bbac55655963d9c769306019399",
+  "image": "sha256:7c1175dcfed55863ed5c7ff3ab240c598bad3b3db47110909a0f9029da62a725",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "g0p0",
+          "parent": null,
+          "save": "g0p0",
+          "tools": 2,
+          "passed": null
+        },
+        {
+          "id": "g0p1",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p2",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p3",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "g1p0",
+          "parent": "g0p0",
+          "save": null,
+          "tools": 30,
+          "passed": true,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p1",
+          "parent": "g0p0",
+          "save": "g1p1",
+          "tools": 30,
+          "passed": null
+        },
+        {
+          "id": "g1p2",
+          "parent": "g0p0",
+          "save": null,
+          "tools": 28,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g1p3",
+          "parent": "g0p0",
+          "save": null,
+          "tools": 27,
+          "passed": true,
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "g0p0"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g2p0",
+          "parent": "g1p1",
+          "save": null,
+          "tools": 3,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g2p1",
+          "parent": "g1p1",
+          "save": null,
+          "tools": 4,
+          "passed": true,
+          "ending": "prune"
+        },
+        {
+          "id": "g2p2",
+          "parent": "g1p1",
+          "save": "g2p2",
+          "tools": 4,
+          "passed": null
+        },
+        {
+          "id": "g2p3",
+          "parent": "g1p1",
+          "save": null,
+          "tools": 4,
+          "passed": true,
+          "ending": "prune"
+        }
+      ],
+      "release": [
+        "g1p1"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g3p0",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 0,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p1",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 15,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p2",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 0,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p3",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 0,
+          "passed": true,
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "g2p2"
+      ]
+    }
+  ],
+  "winners": [
+    {
+      "parent": "g0p0",
+      "prefix_digest": "38a7ffda539060ae5d32ae40797af5e7b034c7be6097e3a90d9f7cef0696b20b",
+      "reason": "\u5df2\u6838 Python \u548c NumPy \u8def\u5f84\u3001\u79bb\u7ebf wheel \u548c Git \u5f15\u7528\u3001\u5df2\u88c5\u5305\u3001\u7f16\u8bd1\u5668\u53ca HEAD \u6e90\u7801\u6811\u3002"
+    },
+    {
+      "parent": "g1p1",
+      "prefix_digest": "e59bfcc48178e1230c399bdbf62dff4eeae815fd2ce18ece99dc03b0b8e65a10",
+      "reason": "\u4fee\u590d NumPy \u548c\u56fe\u8fb9\u5c5e\u6027\uff0c\u7b2c\u4e8c\u6b21\u8865\u4e01\u5df2\u5199\u5165\uff0c\u6700\u540e\u6e05\u7406\u65e7\u6784\u5efa\u5e76\u91cd\u88c5 pyknotid 0.5.3\uff0c18 \u6d4b\u901a\u8fc7\uff0c\u9700\u786e\u8ba4\u6700\u7ec8\u6269\u5c55\u53ca\u5b89\u88c5\u73af\u5883\u3002"
+    },
+    {
+      "parent": "g2p2",
+      "prefix_digest": "a6fb57c9c91ff75b93a263aa2c14dbd50dc4b0c1b7add0afe0924d3ac2c860d3",
+      "reason": "\u539f\u5730\u7f16\u8bd1\u548c\u5bfc\u5165\u901a\u8fc7\uff0c\u6838\u5bf9\u73b0\u6709\u6d4b\u8bd5\u4e0e\u6e90\u7801\u6d4b\u8bd5\uff0cT36 \u5b9e\u67e5\u5df2\u88c5 Python \u6587\u4ef6\u4e0e\u6e90\u7801\u65e0\u5dee\u5f02\uff0c\u6269\u5c55\u53ca\u5b89\u88c5\u3001\u6e90\u7801\u4e24\u4fa7\u9a8c\u8bc1\u5747\u4e3a 0\u3002"
+    }
+  ],
+  "comparisons": [
+    2,
+    32,
+    36,
+    null
+  ]
+}

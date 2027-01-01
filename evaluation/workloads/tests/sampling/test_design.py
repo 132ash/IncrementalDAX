@@ -23,8 +23,11 @@ from evaluation.workloads.tests.sampling.batch import submit_batch
 
 @pytest.mark.parametrize("scope", ["c4", "maven-bpo", "xarrayclean-bpo",
                                     derived.PYTEST_SCOPE, "pdf-bpo", "cython-bpo", "fasttext-bpo",
-                                    derived.FIT_SCOPE, "fasttext-derived-bpo"])
+                                    derived.FIT_SCOPE, "fasttext-derived-bpo", "retained-prefix"])
 def test_designed_batch(tmp_path, monkeypatch, scope):
+    retained = scope == "retained-prefix"
+    if retained:
+        scope = derived.PYTEST_SCOPE
     base = tmp_path / "private"
     base.mkdir()
     if scope in derived.SCOPES:
@@ -103,12 +106,24 @@ def test_designed_batch(tmp_path, monkeypatch, scope):
             paths = request["paths"]
             values = dict(winner=f"g{gen}p0" if gen < 3 else None,
                           progress=dict.fromkeys(paths, 1 if gen < 3 else None), reasons=dict.fromkeys(paths, "tie"))
+        elif retained and key == "t0":
+            values = dict(source=None, depth=0, reason="root", retain=1)
+        elif retained and key.startswith("c"):
+            values = dict(until=[3, 4, None][int(key[1])])
+        elif retained and key != "t4":
+            i = int(key[1])-1
+            values = dict(source="extra/s0", depth=[1, 3, 4][i], reason=["early", "middle", "deep"][i])
+        elif retained:
+            values = dict(cuts=[1, 3, 4], sources=["extra/s1", "extra/s2", "extra/s0", "extra/s3"],
+                          successors=["check", "revise"], first_attempt=2, progress=4)
         elif key in ("t0", "t1"):
             values = dict(source="rollout-bpo/trunk2", depth=1 if key == "t0" else 3,
                           reason="early" if key == "t0" else "middle")
         else:
-            values = dict(cuts=[1, 3, 4], sources=["extra/s0", "extra/s1", "rollout-bpo/trunk2", "rollout-bpo/b0p0"],
-                          first_pack=4, packed=4, successors=["restore", "revise"])
+            boundary = dict(first_pack=4, packed=4) if scope == "c4" else dict(first_attempt=2, progress=4)
+            leaf = "b0p0" if scope == "c4" else "b1p0"
+            values = dict(cuts=[1, 3, 4], sources=["extra/s0", "extra/s1", "rollout-bpo/trunk2", "rollout-bpo/"+leaf],
+                          successors=["restore", "revise"], **boundary)
         row = dict(review=identity(request), why="fixture", **values)
         directory = engine.out / "design"
         directory.mkdir(exist_ok=True)
@@ -169,7 +184,33 @@ def test_designed_batch(tmp_path, monkeypatch, scope):
             suite.suite(public, tmp_path / "report")
         with pytest.raises(ValueError):
             suite.plan(public, scope=bpo["task"])
-        return
+        if scope != derived.PYTEST_SCOPE:
+            return
+
+        # Exercise the real registration, donor lookup, billing and freeze with
+        # the same BPO in an independently writable continuation directory.
+        from evaluation.workloads.common.graphs import rollout_inventory as inventory
+        from evaluation.workloads.runner.events import canonical
+        original = source.read_bytes()
+        continued = tmp_path / "continued"
+        for name in ("upstream", "flash"):
+            shutil.copytree(base / name, continued / name)
+        base = continued
+        (base / "anchor.json").write_bytes(original)
+        extended = inventory.registration(**inventory._scope(dict(entries[0], continued_from=bpo["digest"])))
+        (base / inventory.FLASH_REGISTRATION).write_bytes(canonical(extended) + b"\n")
+        inventory.check_binding(bpo, extended)
+        with pytest.raises(ValueError, match="wrong continuation anchor"):
+            inventory.check_binding(dict(bpo, digest="0"*64), extended)
+        for entry in extended[1:]:
+            asyncio.run(submit_batch(base, entry))
+            path = base / "upstream/sample" / entry["graph"] / "result.json"
+            path.write_text(json.dumps(dict(json.loads(path.read_bytes()), events=[])))
+        collect.offline(base, None)
+        paths = inventory.approved(base)
+        assert paths[0].read_bytes() == source.read_bytes() == original
+        rest = [json.loads(p.read_bytes()) for p in paths[1:]]
+        assert all(g["continued_from"] == bpo["digest"] for g in rest)
     patr, tv = rest
     assert [len(w["paths"]) for w in tv["waves"]] == [1, 1, 1, 4]
     for graph, key, change in [(bpo, "cuts", dict(cuts=[2, 4])), (patr, "g0-winner", dict(winner="g0p1")),
@@ -179,7 +220,16 @@ def test_designed_batch(tmp_path, monkeypatch, scope):
         changed["digest"] = graph_id(changed)
         with pytest.raises(ValueError):
             validate(changed)
-    tv["design"]["t2"]["cuts"][2] = 3
+    if retained:
+        assert len(tv["requests"]) == 4
+        assert [p["parent"] for p in tv["supplements"][-3:]] == ["s0p0", "s0p1", "s0p2"]
+        assert all("reuse" not in t for p in tv["supplements"] for t in tv["turns"][p["id"]])
+        changed = deepcopy(tv)
+        changed["supplements"][-1]["parent"] = "s0p0"
+        changed["digest"] = graph_id(changed)
+        with pytest.raises(ValueError):
+            validate(changed)
+    tv["design"]["t4" if retained else "t2"]["cuts"][2] = 3
     with pytest.raises(ValueError):
         shared.check_sources(tv, {shared.BPO: bpo, shared.PATR: patr})
 
@@ -189,3 +239,48 @@ def test_removed_workloads_cannot_be_registered(tmp_path, pilot):
     with pytest.raises(ValueError, match="unsupported Codex design scope"):
         register(tmp_path, pilot=pilot, design=True)
     assert not list(tmp_path.iterdir())
+
+
+def test_verification_stops_issuing_but_keeps_inflight_replies(monkeypatch):
+    from types import SimpleNamespace
+    from evaluation.workloads.common.sampling import billing
+
+    names = [f"t{i}" for i in range(4)]
+    sent, returned = [], []
+    pool = {n: dict(id=n, ops=[dict(command=c, role="attempt", expected=identity(c))
+                              for c in ("first", "never")]) for n in names}
+    sampler = SimpleNamespace(turns={}, history={None: []}, lineage={None: []}, strategy=shared.TV, provider=None,
+                              schedule=flash.DESIGNED, spec={}, task="fasttext", prompt=lambda *a, **kw: None)
+    graph = dict(schedule=flash.DESIGNED, strategy=shared.TV)
+    monkeypatch.setattr(shared, "previous", lambda *a: {})
+    monkeypatch.setattr(shared, "sources", lambda *a: ({}, pool))
+    monkeypatch.setattr(design, "tv_plan", lambda *a: dict(sources=names))
+    monkeypatch.setattr(billing, "record_unmetered_tv", lambda _: None)
+
+    async def review(*args):
+        pass
+
+    async def wave(jobs):
+        async with asyncio.TaskGroup() as group:
+            for name, parent, run in jobs:
+                group.create_task(run(Path(name, parent)))
+
+    original = Path.exec
+    async def execute(path, command):
+        sent.append(command)
+        await asyncio.sleep(0)
+        returned.append(path.name)
+        return await original(path, command)
+
+    def compare(graph, op, source):
+        if len(returned) == 1:
+            raise ValueError("first divergence")
+
+    monkeypatch.setattr(Path, "exec", execute)
+    monkeypatch.setattr(design, "review", review)
+    monkeypatch.setattr(shared, "checked_step", compare)
+    monkeypatch.setattr(shared, "public_op", lambda g, op: op)
+    session = shared.Session(sampler, graph, None)
+    with pytest.raises(ValueError, match="first divergence"):
+        asyncio.run(session.tv(SimpleNamespace(wave=wave)))
+    assert sent == ["first"] * 4 and sorted(returned) == names

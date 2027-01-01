@@ -1,0 +1,160 @@
+{
+  "task": "cython",
+  "sample": "fVJUAI6m",
+  "scope": "cython-derived-bpo",
+  "graph": "cython-rollout-tvcache",
+  "digest": "ac6a89f2e58b54832b4fa7d8c59cdf583f1460d439b763ee185039d33cef3244",
+  "image": "sha256:7c1175dcfed55863ed5c7ff3ab240c598bad3b3db47110909a0f9029da62a725",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "n0",
+          "parent": null,
+          "save": "n0",
+          "tools": 1,
+          "passed": null,
+          "traces": [
+            "t0",
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n2",
+          "parent": "n0",
+          "save": "n2",
+          "tools": 15,
+          "passed": null,
+          "traces": [
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n4",
+          "parent": "n2",
+          "save": "n4",
+          "tools": 13,
+          "passed": null,
+          "traces": [
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n1",
+          "parent": "n0",
+          "save": null,
+          "tools": 38,
+          "passed": true,
+          "traces": [
+            "t0"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n3",
+          "parent": "n2",
+          "save": null,
+          "tools": 19,
+          "passed": true,
+          "traces": [
+            "t1"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n5",
+          "parent": "n4",
+          "save": null,
+          "tools": 18,
+          "passed": true,
+          "traces": [
+            "t2"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n6",
+          "parent": "n4",
+          "save": null,
+          "tools": 6,
+          "passed": true,
+          "traces": [
+            "t3"
+          ],
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "n0",
+        "n2",
+        "n4"
+      ]
+    }
+  ],
+  "sources": [
+    "extra/s3",
+    "extra/s2",
+    "extra/s0",
+    "extra/s1"
+  ],
+  "cuts": [
+    1,
+    16,
+    29
+  ],
+  "successors": [
+    "T30 \u5728\u91cd\u88c5\u540e\u8fd0\u884c\u5b89\u88c5\u7248 Python \u9a8c\u8bc1\u811a\u672c\uff0c\u5bf9\u7167\u89e3\u91ca\u5668\u53ca\u7248\u672c\u3001\u6269\u5c55\u4e0e\u793a\u4f8b\uff0c\u518d\u8fd0\u884c\u7528\u4f8b\u3002",
+    "T30 \u4ece /app \u5148\u8fd0\u884c\u6392\u9664\u4e24\u9879\u7684\u5168\u5957 pytest\uff0c\u518d\u5355\u72ec\u6d4b\u8bd5\u5b89\u88c5\u63a5\u53e3\u548c NumPy \u522b\u540d\uff0c\u63a2\u9488\u5b9e\u9645\u5931\u8d25\uff0c\u968f\u540e\u53e6\u5916\u6539\u6b63\u9a8c\u8bc1\u811a\u672c\u3002"
+  ],
+  "supplements": [
+    {
+      "depth": 0,
+      "prefix_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "reason": "root",
+      "retain": 1,
+      "source": null,
+      "passed": true
+    },
+    {
+      "depth": 29,
+      "prefix_digest": "6e4b042571638b44c3d275fdf4c09713d6b630e42531a9355a43091df2ee94db",
+      "reason": "deep",
+      "source": "extra/s0",
+      "passed": true
+    },
+    {
+      "depth": 16,
+      "prefix_digest": "b19726a4ec36cdeed3313ebc815204f78a51e3d4384a9f8dc0d3088db391d985",
+      "reason": "middle",
+      "source": "extra/s0",
+      "passed": true
+    },
+    {
+      "depth": 1,
+      "prefix_digest": "ab54cbfbd8e458cd953276fa147d6e28a00fc12917e6dccc40a5e7656f60187a",
+      "reason": "early",
+      "source": "extra/s0",
+      "passed": true
+    }
+  ]
+}

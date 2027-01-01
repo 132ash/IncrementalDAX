@@ -95,9 +95,9 @@ def _observation(base, batch, label, arm, graph, rnd, variant, *, memory=None):
         expected = (BATCHED_REPORT_BUILD,)
     asi = (base / "asi.json").exists()
     if asi:
-        from .asi import arm_for, locked
+        from .asi import arm_for, registered
         from evaluation.setup.experiment.readiness import asi_manifest
-        source, previous = locked(base)
+        source, previous = registered(base, label)
         check(label == source.stem and graph == read_graph(source)
               and batch == base / f"{label}-r1-{variant}" and rnd == "r1"
               and arm == arm_for(variant) and (not previous or variant == "A"), "wrong ASI cell")

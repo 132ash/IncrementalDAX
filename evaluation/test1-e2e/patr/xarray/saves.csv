@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+xarrayclean-rollout-patr,r1,A,g0p0,2375.479798,742.421875,
+xarrayclean-rollout-patr,r1,A,g1p0,661.257978,170.75,
+xarrayclean-rollout-patr,r1,A,g2p2,3544.477699,1060.667969,
+xarrayclean-rollout-patr,r1,S,g0p0,438.071863,396.285156,0
+xarrayclean-rollout-patr,r1,S,g1p0,148.183665,64.445312,0
+xarrayclean-rollout-patr,r1,S,g2p2,354.164716,127.59375,0
+xarrayclean-rollout-patr,r1,I,g0p0,648.664221,398.609375,437
+xarrayclean-rollout-patr,r1,I,g1p0,124.931974,30.289062,0
+xarrayclean-rollout-patr,r1,I,g2p2,356.098669,71.167969,331

@@ -1,0 +1,4 @@
+task,batch,variant,cap_gib,cap_hits,peak_gib,seconds,gib_s,tools,tool_read_bytes,top_branch,top_index,top_read_bytes,measured_tools,rise_branch,rise_index,mapped_growth,terminal_count,damon_max_branch,damon_max_bytes,host_pgscan
+maven,eGmwfY4D,A,32,0,6.715603,183.721661,855.289942,143,3609219072,g1p1,3,552185856,56,g1p2,1,186138624,13,g3p0,1924063232,0
+maven,eGmwfY4D,S,32,0,5.678185,167.418271,624.492797,143,283439104,g3p3,30,68673536,52,g1p3,1,696143872,13,g3p2,800579584,0
+maven,eGmwfY4D,I,32,0,4.991962,163.704438,460.802392,143,104148992,g3p0,21,17936384,52,g1p2,1,712466432,13,g3p1,114274304,0

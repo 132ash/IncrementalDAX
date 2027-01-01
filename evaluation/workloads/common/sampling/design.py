@@ -114,8 +114,11 @@ def check_journal(folder, graph, result):
         elif graph["strategy"] == shared.PATR:
             limit = int(key[1]) + key.endswith("winner")
             expected.update(f"g{i}p{j}" for i in range(limit) for j in range(4))
+        elif key.startswith("c"):
+            expected.update(f"s0p{i}" for i in range(int(key[1:]) + 1))
         else:
-            expected.update(f"s{i}" for i in range(int(key[1:])))
+            expected.update(name for name in graph["turns"]
+                            if name.startswith("s") and int(name[1]) < int(key[1:]))
         check(io == evidence([e for e in events if e["branch_id"] in expected]), "changed review I/O")
 
 
@@ -253,19 +256,26 @@ def audit_patr(g, partial):
 
 def supplement(row, pool, previous):
     source, depth, reason = row["source"], row["depth"], row["reason"]
-    check(row.keys() == {"review", "why", "source", "depth", "reason"} and type(depth) is int
+    keep = {}
+    if "retain" in row:
+        check(not previous and depth == 0 and type(row["retain"]) is int and row["retain"] > 0,
+              "only the first fresh TVCache path can reserve checkpoints")
+        keep["retain"] = row["retain"]
+    check(row.keys() == {"review", "why", "source", "depth", "reason", *keep} and type(depth) is int
           and len(previous) < 4 and ((depth == 0 and source is None and reason == "root") or
           (source in pool and 0 < depth < len(pool[source]["ops"]) - 2 and reason in ("early", "middle", "deep"))),
           "invalid TVCache supplement")
     digest = identity(pool[source]["ops"][:depth] if source else [])
     check(all(r["prefix_digest"] != digest for r in previous), "repeated TVCache prefix")
-    return dict(source=source, depth=depth, reason=reason, prefix_digest=digest)
+    return dict(source=source, depth=depth, reason=reason, prefix_digest=digest, **keep)
 
 
 def tree(row, pool):
     """Test only the named paths. Never search for or rank replacements."""
     names = row["sources"]
-    check(row.keys() == {"review", "why", "sources", "cuts", "first_pack", "packed", "successors"}
+    # The original C4 journal names the execution and artifact explicitly.
+    first, progress = ("first_pack", "packed") if "first_pack" in row else ("first_attempt", "progress")
+    check(row.keys() == {"review", "why", "sources", "cuts", first, progress, "successors"}
           and len(names) == len(set(names)) == 4 and set(names) <= pool.keys(), "invalid TVCache donors")
     paths = [dict(id=f"t{i}", ops=pool[name]["ops"]) for i, name in enumerate(names)]
     waves = shared_tree.fold(paths)
@@ -284,14 +294,14 @@ def tree(row, pool):
     totals = [len(p["ops"]) - 2 for p in paths]
     check(3*lo <= min(totals[0], max(totals[1:])) and 2*hi >= max(totals[2:]),
           "early/late TVCache ratios")
-    check(type(row["first_pack"]) is int and type(row["packed"]) is int and
-          lo < row["first_pack"] <= row["packed"] <= hi and prefix[row["packed"]-1]["status"] == 0,
-          "missing reviewed pack boundary")
+    start, done = row[first], row[progress]
+    check(type(start) is int and type(done) is int and lo < start <= done <= hi
+          and prefix[done-1]["status"] == 0, "missing reviewed execution boundary")
     # A monitored directory gives independent negative evidence of replacement.
     # An unobserved output needs semantic evidence in the signed-off review.
-    version = prefix[row["packed"]-1]["c4_frontier"]["observed"]
+    version = prefix[done-1].get("c4_frontier", {}).get("observed")
     if version:
-        check(all(o["c4_frontier"]["observed"] == version for o in prefix[row["packed"]:]),
+        check(all(o["c4_frontier"]["observed"] == version for o in prefix[done:]),
               "shards changed before deep split")
     check(len(row["successors"]) == 2 and all(isinstance(s, str) and s.strip() for s in row["successors"])
           and len(set(row["successors"])) == 2, "missing two solving actions")
@@ -304,7 +314,7 @@ def tree(row, pool):
                  prefix_digests=[identity(prefix[:d]) for d in depths],
                  pairs_by_depth={lo: 3, mid: 2, hi: 1}, tools_by_trace={p["id"]: n for p, n in zip(paths, totals)},
                  early_forks=[dict(node=forks[0]["id"], depth=lo)],
-                 deep_forks=[dict(node=forks[2]["id"], depth=hi, execution_depth=row["packed"],
+                 deep_forks=[dict(node=forks[2]["id"], depth=hi, execution_depth=done,
                                   successors=row["successors"])], meets_target=True)
     return dict(waves=waves, sources=names, shape=shape, request=None)
 

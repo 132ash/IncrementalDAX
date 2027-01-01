@@ -4,7 +4,7 @@ from collections import defaultdict
 from math import ceil
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.engine import validate
-from evaluation.workloads.tasks.xarray import pipeline
+from evaluation.workloads.common.replay import pipeline
 
 G = 2**30
 M = 2**20

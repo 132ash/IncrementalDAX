@@ -1,0 +1,138 @@
+{
+  "task": "pdf",
+  "sample": "TtCTxBmT",
+  "scope": "pdf-cli-bpo",
+  "graph": "pdf-rollout-tvcache",
+  "digest": "32093a4f91c5e5b4d286224d2026de973d2959e9d6068ea98068535109731253",
+  "image": "sha256:34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "n0",
+          "parent": null,
+          "save": "n0",
+          "tools": 7,
+          "passed": null,
+          "traces": [
+            "t0",
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n2",
+          "parent": "n0",
+          "save": "n2",
+          "tools": 56,
+          "passed": null,
+          "traces": [
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n4",
+          "parent": "n2",
+          "save": "n4",
+          "tools": 6,
+          "passed": null,
+          "traces": [
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n1",
+          "parent": "n0",
+          "save": null,
+          "tools": 80,
+          "passed": false,
+          "traces": [
+            "t0"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n3",
+          "parent": "n2",
+          "save": null,
+          "tools": 26,
+          "passed": false,
+          "traces": [
+            "t1"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n5",
+          "parent": "n4",
+          "save": null,
+          "tools": 5,
+          "passed": true,
+          "traces": [
+            "t2"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n6",
+          "parent": "n4",
+          "save": null,
+          "tools": 7,
+          "passed": false,
+          "traces": [
+            "t3"
+          ],
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "n0",
+        "n2",
+        "n4"
+      ]
+    }
+  ],
+  "sources": [
+    "extra/s0",
+    "rollout-bpo/b0p1",
+    "rollout-bpo/trunk2",
+    "rollout-bpo/b1p1"
+  ],
+  "cuts": [
+    7,
+    63,
+    69
+  ],
+  "successors": [
+    "trunk2 T70 \u4fee\u6539 evaluator_spec.js \u52a0\u5165\u5408\u5e76\u548c\u533a\u5206\u7f16\u7801\u7684\u56de\u5f52\u5e76\u5b9e\u9645\u8fd0\u884c Jasmine\uff0c\u7ee7\u7eed\u6392\u9519\u3002",
+    "b1p1 T70 \u56de\u9000 evaluator \u548c API \u6d4b\u8bd5\u540e\u91cd\u65b0\u5b9e\u73b0\u8eab\u4efd\u5224\u65ad\u548c\u6d4b\u8bd5\uff0c\u91cd\u5efa\u590d\u9a8c\u3002"
+  ],
+  "supplements": [
+    {
+      "depth": 7,
+      "prefix_digest": "519d4a17e6ed5981a8d94d68fa1f496a7a3e45d745851564443dd2debaa204d3",
+      "reason": "early",
+      "source": "rollout-bpo/trunk2",
+      "passed": false
+    }
+  ]
+}

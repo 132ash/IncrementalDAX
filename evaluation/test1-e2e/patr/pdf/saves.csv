@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+pdf-rollout-patr,r1,A,g0p1,1339.154845,393.40625,
+pdf-rollout-patr,r1,A,g1p0,5405.921374,1411.109375,
+pdf-rollout-patr,r1,A,g2p2,4384.943419,1331.285156,
+pdf-rollout-patr,r1,S,g0p1,313.702029,240.734375,0
+pdf-rollout-patr,r1,S,g1p0,501.480924,259.863281,0
+pdf-rollout-patr,r1,S,g2p2,477.926869,227.402344,0
+pdf-rollout-patr,r1,I,g0p1,466.385559,235.949219,57
+pdf-rollout-patr,r1,I,g1p0,426.439052,149.589844,0
+pdf-rollout-patr,r1,I,g2p2,326.209919,93.304688,0

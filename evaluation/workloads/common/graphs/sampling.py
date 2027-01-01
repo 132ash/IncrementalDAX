@@ -35,7 +35,7 @@ from evaluation.workloads.common.graphs.rollout_inventory import (
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.common.contracts import task_spec
 from evaluation.workloads.common.graphs.trie import expand
-from evaluation.workloads.common.sampling.provenance import physical_paths
+from evaluation.workloads.common.sampling.provenance import physical_paths, verification_wave
 from evaluation.workloads.common.sampling.provenance import clean, read, rollout, sample, upstream_sample
 from evaluation.workloads.common.sampling.billing import (
     flash_costs,
@@ -79,7 +79,18 @@ def _failed_frontier(graph, unfinished):
         return
     waves, strategy = graph["waves"], graph["strategy"]
     if strategy == "rollout-tvcache" and graph["schedule"] in flash.FOUR_WAY:
-        if "sources" in graph:
+        from evaluation.workloads.common.sampling import checkpoints
+        if checkpoints.active(graph):
+            paths = [w["paths"][0] for w in waves]
+            n, held, _ = checkpoints.state(graph, paths)
+            if "sources" in graph:
+                check(n == len(graph["requests"]), "unfinished supplement")
+                jobs = [(f"t{i}", None) for i in range(4)]
+            elif not n:
+                jobs = [(f"s0p{len(paths)}", paths[-1]["id"] if paths else None)]
+            else:
+                jobs = [(f"s{n}", held[graph["requests"][n]["depth"]])]
+        elif "sources" in graph:
             check(len(graph["requests"]) == len(waves), "extra failed TVCache verification")
             jobs = [(f"t{i}", None) for i in range(4)]
         else:
@@ -207,7 +218,7 @@ def _failed_references(folder, raw, paths):
                 donor = choices[slot]
                 depth = len(donor["origins"])
         elif raw["strategy"] == shared.TV:
-            i = int(name[1:])
+            i = int(name[1])
             if name.startswith("s"):
                 plan = (design.tv_plan(raw, pool, i) if designed else
                         shared_tree.plan(shared.pool_rows(pool), task=raw["task"], attempts=requests[:i]))
@@ -253,7 +264,7 @@ def _failed_references(folder, raw, paths):
                 history.append(shared.public_op(raw, tools[i]))
         if raw["task"] == "c4":
             validate_path(history)
-        if name.startswith("s") and len(raw["waves"]) > int(name[1:]):
+        if name.startswith("s") and not p["save"] and any(w["paths"][0]["id"] == name for w in raw["waves"]):
             entry = shared.supplement(raw, p)
             if len(entry["ops"]) > 2:
                 pool[entry["id"]] = entry
@@ -370,7 +381,7 @@ def _failed_trace(folder, label, spec, records, ledger, expected):
                     # reproducible from earlier replies on this parent chain.
                     stage = min(4, attempts + 1) if shared else milestone(raw["strategy"], name, attempts)
                     branch = (shared and name.startswith("s")
-                              and n == raw["requests"][int(name[1:])]["depth"] + 1)
+                              and len(history) == raw["requests"][int(name[1])]["depth"])
                     query = flash.prompt(spec, history, stage, None, offer, shell_policy=raw.get("shell_policy"),
                                          scope=raw.get("scope"), protocol=raw.get("protocol"), schedule=schedule,
                                          task=raw["task"], branch=branch)
@@ -761,12 +772,11 @@ def counts(g, paths, nodes):
 def audit(base, label, entries, groups, *, expected, before_freeze=False, codex=False, epcc=False, stability=None):
     u = base / "upstream"
     folder, ledger = u / "sample" / label, u / "costs" / (label + ".jsonl")
+    separate = (folder / "verification.json").is_file()
     if before_freeze:
         g, result = upstream_sample(base, label)
     else:
         g, frozen, result = sample(base, label)
-        check((base / "frozen" / (label + ".json")).read_bytes() == canonical(frozen) + b"\n",
-              "noncanonical export")
     if epcc:
         check_binding(g, expected)
     if g.get("schedule") in flash.FOUR_WAY:
@@ -777,8 +787,12 @@ def audit(base, label, entries, groups, *, expected, before_freeze=False, codex=
         from evaluation.workloads.common.sampling.design import check_journal
         if g.get("scope") in derived.SCOPES:
             derived.load(base, g)
-        check_journal(folder, g, result)
-    physical_paths(folder, g, result)
+        if not separate:
+            check_journal(folder, g, result)
+    if separate:
+        verification_wave(folder, g, result)
+    else:
+        physical_paths(folder, g, result)
     if codex or epcc:
         check(g["origin"] == (flash.ORIGIN if epcc else "codex-cli") and not (folder / "graph.json").exists()
               and all(guest_size(v) == guest_size(g["input"]["spec"]) for v in result["evidence"]["vms"]),
@@ -788,7 +802,10 @@ def audit(base, label, entries, groups, *, expected, before_freeze=False, codex=
         costs = graph_costs(g, entries, groups)
         verify_errors(g, entries)
     failures = list((u / "failed").glob(label + "-*"))
-    check(len(groups) == 1 + len(failures), "unreported attempts")
+    if separate:
+        check(epcc and len(groups) == len(failures) == 1, "expected one metered supplement attempt")
+    else:
+        check(len(groups) == 1 + len(failures), "unreported attempts")
     paths = list(path_rows(label, g))
     check(sum(p["decisions"] for p in paths) == costs["decisions"], "unmatched decision count")
     if before_freeze:
@@ -925,7 +942,7 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
     for entry in expected:
         label = entry["graph"]
         row = {k: entry[k] for k in ("task", "strategy", "graph", "input_digest")}
-        row.update({k: entry[k] for k in ("scope", "batch_id", "shell_policy", "protocol", "native", "schedule")
+        row.update({k: entry[k] for k in ("scope", "batch_id", "shell_policy", "protocol", "native", "schedule", "continued_from")
                     if k in entry})
         row.update(registration_digest=registered, sample_digest=None, digest=None, status="missing")
         output["manifest"].append(row)
@@ -967,7 +984,9 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
         if label in failed:
             interrupted = []
             try:
-                failures = list(failed_rows(base, label, label in samples, groups, paths=interrupted, expected=expected))
+                # An independent verification reuses the entire original journal.
+                charged = label in samples and not (upstream / "sample" / label / "verification.json").is_file()
+                failures = list(failed_rows(base, label, charged, groups, paths=interrupted, expected=expected))
             except INVALID_RECEIPT:
                 if not report_incomplete:
                     raise

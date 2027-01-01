@@ -8,7 +8,61 @@ import pytest
 
 from evaluation.workloads.tasks.maven.stabilize import edit as maven
 from evaluation.workloads.tasks.pdf.stabilize import edit as pdf
-from evaluation.workloads.tasks.pdf import stabilize
+from evaluation.workloads.tasks.pdf import display, jasmine, stabilize
+from evaluation.workloads.runner.events import identity
+
+
+def test_pdf_clock_keeps_package_counts_and_status(monkeypatch):
+    original = dict(stdout="added 905 packages in 6s\n", stdout_truncated=False, exit_code=0)
+    proof = identity(original)
+    monkeypatch.setitem(display.RECORDS, proof, (identity("fixture"), ["6s"]))
+    op = dict(expected=proof)
+    actual = dict(original, stdout="added 905 packages in 12s\n")
+    assert display.restore(op, actual) == original
+    for bad in (dict(actual, exit_code=1), dict(actual, stdout_truncated=True),
+                dict(actual, stdout="added 904 packages in 12s\n")):
+        with pytest.raises(ValueError):
+            display.restore(op, bad)
+
+
+def test_pdf_pending_tail_requires_known_distinct_tests(monkeypatch):
+    def output(order, tail):
+        names = [f"{124+4*i}:{1+i}) test-{n:02d}" for i, n in enumerate(order)]
+        suffix = [f"{176+4*i}:{28+i}) test-{n:02d}" for i, n in enumerate(tail)]
+        assertions = [f"{69+6*i}:    Expected value" for i in range(9)]
+        return "\n".join(["failure"] * 3 + assertions + names + ["post_fix_unittestcli_exit=0"] + suffix
+                         + ["291:1128 specs, 0 failures, 56 pending specs"])
+
+    reference = dict(stdout=output(display.PENDING[:56], display.PENDING[56:]), stdout_truncated=False)
+    proof = identity(reference)
+    monkeypatch.setitem(display.RECORDS, proof, (identity("fixture"), []))
+    text = output(reversed(range(56)), range(29))
+    assert display.restore(dict(expected=proof), dict(reference, stdout=text)) == reference
+    for bad in (output(range(56), range(28, 57)), output(range(56), [0]*29),
+                output(range(1, 57), range(1, 30)), text.replace("28) test-00", "29) test-00"),
+                text.replace("0 failures", "1 failure")):
+        with pytest.raises(ValueError):
+            display.restore(dict(expected=proof), dict(reference, stdout=bad))
+
+
+def test_pdf_jasmine_failures_keep_detail_and_stack():
+    def log(order, frames):
+        chunks = [f"{i}) {title}\n  Message:\n    TypeError: missing\n  Stack:\n        at file.js:7"
+                  + ("\n" + jasmine.TICK if title in frames else "")
+                  for i, title in enumerate(order, 1)]
+        return [""] * 88 + "\n\n".join(chunks).split("\n") + ["Pending:"]
+
+    suite = [jasmine.WORKER, *(f"spec {i}" for i in range(11))]
+    observed = log(suite, {jasmine.WORKER})
+    reference = jasmine.failures(observed)
+    assert jasmine.failures(log(reversed(suite), set())) == reference
+    assert jasmine.failures(log(suite, {"spec 1"})) != reference
+    jasmine.excerpt(observed[88:100], reference)
+    observed[90] = "    TypeError: different"
+    with pytest.raises(ValueError, match="changed failure"):
+        jasmine.excerpt(observed[88:100], reference)
+    with pytest.raises(ValueError):
+        jasmine.failures(log(suite[:-1], set()))
 
 
 def run(command, folder):
@@ -212,6 +266,21 @@ def test_browserslist_age_requires_registered_upstream_and_exact_warning(tmp_pat
         cell = folder(tmp_path, "pdf-rollout-bpo", variant)
         assert operation_reader(graph, op, folder=cell) == browserslist.READER
         assert operation_reader(graph, dict(op, command="other"), folder=cell) is None
+
+    from datetime import datetime
+    class February(datetime):
+        @classmethod
+        def now(cls, tz):
+            return cls(2027, 2, 15, tzinfo=tz)
+
+    monkeypatch.setattr(browserslist, "datetime", February)
+    feb = dict(actual, stdout=actual["stdout"].replace("10", "11"))
+    assert compare_operation(graph, op, feb, reader=reader, folder=cell)[2]
+    lock.write_text(json.dumps(dict(json.loads(lock.read_text()), browserslist=browserslist.registration())))
+    assert compare_operation(graph, op, feb, reader=reader, folder=cell) == (identity(feb), identity(old), None)
+    for value in ("12", "011", "11 days"):
+        changed = dict(actual, stdout=actual["stdout"].replace("10", value))
+        assert compare_operation(graph, op, changed, reader=reader, folder=cell)[2]
 
 
 def test_pending_reader_requires_every_name_number_and_summary(monkeypatch):

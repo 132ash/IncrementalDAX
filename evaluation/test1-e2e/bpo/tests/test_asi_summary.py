@@ -12,7 +12,7 @@ from evaluation.workloads.runner.metrics import dump
 
 
 def test_published_observations():
-    rows = summary.collect(summary.catalog.SOURCES)
+    rows = [r for r in summary.collect(summary.catalog.SOURCES) if r["graph"].endswith("-bpo")]
     assert len(rows) == len({r["result_sha256"] for r in rows}) == 18
     for v, cap in summary.CAPS.items():
         arm = [r for r in rows if r["variant"] == v]
@@ -61,9 +61,11 @@ def test_entry_outside_repository(tmp_path):
     def cli(*args):
         return subprocess.run([run, "e2e", *args], cwd=tmp_path, capture_output=True, text=True)
 
-    assert "18 observations" in cli("verify").stdout
+    assert f"{18 + 6 * len(summary.catalog.FOLLOWUPS)} observations" in cli("verify").stdout
     for mode in ("asi-summary", "asi-memory"):
         rows = list(csv.DictReader(StringIO(cli(mode, "maven").stdout)))
-        assert [(r["variant"], r["cap_gib"]) for r in rows] == [("A", "32"), ("S", "12"), ("I", "12")]
+        if mode == "asi-summary":
+            assert list(rows[0])[3:8] == ["peak_gib", "avg_gib", "tool_mean_ms", "gib_s", "cap_gib"]
+        assert [(r["variant"], r["cap_gib"]) for r in rows[:3]] == [("A", "32"), ("S", "12"), ("I", "12")]
     for task in ("tokens", "dbt", "unknown"):
         assert cli("verify", task).returncode != 0

@@ -14,8 +14,9 @@ POLICY = dict(reader=READER, command=COMMAND, feedback=FEEDBACK, sizes=SIZES, pa
 
 
 def selected(source, op):
-    return (source.get("digest") == GRAPH and source.get("task") == "fasttext"
-            and source.get("digests_only") and op.get("kind") == "TOOL"
+    donor = source.get("strategy") == "rollout-tvcache" and source.get("continued_from") == GRAPH
+    return ((donor or source.get("digests_only") and source.get("digest") == GRAPH)
+            and source.get("task") == "fasttext" and op.get("kind") == "TOOL"
             and op.get("expected") == FEEDBACK and identity(op["command"]) == COMMAND)
 
 

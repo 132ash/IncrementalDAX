@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+fasttext-rollout-patr,r1,A,g0p0,1627.046589,484.785156,
+fasttext-rollout-patr,r1,A,g1p1,6903.386267,1418.789062,
+fasttext-rollout-patr,r1,A,g2p1,761.847637,209.78125,
+fasttext-rollout-patr,r1,S,g0p0,402.685165,315.503906,0
+fasttext-rollout-patr,r1,S,g1p1,321.675388,122.308594,0
+fasttext-rollout-patr,r1,S,g2p1,192.699215,112.375,0
+fasttext-rollout-patr,r1,I,g0p0,512.771986,301.359375,2681
+fasttext-rollout-patr,r1,I,g1p1,206.874748,66.273438,0
+fasttext-rollout-patr,r1,I,g2p1,160.355485,28.53125,26

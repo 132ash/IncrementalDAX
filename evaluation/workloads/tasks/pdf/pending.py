@@ -30,7 +30,8 @@ def receipt():
 
 
 def selected(source, op):
-    if not loopback.applies(source) or op["kind"] != "TOOL":
+    donor = loopback.inherited(source) and source["strategy"] == "rollout-tvcache"
+    if not (donor or loopback.applies(source)) or op["kind"] != "TOOL":
         return False
     record = RECORDS.get(identity(op["command"]))
     return bool(record and record[0] == op["expected"])

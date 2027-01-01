@@ -6,6 +6,39 @@ from types import SimpleNamespace
 import pytest
 
 from evaluation.workloads.common.replay import asi
+from evaluation.workloads.runner.events import identity
+from evaluation.workloads.tasks.cython import display
+
+
+def test_octree_probe_checks_return_shape_and_progress():
+    original = dict(stdout="imports OK\n" + display._SAMPLE, stdout_truncated=False, exit_code=0)
+    key = identity(original)
+    op = dict(kind="TOOL", command="simplify(runs=2)", expected=key)
+    reference = dict(kind="octree", command=identity(op["command"]))
+    runtime = dict(digest=display.DIGEST, probes={key: reference})
+    changed = original["stdout"].replace("86", "84").replace("28", "31")
+    assert display.restore(op, dict(original, stdout=changed), runtime) == original
+    short = changed.replace("\rRun 1 of 2, 84 points remain\n", "")
+    assert display.restore(op, dict(original, stdout=short), runtime) == original
+    for before, after in (("imports OK", "failure"), ("100", "101"), ("84", "30"), ("2,", "3,"),
+                          ("(31,", "(30,"), (", 3)", ", 4)"), ("31", "101")):
+        with pytest.raises(ValueError):
+            display.restore(op, dict(original, stdout=changed.replace(before, after)), runtime)
+
+
+def test_hidden_cython_output_must_match_both_full_streams():
+    def observation(seconds, middle=b"x"):
+        data = f"1 failed, 17 passed in {seconds}s\n".encode() + b"a"*12288 + middle + b"b"*12288
+        return display._capture(data), data[12288:-12288].decode()
+
+    original, mid = observation("1.23")
+    key = identity(original)
+    op = dict(kind="TOOL", command="cat test.log", expected=key)
+    ref = dict(kind="duration", command=identity(op["command"]), times=["1.23"], middle=mid)
+    runtime = dict(digest=display.DIGEST, probes={key: ref})
+    assert display.restore(op, observation("0.99")[0], runtime) == original
+    with pytest.raises(ValueError):
+        display.restore(op, observation("0.99", b"y")[0], runtime)
 
 
 @pytest.mark.parametrize("reuse,retest,current", [
@@ -182,3 +215,32 @@ def test_current_agentenv_still_requires_both_released_predecessors(tmp_path, mo
         lock.write_text(json.dumps(dict(caps_gib=asi.ASI_CAPS | changed, order="SIA")))
         with pytest.raises(ValueError, match="memory limits"):
             asi.asi_cap(tmp_path, "A")
+
+
+@pytest.mark.parametrize("task,cap", [("c4", 32), ("fasttext", 32), ("maven", 32), ("pdf", 32),
+                                      ("xarray", 12), ("cython", 12)])
+def test_followups_use_one_group_cap_for_all_arms(tmp_path, task, cap):
+    assert asi.group_limit(task) == cap
+    policy = dict(graphs={"patr": "a", "tvcache": "b"}, task=task, cap_gib=cap, order="SIA")
+    lock = tmp_path / "asi.json"
+    lock.write_text(json.dumps(policy))
+    assert [asi.asi_cap(tmp_path, arm) for arm in "ASC"] == [cap] * 3
+    lock.write_text(json.dumps(dict(policy, caps_gib=asi.ASI_CAPS)))
+    with pytest.raises(ValueError, match="memory limits"):
+        asi.asi_cap(tmp_path, "S")
+
+
+def test_incomplete_followup_never_redispatched(tmp_path, monkeypatch):
+    label = "c4-rollout-patr"
+    source = tmp_path / "frozen" / (label + ".json")
+    (tmp_path / "asi.json").write_text(json.dumps(dict(task="c4", graphs={label: "a"}, cap_gib=32, order="SIA")))
+    asi.folder(tmp_path, label, "S").mkdir(parents=True)
+    monkeypatch.setattr(asi, "registered", lambda *a: (source, None))
+    monkeypatch.setattr(asi, "read_graph", lambda p: {"digest": "a"})
+    monkeypatch.setattr(asi, "approved_rollout", lambda *a: [source])
+    monkeypatch.setattr(asi.receipts, "shared_seed", lambda *a, **k: None)
+    monkeypatch.setattr(asi.readiness, "execute", lambda *a, **k: pytest.fail("repeated dispatch"))
+    monkeypatch.setattr(asi.cost, "report", lambda *a, **k: (_ for _ in ()).throw(ValueError("missing receipt")))
+    with pytest.raises(ValueError, match="missing receipt"):
+        asi.compare(tmp_path, tmp_path / "report", label=label, run=True)
+    assert "incomplete" in (tmp_path / "report/status.csv").read_text()

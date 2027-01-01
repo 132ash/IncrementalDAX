@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+maven-rollout-patr,r1,A,g0p2,1146.492689,452.382812,
+maven-rollout-patr,r1,A,g1p3,5373.167688,1144.457031,
+maven-rollout-patr,r1,A,g2p0,2577.104495,752.652344,
+maven-rollout-patr,r1,S,g0p2,418.488946,281.082031,0
+maven-rollout-patr,r1,S,g1p3,1382.402624,749.292969,0
+maven-rollout-patr,r1,S,g2p0,569.464544,315.96875,0
+maven-rollout-patr,r1,I,g0p2,516.734272,281.246094,227
+maven-rollout-patr,r1,I,g1p3,892.490177,126.59375,153647
+maven-rollout-patr,r1,I,g2p0,454.573257,72.058594,875

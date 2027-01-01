@@ -60,7 +60,9 @@ _WARNING = re.compile(r"^\[WARNING\] (/[^ ]+\.java):\[[0-9]+,[0-9]+\] (\[[A-Za-z
 
 
 def selected(graph, op):
-    return (graph.get("scope") == "maven-derived-bpo" and graph.get("registration_digest") == REGISTRATION
+    donor = (graph.get("strategy") == "rollout-tvcache"
+             and graph.get("continued_from") == "657e101b3025d20bff83ef6ff5c536e6147c7e2f805937518344b990e800cbe8")
+    return (graph.get("scope") == "maven-derived-bpo" and (graph.get("registration_digest") == REGISTRATION or donor)
             and op["kind"] == "TOOL"
             and PAIRS.get(identity(op["command"])) == op["expected"])
 
@@ -76,3 +78,33 @@ def project(graph, op, view):
         result.extend(sorted(group) if key else group)
     rules = sorted([*rules, RULE])
     return dict(out, stdout="".join(result), comparison_rules=rules), rules
+
+
+# g3p0's multi-file grep prefixes StatusLogger messages with file and line.
+# Only the five clocks vary. Check the unmodified remainder against the sample.
+READER = "maven-verbose-grep-v1"
+_GREP = re.compile(
+    r"(?m)^(\.smoke/svc-verbose\.out:([0-9]+):)"
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,9}Z(?= (?:main|pool-1-thread-1) DEBUG )"
+)
+_CLOCKS = dict(zip(("30", "136", "145", "167", "171"),
+                   ("360428532", "392336754", "395270557", "409486635", "409684301")))
+VERBOSE = dict(reader=READER, pattern=_GREP.pattern, clocks=_CLOCKS, prefix="2027-01-01T11:37:12.",
+               command="892f79c39d7adc65aed5ae9d3b1cf4ef531b2c661c7df5750087881ee92540ae",
+               expected="a135992ca082bf4eb508f13a69a1d385345f04691450103f364c39066cebf1ae")
+
+
+def verbose(graph, op):
+    return (graph.get("task") == "maven" and graph.get("strategy") == "rollout-patr"
+            and graph.get("registration_digest") == "46d09a2debdf86bd910d986d3bf256a8b2a7775c0328d50d4b1cce12b20fe3a4"
+            and op["kind"] == "TOOL" and op.get("expected") == VERBOSE["expected"]
+            and identity(op["command"]) == VERBOSE["command"])
+
+
+def restore(view):
+    text = view["stdout"]
+    check([m[2] for m in _GREP.finditer(text)] == list(_CLOCKS), "different Log4j grep locations")
+    value = _GREP.sub(lambda m: m[1] + VERBOSE["prefix"] + _CLOCKS[m[2]] + "Z", text)
+    result = dict(view, stdout=value)
+    check(identity(result) == VERBOSE["expected"], "different Log4j messages or shell")
+    return result

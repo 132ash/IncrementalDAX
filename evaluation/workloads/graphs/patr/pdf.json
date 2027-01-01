@@ -1,0 +1,184 @@
+{
+  "task": "pdf",
+  "sample": "TtCTxBmT",
+  "scope": "pdf-cli-bpo",
+  "graph": "pdf-rollout-patr",
+  "digest": "ea326de2007e9c2bb3aedad4334d13bbe661591234500d18d2814ff546d82928",
+  "image": "sha256:34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "g0p0",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p1",
+          "parent": null,
+          "save": "g0p1",
+          "tools": 2,
+          "passed": null
+        },
+        {
+          "id": "g0p2",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p3",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "g1p0",
+          "parent": "g0p1",
+          "save": "g1p0",
+          "tools": 22,
+          "passed": null
+        },
+        {
+          "id": "g1p1",
+          "parent": "g0p1",
+          "save": null,
+          "tools": 22,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p2",
+          "parent": "g0p1",
+          "save": null,
+          "tools": 22,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p3",
+          "parent": "g0p1",
+          "save": null,
+          "tools": 22,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": [
+        "g0p1"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g2p0",
+          "parent": "g1p0",
+          "save": null,
+          "tools": 16,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g2p1",
+          "parent": "g1p0",
+          "save": null,
+          "tools": 16,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g2p2",
+          "parent": "g1p0",
+          "save": "g2p2",
+          "tools": 16,
+          "passed": null
+        },
+        {
+          "id": "g2p3",
+          "parent": "g1p0",
+          "save": null,
+          "tools": 16,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": [
+        "g1p0"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g3p0",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 17,
+          "passed": false,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p1",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 12,
+          "passed": false,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p2",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 27,
+          "passed": false,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p3",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 18,
+          "passed": false,
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "g2p2"
+      ]
+    }
+  ],
+  "winners": [
+    {
+      "parent": "g0p1",
+      "prefix_digest": "5f2a577ff92a6f88af395fef7a75de742a93dc53a6be33c19e892ab72ee3f180",
+      "reason": "\u540c\u65f6\u5b9a\u4f4d setFont\u3001getTextContent \u5185\u90e8\u4e24\u79cd\u5b57\u4f53\u6807\u8bc6\u7684\u6bd4\u8f83\u4e0e\u5199\u5165\uff082965\u30013245\u30013251\uff09\u53ca\u5355\u6d4b\u8c03\u7528\u70b9\u3002"
+    },
+    {
+      "parent": "g1p0",
+      "prefix_digest": "94df91ebb057a9994554aeadaf89225446deef24eaf21dd891f74345989366b3",
+      "reason": "\u5df2\u91cd\u88c5\u4f9d\u8d56\u3001\u6784\u5efa\u5e76\u5b9e\u9645\u5b8c\u6210 unittestcli \u57fa\u7ebf\uff0c1127 specs \u96f6\u5931\u8d25\u300156 pending\uff0c\u7ee7\u7eed\u89e3\u6790\u4e24\u4efd PDF \u7684\u5b57\u4f53\u8d44\u6e90\u548c\u64cd\u4f5c\u5e8f\u5217\u3002"
+    },
+    {
+      "parent": "g2p2",
+      "prefix_digest": "7bcaebd708d91f5d216689dccfae1734bb9ca35e72fb2ce06326d19eda4c64d8",
+      "reason": "\u4ee5 loadedName \u66ff\u4ee3\u8d44\u6e90\u540d\u6bd4\u8f83\uff0cCLI 1127 \u9879\u96f6\u5931\u8d25\uff0c\u522b\u540d\u548c\u5e26\u7a7a\u683c\u6837\u672c\u5408\u4e00\uff0c\u95f4\u9699\u4e0e\u5b9e\u9645\u5b57\u4f53\u6539\u53d8\u5404\u4fdd\u7559\u4e24\u6bb5\uff0c\u5c1a\u9700\u6b63\u5f0f\u56de\u5f52\u3002"
+    }
+  ],
+  "comparisons": [
+    2,
+    24,
+    40,
+    null
+  ]
+}

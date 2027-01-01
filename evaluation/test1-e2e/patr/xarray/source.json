@@ -1,0 +1,14 @@
+{
+  "sample": "gtaDFicw",
+  "execution": {
+    "A": "eGmwfY4D",
+    "S": "eGmwfY4D",
+    "I": "eGmwfY4D"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096,
+  "bpo": "9592ce0b87a34a58baf84c25a7d7663f71d516a6a07c4bfa27053ae1198a15ec",
+  "registration": "2c95368927128747f53a4d3233892223cdf9129f5d796ae0bc91ff59c88ca3a3"
+}

@@ -212,7 +212,15 @@ def export_rollouts(base, verified):
         checked.append(raw)
     # Do not begin compiling until even the last file has been authenticated.
     for raw in checked:
-        _write(portable(raw), base / "frozen", reuse=True)
+        graph = portable(raw)
+        if raw["strategy"] == "rollout-bpo" and expected[0].get("continued_from"):
+            from evaluation.workloads.common.sampling.continuation import anchor
+            from .rollout_inventory import sampling_view
+            original = anchor(base, expected[0]["continued_from"])
+            check((sampling_view(original) if "tool_edit" in original else original) == graph,
+                  "different original BPO trajectory or revision")
+            graph = original
+        _write(graph, base / "frozen", reuse=True)
 
 
 def _write(graph, target, *, reuse=False):

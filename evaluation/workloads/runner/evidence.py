@@ -4,8 +4,9 @@ from hashlib import sha256
 import json
 
 from evaluation.workloads.common.sampling import flash
+from evaluation.workloads.tasks.c4 import space as c4_space
 from evaluation.workloads.tasks.cython import functions
-from evaluation.workloads.tasks.xarray import pipeline
+from evaluation.workloads.common.replay import pipeline
 from evaluation.workloads.runner import metrics
 from evaluation.workloads.runner.backends import UPSTREAM
 from evaluation.workloads.runner.engine import observable, rollout_shell
@@ -46,6 +47,10 @@ def paths(folder, graph, r):
     check(len(raw) == len(feedback), "duplicate feedback")
     source = graph.get("source", graph)
     runtime_reader = None
+    if source.get("digests_only") and source.get("task") == "cython" and source.get("continued_from"):
+        from evaluation.workloads.tasks.cython import display
+        if display.applies(source):
+            runtime_reader = display.load(folder.parents[3], source)
     if functions.applies(source):
         runtime_reader = functions.load(folder.parents[3], source)
         if source["digest"] == functions.REVISED:
@@ -58,8 +63,12 @@ def paths(folder, graph, r):
     if source.get("protocol"):
         check(all(e.get("resolver_options") == "attempts:0" for e in events if e["kind"] == "START"),
               "different shell resolver")
+    reports = None
     if source.get("task") == "pdf":
         from evaluation.workloads.tasks.pdf import formatter, loopback, pending
+        if loopback.inherited(source) and source["strategy"] == "rollout-tvcache":
+            from evaluation.workloads.tasks.pdf import jasmine
+            reports = {}
         if loopback.applies(source):
             check((folder.parents[3] / "formatter.json").read_bytes() == formatter.receipt()
                   and (folder.parents[3] / "pending.json").read_bytes() == pending.receipt()
@@ -134,6 +143,11 @@ def paths(folder, graph, r):
                 f = feedback.pop(e["event_id"], None)
                 check(f is not None, f"missing VM feedback for {branch} at operation {index}")
                 observed = observable(f["actual"], command=op["command"], verbatim=rollout_shell(graph))
+                if reports is not None:
+                    number = jasmine.number(op)
+                    if number in (74, 76, 78):
+                        check(number not in reports, "duplicate PDF.js test log")
+                        reports[number] = observed["stdout"]
                 if source.get("protocol") and graph.get("digests_only"):
                     from evaluation.workloads.common.replay.replay import (
                         GUEST_RULE,
@@ -144,7 +158,7 @@ def paths(folder, graph, r):
                     check(e.get("reader") == operation_reader(source, op, folder=folder),
                           "inconsistent runtime reader")
                     guest = guest_evidence(r, e) if op.get("replay_rules") == [GUEST_RULE] else None
-                    if op["expected"] in (runtime_reader or {}).get("available", {}):
+                    if c4_space.selected(source, op) or op["expected"] in (runtime_reader or {}).get("available", {}):
                         guest = f["actual"].get("root_available_kib")
                     check(e.get("reader_digest") == (runtime_reader or {}).get("digest"), "mixed replay reader")
                     if pipeline.applies(graph.get("digest")):
@@ -195,6 +209,9 @@ def paths(folder, graph, r):
         waves.append(dict(wave=n, begin=begin, end=end, task_ns=start_save-begin,
                           save_ns=start_exit-start_save, exit_ns=stop_exit-start_exit, tail_ns=end-stop_exit,
                           held=len(held), releases=len(releases), entries=entries, saves=saves, exits=exits))
+    if reports is not None:
+        check(reports.keys() == {74, 76, 78}, "missing PDF.js test log")
+        jasmine.same_log(reports)
     check(not held and not by_path and not feedback and peak == r["peak_snapshots"]
           and barriers == sum(e["kind"] in ("RETAIN", "RELEASE") for e in events), "incomplete graph")
     check(bounds[0] + sum(w[k] for w in waves for k in ("task_ns", "save_ns", "exit_ns", "tail_ns"))

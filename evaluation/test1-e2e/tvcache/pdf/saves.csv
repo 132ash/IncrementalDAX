@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+pdf-rollout-tvcache,r1,A,n0,1332.855534,399.480469,
+pdf-rollout-tvcache,r1,A,n2,4978.340675,1315.75,
+pdf-rollout-tvcache,r1,A,n4,1519.08956,738.722656,
+pdf-rollout-tvcache,r1,S,n0,474.278055,236.1875,0
+pdf-rollout-tvcache,r1,S,n2,774.581084,739.621094,0
+pdf-rollout-tvcache,r1,S,n4,831.855804,379.25,0
+pdf-rollout-tvcache,r1,I,n0,484.483017,240.535156,66
+pdf-rollout-tvcache,r1,I,n2,1268.273716,234.703125,32706
+pdf-rollout-tvcache,r1,I,n4,767.87185,85.539062,1755

@@ -1,0 +1,138 @@
+{
+  "task": "xarrayclean",
+  "sample": "gtaDFicw",
+  "scope": "xarrayclean-pytest-bpo",
+  "graph": "xarrayclean-rollout-tvcache",
+  "digest": "0ed2c81e1f37691b50a389d41b66b16afdb7aa4b077daffe315511d521ea8708",
+  "image": "sha256:2eebb6b3aa75868bbe3d9a5df1bd2fd678306ad73e99e0a7e25984befe11be8e",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "n0",
+          "parent": null,
+          "save": "n0",
+          "tools": 2,
+          "passed": null,
+          "traces": [
+            "t0",
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n2",
+          "parent": "n0",
+          "save": "n2",
+          "tools": 6,
+          "passed": null,
+          "traces": [
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n4",
+          "parent": "n2",
+          "save": "n4",
+          "tools": 15,
+          "passed": null,
+          "traces": [
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n1",
+          "parent": "n0",
+          "save": null,
+          "tools": 21,
+          "passed": true,
+          "traces": [
+            "t0"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n3",
+          "parent": "n2",
+          "save": null,
+          "tools": 10,
+          "passed": true,
+          "traces": [
+            "t1"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n5",
+          "parent": "n4",
+          "save": null,
+          "tools": 8,
+          "passed": true,
+          "traces": [
+            "t2"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n6",
+          "parent": "n4",
+          "save": null,
+          "tools": 4,
+          "passed": true,
+          "traces": [
+            "t3"
+          ],
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "n0",
+        "n2",
+        "n4"
+      ]
+    }
+  ],
+  "sources": [
+    "extra/s0",
+    "rollout-patr/g3p0",
+    "rollout-bpo/b0p1",
+    "rollout-bpo/b0p3"
+  ],
+  "cuts": [
+    2,
+    8,
+    23
+  ],
+  "successors": [
+    "\u5148\u5408\u5e76\u539f\u5750\u6807\u4e0e\u91cd\u6784\u53d8\u91cf\uff0c\u518d\u53bb\u6389 drop_variables\uff0c\u8fd0\u884c\u56de\u5f52\u811a\u672c",
+    "\u5148\u4ece\u65e7\u5750\u6807\u5220\u9664 drop_variables \u540e\u5408\u5e76\u91cd\u6784\u53d8\u91cf\uff0c\u6838\u5bf9\u8865\u4e01\u5e76\u56de\u5f52"
+  ],
+  "supplements": [
+    {
+      "depth": 2,
+      "prefix_digest": "c0f6ced6900a0dab58a3745f04a2f0d7945800eeb264a0ee6520f4a18e0968ea",
+      "reason": "early",
+      "source": "rollout-bpo/trunk1",
+      "passed": true
+    }
+  ]
+}

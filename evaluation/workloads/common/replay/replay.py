@@ -6,9 +6,12 @@ import re
 from evaluation.workloads.common.sampling import derived, flash
 from evaluation.workloads.runner.events import check, identity
 from evaluation.workloads.runner.engine import LIMIT
+from evaluation.workloads.tasks.c4 import space as c4_space
 from evaluation.workloads.tasks.cython import functions
-from evaluation.workloads.tasks.fasttext import log_sizes
+from evaluation.workloads.tasks.fasttext import log_sizes, training
+from evaluation.workloads.tasks.maven import stabilize
 from evaluation.workloads.tasks.pdf import browserslist, formatter, pending
+from evaluation.workloads.tasks.pdf import display as pdf_display
 
 _DURATION = re.compile(
     r"(?m)^(\[INFO\] [^\n]+ \.{2,} (?:FAILURE|SUCCESS) \[) *[0-9]+\.[0-9]{3} s\]$"
@@ -452,7 +455,6 @@ def comparison(graph, view):
 
 def reviewed_display(graph, op):
     from evaluation.workloads.tasks.xarray import display
-    from evaluation.workloads.tasks.maven import stabilize
     for reader in (display, stabilize):
         if reader.selected(graph, op):
             return reader
@@ -474,12 +476,24 @@ def compare_feedback(graph, view):
 
 
 def operation_reader(source, op, *, folder=None):
+    if source.get("task") == "cython" and source.get("continued_from") == functions.REVISED:
+        from evaluation.workloads.tasks.cython import display
+        if display.selected(source, op):
+            return display.READER
+    if c4_space.selected(source, op):
+        return c4_space.READER
+    if stabilize.verbose(source, op):
+        return stabilize.READER
     if flash.maven_graph(source):
         return MAVEN_UNITS
     if functions.applies(source):
         return functions.READER
+    if training.selected(source, op):
+        return training.READER
     if log_sizes.selected(source, op):
         return log_sizes.READER
+    if pdf_display.selected(source, op):
+        return pdf_display.READER
     if formatter.selected(source, op):
         return formatter.READER
     if pending.selected(source, op):
@@ -490,21 +504,42 @@ def operation_reader(source, op, *, folder=None):
 
 def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None, folder=None):
     """Check a frozen v2 operation. Return both identities even on divergence."""
+    if reader is not None and reader != operation_reader(graph.get("source", graph), op, folder=folder):
+        return identity(view), None, "capture"
+    return _compare(graph, op, view, guest, reader, runtime, folder)
+
+
+def _compare(graph, op, view, guest, reader, runtime, folder):
+    """The caller has selected or validated the reader for this operation."""
     raw = identity(view)
+    original = view
     source = graph.get("source", graph)
     schedule = source.get("schedule")
     try:
-        check(reader is None or reader == operation_reader(source, op, folder=folder), "unexpected runtime reader")
-        if reader in (formatter.READER, pending.READER, browserslist.READER, log_sizes.READER):
+        if reader and source.get("task") == "cython" and source.get("continued_from") == functions.REVISED:
+            from evaluation.workloads.tasks.cython import display
+            check_capture(view, schedule=schedule, task=source["task"])
+            view = display.restore(op, view, runtime)
+        if reader in (formatter.READER, pending.READER, browserslist.READER, log_sizes.READER,
+                      training.READER, stabilize.READER, pdf_display.READER):
             check_capture(view, schedule=schedule, task=source.get("task"))
+        if reader == stabilize.READER:
+            view = stabilize.restore(view)
+        if reader == c4_space.READER:
+            check_capture(view, schedule=schedule, task=source["task"])
+            view = c4_space.restore(view, guest)
+        if reader == training.READER:
+            view = training.restore(op, view)
         if reader == log_sizes.READER:
             view = log_sizes.restore(view)
+        if reader == pdf_display.READER:
+            view = pdf_display.restore(op, view)
         if reader == formatter.READER:
             view = formatter.restore(op, view)
         if reader == pending.READER:
             view = pending.restore(op, view)
         if reader == browserslist.READER:
-            view = browserslist.restore(op, view)
+            view = browserslist.restore(op, view, folder)
         if reader == functions.READER:
             check(runtime and runtime["digest"] == functions.DIGEST, "missing function references")
             if op["expected"] in runtime["functions"]:
@@ -512,7 +547,7 @@ def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None,
             if source["digest"] == functions.REVISED and op["expected"] == functions.SUMMARY:
                 check_capture(view, schedule=schedule, task=source.get("task"))
                 view = functions.test_log(op, view)
-        elif runtime:
+        elif runtime and "probes" not in runtime:
             check(reader == MAVEN_UNITS and schedule == flash.MAVEN_SCHEDULE, "unexpected JVM sidecar")
             if op["expected"] in runtime.get("available", {}):
                 from evaluation.workloads.tasks.maven.space import restore as restore_space
@@ -555,7 +590,7 @@ def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None,
             compared, rules = view, []
     except (KeyError, TypeError, ValueError):
         return raw, None, "capture"
-    actual = identity(compared)
+    actual = raw if compared is original else identity(compared)
     reason = None
     if view["timed_out"] or view["exit_code"] != op["status"]:
         reason = "status"
@@ -575,11 +610,10 @@ def verify_operation(folder, graph, op, view, row, *, guest=None, runtime=None):
         row["reader"] = reader
     if runtime:
         row["reader_digest"] = runtime["digest"]
-    raw, actual, reason = compare_operation(graph, op, view, guest=guest, reader=row.get("reader"),
-                                            runtime=runtime, folder=folder)
+    raw, actual, reason = _compare(graph, op, view, guest, reader, runtime, folder)
     row.update(raw_feedback_id=raw, feedback_id=actual)
-    if reason == "status" and graph.get("task") == "xarrayclean":
-        from evaluation.workloads.tasks.xarray import pipeline
+    if reason == "status" and graph.get("task") in ("xarrayclean", "cython", "pdf"):
+        from evaluation.workloads.common.replay import pipeline
         alternative = pipeline.matched(graph, op, row, folder=folder)
         if alternative is not op:
             raw, actual, reason = compare_operation(graph, alternative, view, guest=guest,

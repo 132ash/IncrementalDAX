@@ -154,22 +154,23 @@ def release_asi_seed(base, *, upstream_only=False):
     with load_asb_runtime().writer_lock():
         seeds = asi_seeds(base, upstream_only)
         fixed = read(base / "asi.json")
-        label = fixed["task"] + "-rollout-bpo"
+        graphs = fixed.get("graphs") or {fixed["task"] + "-rollout-bpo": fixed["digest"]}
         links = Counter()
         for arm, (pointer, prep) in seeds.items():
             root = Path(prep["root"])
             variant = "I" if arm == "C" else arm
-            folder = base / f"{label}-r1-{variant}" / "replay" / label / arm
-            check_release(folder)
-            result = read(folder / "result.json")
-            key, installed, payload = backing(folder)
-            check(folder.resolve(strict=True) == folder and cleanup_verified(result)
-                  and result["graph_id"] == fixed["digest"] and result["backend"] == BRANCH_VARIANTS[arm]
-                  and result["build_id"] == prep["spec"]["build_id"]
-                  and [result["image"]["reference"]] == prep["spec"]["images"]
-                  and result["prepared_cache_key"] == key == pointer.stem
-                  and result["prepared_cache_root"] == installed == str(root)
-                  and payload == sorted(inventory(prep)[0].values()), "different ASI backing")
+            for label, digest in graphs.items():
+                folder = base / f"{label}-r1-{variant}" / "replay" / label / arm
+                check_release(folder)
+                result = read(folder / "result.json")
+                key, installed, payload = backing(folder)
+                check(folder.resolve(strict=True) == folder and cleanup_verified(result)
+                      and result["graph_id"] == digest and result["backend"] == BRANCH_VARIANTS[arm]
+                      and result["build_id"] == prep["spec"]["build_id"]
+                      and [result["image"]["reference"]] == prep["spec"]["images"]
+                      and result["prepared_cache_key"] == key == pointer.stem
+                      and result["prepared_cache_root"] == installed == str(root)
+                      and payload == sorted(inventory(prep)[0].values()), "different ASI backing")
             idle(root)
             links.update((st.st_dev, st.st_ino) for p in root.rglob("*")
                          if not p.is_symlink() and p.is_file() for st in [p.stat()])

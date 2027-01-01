@@ -1,6 +1,6 @@
 # 评测入口
 
-当前数据覆盖 Maven、fastText、C4、Cython、Xarray 和 PDF.js 的 BPO 回放。
+当前数据覆盖 Maven、fastText、C4、Cython、Xarray 和 PDF.js。见[六题三图主表](test1-e2e/README.md)与[回放经验](workloads/REPLAY.md#六题三图回放经验)。
 
 | 目录 | 维护内容 |
 | --- | --- |
@@ -8,6 +8,7 @@
 | [workloads](workloads/README.md) | 六题的采样、工具轨迹、构图、回放与测试 |
 | [AgentSandboxBench](AgentSandboxBench/README.md) | VM 运行时、观测与清理 |
 | [test1-e2e](test1-e2e/README.md) | 三系统实测结果、分析与验收 |
+| [test2](test2/README.md) | 固定整组预算下的多图并发与部署密度 |
 
 ~~~bash
 evaluation/run.sh check

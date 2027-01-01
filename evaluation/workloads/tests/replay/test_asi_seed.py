@@ -13,7 +13,8 @@ from evaluation.workloads.runner.backends import BATCHED_REPORT_BUILD, UPSTREAM
 from evaluation.workloads.runner.events import identity
 
 
-def test_upstream_converts_without_importing_idax_layers(tmp_path, monkeypatch):
+@pytest.mark.parametrize("reuse", [False, True])
+def test_upstream_converts_without_importing_idax_layers(tmp_path, monkeypatch, reuse):
     import asyncio
     from unittest.mock import AsyncMock
     upstream = tmp_path / "upstream"
@@ -28,9 +29,20 @@ def test_upstream_converts_without_importing_idax_layers(tmp_path, monkeypatch):
     monkeypatch.setattr(prepare, "ready", AsyncMock(return_value=(
         dict(spec=dict(image=dict(reference="image"))), {}, None)))
     monkeypatch.setattr(prepare, "verify", lambda t: dict(root="A", spec=dict(images=["image"], storage_mode="overlaybd")))
+    if reuse:
+        graphs = {"fasttext-rollout-patr": "a", "fasttext-rollout-tvcache": "b"}
+        (tmp_path / "asi.json").write_text(json.dumps(dict(task="fasttext", graphs=graphs)))
+        (tmp_path / "anchor.json").touch()
+        (upstream / "released").mkdir()
+        release = upstream / "released/fasttext.json"
+        release.write_text(json.dumps(dict(prepared=prepare.verify({}), results=graphs)))
     asyncio.run(prepare.prepare_asi(tmp_path / "seed", ["fasttext"]))
     prepare.prepare.assert_awaited_once_with(tmp_path / "seed", ["fasttext"])
-    prepare.ready.assert_awaited_once_with(upstream / "target.json", "fasttext", "A", build=True)
+    prepare.ready.assert_awaited_once_with(upstream / "target.json", "fasttext", "A", build=not reuse, replay=reuse)
+    if reuse:
+        release.write_text(json.dumps(dict(prepared={}, results=graphs)))
+        with pytest.raises(ValueError, match="different upstream image"):
+            asyncio.run(prepare.prepare_asi(tmp_path / "seed", ["fasttext"]))
 
 
 @pytest.mark.parametrize("arm,variant,seed", [("A", "A", "upstream"), ("S", "S", "seed"), ("C", "I", "seed")])

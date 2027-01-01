@@ -1,0 +1,184 @@
+{
+  "task": "maven",
+  "sample": "uTtVJsDu",
+  "scope": "maven-derived-bpo",
+  "graph": "maven-rollout-patr",
+  "digest": "1f580816164cc7fba0225f582fb28cb93eb15961e42c55a33db58a6b654aba2d",
+  "image": "sha256:a061318aac350cac86bed3dce42a14bb8eb90f2d581028880b395fdc334f3618",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "g0p0",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p1",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p2",
+          "parent": null,
+          "save": "g0p2",
+          "tools": 2,
+          "passed": null
+        },
+        {
+          "id": "g0p3",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "g1p0",
+          "parent": "g0p2",
+          "save": null,
+          "tools": 3,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p1",
+          "parent": "g0p2",
+          "save": null,
+          "tools": 3,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p2",
+          "parent": "g0p2",
+          "save": null,
+          "tools": 3,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p3",
+          "parent": "g0p2",
+          "save": "g1p3",
+          "tools": 3,
+          "passed": null
+        }
+      ],
+      "release": [
+        "g0p2"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g2p0",
+          "parent": "g1p3",
+          "save": "g2p0",
+          "tools": 12,
+          "passed": null
+        },
+        {
+          "id": "g2p1",
+          "parent": "g1p3",
+          "save": null,
+          "tools": 12,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g2p2",
+          "parent": "g1p3",
+          "save": null,
+          "tools": 12,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g2p3",
+          "parent": "g1p3",
+          "save": null,
+          "tools": 12,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": [
+        "g1p3"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g3p0",
+          "parent": "g2p0",
+          "save": null,
+          "tools": 25,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p1",
+          "parent": "g2p0",
+          "save": null,
+          "tools": 9,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p2",
+          "parent": "g2p0",
+          "save": null,
+          "tools": 11,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p3",
+          "parent": "g2p0",
+          "save": null,
+          "tools": 30,
+          "passed": true,
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "g2p0"
+      ]
+    }
+  ],
+  "winners": [
+    {
+      "parent": "g0p2",
+      "prefix_digest": "ecd11a5e9529053a120077c0782d1f77ec03ba088f2031180cdc9cd82c6d656f",
+      "reason": "\u9996\u6b65 Java \u7f3a\u5931 127\uff0c\u968f\u540e\u6838\u5b9e .java-version \u4e3a 17\u3001\u9879\u76ee POM\u3001Maven \u4f4d\u7f6e\u3001\u4e24\u79cd\u7f13\u5b58\u5185\u90e8\u7ed3\u6784\u548c\u5de5\u4f5c\u533a\u72b6\u6001\uff0c\u5f62\u6210\u53ef\u7528\u5de5\u5177\u94fe\u51c6\u5907\u4f9d\u636e\u3002"
+    },
+    {
+      "parent": "g1p3",
+      "prefix_digest": "fd6031e82069fd3b82bc91fd6b5775c62821bc098f39e734d53c0250feb8e018",
+      "reason": "\u5df2\u89e3\u5305 JDK \u4e0e\u672c\u5730\u4ed3\u5e93\uff0c\u9a8c\u8bc1 Java \u548c Maven \u7248\u672c\uff0c\u5bf9\u7167\u6269\u5c55\u914d\u7f6e\u3001\u4ed3\u5e93\u4e2d\u5177\u4f53\u63d2\u4ef6 JAR\u3001\u7236 POM \u53ca\u5404\u6a21\u5757\u6784\u5efa\u9009\u9879\uff0c\u786e\u8ba4\u5c1a\u65e0 target\u3002"
+    },
+    {
+      "parent": "g2p0",
+      "prefix_digest": "5571b6ebb63e85c3e32e7542567bd6d477ff740784363cf7cc40cf92f37eb160",
+      "reason": "T15 \u79bb\u7ebf\u7f16\u8bd1 BOM\u3001Parent\u3001API\u3001Core \u6210\u529f\uff0c\u968f\u540e\u6838\u5bf9 234 \u548c 1213 \u4e2a\u7c7b\u53ca\u5173\u952e\u7c7b\u6587\u4ef6\uff0c\u63d2\u4ef6\u5143\u6570\u636e\u8def\u5f84\u4ecd\u5f85\u786e\u8ba4\u3002"
+    }
+  ],
+  "comparisons": [
+    2,
+    5,
+    17,
+    null
+  ]
+}

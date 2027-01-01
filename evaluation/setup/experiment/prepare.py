@@ -229,8 +229,13 @@ async def prepare_asi(seed, tasks, *, upstream_only=False):
         native = resolve_target(BRANCH_VARIANTS["S"], asi_config(base, "S"))
         check(read(native["manifest_path"]) == asi_manifest(base, "S"), "changed integrated installation")
         await prepare(seed, [task])
-    work, target, _ = await ready(base / "upstream/target.json", task, "A", build=True)
+    reuse = "graphs" in fixed and (base / "anchor.json").is_file()
+    work, target, _ = await ready(base / "upstream/target.json", task, "A", build=not reuse, replay=reuse)
     prep = verify(target)
+    if reuse:
+        receipt = read(base / "upstream/released" / (task + ".json"))
+        check(receipt["prepared"] == prep and receipt["results"].keys() == fixed["graphs"].keys(),
+              "different upstream image or sampling release")
     check(prep["spec"]["images"] == [work["spec"]["image"]["reference"]]
           and prep["spec"]["storage_mode"] == "overlaybd", "different upstream image")
     print("A", task, prep["root"], flush=True)

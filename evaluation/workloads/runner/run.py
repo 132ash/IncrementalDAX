@@ -131,12 +131,12 @@ def replay_profile(args, target):
 
 
 def authorize_asi(args, graph, target):
-    """The three-system registration admits only complete, uninstrumented BPO replays."""
+    """The three-system registration admits only complete, uninstrumented replays."""
     from .backends import BATCHED_REPORT_BUILD
     from evaluation.workloads.common.replay.asi import authorize
 
     check(graph.get("schedule") == flash.DESIGNED and graph["capacity"] == len(graph["waves"][-1]["paths"]) == 4,
-          "expected a four-way BPO graph")
+          "expected a four-way rollout graph")
     cap = asi_cap(args.target.parent.parent, args.arm)
     check(args.arm in ("A", "S", "C") and args.handoff == ("indexed" if args.arm == "C" else None)
           and args.wait == "zero" and args.cap in (None, cap) and not args.clear_cache and not args.reclaim
@@ -163,7 +163,8 @@ async def execute(args, queue=None, *, sampling_key=None):
         target = replay_profile(args, json.loads(args.target.read_bytes())) if args.target is not None else {}
         asi = args.target is not None and (args.target.parent.parent / "asi.json").is_file()
         if asi:
-            check(graph["strategy"] == "rollout-bpo", "ASI batches require the registered BPO graph")
+            check(graph["strategy"] in ("rollout-bpo", "rollout-patr", "rollout-tvcache"),
+                  "ASI batches require the registered BPO or follow-up graph")
         check(graph["strategy"].startswith("rollout-"), "expected a rollout graph")
         inventory = approved_rollout(args.replay, graph, engineering=args.arm == "S" and not args.clear_cache)
         if graph.get("schedule") in flash.FOUR_WAY:
@@ -193,8 +194,8 @@ async def execute(args, queue=None, *, sampling_key=None):
     online_rollout = not args.replay and args.sample in ROLLOUT_WIDTHS
     work, target, case = await ready(args.target, args.task, args.arm, version_trace=False,
                                      replay=bool(args.replay), rollout=online_rollout)
-    upstream_bpo = args.replay and args.arm == "A" and graph["strategy"] == "rollout-bpo"
-    if upstream_bpo:
+    upstream_replay = args.replay and args.arm == "A"
+    if upstream_replay:
         from .backends import UPSTREAM
         from .evidence import BUILDS
         check(target["backend"] == UPSTREAM and target["build_id"] == BUILDS["A"],
@@ -219,6 +220,8 @@ async def execute(args, queue=None, *, sampling_key=None):
             from evaluation.workloads.common.sampling.derived import SCOPES
             if args.scope in (*FORK_SCOPES, *SCOPES):
                 graph["scope"] = args.scope
+            if getattr(args, "continued_from", None):
+                graph["continued_from"] = args.continued_from
         sampler = rollout_sampler(graph, args.target.parent, queue, sampling_key)
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
 
@@ -235,7 +238,7 @@ async def execute(args, queue=None, *, sampling_key=None):
         raise SystemExit(1)
     if args.replay:
         verify_events(graph, result)
-        if upstream_bpo:
+        if upstream_replay:
             from .audit import check_upstream_bpo
             check_upstream_bpo(result)
     check(result["service_cleanup"]["verified"], "unverified service cleanup")
@@ -305,6 +308,8 @@ if __name__ == "__main__":
                 expected = next_sample(base, label)
                 if args.size != next(row["capacity"] for row in expected if row["graph"] == label):
                     raise SystemExit("sampling capacity differs from registration")
+                args.continued_from = expected[0].get("continued_from")
+                check(not args.continued_from or args.sample != "rollout-bpo", "cannot resample a continuation anchor")
                 args.registration_digest = identity(expected)
                 args.protocol = expected[0]["protocol"]
                 args.schedule = expected[0].get("schedule")

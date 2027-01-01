@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+c4-rollout-tvcache,r1,A,n0,902.404845,260.425781,
+c4-rollout-tvcache,r1,A,n2,3820.977135,959.359375,
+c4-rollout-tvcache,r1,A,n4,8114.682385,1845.015625,
+c4-rollout-tvcache,r1,S,n0,484.839786,246.117188,0
+c4-rollout-tvcache,r1,S,n2,243.488755,154.933594,0
+c4-rollout-tvcache,r1,S,n4,2006.113207,1135.375,0
+c4-rollout-tvcache,r1,I,n0,316.416855,245.472656,1
+c4-rollout-tvcache,r1,I,n2,245.984452,64.71875,9164
+c4-rollout-tvcache,r1,I,n4,2149.592543,190.683594,202050

@@ -13,7 +13,7 @@ def mapped_growth(stamps, mapped, event):
     return mapped[hi-1]-mapped[lo] if hi-lo >= 2 else None
 
 
-def counters(events):
+def counters(events, expected=5):
     """Forked VMs can inherit counts. Preserve terminal maxima without summing ancestors."""
     values = {}
     for e in events:
@@ -25,7 +25,7 @@ def counters(events):
               and guest['damon_actual'] == guest['damon_expected'] and e['branch_id'] not in values,
               'missing or repeated guest counter')
         values[e['branch_id']] = number
-    check(len(values) == 5, 'missing terminal measurement')
+    check(len(values) == expected, 'missing terminal measurement')
     return values
 
 
@@ -39,7 +39,7 @@ def summarize(base, graph, row, cap, result, series):
     reads = {k: blocks(e, 'read') for k, e in tools.items()}
     check(abs(sum(reads.values())/MIB-float(row['tool_root_read_mib'])) < 1e-5, 'root read mismatch')
     changes = {k: delta for k, e in tools.items() if (delta := mapped_growth(stamps, mapped, e)) is not None}
-    endpoint = counters(r['events'])
+    endpoint = counters(r['events'], row['ends'])
     last = max(endpoint, key=endpoint.get)
     top, rise = max(reads, key=reads.get), max(changes, key=changes.get)
     return dict(task=graph['task'], batch=base.name.split('-')[-1], variant=row['variant'], cap_gib=cap,

@@ -16,6 +16,12 @@ def asi_cap(base, arm):
     """Use the registered per-system limits. Preserve the original closed receipts."""
     lock = base / "asi.json"
     policy = json.loads(lock.read_bytes()) if lock.is_file() else {}
+    if "graphs" in policy:
+        cap = policy.get("cap_gib")
+        if (policy.get("order") != "SIA" or upstream_only(base) or "caps_gib" in policy
+                or cap not in (12, 32) or policy["task"] in ("c4", "fasttext") and cap != 32):
+            raise ValueError("invalid follow-up graph memory limits")
+        return cap
     if "caps_gib" in policy:
         if policy["caps_gib"] != ASI_CAPS or policy.get("order") != "SIA" or upstream_only(base):
             raise ValueError("invalid three-system memory limits")

@@ -1,0 +1,4 @@
+task,batch,variant,cap_gib,cap_hits,peak_gib,seconds,gib_s,tools,tool_read_bytes,top_branch,top_index,top_read_bytes,measured_tools,rise_branch,rise_index,mapped_growth,terminal_count,damon_max_branch,damon_max_bytes,host_pgscan
+fasttext,eGmwfY4D,A,32,0,14.667904,748.010042,6366.753744,31,7977725952,n2,7,1620193280,24,n1,1,695738368,4,n6,10409111552,0
+fasttext,eGmwfY4D,S,32,0,8.12059,718.306578,3381.105188,31,3162451968,n4,5,1378955264,26,n3,1,943816704,4,n5,7024103424,0
+fasttext,eGmwfY4D,I,32,0,6.846378,719.997742,3017.371835,31,2140393472,n2,7,858497024,26,n1,1,1188290560,4,n5,5612630016,0

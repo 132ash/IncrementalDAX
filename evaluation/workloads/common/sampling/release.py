@@ -35,14 +35,21 @@ def release_completed(base, task):
     with sampling_lease(STATE if flash else CODEX_STATE):
         expected = check_registration(base, codex=not flash, flash=flash)
         rows = [r for r in expected if r["task"] == task]
-        check(len(rows) == (1 if expected[0].get("scope") in (*FORK_SCOPES, *BPO_SCOPES) else 3), "unexpected task")
+        continued = bool(expected[0].get("continued_from"))
+        if continued:
+            rows = rows[1:]  # original BPO has its own release receipt
+        check(len(rows) == (2 if continued else 1 if expected[0].get("scope") in (*FORK_SCOPES, *BPO_SCOPES) else 3),
+              "unexpected task")
         cases = [(row["graph"], base / "upstream/sample" / row["graph"], row["input_digest"]) for row in rows]
         for _, folder, _ in cases:
             check_binding(read(folder / "trajectory.json"), expected)
-        release_cases(base, task, cases)
+        if continued:
+            release_cases(base, task, cases, keep_image=True)
+        else:
+            release_cases(base, task, cases)
 
 
-def release_cases(base, name, cases, *, allow_failure=False):
+def release_cases(base, name, cases, *, allow_failure=False, keep_image=False):
     """Retire only the closed cases sharing this preparation. The caller holds the sampling lease."""
     u = base / "upstream"
     config = read(u / "target.json")
@@ -96,5 +103,6 @@ def release_cases(base, name, cases, *, allow_failure=False):
         os.fsync(out.fileno())
     for directory in layers:
         shutil.rmtree(directory)
-    pointer.unlink()
-    shutil.rmtree(cache)
+    if not keep_image:
+        pointer.unlink()
+        shutil.rmtree(cache)

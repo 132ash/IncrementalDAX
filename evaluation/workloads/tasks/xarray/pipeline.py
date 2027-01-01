@@ -1,9 +1,4 @@
-"""Two complete observations of the read-only b0p2 inspection with pipefail."""
-import json
-from pathlib import Path
-
-from evaluation.workloads.runner.events import canonical, check, identity
-
+"""Exact outcomes of two read-only Xarray inspections using pipefail."""
 GRAPH = "d0fa8ee6b9388ec9a4bf2b34502390ae49463857c0c47e0ff8488e0a54025e54"
 REVISED = "9592ce0b87a34a58baf84c25a7d7663f71d516a6a07c4bfa27053ae1198a15ec"
 
@@ -19,51 +14,19 @@ POLICY = dict(
 )
 
 
+TV = "0ed2c81e1f37691b50a389d41b66b16afdb7aa4b077daffe315511d521ea8708"
+TV_POLICY = dict(
+    branch="n1", operation=14,
+    command_sha256="bd1e57ddf7b44c922c922d7f762eb69312d94bb847181f4a92fde91b3d8cf5ce",
+    op_sha256="0a7888c276ae5b4459bc44b78332410d000fd22e49fe8b15a532fceda72f033e",
+    observations=[
+        # git show can finish before head closes. Both complete streams and the
+        # persistent shell state are identical, only the final exit code differs.
+        dict(status=141, feedback="ccdbfc8201c337a180738f25b7e4c389221a5f0d6bd5eb6823541a826d5e8cb9"),
+        dict(status=0, feedback="658846afd06b38b52f92d37d7f6047e0a97f866f4b84902736eef08b53b62438"),
+    ],
+)
+
+
 def applies(digest):
-    return digest == REVISED
-
-
-def registered(folder, graph):
-    """A historical S/I receipt without the ASI registration keeps its original single digest."""
-    label = "xarrayclean-rollout-bpo"
-    arm = folder.name
-    variant = "I" if arm == "C" else arm
-    if arm not in ("A", "S", "C") or folder.parts[-4:] != (
-            f"{label}-r1-{variant}", "replay", label, arm):
-        return False
-    lock = folder.parents[3] / "asi.json"
-    if not lock.is_file() or lock.is_symlink():
-        return False
-    raw = lock.read_bytes()
-    data = json.loads(raw)
-    return (raw == canonical(data) + b"\n" and data.get("task") == "xarrayclean"
-            and data.get("digest") == graph["digest"] and applies(graph["digest"])
-            and data.get("inspection") == POLICY)
-
-
-def matched(graph, op, event, *, folder=None, receipt=None):
-    """Select an exact expectation for comparison without editing the command, graph or receipt."""
-    if (not applies(graph.get("digest")) or event.get("branch_id") != POLICY["branch"]
-            or event.get("index") != POLICY["operation"] - 1 or event.get("kind") != "TOOL"):
-        return op
-    if receipt is not None:
-        check(event.get("raw_feedback_id") == event.get("feedback_id"), "changed inspection feedback digest")
-    original, alternate = POLICY["observations"]
-    if (event.get("exit_code") != alternate["status"] or event.get("raw_feedback_id") != alternate["feedback"]
-            or event.get("feedback_id") != alternate["feedback"] or op.get("status") != original["status"]
-            or op.get("expected") != original["feedback"] or identity(op) != POLICY["op_sha256"]
-            or identity(op["command"]) != POLICY["command_sha256"]):
-        return op
-    from evaluation.workloads.runner.engine import graph_id
-    if graph_id(graph) != graph["digest"]:
-        return op
-    if folder is None:
-        # Event-only verification runs both before and after the disposable runtime is released.
-        runtime = Path(receipt.get("runtime", ""))
-        if not runtime.is_absolute() or len(runtime.parents) < 4:
-            return op
-        batch = runtime.parents[2]
-        folder = batch / "replay" / "xarrayclean-rollout-bpo" / receipt["variant"]
-    if not registered(folder, graph):
-        return op
-    return dict(op, status=alternate["status"], expected=alternate["feedback"])
+    return digest in (REVISED, TV)

@@ -1,0 +1,14 @@
+{
+  "sample": "40N9xYUg",
+  "execution": {
+    "A": "eGmwfY4D",
+    "S": "eGmwfY4D",
+    "I": "eGmwfY4D"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096,
+  "bpo": "4dcd9e11f6b566ef362196cf92adaac8111dd1ec269d30e7e1c1588a3b8ac524",
+  "registration": "fc2f9ab02f8016b42a51d1607d2103e05dc89c22c52421f960dde28f60520a0c"
+}

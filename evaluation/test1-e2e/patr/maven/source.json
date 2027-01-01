@@ -1,0 +1,14 @@
+{
+  "sample": "uTtVJsDu",
+  "execution": {
+    "A": "eGmwfY4D",
+    "S": "eGmwfY4D",
+    "I": "eGmwfY4D"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096,
+  "bpo": "657e101b3025d20bff83ef6ff5c536e6147c7e2f805937518344b990e800cbe8",
+  "registration": "46d09a2debdf86bd910d986d3bf256a8b2a7775c0328d50d4b1cce12b20fe3a4"
+}

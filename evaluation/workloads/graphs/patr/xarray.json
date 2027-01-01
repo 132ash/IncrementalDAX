@@ -1,0 +1,184 @@
+{
+  "task": "xarrayclean",
+  "sample": "gtaDFicw",
+  "scope": "xarrayclean-pytest-bpo",
+  "graph": "xarrayclean-rollout-patr",
+  "digest": "fd5ad9916d4fef3b411a4fe9e6860e67202a1d55b492873196349544495ca393",
+  "image": "sha256:2eebb6b3aa75868bbe3d9a5df1bd2fd678306ad73e99e0a7e25984befe11be8e",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "g0p0",
+          "parent": null,
+          "save": "g0p0",
+          "tools": 2,
+          "passed": null
+        },
+        {
+          "id": "g0p1",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p2",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g0p3",
+          "parent": null,
+          "save": null,
+          "tools": 2,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "g1p0",
+          "parent": "g0p0",
+          "save": "g1p0",
+          "tools": 6,
+          "passed": null
+        },
+        {
+          "id": "g1p1",
+          "parent": "g0p0",
+          "save": null,
+          "tools": 6,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p2",
+          "parent": "g0p0",
+          "save": null,
+          "tools": 6,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g1p3",
+          "parent": "g0p0",
+          "save": null,
+          "tools": 6,
+          "passed": false,
+          "ending": "prune"
+        }
+      ],
+      "release": [
+        "g0p0"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g2p0",
+          "parent": "g1p0",
+          "save": null,
+          "tools": 9,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g2p1",
+          "parent": "g1p0",
+          "save": null,
+          "tools": 9,
+          "passed": false,
+          "ending": "prune"
+        },
+        {
+          "id": "g2p2",
+          "parent": "g1p0",
+          "save": "g2p2",
+          "tools": 9,
+          "passed": null
+        },
+        {
+          "id": "g2p3",
+          "parent": "g1p0",
+          "save": null,
+          "tools": 9,
+          "passed": true,
+          "ending": "prune"
+        }
+      ],
+      "release": [
+        "g1p0"
+      ]
+    },
+    {
+      "paths": [
+        {
+          "id": "g3p0",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 1,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p1",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 2,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p2",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 0,
+          "passed": true,
+          "ending": "submitted"
+        },
+        {
+          "id": "g3p3",
+          "parent": "g2p2",
+          "save": null,
+          "tools": 1,
+          "passed": true,
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "g2p2"
+      ]
+    }
+  ],
+  "winners": [
+    {
+      "parent": "g0p0",
+      "prefix_digest": "c0f6ced6900a0dab58a3745f04a2f0d7945800eeb264a0ee6520f4a18e0968ea",
+      "reason": "\u786e\u8ba4\u672c\u5730\u7248\u672c\u5e76\u8bfb\u5b8c\u4e24\u5904 reset_index \u5b9e\u73b0\u3002"
+    },
+    {
+      "parent": "g1p0",
+      "prefix_digest": "1ee448cb2e9e78441f72fdfa4a35fb3b773ba3182160a824856a820c33624017",
+      "reason": "\u5bf9\u7167 drop \u4e24\u79cd\u6a21\u5f0f\u3001\u666e\u901a\u53ca\u590d\u5408\u7d22\u5f15\uff0c\u66b4\u9732\u7a7a\u663e\u793a\u548c\u8d1f\u957f\u5ea6\u3002"
+    },
+    {
+      "parent": "g2p2",
+      "prefix_digest": "26519fee102e76ab5d632e85e9ebc6f0d8caf94ac79acb8aac7cb7fdd48fe1e7",
+      "reason": "\u5199\u5165 5685 \u5b57\u8282\u56de\u5f52\u811a\u672c\uff0c\u5148\u9a8c\u8bc1\u5931\u8d25\u518d\u4fee\u6b63\u5750\u6807\u5dee\u96c6\uff0c\u56de\u5f52\u548c\u8f83\u5927\u6d4b\u8bd5\u96c6\u901a\u8fc7\uff0c\u5de5\u4f5c\u6811\u4ec5\u76ee\u6807\u4e24\u6587\u4ef6\u3002"
+    }
+  ],
+  "comparisons": [
+    2,
+    8,
+    17,
+    null
+  ]
+}

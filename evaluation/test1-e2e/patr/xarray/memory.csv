@@ -1,0 +1,4 @@
+task,batch,variant,cap_gib,cap_hits,peak_gib,seconds,gib_s,tools,tool_read_bytes,top_branch,top_index,top_read_bytes,measured_tools,rise_branch,rise_index,mapped_growth,terminal_count,damon_max_branch,damon_max_bytes,host_pgscan
+xarrayclean,eGmwfY4D,A,12,0,6.242172,90.487936,343.934487,72,4087402496,g3p0,1,524681216,24,g1p3,3,151842816,13,g3p3,1502896128,0
+xarrayclean,eGmwfY4D,S,12,0,3.16938,72.773697,155.737433,72,217174016,g2p1,2,86376448,27,g3p0,1,321867776,13,g2p1,156680192,0
+xarrayclean,eGmwfY4D,I,12,0,3.263351,71.691947,147.773951,72,115384320,g2p1,2,67235840,24,g2p0,1,313397248,13,g2p1,112021504,0

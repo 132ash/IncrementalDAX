@@ -19,7 +19,9 @@ PAIRS = {
 
 
 def selected(graph, op):
-    return (graph.get("scope") == PYTEST_SCOPE and graph.get("registration_digest") == REGISTRATION
+    from .pipeline import REVISED
+    donor = graph.get("strategy") == "rollout-tvcache" and graph.get("continued_from") == REVISED
+    return (graph.get("scope") == PYTEST_SCOPE and (graph.get("registration_digest") == REGISTRATION or donor)
             and op["kind"] == "TOOL"
             and PAIRS.get(identity(op["command"])) == op["expected"])
 

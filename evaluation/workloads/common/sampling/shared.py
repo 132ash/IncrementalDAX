@@ -10,7 +10,7 @@ from evaluation.workloads.runner.events import check, identity, wait
 BPO, PATR, TV = ("rollout-bpo", "rollout-patr", "rollout-tvcache")
 
 
-def public_op(graph, op):
+def public_op(graph, op, *, anchor=None):
     """Use the same feedback projection during online selection and offline freezing."""
     if "feedback" not in op:
         return dict(op)
@@ -20,7 +20,27 @@ def public_op(graph, op):
     result["status"] = view["exit_code"]
     if result["kind"] == "TOOL":
         source = dict(graph, presentation=maven_presentation()) if flash.maven_graph(graph) else graph
-        compared, rules = comparison(source, view)
+        # Only independent verification can inherit a reviewed donor display.
+        # A newly sampled suffix always keeps its own raw feedback key.
+        reader = None
+        if anchor and graph.get("continued_from") and graph["strategy"] == TV:
+            from evaluation.workloads.common.replay import replay
+            reference_op = dict(result, expected=anchor)
+            reader = replay.reviewed_display(source, reference_op)
+            policy = replay.operation_reader(source, reference_op)
+            if policy and source.get("task") == "cython":
+                from evaluation.workloads.tasks.cython import display
+                replay.check_capture(view, schedule=source["schedule"], task=source["task"])
+                view = display.restore(reference_op, view)
+                result["expected"] = anchor
+            elif policy and policy != replay.MAVEN_UNITS:
+                # The registered donor readers compare against the entire
+                # original TOOL. Keep the unmodified capture in the VM log.
+                _, _, reason = replay.compare_operation(source, reference_op, view, reader=policy)
+                check(reason is None, "first divergence while rebuilding TVCache source")
+                result["expected"] = anchor
+                return result
+        compared, rules = reader.project(source, reference_op, view) if reader else comparison(source, view)
         if rules:
             result.update(replay_expected=identity(compared), replay_rules=rules)
     return result
@@ -40,20 +60,26 @@ def same_step(graph, observed, reference):
 
 def checked_step(graph, actual, reference):
     """A clock may differ on the verification VM. Never use its normalized hash as a trie key."""
-    public = public_op(graph, actual)
+    public = public_op(graph, actual, anchor=reference["expected"])
     if "replay_expected" in public:
         public = dict(public, expected=reference["expected"])
     check(public == reference, "first divergence while rebuilding TVCache source")
 
 
 def canonical_ops(graph, path):
-    ops = [public_op(graph, op) for op in path["ops"] if op["kind"] != "WAIT"]
-    if graph["strategy"] == TV and (graph.get("schedule") != flash.DESIGNED or path["id"].startswith("t")):
-        for turn, op in zip(graph["turns"][path["id"]], ops):
-            if "reuse" in turn and op["kind"] == "TOOL":
-                anchor = turn["reuse"]["expected"]
-                check(op["expected"] == anchor or "replay_expected" in op, "changed TVCache reference")
-                op["expected"] = anchor
+    confirmed = graph["strategy"] == TV and (graph.get("schedule") != flash.DESIGNED or path["id"].startswith("t"))
+    turns = graph["turns"][path["id"]] if confirmed else []
+    ops = []
+    for raw in path["ops"]:
+        if raw["kind"] == "WAIT":
+            continue
+        turn = turns[len(ops)] if len(ops) < len(turns) else {}
+        anchor = turn.get("reuse", {}).get("expected") if raw["kind"] == "TOOL" else None
+        op = public_op(graph, raw, anchor=anchor)
+        if anchor:
+            check(op["expected"] == anchor or "replay_expected" in op, "changed TVCache reference")
+            op["expected"] = anchor
+        ops.append(op)
     return ops
 
 
@@ -83,8 +109,11 @@ def sources(graph, prior):
     expected = {BPO: [], PATR: [BPO], TV: [BPO, PATR]}[graph["strategy"]]
     check(list(prior) == expected, "missing or reordered rollout sources")
     for strategy, src in prior.items():
+        linked = (src.get("digests_only") and strategy == BPO and graph.get("continued_from")
+                  and src["digest"] == graph["continued_from"] and src["scope"] == graph["scope"])
         check(src["strategy"] == strategy and src["schedule"] == graph["schedule"] in flash.FOUR_WAY
-              and all(graph[k] == src[k] for k in ("registration_digest", "task", "input", "provider")),
+              and (linked or src["registration_digest"] == graph["registration_digest"])
+              and all(graph[k] == src[k] for k in ("task", "input", "provider")),
               "foreign source batch, task or protocol")
     donors = {k: v.get("sample_digest", v["digest"]) for k, v in prior.items()}
     pool = {p["id"]: p for src in prior.values() for p in candidates(src)}
@@ -97,7 +126,12 @@ def previous(graph, directory):
     for key in (BPO, PATR, TV):
         if key == graph["strategy"]:
             break
-        prior[key] = read_trajectory(directory / (graph["task"] + "-" + key) / "trajectory.json")
+        label = graph["task"] + "-" + key
+        if key == BPO and graph.get("continued_from"):
+            from .continuation import anchor
+            prior[key] = anchor(directory.parents[1], graph["continued_from"])
+        else:
+            prior[key] = read_trajectory(directory / label / "trajectory.json")
     return prior
 
 
@@ -131,7 +165,9 @@ def split_tv(graph):
 
 
 def supplement(graph, path):
-    return dict(id="extra/" + path["id"], ops=canonical_ops(graph, path))
+    from . import checkpoints
+    name = "s0" if path["id"].startswith("s0p") else path["id"]
+    return dict(id="extra/" + name, ops=checkpoints.prefix(graph, path) + canonical_ops(graph, path))
 
 
 def check_tv(graph, pool):
@@ -139,6 +175,11 @@ def check_tv(graph, pool):
     designed = graph["schedule"] == flash.DESIGNED
     extras, finals = split_tv(graph)
     attempts = graph["requests"]
+    from . import checkpoints
+    reviews = set()
+    if checkpoints.active(graph):
+        _, _, reviews = checkpoints.state(graph, extras)
+        extras = [p for p in extras if not p["save"]]
     check(len(extras) == len(attempts) <= graph["limits"]["max_supplements"], "unregistered supplements")
     for i, path in enumerate(extras):
         req = (design.tv_plan(graph, pool, i) if designed else
@@ -147,13 +188,13 @@ def check_tv(graph, pool):
         ref = pool[req["source"]]["ops"][:req["depth"]] if req["source"] else []
         entry = supplement(graph, path)
         check(entry["ops"][:len(ref)] == ref, "changed supplemental prefix")
-        check_references(graph, path, pool.get(req["source"]), len(ref))
+        check_references(graph, path, pool.get(req["source"]), 0 if path["parent"] else len(ref))
         if len(entry["ops"]) > 2:
             pool[entry["id"]] = entry
     plan = (design.tv_plan(graph, pool, len(attempts)) if designed else
             shared_tree.plan(pool_rows(pool), task=graph["task"], attempts=attempts))
     if designed:
-        check(set(graph["design"]) == {f"t{i}" for i in range(len(attempts)+1)}, "unused TVCache design")
+        check(set(graph["design"]) == reviews | {f"t{i}" for i in range(len(attempts)+1)}, "unused TVCache design")
     check(plan["sources"] and plan["sources"] == graph["sources"], "invalid TVCache selection")
     for path, name in zip(finals, plan["sources"], strict=True):
         row = pool[name]
@@ -207,6 +248,7 @@ class Session:
         self.prior = previous(graph, directory)
         graph["donors"], self.pool = sources(graph, self.prior)
         self.stops = {}
+        self.divergence = None
 
     async def path(self, path, *, donor=None, depth=0, confirm=False, until=None):
         from . import shared_frontier
@@ -219,7 +261,7 @@ class Session:
             choices = continuations(self.pool, ops)
             index = int(name.split("p")[1])
             donor = choices[index] if index < len(choices) else None
-        while True:
+        while self.divergence is None:
             i, n = len(turns) + 1, len(ops)
             phase = stage(ops)
             supplementing = s.strategy == TV and n == depth and not confirm
@@ -236,8 +278,14 @@ class Session:
                     original = prior[node][offset]
                     if "reuse" in original:
                         original = prior["natural"][original["reuse"]["index"]]
-                    original = original["inference"]
-                    check(identity(query) == original["prompt_sha256"], "different PaTR history or prompt")
+                    if "reuse" in original:
+                        # Reviewed seed actions have no new inference. The registered
+                        # source receipt and the actual reconstructed prefix bind them.
+                        check(self.graph.get("continued_from") and original["reuse"]["source"] == "seed",
+                              "unregistered edited trunk")
+                    else:
+                        check(identity(query) == original["inference"]["prompt_sha256"],
+                              "different PaTR history or prompt")
                 if name == "natural" and role != "submit":
                     from .derived import edit
                     command = edit(self.graph["scope"], n + 1, command)
@@ -262,7 +310,8 @@ class Session:
             current = public_op(self.graph, op)
             if s.schedule == flash.DESIGNED and "reuse" in turn and (s.strategy == BPO or name.startswith("s")):
                 if name != "natural":
-                    check(same_step(self.graph, current, source), f"first raw prefix divergence at {name} T{n+1}")
+                    matches = current == source if name.startswith("s") else same_step(self.graph, current, source)
+                    check(matches, f"first raw prefix divergence at {name} T{n+1}")
             elif s.strategy == TV and "reuse" in turn:
                 checked_step(self.graph, op, source)
             ops.append(current)
@@ -302,20 +351,39 @@ class Session:
             async def extend(p):
                 await self.path(p, donor=self.pool.get(req["source"]), depth=req["depth"])
                 await self.s.finish(p)
-            paths = await engine.wave([(name, None, extend)])
-            await engine.close_wave(paths)
-            entry = supplement(g, paths[0].path)
+            from . import checkpoints
+            if checkpoints.active(g):
+                path = await checkpoints.collect(self, engine, req, len(g["requests"])-1)
+            else:
+                paths = await engine.wave([(name, None, extend)])
+                await engine.close_wave(paths)
+                path = paths[0].path
+            entry = supplement(g, path)
             if len(entry["ops"]) > 2:
                 self.pool[entry["id"]] = entry
         g["sources"] = plan["sources"]
         if not g["requests"]:
             from .billing import record_unmetered_tv
             record_unmetered_tv(self.s.provider)
+        await self.verify_tree(engine)
 
+    async def verify_tree(self, engine):
+        """Run the four fixed sources. This stage never needs a provider."""
+        g = self.graph
         async def verify(p):
             row = self.pool[g["sources"][int(p.name[1:])]]
-            await self.path(p, donor=row, confirm=True)
-            await self.s.finish(p)
-            check(canonical_ops(g, p.path) == row["ops"], "unverified TVCache terminal")
+            try:
+                await self.path(p, donor=row, confirm=True)
+                if self.divergence is None:
+                    await self.s.finish(p)
+                if self.divergence is None:
+                    check(canonical_ops(g, p.path) == row["ops"], "unverified TVCache terminal")
+            except ValueError as error:
+                # Stop new verification commands. Let already issued RPCs
+                # return their actual feedback before retiring the four VMs.
+                if self.divergence is None:
+                    self.divergence = error
         paths = await engine.wave([(f"t{i}", None, verify) for i in range(4)])
+        if self.divergence is not None:
+            raise self.divergence
         await engine.close_wave(paths)

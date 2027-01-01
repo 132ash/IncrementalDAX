@@ -37,9 +37,25 @@ evaluation/run.sh rollout "$B" sample
 
 BPO 的 `decision.json` 包含本次 `review` 摘要、`why` 和 `cuts`。指定一至两个递增的完整工具边界，最后一个切点后仍有工作。执行 `evaluation/run.sh rollout "$B" decide < "$B/decision.json"`。执行器按指定前缀重建真实状态，再从保存点启动四条独立后继。不能用异源后缀补齐。
 
+### 从已核验的 BPO 续采
+
+C4 的三张图来自同一份已冻结的采样。其余五题先从原始登记恢复已通过核验的 BPO 与修订链。以下命令仅用于未执行的新续采登记。`B` 是尚不存在的仓外绝对路径，父目录允许本批服务穿越。先核对原始探针、模型、账本、任务镜像、交付约定及宿主容量，再在私有目录记录候选父链、原始完整前缀和待补缺口。
+
+~~~bash
+sudo -n evaluation/run.sh corpus continue "$task" "$B"
+sudo -n evaluation/run.sh init "$B/upstream" --guest 1x4096
+evaluation/run.sh rollout "$B" sample
+~~~
+
+- 原批号、来源回执与 BPO 字节保留。新登记中的 `continued_from` 绑定该 BPO。修订前的工具只用于复核原始账本。先前决定须有明确来源，原始反馈一旦分歧即停止沿用该路决定。
+- PaTR 每代先填 `until`，按累计完整工具数截断，末代填 `null`。再填 `progress`、`reasons` 和 `winner`，已提交路的进展记为 `null`。每次决定都绑定当前 `review` 和 `why`。保存和恢复前只依据比较点以内的信息。
+- TVCache 缺分叉时填写 `source`、`depth`、`reason`。四路齐备就提交 `sources`、`cuts`、`first_attempt`、`progress` 和 `successors`。原始操作与反馈决定共享边界，独立复验只使用已登记的比较口径。不能为增加共享而合并显示差异。
+- 若无可重建的原始前缀，从根补采第一条时可用 `retain` 指定首个完整 TOOL 边界。每到一个[保留点](common/sampling/checkpoints.py)复核本路命令、反馈和读写，再用 `until` 指定下一个累计边界或填 `null` 继续至提交。后续补采只能从 `extra/s0` 已保存的真实边界恢复。补采保存点单独记录，正式树只计选中的三处。
+- 单题两张图沿用同一份上游制备，结束后核验并删除其运行层，保留只读制备供[回放](REPLAY.md#执行)。中断后先查原始派发、反馈和进程。已执行或结果未知的工具不重发。
+
 ## 冻结与追溯
 
-在线结束后移除凭据，在无模型环境中核对父退出、真实读写、交付、账本和失败分母。先核验完整登记，再将可执行图转入独立回放目录。
+在线结束后移除凭据，在无模型环境中核对父退出、真实读写、交付、账本和失败分母。逐题核验完整登记后，在该题私有目录锁定唯一三图清单。
 
 ~~~bash
 unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY CODEX_HOME
@@ -48,4 +64,4 @@ evaluation/run.sh rollout "$B" audit "$B/rechecked"
 sudo -n cmp "$B/audit/manifest.csv" "$B/rechecked/manifest.csv"
 ~~~
 
-[设计记录](common/sampling/design.py)保存在私有来源。现有 BPO 对照仅覆盖该策略。另行登记三图时，遵循原计划的 BPO → PaTR → TVCache 顺序，逐代确定 PaTR 比较边界与父代，再按[共享与分叉规则](TVCACHE.md)选择 TVCache 的来源与切点。
+[设计记录](common/sampling/design.py)保存在私有来源。构建三图时，遵循原计划的 BPO → PaTR → TVCache 顺序，逐代确定 PaTR 比较边界与父代，再按[共享与分叉规则](TVCACHE.md)选择 TVCache 的来源与切点。

@@ -155,7 +155,7 @@ def verify_environment(folder, graph, target, r):
     if arm == "A":
         check(install == ("fair", "upstream") and effective["vmm_cache"] == "Unsafe"
               and r["durable_flush"] == "unknown", "upstream installation or storage policy")
-        if graph["strategy"] == "rollout-bpo":
+        if graph["strategy"].startswith("rollout-"):
             audit.check_upstream_bpo(r)
         return "upstream"
     build = target["optimization_build"]

@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+cython-rollout-patr,r1,A,g0p0,435.198421,303.058594,
+cython-rollout-patr,r1,A,g1p1,3264.104116,835.324219,
+cython-rollout-patr,r1,A,g2p2,1685.363396,478.59375,
+cython-rollout-patr,r1,S,g0p0,325.917986,245.253906,0
+cython-rollout-patr,r1,S,g1p1,360.540026,169.269531,0
+cython-rollout-patr,r1,S,g2p2,279.360721,160.601562,0
+cython-rollout-patr,r1,I,g0p0,306.041802,249.671875,11
+cython-rollout-patr,r1,I,g1p1,210.839897,67.167969,0
+cython-rollout-patr,r1,I,g2p2,183.957337,41.785156,5174

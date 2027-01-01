@@ -30,6 +30,8 @@ async def submit_batch(base, entry, *, first_tools=False, epcc=True):
     from evaluation.workloads.common.sampling.derived import SCOPES
     if entry.get("scope") in (*FORK_SCOPES, *SCOPES):
         raw["scope"] = entry["scope"]
+    if "continued_from" in entry:
+        raw["continued_from"] = entry["continued_from"]
     if "protocol" in entry:
         raw["protocol"] = entry["protocol"]
     if "schedule" in entry:

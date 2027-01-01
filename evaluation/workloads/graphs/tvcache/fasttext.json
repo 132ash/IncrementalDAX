@@ -1,0 +1,130 @@
+{
+  "task": "fasttext",
+  "sample": "7D880m0m",
+  "scope": "fasttext-fit-bpo",
+  "graph": "fasttext-rollout-tvcache",
+  "digest": "180bbb5a9e7438188702e76b15e38e87758057899c1920ff567b1fb4f160b9d1",
+  "image": "sha256:e0e41306158b72772c55870278ab7193c5edfecb76241895fd65695d8b76de29",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "n0",
+          "parent": null,
+          "save": "n0",
+          "tools": 2,
+          "passed": null,
+          "traces": [
+            "t0",
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n2",
+          "parent": "n0",
+          "save": "n2",
+          "tools": 14,
+          "passed": null,
+          "traces": [
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n4",
+          "parent": "n2",
+          "save": "n4",
+          "tools": 5,
+          "passed": null,
+          "traces": [
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n1",
+          "parent": "n0",
+          "save": null,
+          "tools": 5,
+          "passed": false,
+          "traces": [
+            "t0"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n3",
+          "parent": "n2",
+          "save": null,
+          "tools": 3,
+          "passed": false,
+          "traces": [
+            "t1"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n5",
+          "parent": "n4",
+          "save": null,
+          "tools": 1,
+          "passed": false,
+          "traces": [
+            "t2"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n6",
+          "parent": "n4",
+          "save": null,
+          "tools": 1,
+          "passed": false,
+          "traces": [
+            "t3"
+          ],
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "n0",
+        "n2",
+        "n4"
+      ]
+    }
+  ],
+  "sources": [
+    "rollout-patr/g3p0",
+    "rollout-bpo/b0p1",
+    "rollout-bpo/b1p0",
+    "rollout-bpo/b1p1"
+  ],
+  "cuts": [
+    2,
+    16,
+    21
+  ],
+  "successors": [
+    "b1p0 \u5728 full_a.bin \u4e0a\u5148\u6e05\u65e7\u4ea4\u4ed8\u518d\u590d\u5236\uff0c\u4ee5 fasttext test \u548c\u6982\u7387\u8f93\u51fa\u6838\u9a8c\u3002",
+    "b1p1 \u5bf9\u540c\u7248\u5019\u9009\u5f3a\u5236\u590d\u5236\uff0c\u9010\u5b57\u8282\u6bd4\u5bf9\u5e76\u8ba1\u6570\u590d\u6838\u51c6\u786e\u7387\u3002"
+  ],
+  "supplements": []
+}

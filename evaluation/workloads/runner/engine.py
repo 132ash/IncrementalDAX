@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from evaluation.workloads.common.sampling import flash
+from evaluation.workloads.tasks.c4 import space as c4_space
 from evaluation.workloads.tasks.cython import functions
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.vm.damon import GuestChecks, sample_guest
@@ -200,10 +201,10 @@ class PathRun:
                 work = dict(work, shell_limit=row["shell_limit"], env={**work["env"], **settings["shell_env"]})
             self.sid = await self.b.create(work)
             switches = self.e.switches
-            bpo = source.get("schedule") == flash.DESIGNED and source.get("strategy") == "rollout-bpo"
+            designed = source.get("schedule") == flash.DESIGNED
             build = target.get("optimization_build")
             if (not switches and target.get("backend") == STATIC
-                    and (build == CLEAR_BUILD or bpo and build == BATCHED_REPORT_BUILD)):
+                    and (build == CLEAR_BUILD or designed and build == BATCHED_REPORT_BUILD)):
                 # Both S variants incur exactly one independent write/readback.
                 switches = {"clear_cache": "N"}
             for key, value in switches.items():
@@ -281,7 +282,7 @@ class PathRun:
             reader = getattr(self.e, "runtime_reader", None)
             if reader and "functions" in reader and op.get("expected") == functions.LONG:
                 step["output_limit"] = functions.FULL
-            if reader and op.get("expected") in reader.get("available", {}):
+            if self.e.replay and c4_space.selected(source, op) or reader and op.get("expected") in reader.get("available", {}):
                 step["root_space"] = True
             if not self.e.replay and (source.get("scope") == "maven-fork" or source.get("protocol")):
                 # Persist intent before the RPC. An unmatched entry cannot authorize a retry.
@@ -419,6 +420,10 @@ class Engine:
         source = graph.get("source", graph)
         if self.replay and functions.applies(source):
             self.runtime_reader = functions.load(self.out.parents[3], source)
+        if self.replay and source.get("task") == "cython" and source.get("continued_from"):
+            from evaluation.workloads.tasks.cython import display
+            if display.applies(source):
+                self.runtime_reader = display.load(self.out.parents[3], source)
         if self.replay and source.get("schedule") == flash.MAVEN_SCHEDULE and self.out.parent.parent.name == "replay":
             from evaluation.workloads.tasks.maven.jvm import load
             self.runtime_reader = load(self.out.parents[3], source)

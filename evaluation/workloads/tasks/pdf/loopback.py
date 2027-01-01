@@ -14,8 +14,14 @@ test "$(RES_OPTIONS=attempts:0 getent ahostsv4 localhost | awk 'NR==1 {print $1}
 DIGEST = sha256(INSTALL.encode()).hexdigest()
 
 
+def inherited(graph):
+    return (graph.get("task") == "pdf" and graph.get("continued_from") == GRAPH
+            and graph.get("strategy") in ("rollout-patr", "rollout-tvcache"))
+
+
 def applies(graph):
-    return graph.get("task") == "pdf" and graph.get("digest") == GRAPH and graph.get("digests_only") is True
+    return (graph.get("task") == "pdf" and graph.get("digests_only") is True
+            and (graph.get("digest") == GRAPH or inherited(graph)))
 
 
 def receipt():

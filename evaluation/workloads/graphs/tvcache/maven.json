@@ -1,0 +1,138 @@
+{
+  "task": "maven",
+  "sample": "uTtVJsDu",
+  "scope": "maven-derived-bpo",
+  "graph": "maven-rollout-tvcache",
+  "digest": "14b5fe87c05d63a8a5b66378ee643d97a6adbce52cfc858c55238f435a96ac93",
+  "image": "sha256:a061318aac350cac86bed3dce42a14bb8eb90f2d581028880b395fdc334f3618",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "n0",
+          "parent": null,
+          "save": "n0",
+          "tools": 5,
+          "passed": null,
+          "traces": [
+            "t0",
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n2",
+          "parent": "n0",
+          "save": "n2",
+          "tools": 12,
+          "passed": null,
+          "traces": [
+            "t1",
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n4",
+          "parent": "n2",
+          "save": "n4",
+          "tools": 17,
+          "passed": null,
+          "traces": [
+            "t2",
+            "t3"
+          ]
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "n1",
+          "parent": "n0",
+          "save": null,
+          "tools": 24,
+          "passed": true,
+          "traces": [
+            "t0"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n3",
+          "parent": "n2",
+          "save": null,
+          "tools": 12,
+          "passed": true,
+          "traces": [
+            "t1"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n5",
+          "parent": "n4",
+          "save": null,
+          "tools": 3,
+          "passed": true,
+          "traces": [
+            "t2"
+          ],
+          "ending": "submitted"
+        },
+        {
+          "id": "n6",
+          "parent": "n4",
+          "save": null,
+          "tools": 4,
+          "passed": true,
+          "traces": [
+            "t3"
+          ],
+          "ending": "submitted"
+        }
+      ],
+      "release": [
+        "n0",
+        "n2",
+        "n4"
+      ]
+    }
+  ],
+  "sources": [
+    "rollout-bpo/b0p0",
+    "rollout-bpo/b1p1",
+    "rollout-bpo/trunk2",
+    "extra/s0"
+  ],
+  "cuts": [
+    5,
+    17,
+    34
+  ],
+  "successors": [
+    "\u4e3b\u5e72 T35 \u751f\u6210\u542b\u7c7b\u6587\u4ef6\u68c0\u67e5\u548c\u56de\u9000\u7f16\u8bd1\u7684 smoke.sh\uff0c\u4f7f\u7528\u5de5\u4f5c\u76ee\u5f55\u4e0b\u7684\u7c7b\u548c\u6e90\u7801\u6267\u884c Java\u3002",
+    "\u8865\u91c7 T35 \u72ec\u7acb\u751f\u6210 163 \u884c smoke.sh\uff0c\u7528 mktemp\u3001\u9000\u51fa\u6e05\u7406\u53ca\u72ec\u7acb\u8d44\u6e90\u76ee\u5f55\u6784\u5efa\u7c7b\u8def\u5f84\uff0c\u76f4\u63a5\u7f16\u8bd1\u5e76\u8fd0\u884c\u4e24\u7ea7\u65e5\u5fd7\u3002"
+  ],
+  "supplements": [
+    {
+      "depth": 34,
+      "prefix_digest": "024171472657566319126e016db6c5a29835ea0b4acbfed4bf069800afb8765f",
+      "reason": "deep",
+      "source": "rollout-bpo/trunk2",
+      "passed": true
+    }
+  ]
+}

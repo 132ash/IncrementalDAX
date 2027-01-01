@@ -4,9 +4,9 @@ set -euo pipefail
 usage() {
     cat <<'USAGE'
 evaluation/run.sh check | test [e2e|rollout|guest|c4|maven|all]
-evaluation/run.sh corpus verify [--raw] | corpus export TASK /private/batch
+evaluation/run.sh corpus verify [--raw] | corpus export TASK /private/batch | corpus continue TASK /private/batch
 evaluation/run.sh e2e verify [--raw] | e2e asi-summary | e2e asi-memory TASK | e2e pdf-timing
-evaluation/run.sh e2e /private/batch asi-prepare TASK | asi-run /private/report | asi-release | asi-report /private/output
+evaluation/run.sh e2e /private/batch asi-prepare TASK | asi-prepare-remaining TASK | asi-run /private/report | asi-release | asi-report /private/output
 evaluation/run.sh kvm-probe stock|patched
 evaluation/run.sh init /private/batch[/upstream] [--guest 1x4096] [--standard-batched-report buffered --guest-expedited]
 evaluation/run.sh rollout /private/batch register --pilot SCOPE --codex-design
@@ -88,7 +88,14 @@ else:
     build = options.pop("optimization_build")
     if not flag:
         options.update(idax_default=True, explicit_guest=bool(guest))
-root.mkdir(mode=0o750, parents=True, exist_ok=False)
+if root.name == "upstream" and (root.parent / "anchor.json").is_file():
+    from evaluation.workloads.common.graphs.rollout_inventory import check_registration
+    from evaluation.workloads.runner.events import check
+    registration = check_registration(root.parent, flash=True, online=True)
+    check(registration[0].get("continued_from") and guest == "1x4096"
+          and {p.name for p in root.iterdir()} == {"costs", "sample"}, "unexpected continuation state")
+else:
+    root.mkdir(mode=0o750, parents=True, exist_ok=False)
 with (root / "target.json").open("x") as f:
     json.dump(dict(regctl_config=str(Path("IDAX_sandbox/runtime/regctl.json").resolve()),
                    runtime_root=str(root / "runtime"), image_cache_root=str(root / "prepared-caches"),

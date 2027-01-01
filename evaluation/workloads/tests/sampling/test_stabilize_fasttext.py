@@ -96,3 +96,28 @@ def test_only_reviewed_quantization_logs_can_change_width(monkeypatch):
                     text.replace("toyq.log", "other.log"), text + text):
         with pytest.raises(ValueError):
             log_sizes.restore(dict(view, stdout=changed))
+
+
+@pytest.mark.parametrize("field,original,changed", [
+    ("stdout", "\rProgress: 100.0% words/sec/thread: 2548872 lr:  0.0 avg.loss:  0.868137", "2548872"),
+    ("stderr", "/bin/bash: line 94:   616 Aborted                 fasttext quantize", "616"),
+])
+def test_training_display_preserves_the_original_observation(monkeypatch, field, original, changed):
+    from evaluation.workloads.tasks.fasttext import training
+    from evaluation.workloads.runner.events import identity
+
+    raw = {field: original, "exit_code": 134 if field == "stderr" else 0}
+    proof = identity(raw)
+    key = "ABORT" if field == "stderr" else "SUMMARY"
+    monkeypatch.setattr(training, key, proof)
+    monkeypatch.setattr(training, "COMMANDS", {proof: identity("command")})
+    op = dict(kind="TOOL", command="command", expected=proof)
+    graph = dict(continued_from=training.GRAPH, strategy="rollout-patr", task="fasttext")
+    assert training.selected(graph, op)
+    assert not training.selected(graph, dict(op, command="other"))
+    assert not training.selected(dict(graph, continued_from="other"), op)
+    new = dict(raw, **{field: original.replace(changed, "8001")})
+    assert training.restore(op, new) == raw and new != raw
+    for different in (dict(new, exit_code=1), dict(new, **{field: new[field] + "!"})):
+        with pytest.raises(ValueError):
+            training.restore(op, different)

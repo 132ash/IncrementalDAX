@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+xarrayclean-rollout-tvcache,r1,A,n0,2268.589672,741.910156,
+xarrayclean-rollout-tvcache,r1,A,n2,588.523924,159.410156,
+xarrayclean-rollout-tvcache,r1,A,n4,1628.51562,479.261719,
+xarrayclean-rollout-tvcache,r1,S,n0,697.290794,400.316406,0
+xarrayclean-rollout-tvcache,r1,S,n2,183.558829,61.257812,0
+xarrayclean-rollout-tvcache,r1,S,n4,328.13557,202.625,0
+xarrayclean-rollout-tvcache,r1,I,n0,735.529592,392.5,437
+xarrayclean-rollout-tvcache,r1,I,n2,215.025271,38.523438,0
+xarrayclean-rollout-tvcache,r1,I,n4,417.721243,154.816406,310

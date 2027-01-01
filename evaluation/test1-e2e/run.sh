@@ -18,7 +18,7 @@ base=$1
 mode=$2
 shift 2
 case "$mode" in
-    asi-prepare) [[ $# == 1 && $1 =~ ^(c4|maven|fasttext|xarray|pdf|cython)$ ]] || invalid ;;
+    asi-prepare|asi-prepare-remaining) [[ $# == 1 && $1 =~ ^(c4|maven|fasttext|xarray|pdf|cython)$ ]] || invalid ;;
     asi-release) [[ $# == 0 ]] || invalid ;;
     asi-run|asi-report) [[ $# == 1 && $1 = /* ]] || invalid ;;
     *) invalid ;;
@@ -37,21 +37,30 @@ if mode in ("asi-run", "asi-report"):
     out = Path(arg)
     if out.resolve() != out or out.exists() or out.is_symlink() or out.is_relative_to(Path.cwd()):
         raise SystemExit("use a new output path outside the repository")
-if mode == "asi-prepare":
-    from evaluation.workloads.common.replay.asi import locked
-    for name in ("manifest.json", "seed", "upstream", "asi.json"):
+if mode in ("asi-prepare", "asi-prepare-remaining"):
+    from evaluation.workloads.common.replay.asi import locked, followups
+    continued = mode.endswith("-remaining") and (root / "anchor.json").is_file()
+    for name in ("manifest.json", "seed", "asi.json") + (() if continued else ("upstream",)):
         if (root / name).exists() or (root / name).is_symlink():
             raise SystemExit("use a fresh export for preparation")
-    locked(root, register=arg)
+    if continued:
+        from evaluation.workloads.common.graphs.corpus import task
+        upstream = root / "upstream"
+        if (upstream.resolve() != upstream or not (upstream / "target.json").is_file()
+                or not (upstream / "released" / (task(arg) + ".json")).is_file()):
+            raise SystemExit("release both closed sampling layers before reusing the prepared image")
+    (followups if mode.endswith("-remaining") else locked)(root, register=arg)
 PYCODE
 
 case "$mode" in
-    asi-prepare)
+    asi-prepare|asi-prepare-remaining)
         task=$1
         if [[ $task == xarray ]]; then task=xarrayclean; fi
         sudo -n cp --update=none IDAX_sandbox/build/standard-kvm-batched-report/integrated/build-manifest.json "$base/manifest.json"
         sudo -n evaluation/run.sh init "$base/seed" --guest 1x4096 --standard-batched-report buffered --guest-expedited
-        sudo -n evaluation/run.sh init "$base/upstream" --guest 1x4096
+        if ! sudo -n test -f "$base/upstream/target.json"; then
+            sudo -n evaluation/run.sh init "$base/upstream" --guest 1x4096
+        fi
         exec "${pin[@]}" /usr/bin/python3 -EBu -m evaluation.setup.experiment.prepare "$base/seed" "$task" --asi ;;
     asi-run)
         exec "${pin[@]}" /usr/bin/python3 -EBu -m evaluation.workloads.common.replay.asi "$base" "$mode" "$1" ;;

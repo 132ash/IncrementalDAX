@@ -1,0 +1,10 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+cython-rollout-tvcache,r1,A,n0,966.008122,292.375,
+cython-rollout-tvcache,r1,A,n2,3297.00615,878.304688,
+cython-rollout-tvcache,r1,A,n4,2019.347796,451.09375,
+cython-rollout-tvcache,r1,S,n0,317.029247,242.84375,0
+cython-rollout-tvcache,r1,S,n2,1022.749851,480.75,0
+cython-rollout-tvcache,r1,S,n4,620.241457,295.101562,0
+cython-rollout-tvcache,r1,I,n0,297.563369,242.613281,6
+cython-rollout-tvcache,r1,I,n2,1307.057426,138.617188,57202
+cython-rollout-tvcache,r1,I,n4,443.370649,62.585938,6889
