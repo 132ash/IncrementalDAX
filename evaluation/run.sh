@@ -3,9 +3,10 @@
 set -euo pipefail
 usage() {
     cat <<'USAGE'
-evaluation/run.sh check | test [e2e|rollout|guest|c4|maven|all]
+evaluation/run.sh check | test [e2e|rollout|guest|c4|maven|test2|all]
 evaluation/run.sh corpus verify [--raw] | corpus export TASK /private/batch | corpus continue TASK /private/batch
 evaluation/run.sh e2e verify [--raw] | e2e asi-summary | e2e asi-memory TASK | e2e pdf-timing
+evaluation/run.sh test2 /private/batch preflight|prepare|smoke|sweep|report|release
 evaluation/run.sh e2e /private/batch asi-prepare TASK | asi-prepare-remaining TASK | asi-run /private/report | asi-release | asi-report /private/output
 evaluation/run.sh kvm-probe stock|patched
 evaluation/run.sh init /private/batch[/upstream] [--guest 1x4096] [--standard-batched-report buffered --guest-expedited]
@@ -25,6 +26,12 @@ shift || :
 case "$stage" in
     help|-h|--help) usage; exit 0 ;;
     e2e) exec bash evaluation/test1-e2e/run.sh "$@" ;;
+    test2)
+        [[ ${1:-} = /* ]] || invalid
+        unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY CODEX_HOME
+        umask 077
+        exec sudo -n numactl --physcpubind="$(seq -s, 0 2 62)" --membind=0 \
+            "${py[@]}" -E -m evaluation.test2.scripts.sweep "$@" ;;
     corpus)
         unset EPCC_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY CODEX_API_KEY CODEX_HOME
         umask 077
@@ -51,6 +58,7 @@ case "$stage" in
             e2e) exec "${pytest[@]}" evaluation/test1-e2e "$tests/replay/test_asi.py" \
                 "$tests/replay/test_asi_memory.py" "$tests/replay/test_asi_seed.py" "$tests/runner/test_agentenv_bpo.py" ;;
             guest) exec "${pytest[@]}" "$tests/replay/test_replay_guest.py" "$tests/runner/test_standard_target.py" ;;
+            test2) exec "${pytest[@]}" evaluation/test2/tests ;;
             rollout) exec "${pytest[@]}" "$tests/graphs" "$tests/sampling" "$tests/replay" "$tests/runner" ;;
             c4|maven) exec "${pytest[@]}" "evaluation/workloads/tasks/$1/tests" "$pilot[$1]" ;;
             all) exec "${pytest[@]}" evaluation ;;

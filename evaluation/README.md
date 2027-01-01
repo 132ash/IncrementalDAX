@@ -8,7 +8,7 @@
 | [workloads](workloads/README.md) | 六题的采样、工具轨迹、构图、回放与测试 |
 | [AgentSandboxBench](AgentSandboxBench/README.md) | VM 运行时、观测与清理 |
 | [test1-e2e](test1-e2e/README.md) | 三系统实测结果、分析与验收 |
-| [test2](test2/README.md) | 固定整组预算下的多图并发与部署密度 |
+| [test2](test2/README.md) | 固定整组预算下的多图并发与部署密度，见[执行与验收](test2/ACCEPTANCE.md) |
 
 ~~~bash
 evaluation/run.sh check

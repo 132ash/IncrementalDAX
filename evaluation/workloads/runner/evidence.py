@@ -38,7 +38,8 @@ def clean(record):
 def paths(folder, graph, r):
     """Match concurrent work by path, then partition barrier events by time."""
     events = r["events"]
-    metrics.verify_events(graph, r)
+    # Several graph-specific result directories can share one service runtime.
+    metrics.verify_events(graph, r, folder=folder)
     vms = {v["sandbox_id"]: v for v in r["evidence"]["vms"]}
     ram.audit_ram(events, vms, waves=True)
     dax_evidence.validate_dax(events, r["backend"], fair=True)

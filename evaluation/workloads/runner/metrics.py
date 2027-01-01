@@ -260,7 +260,7 @@ def _rollout_barriers(graph, events):
         check(all(t >= done for t in closing), "PaTR save or retirement before verdicts")
 
 
-def verify_events(graph, receipt, *, page_trace=False):
+def verify_events(graph, receipt, *, page_trace=False, folder=None):
     """Compare per-path receipts without imposing a total order on concurrent branches."""
     ops = defaultdict(list)
     for e in receipt["events"]:
@@ -276,7 +276,7 @@ def verify_events(graph, receipt, *, page_trace=False):
             events = ops.pop(path["id"], [])
             expected = path["ops"]
             if pipeline.applies(graph.get("digest")) and len(events) == len(expected):
-                expected = [pipeline.matched(graph, op, e, receipt=receipt)
+                expected = [pipeline.matched(graph, op, e, receipt=receipt, folder=folder)
                             for op, e in zip(expected, events)]
             check([(e["kind"], e.get("feedback_id"), e.get("exit_code")) for e in events]
                   == [(o["kind"], o.get("replay_expected", o.get("expected")), o.get("status")) for o in expected],
