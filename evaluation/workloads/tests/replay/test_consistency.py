@@ -16,7 +16,7 @@ from evaluation.workloads.common.graphs.trie import fold
 from evaluation.workloads.tests.fixtures import graph, operation, response
 
 
-@pytest.mark.parametrize("task", ["c4", "maven", "sqlite"])
+@pytest.mark.parametrize("task", ["c4", "maven", "pdf"])
 def test_shared_replay_checks_task_feedback_without_wait(tmp_path, task):
     schedule = flash.SHARED_SCHEDULE
     limits = rollout.limits("rollout-tvcache", task=task, protocol=flash.PROTOCOL, schedule=schedule)
@@ -35,7 +35,7 @@ def test_shared_replay_checks_task_feedback_without_wait(tmp_path, task):
         assert bool(step.get("c4_frontier")) == (task == "c4")
         return view
 
-    backend = SimpleNamespace(create=create, exec=execute, session=SimpleNamespace(target={}),
+    backend = SimpleNamespace(create=create, exec=execute, session=SimpleNamespace(target={"backend": "idax-full"}),
                               sandbox_ids={"sid": "root"}, root_io=lambda _: {})
     engine = SimpleNamespace(rows=[], now=lambda: 0, replay=True, backend=backend, graph=g, probe=None,
                              work={}, switches={}, out=tmp_path, checks=SimpleNamespace(visit=lambda *a, **kw: None))

@@ -8,26 +8,8 @@ from evaluation.workloads.common.graphs.rollout_inventory import approved
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.metrics import dump
 from evaluation.workloads.runner.run import read_graph
-from evaluation.workloads.common.graphs.suffix import leaves
 from evaluation.workloads.common.replay import cost
-from evaluation.checkpoint.rollout import pages
 from evaluation.workloads.common.replay.receipts import serial
-
-
-def observations(name, report, tables):
-    tables["sharing"].extend(dict(graph=name, **row) for row in pages.table(report))
-    for variant, run in report["runs"].items():
-        tags = dict(graph=name, digest=report["graph"], variant=variant)
-        tables["diagnostics"].append(dict(**tags, build=report["build"],
-                                         **{k: v for k, v in run.items() if k not in ("cuts", "operations")}))
-        for cut, data in run["cuts"].items():
-            tables["versions"].append(dict(**tags, cut=cut, **{k: v for k, v in data.items() if k != "clear"},
-                                           **{"clear_" + k: v for k, v in data["clear"].items()}))
-        for branch, groups in run["operations"].items():
-            row = dict(**tags, branch=branch, changed=groups["changed"])
-            for field in ("demand", "writes", "paths", "clear_status"):
-                row.update({field + "_" + k: v for k, v in groups[field].items()})
-            tables["operations"].append(row)
 
 
 def effects(rows):
@@ -61,33 +43,29 @@ def plan(base, *, scope=None):
         check(graph.get("scope") not in FORK_SCOPES, "engineering graphs cannot enter system comparisons")
         current = cost.shared(graph)
         check(shared is None or shared == current, "mixed replay schedules")
+        check(current, "a shared four-way graph is required")
         shared = current
-        status[source] = dict(graph=source.stem, digest=graph["digest"], solo_paths=0 if shared else len(leaves(graph)),
-                              diagnostics="excluded" if shared else "pending", timing="pending")
+        status[source] = dict(graph=source.stem, digest=graph["digest"], solo_paths=0,
+                              diagnostics="excluded", timing="pending")
     check(status, "empty replay inventory")
     return status, shared
 
 
-def suite(base, output, *, run=False):
+def suite(base, output, *, run=False, bpo=False):
     status, shared = plan(base)
+    check(bpo == (base / "bpo.json").exists(), "use the registered comparison mode")
+    if bpo:
+        from .bpo import locked
+        source = locked(base)
+        status = {source: status[source]}
+    else:
+        check(not (shared and len(status) == 1), "screening inputs require a separate BPO comparison")
     tables, backing = defaultdict(list), {}
     rounds = list(cost.SHARED_ROUNDS if shared else cost.ORDER)
     expected = [(rnd, variant) for rnd in rounds for variant in cost.ORDER[rnd]]
     manifest = cost.read(base / "manifest.json")
     output.mkdir(mode=0o700)
     try:
-        if not shared:
-            for source in status:
-                status[source]["diagnostics"] = "incomplete"
-                batches = [base / f"{source.stem}-diag-{v}" for v in pages.ARMS]
-                result = pages.report(source, batches, manifest, run=run)
-                check(result["graph"] == status[source]["digest"], "diagnostic graph changed")
-                for row in result["runs"].values():
-                    task = source.stem.split("-")[0]
-                    check(backing.setdefault(task, row["backing"]) == row["backing"], "changed task backing")
-                observations(source.stem, result, tables)
-                serial(tables["diagnostics"])
-                status[source]["diagnostics"] = "verified"
         for source in status:
             status[source]["timing"] = "incomplete"
             runs, cuts = cost.matrix(base, source, rounds, run=run, solo=not shared)
@@ -117,5 +95,6 @@ if __name__ == "__main__":
     parser.add_argument("base", type=Path)
     parser.add_argument("mode", choices=("run", "report"))
     parser.add_argument("output", type=Path)
+    parser.add_argument("--bpo", action="store_true")
     args = parser.parse_args()
-    suite(args.base.resolve(strict=True), args.output, run=args.mode == "run")
+    suite(args.base.resolve(strict=True), args.output, run=args.mode == "run", bpo=args.bpo)

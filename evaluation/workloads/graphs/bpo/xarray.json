@@ -1,0 +1,69 @@
+{
+  "task": "xarrayclean",
+  "sample": "gtaDFicw",
+  "scope": "xarrayclean-pytest-bpo",
+  "graph": "xarrayclean-rollout-bpo",
+  "digest": "9592ce0b87a34a58baf84c25a7d7663f71d516a6a07c4bfa27053ae1198a15ec",
+  "image": "sha256:2eebb6b3aa75868bbe3d9a5df1bd2fd678306ad73e99e0a7e25984befe11be8e",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "trunk0",
+          "parent": null,
+          "save": "trunk0",
+          "tools": 23,
+          "passed": null
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "trunk1",
+          "parent": "trunk0",
+          "save": null,
+          "tools": 6,
+          "passed": true
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "b0p0",
+          "parent": "trunk0",
+          "save": null,
+          "tools": 12,
+          "passed": true
+        },
+        {
+          "id": "b0p1",
+          "parent": "trunk0",
+          "save": null,
+          "tools": 8,
+          "passed": true
+        },
+        {
+          "id": "b0p2",
+          "parent": "trunk0",
+          "save": null,
+          "tools": 11,
+          "passed": true
+        },
+        {
+          "id": "b0p3",
+          "parent": "trunk0",
+          "save": null,
+          "tools": 4,
+          "passed": true
+        }
+      ],
+      "release": [
+        "trunk0"
+      ]
+    }
+  ]
+}

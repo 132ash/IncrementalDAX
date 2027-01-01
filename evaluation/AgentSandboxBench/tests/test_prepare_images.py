@@ -93,7 +93,7 @@ class PrepareImagesTests(unittest.TestCase):
                     flush_delta=1, synced=["upper.data", "upper.index"])
 
     def ready(self, arm, *, build=False):
-        return asyncio.run(ready(self.path, "django", arm, build=build))[1]["expected_prepared"]
+        return asyncio.run(ready(self.path, "c4", arm, build=build))[1]["expected_prepared"]
 
     def test_strict_miss_never_creates_an_image_or_starts_a_service(self):
         with self.assertRaisesRegex(ValueError, "require_prepared: missing cache"):

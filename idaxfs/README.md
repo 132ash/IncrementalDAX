@@ -4,16 +4,53 @@ IDAX 面向从同一镜像或 checkpoint 派生的 Agent 沙箱。它让不可�
 
 当前实现使用 ext4、OverlayBD native 后端、共享只读块索引、紧凑映射窗口与短期 read 路径，并协调增量 checkpoint 和完整 VM 恢复。
 
-| 入口 | 内容 |
-| --- | --- |
-| [设计文档](../docs/design/README.md) | 架构、具体技术、性能与取舍 |
-| [总体性能](../docs/design/07-evaluation-results.md) | 最新 IDAX / OverlayBD 结果与机制证据 |
-| [完整实验结果](performance/RESULTS.md) | 三任务 × 三策略 × 4/7 轨迹的全部数值 |
-| [任务与策略](performance/WORKLOADS.md) | 每条轨迹的差别及 GRPO、BPO、TVCache 调度 |
-| [构建](../docs/implementation/03-build-and-environment.md) / [验证](../docs/implementation/04-testing-and-verification.md) | 当前源码、产物与测试入口 |
-| [性能复现](performance/TESTING.md) | 输入、指标边界、运行和复算 |
-| [Git 发布内容](../docs/implementation/03-build-and-environment.md#4-仓库结构与发布规范git-1-mib-门禁) | 源码依赖、汇总数据清单与历史检查 |
+[源码与机制](../docs/README.md) · [内核接口](../docs/interfaces.md) · [依赖](dependencies/README.md) · [工具链](toolchains/README.md)
 
-最新 18 个场景中，IDAX 总内存下降 11.0%–42.9%，平均 restore 时延在 12 个分支场景下降 13.5%–35.9%。工具 CPU 增加 2.0%–15.9%；完整快照保存为 OverlayBD 的 0.90–1.09 倍。具体收益及成本见[独立文件系统的实验结果](../docs/design/07-evaluation-results.md#L192-L238)。
+## 独立构建
 
-源码位于 `linux/`、`src/` 及配套 `vendor/agentenv/storage/`；全新 checkout 先按[依赖说明](dependencies/README.md)应用存储补丁。构建与固定实现放在 `build/`，运行盘放在 `runtime/`，原始测量和验证放在 `results/`。Git 保留 `performance/` 中的报告、图表与小型汇总；详细测量留在本地。当前功能文档已合并历史阶段中仍适用的设计与验证信息。
+以下命令从仓库根开始，在独立的开发环境中使用。主实验使用[两套指定安装](../evaluation/setup/README.md)。
+
+```bash
+# 0. 从上游源码准备独立存储依赖
+/usr/bin/python3 idaxfs/dependencies/prepare_agentenv.py
+
+# 1. 进入 idaxfs 并加载环境与固定 Rust 版本
+cd idaxfs
+source env.sh
+rustup toolchain install 1.94.0 --profile minimal && rustup default 1.94.0
+
+# 2. 准备 Linux 6.19.9 与 QEMU 8.2.2 源码并自动应用 5 个核心补丁
+#    (linux-build, linux-filesystem, linux-memory, kvm-source-mapping, qemu-idax)
+/usr/bin/python3 linux/idax/prepare.py
+
+# 3. 编译 QEMU (含 incremental-dax PCI 设备)
+bash linux/qemu/build.sh
+
+# 4. 编译 Guest 内核与 L1 Host KVM 扩展内核
+DAX_BUILD_JOBS=16 bash linux/env/build-kernel.sh basic
+DAX_BUILD_JOBS=16 bash linux/host-kvm/build-lab.sh
+
+# 5. 构建 Guest 根文件系统
+bash linux/env/build-rootfs.sh
+
+# 6. 编译 IDAX Rust 存储服务 (开启 ublk)
+cargo build --release --features ublk --bins
+
+# 7. 编译对比基线 AgentENV 持久化 ublk 守护进程
+cargo build --release --locked \
+  --manifest-path vendor/agentenv/Cargo.toml \
+  -p uvm-ublk-daemon \
+  --target-dir build/agentenv-durable-target \
+  -j 8
+```
+
+## 验证
+
+在仓库根执行公开目录检查和无需 VM 的回归。
+
+~~~bash
+/usr/bin/python3 -B idaxfs/scripts/check_layout.py
+/usr/bin/python3 -EB -m pytest -q -p no:cacheprovider idaxfs/tests/unit
+~~~
+
+在 `idaxfs/` 加载 `source env.sh` 后，用 `cargo test --features ublk --bin idax-overlaybd` 检查存储实现。虚机验证见[测试入口](tests/run.py)。[底层支持](benchmarks/README.md)提供夹具与观测工具。

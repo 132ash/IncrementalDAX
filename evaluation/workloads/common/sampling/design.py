@@ -1,4 +1,4 @@
-"""Review completed C4 tools before continuing a registered four-way sample.
+"""Review completed tools before continuing a registered four-way sample.
 
 Only a decision bound to the pending history can unblock a wave. Neither
 review material nor the remainder of a donor path enters a model prompt.
@@ -10,7 +10,7 @@ import os
 
 from evaluation.workloads.common.graphs import shared_tree
 from evaluation.workloads.runner.events import canonical, check, identity
-from . import shared
+from . import derived, shared
 
 
 def context(g, key, pool):
@@ -49,7 +49,7 @@ def answer(base, response):
     from evaluation.workloads.common.graphs.rollout_inventory import check_registration
     from .flash import DESIGNED
     rows = check_registration(base, flash=True)
-    check(rows[0]["schedule"] == DESIGNED, "expected a designed C4 batch")
+    check(rows[0]["schedule"] == DESIGNED, "expected a designed batch")
     pending = [f for r in rows for f in (base / "upstream/sample" / r["graph"] / "design").glob("*.request")
                if not f.with_suffix(".json").exists()]
     check(len(pending) == 1, "expected one open review")
@@ -126,9 +126,13 @@ def natural(g):
         p, = g["waves"][0]["paths"]
         check(not g["waves"][0]["release"], "invalid natural release")
     check(p["id"] == "natural" and p["parent"] is p["save"] is None and
-          not any("reuse" in t for t in g["turns"]["natural"]) and
           g["endings"]["natural"] == "submitted", "expected a complete independent trunk")
-    return dict(id="natural", ops=shared.canonical_ops(g, p))
+    ops = shared.canonical_ops(g, p)
+    if g.get("scope") in derived.SCOPES:
+        derived.check_natural(g, ops)
+    else:
+        check(not any("reuse" in t for t in g["turns"]["natural"]), "unexpected natural donor")
+    return dict(id="natural", ops=ops)
 
 
 def cuts(row, donor):
@@ -159,7 +163,10 @@ def audit_bpo(g, partial):
         end = selected[i]["depth"] if i < len(held) else len(donor["ops"])
         check((path["id"], path["parent"], path["save"]) ==
               (name, held[i-1] if i else None, name if i < len(held) else None)
-              and not wave["release"] and shared.canonical_ops(g, path) == donor["ops"][start:end],
+              and not wave["release"], "changed natural trunk layout")
+        actual, expected = shared.canonical_ops(g, path), donor["ops"][start:end]
+        check(len(actual) == len(expected) and all(shared.same_step(g, a, b)
+              for a, b in zip(actual, expected, strict=True)),
               "changed natural trunk or delivery")
         check([t.get("reuse") for t in g["turns"][name]] ==
               [shared.reference(donor, j) for j in range(start, min(end, len(donor["ops"])-1))],
@@ -318,7 +325,17 @@ async def bpo(s, engine):
     async def solve(p):
         await s.session.path(p)
         await s.finish(p)
-    paths = await engine.wave([("natural", None, solve)])
+    async def discover(p):
+        if g.get("scope") not in derived.SCOPES:
+            return await solve(p)
+        seed = derived.load(engine.out.parents[2], g)
+        await s.provider._catalog()
+        if g["scope"] in derived.PARTIAL:
+            await s.session.path(p, donor=seed, depth=len(seed["ops"]))
+        else:
+            await s.session.path(p, donor=seed, confirm=True)
+        await s.finish(p)
+    paths = await engine.wave([("natural", None, discover)])
     await engine.close_wave(paths)
     donor = natural(g)
     decision = await review(engine, "cuts", {"natural": donor})

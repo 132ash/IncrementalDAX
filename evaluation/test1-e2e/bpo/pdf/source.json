@@ -1,0 +1,13 @@
+{
+  "sample": "TtCTxBmT",
+  "si_registration": "hh8f4hNT",
+  "execution": {
+    "A": "RXmhNx5T",
+    "S": "mUtr3E36",
+    "I": "mUtr3E36"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096
+}

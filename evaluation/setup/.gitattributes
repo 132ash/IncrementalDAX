@@ -1,2 +1,0 @@
-# Unified diffs include a required leading space on empty context lines.
-*.patch -whitespace

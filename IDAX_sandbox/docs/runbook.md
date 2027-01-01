@@ -1,13 +1,12 @@
 # 构建和复现实验
 
-本目录是独立移植工作区。上游与集成构建按[来源锁](../config/sources.lock.json)各自准备源码。评测使用 `aenv` CLI 和 HTTP API。内部 Unix socket 供存储控制和测量使用。四路实验的任务、镜像预制和运行命令见[统一流程](../../evaluation/README.md)。
+本页用于开发构建和集成回归。六题实验使用[指定安装和镜像](../../evaluation/setup/README.md)。
 
 ## 前提
 
 - x86-64 Linux，root 或可用的 `sudo -n`，KVM、ublk、TUN、网络 namespace、cgroup v2。
-- 准备 rustup、Rust 1.94.0、`x86_64-unknown-linux-musl` target 和 Python 3.11 以上版本。全新检出不含工具链。参见[编译依赖与离线构建](../../docs/implementation/03-build-and-environment.md)。
-- 集成构建使用锁定的 Linux 6.19.9 源码及仓库中的 Host KVM source-mapping 补丁、Round 3/4 guest driver 和 AgentENV 存储补丁。
-- 历史 M1 嵌套宿主实验需要 `idaxfs/runtime/images/guest-root.ext4`。其中 P4 使用已有的 `idaxfs/build/sparse-agent-fixtures/xarray-6992/base.ext4` 和冻结 Agent 轨迹。工作负载盘在准备阶段以只读方式挂载。
+- 使用 Rust 1.94.0、`x86_64-unknown-linux-musl` 和 Python 3.11 以上版本。源码和补丁由[来源锁](../config/sources.lock.json)指定。
+- 嵌套回归另需 [idaxfs](../../idaxfs/README.md) 的 `runtime/images/guest-root.ext4`。
 
 ## 构建
 
@@ -19,8 +18,6 @@ python3 IDAX_sandbox/scripts/build_manifest.py --flavor upstream --verify
 python3 IDAX_sandbox/scripts/build_manifest.py --flavor integrated --verify
 # 当前真实应用评测需要本地 registry
 bash IDAX_sandbox/scripts/prepare-registry.sh
-# 仅在准备历史工作负载时运行
-bash IDAX_sandbox/scripts/prepare-workload.sh
 ```
 
 A 使用 `build/upstream` 中未修改的上游服务、内核、VMM 和 tools。C 使用 `build/integrated` 中的完整 IDAX 构建。当前应用评测中的 B 只设置 guest 后台写回水位，见[开关清单](../../improvements/STATUS.md)。修改集成 helper 时同步递增 `config/tools-version`。
@@ -33,27 +30,19 @@ C 的 `idax-guest` 位于只读 tools 盘顶层，只有 `/agentenv` 子目录�
 
 集成 tools `0.1.0-idax.12` 在挂载用户盘前把两个 virtio 盘的 `read_ahead_kb` 和 guest 的 `vm.percpu_pagelist_high_fraction` 都设为 128。启动脚本写入并回读，矩阵在 VM 内核验，连续性用例检查孙分支。这些设置仅用于 C。两套后端的实测参数见[回放说明](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)。
 
-[统一评测](../../evaluation/README.md)在 `replay` 时明确指定后端。常规 A 的根盘下层直接读默认关闭，DAMON 默认开启。当前公平批次对所有组启用正文直接 I/O 和 DAMON，见[参数说明](../../evaluation/workloads/runner/README.md#调整-a-的读取与回收策略)。
 
 ## 按需使用嵌套宿主
 
-M1 验收时物理宿主机缺少 `KVM_IDAX_SOURCE`，由 QEMU 启动带补丁的专用嵌套宿主机。[原页交接计划](../../improvements/standard-kvm/OWNERSHIP.md)也先使用这种隔离环境。以下各项按需单选，P1 可检查已有只读文件来源的 PFN 共享，尚不能证明普通 RAM 页的所有权已转移。所有被测 AgentENV 沙箱均运行 Firecracker。已提供该能力的物理宿主机可直接运行[同宿主应用对照](../../evaluation/README.md)。
+嵌套回归由 QEMU 提供独立宿主，内部用 Firecracker 启动被测客机。压缩回归从[输入清单](../../evaluation/workloads/inputs.py)读取当前 Xarray 镜像，要求本地镜像仓库可用。
 
 ```bash
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p0
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p1
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p2
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p3
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase overlay_lifecycle
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase shared_mapping
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase idax_lifecycle
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase snapshot_isolation
 python3 IDAX_sandbox/tests/source_identity.py
-# 仅复查旧 Xarray 集成回归时需要 P4 夹具
-sudo -n python3 IDAX_sandbox/scripts/lab.py --phase p4 --test-script tests/p3_compact.py
+sudo -n python3 IDAX_sandbox/scripts/lab.py --phase compaction
 ```
-
-提交前可运行 `python3 idaxfs/scripts/check_git_contents.py --index` 检查暂存内容。该检查与 `.gitignore` 同时排除 sandbox 的 build/vendor/runtime/target、原始 runs、磁盘、归档和日志。每个 Git blob 必须小于 1 MiB。只发布精简汇总与可复现代码。
-
-P0–P3 每次建立独立的 8 GiB/8 vCPU 宿主机。P4 使用 24 GiB/16 vCPU、64 GiB scratch，沙箱各为 2 vCPU/2 GiB。每个实验结束自动关闭外层 VM 并删除其临时磁盘，结果复制到 `results/runs/lab-*/`，摘要在 `results/p*-lab.json`。
-
-`lab.py --phase p4` 可单独检查旧 Xarray 工作负载。压实回归复用该镜像，验证分支隔离、固定页保护和回收。旧论文矩阵、全机调频与汇总脚本已移出工作树。运行结果、逐页地址和原始日志留在本机，用后按[清理规则](../../AGENTS.md)处理。
 
 ## 在已有带补丁宿主机运行服务
 
@@ -68,19 +57,9 @@ sudo -n -E IDAX_sandbox/build/integrated/cargo/release/server --config "$config"
 
 认证仍使用 AgentENV 的 API key 和 `aenv` credentials。两种 `--mode` 配置都关闭 Firecracker pool、ublk pool、DAMON、P2P、后台下载、内存压缩和 PCI，要求正文 O_DIRECT。历史调试默认关闭镜像 GC，可用 `IDAX_IMAGE_GC=on` 开启。矩阵独立管理镜像 GC，并从 VMM 读取空闲页报告状态。`--allow-unpatched-host` 仅供开发诊断，不可作为正式 PFN 或 source-hints 验收证据。
 
-AgentENV 会缩减子进程 capabilities，服务所属组须能穿过构建目录和运行路径的所有父目录。历史 `--mode` 可通过 `IDAX_SANDBOX_RUN_ROOT` 指定工作根目录。矩阵通过 target 的 `runtime_root` 与 `image_cache_root` 指定同一挂载点下的两个目录。
+AgentENV 会缩减子进程 capabilities，服务所属组须能穿过构建目录和运行路径的所有父目录。本地 `--mode` 可通过 `IDAX_SANDBOX_RUN_ROOT` 指定工作根目录。矩阵通过 target 的 `runtime_root` 与 `image_cache_root` 指定同一挂载点下的两个目录。
 
 来源目录、工作目录和本机 snapshot repository 必须位于同一文件系统。跨文件系统 hardlink 返回 EXDEV，捕获/恢复失败，不复制来源来掩盖 inode 改变。M1 不支持服务重启后重建全局租约、跨节点迁移、IDAX 附加盘、pool、DAMON 或旧版本快照格式互通。
-
-## M1.5 恢复路径开关与独立实验
-
-历史实验见 [M1.5 对照表](../results/comparison.md)和[测量口径](measurement.md)。`lab.py` 的 `--output-dir` 指向 sandbox 下的独立输出目录，`--test-script` 选择 sandbox 内的实验脚本。
-
-- `IDAX_VSOCK_RECONNECT=fast`（默认）：捕获后重连采用短初始尝试预算与退避；`legacy` 恢复 M1 的 1 秒 status timeout 和 50 ms 固定重试。两者都必须完成事务/root generation 校验后才能解冻。
-- `IDAX_RESTORE_PREFAULT_BYTES=131072`（默认）：每 VM 恢复时最多同步预填 128 KiB，全部来源、窗口 VMA、hint 元数据仍恢复，剩余页按需加载。`16777216` 恢复原 16 MiB 上限，0 禁止同步预填；必须页对齐且不超过 16 MiB。
-- `IDAX_FORK_TIMELINE=/absolute/path.jsonl`：可选的跨进程 CLOCK_MONOTONIC 阶段记录，输出路径父目录必须已存在且可写。它只记录时间，未启用时不产生文件。
-
-这些变量在启动 AgentENV server 时设置，由 broker 继承。修改集成模块后重新构建集成版本并核验清单。VSOCK 重连回归使用 `python3 IDAX_sandbox/tests/test_reconnect.py`。
 
 ## 有针对性的内存单元测试
 

@@ -1,0 +1,13 @@
+{
+  "sample": "40N9xYUg",
+  "si_registration": "meTOZ1VK",
+  "execution": {
+    "A": "JfZxEGsr",
+    "S": "YCLoDQq2",
+    "I": "YCLoDQq2"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096
+}

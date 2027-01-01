@@ -1,4 +1,0 @@
-graph,digest,decisions,sample_tools,failed_tools,sample_fixed,submitted,pruned,passed,terminals,saves,forks,provider_attempts,provider_unknown,verified_tokens,estimated_usd
-maven-rollout-tvcache,0e5e2053570605a1327f946eedf38a8eafb9fc984c933ebc2374a659b35a7ccc,330,322,42,16,8,0,8,8,0,0,330,0,17128017,1.922660328
-maven-rollout-bpo,9e49a6c2568dcf3e10863264106c3e6de0bb10bc295784d18cfe3591dd29987d,214,207,27,14,7,0,7,7,3,9,214,0,13320034,1.489806456
-maven-rollout-patr,6c49b3e637a0a61a79c1974edaa3cb7cdbe56a3dcc93a3d31aa0218e766f08a2,190,185,24,26,5,8,5,13,3,12,191,1,10883095,1.164654624

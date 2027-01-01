@@ -13,7 +13,43 @@ python3 -B - "$work/agentenv" <<'PY'
 from pathlib import Path
 import shutil
 import sys
-from evaluation.setup.build_performance import prepare
+import subprocess
+from IDAX_sandbox.scripts.prepare import ROOT
+from IDAX_sandbox.scripts.ram_pack import server, storage
+
+PATCH = ROOT / 'tests/hf_handoff.patch'
+
+
+def prepare(tree):
+    shutil.copytree(ROOT / 'vendor/agentenv', tree, symlinks=True, ignore=shutil.ignore_patterns('.git', 'target'))
+    broker = tree / 'src/sandbox/firecracker'
+    for module in (ROOT / 'src/agentenv').glob('*.rs'):
+        shutil.copy2(module, broker / module.name)
+    subprocess.run(['patch', '--fuzz=0', '-p0', '-i', PATCH], cwd=broker, check=True)
+
+    def edits(root):
+        def edit(name, old, new):
+            path = root / name
+            text = path.read_text()
+            if text.count(old) != 1:
+                raise ValueError(f'unexpected build input {name}')
+            path.write_text(text.replace(old, new))
+        return edit
+
+    overlay = tree / 'storage/overlaybd/src'
+    # The locked storage patch added an optional ImageConfig field. Fill it
+    # in the legacy test fixtures so the overlaybd unit target compiles.
+    for path in (overlay/'config.rs', overlay/'image/image_file.rs'):
+        source, marker, tests = path.read_text().partition('#[cfg(test)]')
+        if marker and 'native_index:' not in tests:
+            path.write_text(source + marker + tests.replace('= ImageConfig {', '= ImageConfig { native_index: None,'))
+    if not (overlay / 'lsmt/file/ram_pack.rs').exists():
+        storage(edits(overlay))
+    shutil.copy2(ROOT / 'src/storage/ram_pack.rs', overlay / 'lsmt/file/ram_pack.rs')
+    if 'compact_ram_to' not in (broker / 'overlaybd_snapshot.rs').read_text():
+        server(edits(tree))
+
+
 from IDAX_sandbox.scripts import ram_publish
 
 tree = Path(sys.argv[1])

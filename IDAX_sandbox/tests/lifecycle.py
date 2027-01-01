@@ -6,9 +6,9 @@ import time
 import tomllib
 import urllib.request
 
-from p0 import ROOT, CREDS, cli
-from p1 import host_pfn
-from p2 import command, processes
+from overlay_lifecycle import ROOT, CREDS, cli
+from shared_mapping import host_pfn
+from idax_lifecycle import command, processes
 
 CONFIG=tomllib.loads((ROOT/'runtime/idax.toml').read_text())
 WORK=Path(CONFIG['home_path'])/'firecracker-work'

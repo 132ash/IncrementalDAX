@@ -1,0 +1,7 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+cython-rollout-bpo,r1,A,trunk0,3399.175539,1020.636719,
+cython-rollout-bpo,r1,A,trunk1,2179.266927,507.628906,
+cython-rollout-bpo,r1,S,trunk0,1508.435143,1094.867188,0
+cython-rollout-bpo,r1,S,trunk1,522.781122,219.902344,0
+cython-rollout-bpo,r1,I,trunk0,1616.285012,974.882812,36790
+cython-rollout-bpo,r1,I,trunk1,539.188273,60.035156,6979

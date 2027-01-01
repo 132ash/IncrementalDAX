@@ -1,139 +1,186 @@
-"""Read the published rollout inputs without a provider, VM or private result log."""
+"""The six current BPOs. No staging directory, credential or private capture is published."""
 import argparse
-import csv
-from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 
-from evaluation.workloads.common.graphs.portable import portable
-from evaluation.workloads.common.graphs.rollout_inventory import approved
-from evaluation.workloads.common.sampling.rollout import logical_paths
-from evaluation.workloads.runner.events import canonical, check
-from evaluation.workloads.runner.policy import GRAPHS
-from evaluation.workloads.runner.run import read_graph, read_trajectory
-from evaluation.workloads.tasks.maven import jvm
+from evaluation.workloads.common.contracts import private_input
+from evaluation.workloads.common.sampling.design import evidence
+from evaluation.workloads.common.replay import bpo
+from evaluation.workloads.runner.events import check
 
-TRACES = GRAPHS.parent / "trajectories"
-NATURAL = {"c4": "40N9xYUg", "maven": "tdBcsxQa"}
-CONTROLLED = {"maven-prefix": "tdBcsxQa", "maven-stages": "nZFxdK9O"}
-TV = "maven-rollout-tvcache.json"
-
-
-def public_trace(raw):
-    """Retain the sampled order, including discovery, waits and failures, without output text."""
-    lines = []
-    for number, wave in enumerate(raw["waves"], 1):
-        for path in wave["paths"]:
-            for i, op in enumerate(path["ops"], 1):
-                row = dict(wave=number, path=path["id"], parent=path["parent"], save=path["save"],
-                           index=i, kind=op["kind"])
-                if op["kind"] == "WAIT":
-                    row.update(ns=op["ns"], turn=op["turn"])
-                else:
-                    row.update({key: op[key] for key in ("command", "stdin", "timeout", "expected")})
-                    row.update(status=op["feedback"]["exit_code"], timed_out=op["feedback"]["timed_out"])
-                lines.append(canonical(row) + b"\n")
-    return b"".join(lines)
+WORKLOADS = Path(__file__).resolve().parents[2]
+# Sampling, audited S/I comparison and 32 GiB upstream receipt. An imported
+# pair's actual execution directory is separately checked by asi.prior().
+SOURCES = {
+    "maven":    ("uTtVJsDu", "0OjCRtZS", "RMe2jvUV"),
+    "fasttext": ("7D880m0m", "r8kzltdu", "YWAe0bwp"),
+    "c4":       ("40N9xYUg", "meTOZ1VK", "JfZxEGsr"),
+    "cython":   ("fVJUAI6m", "w3WAaSLc", "Qary7D1J"),
+    "xarray":   ("gtaDFicw", "59r5DeQP", "LEq2ltoY"),
+    "pdf":      ("TtCTxBmT", "hh8f4hNT", "RXmhNx5T"),
+}
 
 
-def verify_trace(path, graph, record, raw):
-    data = path.read_bytes()
-    check(sha256(data).hexdigest() == record["trace_sha256"]
-          and graph["sample_digest"] == record["sample_digest"]
-          and graph["digest"] == record["digest"], f"wrong source for {path.name}")
-    steps = [json.loads(line) for line in data.splitlines()]
-    executed = [s for s in steps if s["kind"] != "WAIT"]
-    original = ((p, i, op) for p in logical_paths(graph) for i, op in enumerate(p["ops"]))
-    for row, (branch, i, op) in zip(executed, original, strict=True):
-        check(row["path"] == branch["id"] and row["parent"] == branch.get("parent")
-              and row["save"] == branch.get("save")
-              and all(row[k] == op[k] for k in ("kind", "command", "stdin", "timeout", "status")),
-              f"changed operation in {path.name}")
-        # A TVCache recheck may retain a different clock. The tree keys on the original donor.
-        if row["expected"] != op["expected"]:
-            check(graph["strategy"] == "rollout-tvcache" and "replay_expected" in op
-                  and graph["turns"][branch["id"]][i]["reuse"]["expected"] == op["expected"],
-                  f"changed feedback in {path.name}")
-    if raw:
-        source = read_trajectory(path.parent / "raw" / path.stem / "trajectory.json")
-        check(data == public_trace(source) and portable(source) == graph, f"changed sample {path.name}")
-    return sum(s["kind"] == "TOOL" for s in executed)
+def task(name):
+    check(name in SOURCES, "unknown BPO task")
+    return "xarrayclean" if name == "xarray" else name
 
 
-def restore_tree(natural, delta):
-    """Controlled trees share the complete natural TVCache waves and model receipts."""
-    check(set(delta) == {"digest", "control", "waves"} and "original_waves" not in delta["control"]
-          and delta["control"]["base_digest"] == natural["digest"], "wrong controlled tree source")
-    control = dict(delta["control"], original_waves=natural["waves"])
-    return dict(natural, control=control, digest=delta["digest"], waves=delta["waves"])
+def origins(name):
+    label = task(name)
+    _, pair, agent = SOURCES[name]
+    return Path(f"/data/idax-{label}-asi-{pair}"), Path(f"/data/idax-{label}-agentenv32-{agent}")
 
 
-def assemble(name, dest):
-    task = "maven" if name in CONTROLLED else name
-    base = GRAPHS / "rollout" / task / NATURAL[task]
-    sources = approved(base, scope=task)
-    (dest / "audit").mkdir(parents=True)
-    shutil.copyfile(base / "audit/manifest.csv", dest / "audit/manifest.csv")
-    if name in CONTROLLED:
-        original = read_graph(base / "frozen" / TV)
-        branch = GRAPHS / "rollout/maven" / CONTROLLED[name] / "controlled"
-        tree = restore_tree(original, json.loads((branch / "tvcache.delta.json").read_bytes()))
-        for file in ("control.json", "jvm.json", "space.json"):
-            shutil.copyfile(branch / "audit" / file, dest / "audit" / file)
-    (dest / "frozen").mkdir()
-    for file in [base / "frozen" / (task + ".input.json"), *sources]:
-        target = dest / "frozen" / file.name
-        if name in CONTROLLED and file.name == TV:
-            target.write_bytes(canonical(tree) + b"\n")
-        else:
-            shutil.copyfile(file, target)
-    paths = approved(dest, scope=task)
-    if name in CONTROLLED:
-        for path in paths:
-            check(jvm.load(dest, read_graph(path)), "missing Maven reader")
+def sampled_io(name):
+    """Only the VM device deltas are needed from the sampling host."""
+    scope = "three" if name == "c4" else "derived"
+    base = Path(f"/data/idax-{task(name)}-{scope}-{SOURCES[name][0]}")
+    folder = base / "upstream/sample" / (task(name) + "-rollout-bpo")
+    events = json.loads((folder / "result.json").read_bytes())["events"]
+    paths = {}
+    for event in events:
+        if event["kind"] == "TOOL":
+            delta, = evidence([event])
+            paths.setdefault(delta["branch"], []).append((event["feedback_id"], delta))
     return paths
 
 
-def verify(raw=False):
-    with (TRACES / "index.csv").open(newline="") as stream:
-        records = list(csv.DictReader(stream))
-    index = {r["graph"]: r for r in records}
-    check(len(index) == len(records), "duplicate trajectory")
-    for task, batch in NATURAL.items():
-        for src in approved(GRAPHS / "rollout" / task / batch, scope=task):
-            graph = read_graph(src)
-            path = TRACES / task / batch / (src.stem + ".jsonl")
-            count = verify_trace(path, graph, index.pop(src.stem), raw)
-            print(src.stem, count, "sample TOOL", graph["digest"])
-    check(not index, "extra trajectory")
-    for name in CONTROLLED:
-        with TemporaryDirectory() as tmp:
-            dest = Path(tmp)
-            assemble(name, dest)
-            print(name, read_graph(dest / "frozen" / TV)["digest"])
+def describe(name, graph):
+    """The discovery commands equal the concatenated trunk. Store each command once."""
+    events = sampled_io(name)
+    edit = graph.get("tool_edit", {})
+    steps, waves = [], []
+    natural = iter(graph["natural"]["ops"])
+    for wave_id, wave in enumerate(graph["waves"], 1):
+        paths = []
+        for branch in wave["paths"]:
+            key, ops = branch["id"], branch["ops"]
+            tools = sum(op["kind"] == "TOOL" for op in ops)
+            paths.append(dict(id=key, parent=branch["parent"], save=branch["save"], tools=tools,
+                              passed=graph["scores"].get(key, {}).get("passed")))
+            samples = events.pop(key, [])
+            check(len(samples) == tools, "wrong sampling path")
+            for n, op in enumerate(ops, 1):
+                if key.startswith("trunk"):
+                    before = next(natural)
+                    check(all(op[k] == before[k] for k in ("kind", "command", "stdin", "status", "timeout")),
+                          "discovery and trunk differ")
+                row = dict(wave=wave_id, branch=key, step=n, kind=op["kind"], status=op["status"],
+                           timeout=op["timeout"], command=op["command"])
+                if op["stdin"]:
+                    row["stdin"] = op["stdin"]
+                if op["kind"] == "TOOL":
+                    row["role"] = op["role"]
+                    # Never attribute the previous command's I/O to a revised command.
+                    if key != edit.get("branch") or n != edit["tool"]:
+                        feedback, sample = samples[n-1]
+                        check(sample["status"] == op["status"] and feedback == op["expected"],
+                              "different sampling feedback")
+                        row.update(read_sectors=sample["read"], write_sectors=sample["write"])
+                steps.append(row)
+        waves.append(dict(paths=paths, release=wave["release"]))
+    check(next(natural, None) is None and set(events) == {"natural"}, "unexpected discovery path")
+    meta = dict(task=task(name), sample=SOURCES[name][0], scope=graph.get("scope", "c4"),
+                graph=task(name) + "-rollout-bpo", digest=graph["digest"],
+                image=graph["input"]["spec"]["image"]["digest"], waves=waves)
+    return meta, steps
+
+
+def publish(name, root):
+    _, graph = bpo.frozen(origins(name)[1], task(name))
+    meta, steps = describe(name, graph)
+    graphs, traces = root / "graphs/bpo", root / "trajectories/bpo"
+    for directory in (graphs, traces):
+        directory.mkdir(parents=True, exist_ok=True)
+    with (traces / f"{name}.jsonl").open("w") as stream:
+        for step in steps:
+            print(json.dumps(step, ensure_ascii=False), file=stream)
+    (graphs / f"{name}.json").write_text(json.dumps(meta, indent=2) + "\n")
+
+
+def trajectory(name, root=WORKLOADS):
+    with (root / f"trajectories/bpo/{name}.jsonl").open() as stream:
+        return [json.loads(line) for line in stream]
+
+
+def verify(name, *, graph=None, root=WORKLOADS):
+    info = json.loads((root / f"graphs/bpo/{name}.json").read_bytes())
+    steps = trajectory(name, root)
+    check(info["task"] == task(name) and info["sample"] == SOURCES[name][0]
+          and info["graph"] == task(name) + "-rollout-bpo", "different BPO trajectory")
+    if graph is not None:
+        check((info, steps) == describe(name, graph), "different frozen operations or sampled I/O")
+    pending = iter(steps)
+    saves, terminals, visited = set(), 0, set()
+    check(len(info["waves"][-1]["paths"]) == 4, "missing four-way wave")
+    for wave_id, wave in enumerate(info["waves"], 1):
+        for path in wave["paths"]:
+            key = path["id"]
+            check(key not in visited and (path["parent"] is None if wave_id == 1 else path["parent"] in saves),
+                  "wrong BPO path")
+            visited.add(key)
+            kinds = ["TOOL"] * path["tools"]
+            if path["save"]:
+                check(path["save"] == key and path["passed"] is None, "invalid save")
+                saves.add(key)
+            else:
+                check(type(path["passed"]) is bool, "missing terminal verdict")
+                kinds += ["ARTIFACT", "VERIFY"]
+                terminals += 1
+            for n, kind in enumerate(kinds, 1):
+                row = next(pending, None)
+                check(row and (row["wave"], row["branch"], row["step"], row["kind"]) == (wave_id, key, n, kind),
+                      "wrong branch or operation order")
+                check(row["command"].strip() and type(row["status"]) is int and row["timeout"] > 0,
+                      "missing command or status")
+        for key in wave["release"]:
+            check(key in saves, "unknown release")
+            saves.remove(key)
+    check(next(pending, None) is None and not saves and terminals == 5, "incomplete BPO")
+    return info
+
+
+def export(name, dest):
+    """Export the approved inventory with its exact verifier inputs into a fresh private directory."""
+    source = origins(name)[1]
+    check(dest.is_absolute() and dest.resolve() == dest and not dest.is_relative_to(WORKLOADS.parents[1])
+          and not dest.exists() and not dest.is_symlink(), "use a new private directory outside the repository")
+    with TemporaryDirectory(dir=dest.parent) as tmp:
+        output = Path(tmp)
+        for key in ("audit", "frozen"):
+            shutil.copytree(source / key, output / key)
+        if name == "cython":
+            shutil.copyfile(source / "functions.json", output / "functions.json")
+        if verifier := private_input(source, task(name)):
+            (output / "verifier").mkdir()
+            shutil.copyfile(verifier, output / "verifier" / verifier.name)
+            private_input(output, task(name))
+        _, graph = bpo.frozen(output, task(name))
+        verify(name, graph=graph)
+        dest.mkdir(mode=0o700)
+        for item in output.iterdir():
+            item.rename(dest / item.name)
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    actions = cli.add_subparsers(dest="action", required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("verify").add_argument("--raw", action="store_true")
-    export = actions.add_parser("export")
-    export.add_argument("name", choices=[*NATURAL, *CONTROLLED])
-    export.add_argument("output", type=Path)
-    args = cli.parse_args()
-    if args.action == "verify":
-        verify(args.raw)
-        return
-    target = args.output
-    if (not target.is_absolute() or target.resolve() != target or target.exists()
-            or target.is_relative_to(GRAPHS.parents[2])):
-        cli.error("expected a fresh absolute output directory outside the repository without symlinks")
-    with TemporaryDirectory(dir=target.parent) as tmp:
-        assemble(args.name, Path(tmp))
-        shutil.copytree(tmp, target)
-    print(target)
+    choice = actions.add_parser("export")
+    choice.add_argument("name", choices=SOURCES)
+    choice.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if args.action == "export":
+        export(args.name, args.output)
+        print(args.output)
+    else:
+        for name in SOURCES:
+            graph = bpo.frozen(origins(name)[1], task(name))[1] if args.raw else None
+            info = verify(name, graph=graph)
+            print(name, info["digest"], sum(p["tools"] for w in info["waves"] for p in w["paths"]), "tools")
 
 
 if __name__ == "__main__":

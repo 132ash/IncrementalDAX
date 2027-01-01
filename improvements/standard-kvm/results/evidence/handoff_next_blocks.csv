@@ -1,7 +1,0 @@
-case,branch,generation,map_bytes,full_pages,unique_blocks,repeat_writes,before_then_freeze_writes,before_then_freeze_blocks,untracked_pages,unaligned_bytes,after_cut_bytes,before_pages,freeze_pages,sample_pages,no_sector,sample_unknown,sample_before,sample_freeze,sample_both
-ruff/B,trunk1,1,16777216,443513,434212,9301,171,171,0,0,4096,443271,242,384,0,0,384,0,0
-ruff/B,trunk2,2,16777216,239607,238010,1597,113,105,0,0,4096,215931,23676,1131,0,0,1083,48,0
-ruff/TB,trunk1,1,16777216,447691,434241,13450,138,131,0,0,4096,447288,403,417,0,0,417,0,0
-ruff/TB,trunk2,2,16777216,243925,237972,5953,112,112,0,0,4096,232491,11434,940,0,0,940,0,0
-ruff/W,trunk1,1,16777216,435860,434106,1754,326,321,0,0,4096,297793,138067,404,0,0,404,0,0
-ruff/W,trunk2,2,16777216,235977,235696,281,152,141,0,0,4096,147393,88584,1570,0,0,1050,520,0

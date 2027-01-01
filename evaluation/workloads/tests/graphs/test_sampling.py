@@ -244,7 +244,7 @@ def test_register_and_block_missing_or_changed_batch(tmp_path):
     register(tmp_path, flash=False)
     inventory = tmp_path / "registration.json"
     rows = json.loads(inventory.read_bytes())
-    assert len({r["graph"] for r in rows}) == 24 and rows[0]["task"] == "maven"
+    assert len({r["graph"] for r in rows}) == 18 and rows[0]["task"] == "maven"
     assert all(r["http_concurrency"] == 4 and r["limits"]["max_usd"] == 4 for r in rows)
     raw = tmp_path / "upstream/sample" / rows[0]["graph"]
     raw.mkdir(parents=True)
@@ -254,11 +254,11 @@ def test_register_and_block_missing_or_changed_batch(tmp_path):
     with pytest.raises(ValueError, match="upstream batch"):
         prepare_freeze(tmp_path)
     assert not (tmp_path / "frozen").exists()
-    with pytest.raises(ValueError, match="0/24"):
+    with pytest.raises(ValueError, match="0/18"):
         write_audit(tmp_path, tmp_path / "audit")
     with (tmp_path / "audit/manifest.csv").open() as f:
         manifest = list(csv.DictReader(f))
-    assert len(manifest) == 24 and manifest[0]["status"] == "missing_ledger"
+    assert len(manifest) == 18 and manifest[0]["status"] == "missing_ledger"
     assert manifest[1]["status"] == "invalid_ledger"
     assert all(r["status"] == "missing" and not r["digest"] for r in manifest[2:])
     with pytest.raises(ValueError, match="incomplete"):
@@ -352,7 +352,7 @@ def test_unfrozen_sample_audits_raw_evidence_without_export(tmp_path, monkeypatc
     assert observed["graph"] == label and observed["tools"] == 1 and observed["decisions"] == 2
     assert observed["roles"].split()[-1] == "submit"
     assert observed["submit_output_tokens"] == graph["turns"][path["id"]][-1]["inference"]["completion_tokens"]
-    assert len(manifest) == 23 and all(r["status"] == "missing" for r in manifest.values())
+    assert len(manifest) == 17 and all(r["status"] == "missing" for r in manifest.values())
     assert not data["sampling"] and not data["paths"] and not data["prefixes"]
     with pytest.raises(ValueError, match="upstream batch"):
         sampling.prepare_freeze(tmp_path)
@@ -556,7 +556,7 @@ def test_replay_host_requires_every_frozen_identity_without_private_data(tmp_pat
             approved(tmp_path)
     manifest(max_inflight=4)
     paths = approved(tmp_path)
-    assert len(paths) == 24 and not (tmp_path / "upstream").exists()
+    assert len(paths) == 18 and not (tmp_path / "upstream").exists()
     paths[-1].write_bytes(paths[-1].read_bytes() + b" ")
     with pytest.raises(ValueError, match="unverified"):
         approved(tmp_path)

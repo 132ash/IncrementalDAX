@@ -1,20 +1,16 @@
 """Offline resource and event measurements for prepared, zero-wait EPCC replays."""
-import argparse
 from collections import Counter
-import csv
 from hashlib import sha256
 import json
 from pathlib import Path
 from statistics import mean
 
-from evaluation.workloads.common.sampling.agent_provider import BRANCH_MODEL, DEFAULT_MODEL
 from evaluation.workloads.inputs import LEGACY_GUEST, ROLLOUT_GUEST, guest_size, workload
 from . import audit, ram_verify
-from .backends import BRANCH_VARIANTS, CLEAR_BUILD, READAHEAD_BUILD, READAROUND_BUILD, SHARED_READ_BUILDS, STREAM_BUILD
+from .backends import BATCHED_REPORT_BUILD, BRANCH_VARIANTS, CLEAR_BUILD, READAHEAD_BUILD, READAROUND_BUILD, SHARED_READ_BUILDS, STREAM_BUILD
 from .events import check
-from .metrics import G, dump, percentile, verify_events
-from .policy import AGENT_CAPS, AGENT_DIR, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR, BRANCH_WIDTHS
-from .run import FORK_SCOPES, check_inputs
+from .metrics import G, percentile, verify_events
+from .run import FORK_SCOPES
 from .runtime import load_asb_runtime
 from .vm import damon, flush_audit, host_source
 from .waves import memory_bins, memory_window
@@ -83,12 +79,7 @@ def event_metrics(r, graph):
             check(e["parent_branch_id"] == path["parent"], "changed restore parent")
             forked[b] = e
         if kind == "TOOL":
-            # The older EPCC graphs name their release paths cut*. A branch
-            # graph may have multiple roots and repeated tools per VM.
-            if graph.get("strategy") in BRANCH_WIDTHS or graph.get("origin") == "codex-session" or graph.get("strategy", "").startswith("rollout-"):
-                part = "restored_tool" if path["parent"] else "root_tool"
-            else:
-                part = "prefix" if b.startswith("cut") else "child"
+            part = "restored_tool" if path["parent"] else "root_tool"
             row["part"] = part
             series.setdefault(part, []).append(ns)
             if path["parent"] and b not in feedback:
@@ -164,6 +155,8 @@ def verify_environment(folder, graph, target, r):
     if arm == "A":
         check(install == ("fair", "upstream") and effective["vmm_cache"] == "Unsafe"
               and r["durable_flush"] == "unknown", "upstream installation or storage policy")
+        if graph["strategy"] == "rollout-bpo":
+            audit.check_upstream_bpo(r)
         return "upstream"
     build = target["optimization_build"]
     env = services["server"]["env"]
@@ -207,11 +200,12 @@ def cleanup_verified(r):
             and not any(v for k, v in cleanup.items() if k not in ("verified", "credentials_removed")))
 
 
-def measure(folder, graph, target, raw, *, clear=False):
+def measure(folder, graph, target, raw, *, clear=False, cap_gib=12):
     arm = folder.name
     r = json.loads(raw)
     if clear:
-        check(arm == "S" and target["optimization_build"] == CLEAR_BUILD, "wrong guest clear build or arm")
+        check(arm == "S" and target["optimization_build"] in (CLEAR_BUILD, BATCHED_REPORT_BUILD),
+              "wrong guest clear build or arm")
     switches = {"clear_cache": "Y"} if clear else {}
     if arm == "C":
         switches = {"handoff_mode": "3", "discard_handoff": "Y"}
@@ -223,7 +217,7 @@ def measure(folder, graph, target, raw, *, clear=False):
           and r["guest_cache_policy"] == "natural" and r["host_cache_policy"] == "zero-residency-v1"
           and r["require_prepared"] and r["prepared_cache_verified"] and r["image_cache_reused"]
           and r["pre_run_backing_resident_bytes"] == 0 and r["memory_mib"] == _guest_size(graph, target)[1]
-          and int(r["memory_limits"]["memory.max"]) == 12 * G and int(r["memory_limits"]["memory.swap.max"]) == 0
+          and int(r["memory_limits"]["memory.max"]) == cap_gib * G and int(r["memory_limits"]["memory.swap.max"]) == 0
           and r["switches"] == switches,
           "expected a verified prepared zero-wait replay")
     check(r["monitor_profile"] == "light" and r["interval_seconds"] == .1
@@ -243,67 +237,3 @@ def measure(folder, graph, target, raw, *, clear=False):
                cap_hits=limits["max"], oom=limits["oom"], oom_kill=limits["oom_kill"],
                **memory(r, samples), **events)
     return row, [dict(key, **event) for event in details]
-
-
-def _branch_inventory(label, graph_id):
-    """Select by receipt identity, then verify the full catalog before reporting."""
-    for directory, model in ((BRANCH_DIR, BRANCH_MODEL), (BRANCH_GPT_DIR, DEFAULT_MODEL)):
-        manifest = directory / "digests.csv"
-        if manifest.is_file():
-            with manifest.open() as stream:
-                if any(row["task"] + "-" + row["strategy"] == label and row["digest"] == graph_id
-                       for row in csv.DictReader(stream)):
-                    return check_inputs(directory, BRANCH_CAPS, model=model)
-    raise ValueError("unknown branch graph digest for " + label)
-
-
-def report(output, batches):
-    inventory = {}
-    runs, events, failures, seen = [], [], [], set()
-    for number, batch in enumerate(batches, 1):
-        target = json.loads((batch / "target.json").read_bytes())
-        folders = sorted((batch / "replay").glob("*/*"))
-        check(folders, "empty replay batch")
-        for folder in folders:
-            label = folder.parent.name
-            check(label in BRANCH_CAPS or label in AGENT_CAPS, "unknown EPCC graph")
-            raw = (folder / "result.json").read_bytes()
-            digest = sha256(raw).hexdigest()
-            check(digest not in seen, "duplicate replay")
-            seen.add(digest)
-            receipt = json.loads(raw)
-            if label in BRANCH_CAPS:
-                # A failed startup may precede graph execution. Such a failure
-                # cannot select the model for subsequent runs.
-                graph_id = receipt.get("graph_id")
-                if graph_id is not None or receipt["status"] != "FAIL":
-                    if label not in inventory:
-                        inventory.update(_branch_inventory(label, graph_id))
-                    check(graph_id == inventory[label]["digest"],
-                          "mixed or unknown branch graph digest for " + label)
-            elif label not in inventory:
-                inventory.update(check_inputs(AGENT_DIR, AGENT_CAPS))
-            if receipt["status"] == "FAIL":
-                # Do not emit arbitrary error text, private host names or VM identities.
-                arm = folder.name
-                check(arm in ("A", "S", "C") and arm == receipt["variant"] and
-                      receipt["backend"] == BRANCH_VARIANTS[arm], "unmatched failed replay")
-                failures.append(dict(batch=number, graph=label, arm="I" if arm == "C" else arm,
-                                     result_sha256=digest, status="FAIL",
-                                     cleanup_verified=cleanup_verified(receipt)))
-                continue
-            row, details = measure(folder, inventory[label], target, raw)
-            runs.append(dict(batch=number, **row))
-            events.extend(dict(batch=number, **e) for e in details)
-    output.mkdir(mode=0o700)
-    dump(output / "runs.csv", runs)
-    dump(output / "events.csv", events)
-    dump(output / "failures.csv", failures)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("batch", nargs="+", type=Path)
-    args = parser.parse_args()
-    report(args.output, args.batch)

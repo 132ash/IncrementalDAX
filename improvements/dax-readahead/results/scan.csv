@@ -1,7 +1,0 @@
-kernel,branch,fadvise_batches,madvise_batches,readahead_batches,mixed_batches,sparse_batches,mixed_written,scan_pages,scan_removed,vdb_reads,scan_ns
-standard-kvm-shared-reads,left,0,0,0,0,0,1,2048,0,2516,282731789
-standard-kvm-shared-reads,right,0,0,0,0,0,0,2048,0,2516,324045142
-standard-kvm-dax-readahead,left,3,1,1,2,2,1,2048,0,1165,17822817
-standard-kvm-dax-readahead,right,3,1,1,1,2,0,2048,0,802,19045141
-standard-kvm-dax-scan,left,1,1,1,2,2,1,2048,2029,1936,45902444
-standard-kvm-dax-scan,right,1,1,1,1,2,0,2048,2029,1936,18262038

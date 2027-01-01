@@ -1,51 +1,37 @@
 """Pinned Linux/amd64 inputs. The upstream multi-platform indices remain unchanged."""
 
-import json
-from pathlib import Path
-
 from evaluation.workloads.runner.events import identity
 
-HERE = Path(__file__).resolve().parent
-TASKS = HERE / "tasks"
 PLATFORM = {
-    "django": "63e2e4d9ac42c73b2504606f895d6030d735885e9c0bacc8a2add11c86166771",
-    "ruff": "c3fe344b76ff043245121819e0fc7d0c5594a6c382eafa6ecc8ab7a864a75a67",
-    "xarray": "b2c1df8ab4a1a4396a27e6123a7d746bd37c592f85d2642e67a0dde1f2adde8b",
-    "hf": "7c68ab663bba69da11227d1fd337537dc3cd7766503aaeeadde10ca7515483b3",
+    "xarrayclean": "2eebb6b3aa75868bbe3d9a5df1bd2fd678306ad73e99e0a7e25984befe11be8e",
+    "pdf": "34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+    "cython": "7c1175dcfed55863ed5c7ff3ab240c598bad3b3db47110909a0f9029da62a725",
+    "fasttext": "e0e41306158b72772c55870278ab7193c5edfecb76241895fd65695d8b76de29",
     "c4": "1dad534453ffa0239165947b64bf9eb78ae1ed7ffde7c15d7f3c9977fdfcc32f",
-    "sqlite": "0511a0083d4ce0d559b6ccda21d276626951dc380ae3e7144288138c611e5171",
-    "tokens": "9823fbc279a170f1c31f1ff7498220a4efd7d22dbb2de1b94a450d16d7e39727",
-    "retail": "53613e033dbc881957c971f8c574569c4f7d9de0a9b26a9ca45c55701b305794",
     "maven": "a061318aac350cac86bed3dce42a14bb8eb90f2d581028880b395fdc334f3618",
 }
 NAMES = {
-    "django": "django__django-16819",
-    "ruff": "astral-sh__ruff-7882",
-    "xarray": "pydata__xarray-6992",
-    "hf": "hf-model-inference",
+    "xarrayclean": "pydata__xarray-6992",
+    "pdf": "mozilla__pdf.js-20957",
+    "cython": "build-cython-ext",
+    "fasttext": "train-fasttext",
     "c4": "reshard-c4-data",
-    "sqlite": "SQLite_494",
-    "tokens": "count-dataset-tokens",
-    "retail": "dbt-retail",
     "maven": "apache__logging-log4j2@204d8251295dfa816b9b28d8d9cfaebab500f415",
 }
 # These tasks are versioned by their immutable offline input, not a Git checkout.
 OFFLINE = {
-    "hf": ("hf-model-inference", "/app", "test -s /opt/asb-input/model.safetensors && test ! -e classifier.pt"),
+    "pdf": ("mozilla-pdfjs-20957", "/testbed", "test ! -e node_modules && test -d /opt/offline-cache/npm-cache/_cacache"),
+    "cython": ("build-cython-ext", "/app", "test ! -e pyknotid && test -d /opt/offline-cache/wheels"),
+    "fasttext": ("train-fasttext", "/app", "test -s data/train-00000-of-00001.parquet "
+                 "&& test -s data/test-00000-of-00001.parquet && test -x /usr/local/bin/fasttext && test ! -e model.bin"),
     "c4": ("reshard-c4-data", "/app", "test -d /app/c4_sample"),
-    "sqlite": ("sqlite-494", "/workspace", "test -s /opt/db/european_football_2_template.sqlite"),
-    "tokens": ("count-dataset-tokens", "/app",
-               "test -s /opt/offline-cache/train-00000-of-00001.parquet && test -d /opt/offline-cache/wheels"),
-    "retail": ("dbt-retail", "/app/dbt_models_duckdb", "test -s /app/database/retail.duckdb"),
     "maven": ("apache-logging-log4j2", "/data/project/" + NAMES["maven"],
               "test -s /opt/offline-cache/m2-repo.tar && test -s /opt/offline-cache/java-17.0.14-zulu.tar"),
 }
 # SWE-bench replaces history with a synthetic commit. Pin the original Git tree.
 TREES = {
-    "django": "89076756b666cc024ec22d81f299400cdf52aaad",
     "xarray": "7ac08be3eedce4cec37be5e6bec7835654ec3815",
 }
-RUST_REV = "b243840e4b4980fed84f75bcddf3e5c68e00378a"
 
 
 # Legacy graphs include both values in their immutable input digest.
@@ -55,7 +41,6 @@ ROLLOUT_GUEST = (1, 4096)
 
 def workload(name, *, memory_mib=LEGACY_GUEST[1], vcpu=LEGACY_GUEST[0]):
     task = NAMES[name]
-    version = RUST_REV
     env = dict(
         PYTHONHASHSEED="0",
         OPENBLAS_NUM_THREADS="1",
@@ -69,7 +54,6 @@ def workload(name, *, memory_mib=LEGACY_GUEST[1], vcpu=LEGACY_GUEST[0]):
         GIT_PAGER="cat",
     )
     path = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-    repository = "opt17/" + name
     cwd = "/testbed"
     if name in OFFLINE:
         repo, cwd, condition = OFFLINE[name]
@@ -77,35 +61,27 @@ def workload(name, *, memory_mib=LEGACY_GUEST[1], vcpu=LEGACY_GUEST[0]):
         version = None
         bootstrap = ["cd " + cwd + " && " + condition]
         env.update(PATH=path, LANG="C.UTF-8", LC_ALL="C.UTF-8")
-        if name == "hf":
-            env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false",
-                       MKL_NUM_THREADS="1")
-    elif name == "xarray":
-        repository = "idax/xarray-6992"
+        if name == "pdf":
+            version = "484518614d75c1ac1f1a8db41c943774b5231de6"
+            bootstrap.append('test "$(git -C /testbed rev-parse HEAD)" = ' + version)
+            env.update(npm_config_cache="/opt/offline-cache/npm-cache", npm_config_offline="true",
+                       npm_config_audit="false", npm_config_fund="false")
+        if name == "cython":
+            version = "441c807dbec2ee32e1da572e24e58d52a4eb7afa"
+            bootstrap.append('test "$(git -C /opt/offline-cache/pyknotid.git rev-parse refs/tags/0.5.3)" = ' + version)
+            env.update(PIP_FIND_LINKS="/opt/offline-cache/wheels")
+    else:
+        repository = "idax/xarray-clean"
         version = "45c0a114e2b7b27b83c9618bc05b36afac82183c"
         env = dict(PATH="/opt/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                    HOME="/root", LANG="C.UTF-8", LC_ALL="C.UTF-8", TZ="Etc/UTC", TERM="dumb",
                    PIP_NO_CACHE_DIR="0", PYTHONHASHSEED="0", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
         bootstrap = ['cd /testbed && test "$(git rev-parse HEAD)" = ' + version +
-                     ' && test "$(git rev-parse HEAD^{tree})" = ' + TREES[name]]
-    elif name == "ruff":
-        env.update(
-            PATH="/opt/rust/bin:" + path,
-            CARGO_NET_OFFLINE="true",
-            RAYON_NUM_THREADS="2",
-            CARGO_BUILD_JOBS="2",
-            CARGO_PROFILE_DEV_DEBUG="0",
-            CARGO_PROFILE_TEST_DEBUG="0",
-            CARGO_TERM_COLOR="never",
-            RUST_TEST_THREADS="1",
-            INSTA_UPDATE="no",
-        )
-        bootstrap = ['cd /testbed && test ! -e target && test "$(git log -1 --format=%s)" = ' + version]
-    else:
-        manifest = json.loads((TASKS / name / task / "manifest.json").read_bytes())
-        version = manifest["base_commit"]
-        env.update(PATH="/opt/miniconda3/envs/testbed/bin:" + path)
-        bootstrap = ['test "$(git -C /testbed rev-parse HEAD^{tree})" = ' + TREES[name]]
+                     ' && test "$(git rev-parse HEAD^{tree})" = ' + TREES["xarray"]]
+        bootstrap.append('cd /testbed && test "$(git rev-list --all --count)" = 1'
+                         ' && test "$(git rev-parse --is-shallow-repository)" = true'
+                         ' && test -z "$(git status --short)"')
+        bootstrap.append('test -z "$(find /opt/miniconda3/pkgs -maxdepth 1 -iname xarray-\\* -print -quit)"')
     digest = "sha256:" + PLATFORM[name]
     image = dict(
         reference="localhost:15000/" + repository + "@" + digest, digest=digest, digest_type="manifest"
@@ -130,13 +106,3 @@ def recorded_workload(graph):
 
 def guest_size(spec):
     return spec["vcpu"], spec["memory_mib"]
-
-
-def image_tasks():
-    """Expose exactly the current guest images to the generic preflight."""
-    tasks = {}
-    for name, task_id in NAMES.items():
-        spec = workload(name)["spec"]
-        tasks[task_id] = dict(task_id=task_id, image=spec["image"],
-                              resources=dict(memory_mib=spec["memory_mib"]))
-    return tasks

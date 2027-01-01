@@ -12,6 +12,7 @@ from evaluation.workloads.common.sampling.request_queue import STATE, CODEX_STAT
 from evaluation.workloads.common.graphs.rollout_inventory import (
     CODEX_REGISTRATION,
     FLASH_REGISTRATION,
+    BPO_SCOPES,
     PILOT_TASKS,
     approved,
     check_registration,
@@ -83,6 +84,9 @@ def collect(base):
     from evaluation.workloads.common.sampling.release import release_completed
 
     expected = check_registration(base, flash=True, online=True)
+    from evaluation.workloads.common.contracts import private_input
+    for task in {row["task"] for row in expected}:
+        private_input(base, task)
     verify_probe(base, native=True)
     key = os.environ.pop("EPCC_API_KEY", "").strip()
     check(key and not any(c.isspace() for c in key), "missing EPCC credential")
@@ -190,17 +194,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path)
     parser.add_argument("stage", choices=("register", "review", "decide", "probe", "sample", "audit", "freeze", "offline-audit",
-                                          "log4j", "offline-log4j", "maven-diagnostics", "offline-maven-diagnostics",
-                                          "guest-files", "offline-guest-files",
-                                          "tool-diagnostics", "offline-tool-diagnostics",
-                                          "offline-freeze", "client-check", "maven-check", "client-report",
-                                          "offline-client-report"))
+                                          "offline-freeze"))
     parser.add_argument("output", nargs="?", type=Path)
     parser.add_argument("--pilot", choices=PILOT_TASKS)
     parser.add_argument("--codex-design", action="store_true")
     args = parser.parse_args()
-    if args.codex_design and (args.stage != "register" or args.pilot != "c4"):
-        parser.error("--codex-design requires register --pilot c4")
+    if args.codex_design and (args.stage != "register" or args.pilot not in ("c4", *BPO_SCOPES)):
+        parser.error("--codex-design requires register --pilot c4 or a BPO screening scope")
     if args.pilot and args.stage != "register":
         parser.error("only register accepts --pilot")
     check(os.getuid() == 0 and args.base.is_absolute() and args.base == args.base.resolve(strict=True)
@@ -209,18 +209,7 @@ if __name__ == "__main__":
     check(args.stage.endswith("audit") == bool(args.output), "only audit requires an output directory")
     os.umask(0o077)
     try:
-        if args.stage in ("client-check", "maven-check"):
-            from evaluation.workloads.common.sampling.client_check import run
-            run(args.base, maven=args.stage == "maven-check")
-        elif args.stage == "offline-client-report":
-            from evaluation.workloads.isolation import require_offline
-            from evaluation.workloads.common.sampling.client_check import report
-            require_offline()
-            with sampling_lease():
-                summary = report(args.base)
-                print(json.dumps(summary, sort_keys=True))
-                check(summary["verified"], "delivery failed, retain the original validation trace")
-        elif args.stage == "register":
+        if args.stage == "register":
             register(args.base, flash=True, pilot=args.pilot, design=args.codex_design)
         elif args.stage in ("review", "decide"):
             import sys
@@ -230,19 +219,6 @@ if __name__ == "__main__":
             probe(args.base)
         elif args.stage == "sample":
             collect(args.base)
-        elif args.stage in ("offline-guest-files", "offline-tool-diagnostics"):
-            from evaluation.workloads.isolation import require_offline
-            from evaluation.workloads.common.replay.replay import GUEST_FILES, TOOL_DIAGNOSTICS
-            from evaluation.workloads.common.graphs.sampling import comparison_export
-            require_offline()
-            with sampling_lease():
-                comparison_export(args.base, GUEST_FILES if args.stage == "offline-guest-files" else TOOL_DIAGNOSTICS)
-        elif args.stage in ("offline-log4j", "offline-maven-diagnostics"):
-            from evaluation.workloads.isolation import require_offline
-            from evaluation.workloads.common.graphs.sampling import log4j_projection
-            require_offline()
-            with sampling_lease():
-                log4j_projection(args.base, diagnostics=args.stage == "offline-maven-diagnostics")
         elif args.stage.startswith("offline-"):
             offline(args.base, args.output)
         else:

@@ -3,10 +3,12 @@ import ast
 from hashlib import sha256
 import re
 
-from evaluation.workloads.common.sampling import flash
+from evaluation.workloads.common.sampling import derived, flash
 from evaluation.workloads.runner.events import check, identity
 from evaluation.workloads.runner.engine import LIMIT
-from evaluation.workloads.tasks.maven.maven_smoke import feedback as provider_clock
+from evaluation.workloads.tasks.cython import functions
+from evaluation.workloads.tasks.fasttext import log_sizes
+from evaluation.workloads.tasks.pdf import browserslist, formatter, pending
 
 _DURATION = re.compile(
     r"(?m)^(\[INFO\] [^\n]+ \.{2,} (?:FAILURE|SUCCESS) \[) *[0-9]+\.[0-9]{3} s\]$"
@@ -23,6 +25,26 @@ _MINUTES = re.compile(
     r"(?m)^((?:[1-9][0-9]*[:-])?\[INFO\] (?:Total time: +|[^\n]+ \.{2,} "
     r"(?:FAILURE|SUCCESS) \[ *))([0-9]{2}):([0-5][0-9]) min(\]?)$"
 )
+
+
+_CLOCK = re.compile(r"(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,9}Z"
+                    r"(?= main ERROR Log4j API could not find a logging provider\.$)")
+
+
+def provider_clock(view):
+    """Preserve the failed experiment, including the exact provider error."""
+    if view["stdout_truncated"]:
+        return view
+    text = view["stdout"]
+    match = _CLOCK.search(text)
+    if match:
+        # One developer also ran wc on that single-line diagnostic.
+        length = len(text[match.start():].split("\n", 1)[0].encode()) + 1
+        prefix = f"result 0\n{length} smoke.out\n 0 smoke.err\n{length} total\n"
+        if text[:match.start()] == prefix:
+            text = prefix.replace(str(length), "<length>") + text[match.start():]
+        text = _CLOCK.sub("<timestamp>", text)
+    return dict(view, stdout=text)
 
 
 def runtime_units(graph, op, view):
@@ -145,6 +167,8 @@ _TEST_DURATION = re.compile(
     r"^((?:=+ )?\d+ (?:passed|failed|errors?|skipped|warnings?|xfailed|xpassed)"
     r"(?:, \d+ (?:passed|failed|errors?|skipped|warnings?|xfailed|xpassed))* in )\d+\.\d+(s(?: =+)?)$"
 )
+# Pytest -k and -m include deselected counts. Keep the counts and all outcomes.
+_PYTEST_DURATION = re.compile(_TEST_DURATION.pattern.replace("passed|failed|", "passed|failed|deselected|"))
 _SHELL_TIME = re.compile(
     r"(?m)^real\t\d+m\d+\.\d{3}s\nuser\t\d+m\d+\.\d{3}s\nsys\t\d+m\d+\.\d{3}s$"
 )
@@ -310,7 +334,7 @@ def preflight(raw):
                         risks.append(stream + "/truncated")
                     if "\ufffd" in v[stream]:
                         risks.append(stream + "/binary")
-                compared, rules = comparison(source, v)
+                compared, rules = freeze_comparison(source, path["id"], op)
                 if source is not raw and compared != comparison(raw, v)[0]:
                     for name, pattern in (("numbered-info", _NUMBERED_INFO), ("pipe-log", _PIPE_LOG),
                                           ("stream-label", _STREAM_LABEL)):
@@ -327,11 +351,13 @@ def _capture_bytes(schedule, task):
     return flash.MAVEN_CAPTURE if flash.maven_graph(dict(schedule=schedule, task=task)) else LIMIT
 
 
-def policy(*, schedule=None, task=None):
+def policy(*, schedule=None, task=None, scope=None):
     """Part of the registration, the trace and the replay input."""
-    patterns = (_LIST_DATE, _TEST_DURATION, _SHELL_TIME, _PYTEST_INSTANCE, _DURATION, _TOTAL,
+    duration = _PYTEST_DURATION if scope == derived.PYTEST_SCOPE else _TEST_DURATION
+    patterns = (_LIST_DATE, duration, _SHELL_TIME, _PYTEST_INSTANCE, _DURATION, _TOTAL,
                 _FINISHED, _LOG_TIME, _STATUS_CLOCK, _PLUGIN_TIME, _WARNING, _LOGGER, _JAVA_ID)
-    return dict(version="tool-feedback-v1", common=list(_COMMON), maven=list(_JAVA),
+    common = list(_COMMON)
+    return dict(version="tool-feedback-v1", common=common, maven=list(_JAVA),
                 patterns_sha256=identity([(r.pattern, int(r.flags)) for r in patterns]),
                 truncated="full-sha256", capture_bytes=_capture_bytes(schedule, task), other="exact")
 
@@ -352,10 +378,11 @@ def check_capture(view, *, schedule=None, task=None):
                   "unexpected stream digest or length")
 
 
-def check_rules(task, rules):
+def check_rules(task, rules, *, scope=None):
     allowed = _COMMON + (_JAVA if task == "maven" else ())
-    check(isinstance(rules, list) and rules and all(r in {s + "/" + k for s in ("stdout", "stderr")
-          for k in allowed} for r in rules) and rules == sorted(set(rules)), "invalid feedback rules")
+    permitted = {s + "/" + k for s in ("stdout", "stderr") for k in allowed}
+    check(isinstance(rules, list) and rules and all(r in permitted for r in rules)
+          and rules == sorted(set(rules)), "invalid feedback rules")
 
 
 def _instances(text, *, java=False, names=None):
@@ -381,7 +408,8 @@ def comparison(graph, view):
     if "presentation" in source:
         check(schedule and source["task"] == "maven" and source["presentation"] == maven_presentation(),
               "different Maven presentation")
-    expected = policy(schedule=schedule, task=source["task"])
+    expected = policy(schedule=schedule, task=source["task"], scope=source.get("scope"))
+    duration = _PYTEST_DURATION if source.get("scope") == derived.PYTEST_SCOPE else _TEST_DURATION
     check(source["protocol"] == flash.PROTOCOL and source["limits"]["feedback_policy"] == expected,
           "different feedback policy")
     check_capture(view, schedule=schedule, task=source["task"])
@@ -394,7 +422,7 @@ def comparison(graph, view):
                 applied.append(stream + "/" + name)
                 out[stream] = value
         apply("listing-date", _LIST_DATE.sub(r"\1<date>", out[stream]))
-        apply("test-duration", _TEST_DURATION.sub(r"\1\3<duration>\2\4", out[stream]))
+        apply("test-duration", duration.sub(r"\1\3<duration>\2\4", out[stream]))
         apply("shell-time", _SHELL_TIME.sub("real\t<duration>\nuser\t<duration>\nsys\t<duration>", out[stream]))
         apply("pytest-instance", _instances(out[stream]))
         if source["task"] == "maven":
@@ -422,25 +450,81 @@ def comparison(graph, view):
     return out, sorted(applied)
 
 
+def reviewed_display(graph, op):
+    from evaluation.workloads.tasks.xarray import display
+    from evaluation.workloads.tasks.maven import stabilize
+    for reader in (display, stabilize):
+        if reader.selected(graph, op):
+            return reader
+
+
+def freeze_comparison(graph, branch, op):
+    """An explicitly reviewed side-branch display may have an extra comparison rule."""
+    view = op["feedback"]
+    reader = reviewed_display(graph, op) if branch.startswith("b") else None
+    if reader:
+        check_capture(view, schedule=graph.get("schedule"), task=graph.get("task"))
+        check(identity(view) == op["expected"], "changed tool proof")
+        return reader.project(graph, op, view)
+    return comparison(graph, view)
+
+
 def compare_feedback(graph, view):
     return comparison(graph, view)[0]
 
 
-def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None):
+def operation_reader(source, op, *, folder=None):
+    if flash.maven_graph(source):
+        return MAVEN_UNITS
+    if functions.applies(source):
+        return functions.READER
+    if log_sizes.selected(source, op):
+        return log_sizes.READER
+    if formatter.selected(source, op):
+        return formatter.READER
+    if pending.selected(source, op):
+        return pending.READER
+    if browserslist.selected(source, op, folder):
+        return browserslist.READER
+
+
+def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None, folder=None):
     """Check a frozen v2 operation. Return both identities even on divergence."""
     raw = identity(view)
     source = graph.get("source", graph)
     schedule = source.get("schedule")
     try:
-        check(reader is None or (reader == MAVEN_UNITS and flash.maven_graph(source)), "unexpected runtime reader")
-        check(not runtime or (reader == MAVEN_UNITS and schedule == flash.MAVEN_SCHEDULE), "unexpected JVM sidecar")
-        if runtime and op["expected"] in runtime.get("available", {}):
-            from evaluation.workloads.tasks.maven.space import restore as restore_space
-            view = restore_space(op, view, runtime["available"][op["expected"]], guest)
-        if runtime and op["expected"] in runtime["references"]:
-            from evaluation.workloads.tasks.maven.jvm import restore
-            view = restore(op, view, runtime["references"][op["expected"]])
-        if op.get("replay_rules") == [GUEST_RULE]:
+        check(reader is None or reader == operation_reader(source, op, folder=folder), "unexpected runtime reader")
+        if reader in (formatter.READER, pending.READER, browserslist.READER, log_sizes.READER):
+            check_capture(view, schedule=schedule, task=source.get("task"))
+        if reader == log_sizes.READER:
+            view = log_sizes.restore(view)
+        if reader == formatter.READER:
+            view = formatter.restore(op, view)
+        if reader == pending.READER:
+            view = pending.restore(op, view)
+        if reader == browserslist.READER:
+            view = browserslist.restore(op, view)
+        if reader == functions.READER:
+            check(runtime and runtime["digest"] == functions.DIGEST, "missing function references")
+            if op["expected"] in runtime["functions"]:
+                view = functions.restore(op, view, runtime["functions"][op["expected"]])
+            if source["digest"] == functions.REVISED and op["expected"] == functions.SUMMARY:
+                check_capture(view, schedule=schedule, task=source.get("task"))
+                view = functions.test_log(op, view)
+        elif runtime:
+            check(reader == MAVEN_UNITS and schedule == flash.MAVEN_SCHEDULE, "unexpected JVM sidecar")
+            if op["expected"] in runtime.get("available", {}):
+                from evaluation.workloads.tasks.maven.space import restore as restore_space
+                view = restore_space(op, view, runtime["available"][op["expected"]], guest)
+            if op["expected"] in runtime["references"]:
+                from evaluation.workloads.tasks.maven.jvm import restore
+                view = restore(op, view, runtime["references"][op["expected"]])
+        display = reviewed_display(source, op)
+        if display and display.RULE in op.get("replay_rules", []):
+            check_capture(view, schedule=schedule, task=source.get("task"))
+            compared, rules = display.project(source, op, view)
+        elif op.get("replay_rules") == [GUEST_RULE]:
             check_capture(view, schedule=schedule, task=source.get("task"))
             if not diagnostic_rule(graph.get("guest_profile"), [GUEST_RULE]) or guest is None:
                 return raw, None, "guest_evidence"
@@ -487,12 +571,19 @@ def compare_operation(graph, op, view, *, guest=None, reader=None, runtime=None)
 
 
 def verify_operation(folder, graph, op, view, row, *, guest=None, runtime=None):
-    if flash.maven_graph(graph.get("source", graph)):
-        row["reader"] = MAVEN_UNITS
+    if reader := operation_reader(graph.get("source", graph), op, folder=folder):
+        row["reader"] = reader
     if runtime:
         row["reader_digest"] = runtime["digest"]
-    raw, actual, reason = compare_operation(graph, op, view, guest=guest, reader=row.get("reader"), runtime=runtime)
+    raw, actual, reason = compare_operation(graph, op, view, guest=guest, reader=row.get("reader"),
+                                            runtime=runtime, folder=folder)
     row.update(raw_feedback_id=raw, feedback_id=actual)
+    if reason == "status" and graph.get("task") == "xarrayclean":
+        from evaluation.workloads.tasks.xarray import pipeline
+        alternative = pipeline.matched(graph, op, row, folder=folder)
+        if alternative is not op:
+            raw, actual, reason = compare_operation(graph, alternative, view, guest=guest,
+                                                    reader=row.get("reader"), runtime=runtime)
     if reason is None:
         return
     from evaluation.workloads.runner.events import canonical

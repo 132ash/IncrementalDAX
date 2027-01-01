@@ -1,3 +1,0 @@
-app,branch,role,modified_bytes,last_write_bytes,prior_write,allocated,attrs,prior_submit,prior_issue,prior_done,initialized,write,census,state,pre_bio,conversion,first_issue,retries,final_issue,done,readers,mapped,sampled,installed,same_guest_frame,same_sector,source_match,sector_match,ram_target_bytes,both_file_block
-django,g1r2,pyc,4096,4096,,63514,7,,,,63539,63490,72554,384,63515,1,63527,0,63527,63535,2,False,True,True,True,True,True,True,4096,True
-ruff,trunk1,guest_upper,4096,510,5355428,5368921,7,5369963,5370594,5370756,5370795,5370985,7598259,897,7758821,0,7759491,1,7759502,7760122,0,True,False,,,,,,,

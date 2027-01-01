@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from evaluation.workloads.common.sampling import flash
+from evaluation.workloads.tasks.cython import functions
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.runner.vm.damon import GuestChecks, sample_guest
 from evaluation.workloads.runner.vm.dax_evidence import record_dax, record_prior_upper, validate_dax
@@ -15,6 +16,7 @@ from evaluation.workloads.runner.vm.host_source import check_handoff
 from evaluation.workloads.runner.vm.ram import audit_ram, committed_layers, ram_backing
 from evaluation.workloads.runner.vm.root_io import after_seal
 
+from .backends import BATCHED_REPORT_BUILD, CLEAR_BUILD, STATIC, UPSTREAM
 from .residency import ram_state, sealed
 
 LIMIT = 24576
@@ -25,15 +27,6 @@ DURATION = re.compile(
     r"(?:=+ )?[0-9]+ (?:passed|failed|skipped|errors?|xfailed|xpassed|deselected|warnings?)"
     r"(?:, [0-9]+ (?:passed|failed|skipped|errors?|xfailed|xpassed|deselected|warnings?))* in |"
     r"\s*Finished .*target\(s\) in ))[0-9]+\.[0-9]+s( =+)?$"
-)
-
-
-# DuckDB can display a terminal progress meter when a query exceeds its
-# time threshold. Match only complete meters preceding the release summary.
-_METER = re.compile(
-    r"\A(?:\r[ ]{0,2}(?:100|[0-9]{1,2})% ▕[ █▏▎▍▌▋▊▉]{38}▏"
-    r"(?: \([0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{2} elapsed\))? *\n?)+"
-    r"(?=[0-3] [0-9]+ [0-9]+ [0-9]+ [0-9a-f]{64}\n\Z)"
 )
 
 
@@ -73,11 +66,6 @@ def observable(result, *, command=None, verbatim=False):
             if view[stream + "_truncated"] or stream + "_sha256" in result:
                 view[stream + "_bytes"] = result[stream + "_bytes"]
         return view
-    if (command and view["exit_code"] == 0 and not view["stdout_truncated"]
-            and view["stdout"].startswith("\r") and "retail.duckdb" in command):
-        from evaluation.workloads.tasks.retail import explore as retail
-        if any(command == retail.prepare(stage) for stage in range(4)):
-            view["stdout"] = _METER.sub("", view["stdout"])
     for stream in ("stdout", "stderr"):
         view[stream] = DURATION.sub(r"\1<duration>\2", view[stream])
         view[stream] = re.sub(
@@ -141,9 +129,13 @@ def validate(graph):
             check(label in cuts, "double release")
             del cuts[label]
     check(names and not cuts, "missing paths or leaked snapshots")
-    from .decisions import audit_policy
-
-    audit_policy(graph)
+    if graph.get("strategy") == "rollout-single":
+        from evaluation.workloads.common.graphs.suffix import audit
+    elif str(graph.get("strategy", "")).startswith("rollout-"):
+        from evaluation.workloads.common.sampling.rollout import audit
+    else:
+        raise ValueError("unsupported replay strategy")
+    audit(graph)
     return depth
 
 
@@ -153,12 +145,12 @@ class PathRun:
         self.name, self.parent = path["id"], path["parent"]
         self.first = self.parent is not None
 
-    def event(self, kind, **values):
+    def event(self, kind, *, start_ns=None, **values):
         row = dict(
             kind=kind,
             group_id="opt",
             branch_id=self.name,
-            start_ns=self.e.now(),
+            start_ns=self.e.now() if start_ns is None else start_ns,
             event_id=f"e{len(self.e.rows)}",
             **values,
         )
@@ -187,6 +179,14 @@ class PathRun:
                 # cache must not turn an unknown host into a refused socket.
                 row["resolver_options"] = "attempts:0"
                 work = dict(work, env=dict(work.get("env", {}), RES_OPTIONS=row["resolver_options"]))
+            target = self.b.session.target
+            if self.e.replay and source.get("task") == "pdf" and target["backend"] != UPSTREAM:
+                from evaluation.workloads.tasks.pdf import loopback
+                if loopback.applies(source):
+                    # Upstream pivot-init already populates /etc/hosts. The integrated
+                    # guest needs the equivalent loopback records on this one image.
+                    work = dict(work, bootstrap=[*work["bootstrap"], loopback.INSTALL])
+                    row["empty_hosts_sha256"] = loopback.DIGEST
             if "shell_limit" in source and self.e.replay:
                 row["shell_limit"] = source["shell_limit"]
                 work = dict(work, shell_limit=row["shell_limit"])
@@ -199,10 +199,11 @@ class PathRun:
                 row["shell_env_id"] = identity(settings["shell_env"])
                 work = dict(work, shell_limit=row["shell_limit"], env={**work["env"], **settings["shell_env"]})
             self.sid = await self.b.create(work)
-            from .backends import CLEAR_BUILD, STATIC
             switches = self.e.switches
-            target = self.b.session.target
-            if not switches and target.get("optimization_build") == CLEAR_BUILD and target.get("backend") == STATIC:
+            bpo = source.get("schedule") == flash.DESIGNED and source.get("strategy") == "rollout-bpo"
+            build = target.get("optimization_build")
+            if (not switches and target.get("backend") == STATIC
+                    and (build == CLEAR_BUILD or bpo and build == BATCHED_REPORT_BUILD)):
                 # Both S variants incur exactly one independent write/readback.
                 switches = {"clear_cache": "N"}
             for key, value in switches.items():
@@ -239,7 +240,22 @@ class PathRun:
 
     async def operation(self, op):
         kind = op["kind"]
-        row = self.event(kind, index=len(self.path["ops"]))
+        source = self.e.graph.get("source", self.e.graph)
+        start_ns = self.e.now()
+        before = verifier_sha256 = None
+        try:
+            if kind == "VERIFY" and source.get("schedule") == flash.DESIGNED:
+                from evaluation.workloads.common.contracts import private_input, task_spec
+                base = self.e.out.parents[3 if self.e.replay else 2]
+                verifier = private_input(base, source["task"])
+                if verifier:
+                    before = self.b.root_io(self.sid)
+                    await self.b.command("upload", self.sid, verifier, "/opt/asb-input/" + verifier.name)
+                    verifier_sha256 = task_spec(source["task"])["private"][1]
+        finally:
+            # Other branches can dispatch during upload. Keep their event order
+            # while charging the full transfer to VERIFY, including its root I/O.
+            row = self.event(kind, start_ns=start_ns, index=len(self.path["ops"]))
         if kind == "WAIT":
             if self.e.replay and self.e.wait == "recorded":
                 await asyncio.sleep(op["ns"] / 1e9)
@@ -247,9 +263,11 @@ class PathRun:
         else:
             if self.e.probe:
                 await self.e.probe.before(self, op, row)
-            row["before"] = self.b.root_io(self.sid)
+            if before is None:
+                before = self.b.root_io(self.sid)
             step = dict(command=op["command"], timeout=op["timeout"], persistent=True, output_limit=LIMIT)
-            source = self.e.graph.get("source", self.e.graph)
+            if verifier_sha256:
+                row["verifier_sha256"] = verifier_sha256
             if kind == "TOOL" and source.get("shell_policy"):
                 step["guard"] = True
             if source.get("protocol"):
@@ -261,12 +279,16 @@ class PathRun:
             if kind == "TOOL" and c4_frontier(source):
                 step["c4_frontier"] = True
             reader = getattr(self.e, "runtime_reader", None)
+            if reader and "functions" in reader and op.get("expected") == functions.LONG:
+                step["output_limit"] = functions.FULL
             if reader and op.get("expected") in reader.get("available", {}):
                 step["root_space"] = True
             if not self.e.replay and (source.get("scope") == "maven-fork" or source.get("protocol")):
                 # Persist intent before the RPC. An unmatched entry cannot authorize a retry.
                 with (self.e.out / "dispatch.jsonl").open("ab") as log:
                     log.write(canonical(dict(event=row["event_id"], branch=self.name, **op)) + b"\n")
+            # Failed-attempt audit uses this field as the dispatch marker.
+            row["before"] = before
             try:
                 result = await self.b.exec(self.sid, step)
             except BaseException as error:
@@ -291,12 +313,6 @@ class PathRun:
             if self.e.probe:
                 await self.e.probe.after(self, op, row, result)
             observed = observable(result, command=op["command"], verbatim=rollout_shell(self.e.graph))
-            if self.e.replay and self.e.graph.get("strategy") == "delivery":
-                from evaluation.workloads.tasks.c4 import c4_delivery
-                observed = c4_delivery.feedback(observed, op["command"])
-            if self.e.replay and self.e.graph.get("strategy") == "offline-smoke":
-                from evaluation.workloads.tasks.maven.maven_smoke import feedback
-                observed = feedback(observed)
             with (self.e.out / "feedback.jsonl").open("ab") as f:
                 f.write(
                     canonical(
@@ -325,10 +341,6 @@ class PathRun:
                     observed = compare_feedback(self.e.graph, observed)
                 row["feedback_id"] = identity(observed)
                 check(not result.get("timed_out"), "tool timed out")
-                if "alternate" in op and (self.e.graph.get("task") == "xarray"
-                                          or self.e.graph.get("strategy") == "offline-smoke"):
-                    if result["exit_code"] == op["alternate"]["status"]:
-                        op = dict(op, **op["alternate"])
                 check(
                     op.get("replay_expected", op["expected"]) == row["feedback_id"]
                     and op.get("status", result["exit_code"]) == result["exit_code"],
@@ -389,9 +401,6 @@ class PathRun:
             row["exit_guest_capabilities"] = await sample_guest(
                 self.b, self.sid, self.e.checks.memory_mib, self.e.checks.root(row)
             )
-        if self.e.version_usage:
-            from .version_usage import end_io
-            row["version_io"] = end_io(self)
         tick = self.e.now()
         await self.b.delete(self.sid)
         row["exit_ns"] = self.e.now() - tick
@@ -403,26 +412,23 @@ class Engine:
 
     def __init__(
         self, backend, out, graph, *, run=None, wait="zero", reclaim=False, probe=None, switches=None,
-        source_trace=None
     ):
         self.backend, self.out, self.graph = backend, Path(out), graph
         self.collect, self.wait, self.replay = run, wait, run is None
         self.runtime_reader = None
         source = graph.get("source", graph)
+        if self.replay and functions.applies(source):
+            self.runtime_reader = functions.load(self.out.parents[3], source)
         if self.replay and source.get("schedule") == flash.MAVEN_SCHEDULE and self.out.parent.parent.name == "replay":
             from evaluation.workloads.tasks.maven.jvm import load
             self.runtime_reader = load(self.out.parents[3], source)
         self.reclaim, self.probe = reclaim, probe
-        self.source_trace = source_trace
-        self.version_usage = None
-        if not source_trace and "version_mode" in getattr(backend.session, "target", {}):
-            from .version_usage import VersionUsage
-            self.version_usage = VersionUsage()
         self.switches = switches or {}
         if "clear_cache" in self.switches:
             from .vm.host_source import check_clear
             check(self.replay and not self.reclaim, "guest clearing requires standalone replay")
-            check_clear(backend.session.target, self.switches)
+            check_clear(backend.session.target, self.switches, bpo=(
+                graph.get("schedule") == flash.DESIGNED and graph["strategy"] == "rollout-bpo"))
         if self.switches.keys() & {"handoff_mode", "discard_handoff"}:
             check(self.replay and not self.reclaim, "handoff requires replay without cache advice")
             check_handoff(backend.session.target, self.switches)
@@ -481,8 +487,6 @@ class Engine:
             for p in paths:
                 if p.name in saves:
                     group.create_task(p.save())
-        if hasattr(self.source_trace, "readers"):
-            self.source_trace.readers(self, paths, saves)
         async with asyncio.TaskGroup() as group:
             for p in paths:
                 group.create_task(p.retire())
@@ -507,9 +511,6 @@ class Engine:
                 )
         if hasattr(self.probe, "after_exit"):
             self.probe.after_exit([p.name for p in paths])
-        observer = self.source_trace or self.version_usage
-        if observer:
-            observer.before(self, saves)
         for label in release:
             start = self.now()
             snapshot = self.handles[label]
@@ -525,8 +526,6 @@ class Engine:
                 )
             )
             self.current["release"].append(label)
-        if observer:
-            observer.after(self)
         if not self.replay:
             self.graph["waves"].append(self.current)
 
@@ -535,11 +534,6 @@ class Engine:
         validate(self.graph)
         graph = self.graph
         verdict = ["ARTIFACT", "VERIFY"]
-        if graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash"):
-            from evaluation.workloads.tasks.xarray.legacy import expand
-            graph = expand(graph)
-            # Xarray's recorded tests belong to the trace. Its only finalizer is the diff.
-            verdict = ["ARTIFACT"]
 
         def stream(ops):
             async def play(path):
@@ -626,8 +620,6 @@ class Engine:
                 wait=self.wait,
                 reclaim=self.reclaim,
                 switches=self.switches,
-                **({"source_trace": True} if self.source_trace else {}),
-                **({"version_usage": self.version_usage.waves} if self.version_usage else {}),
                 pressure=counters.counter_deltas(),
                 cg_events=counters.events_delta(),
             )

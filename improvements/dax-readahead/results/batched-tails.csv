@@ -1,7 +1,0 @@
-kernel,branch,file,bytes,read_insertions,edit_insertions
-standard-kvm-batched-report,left,short,1536,0,1
-standard-kvm-batched-report,left,cross,12800,0,1
-standard-kvm-batched-report,left,pipe,81408,0,1
-standard-kvm-batched-report,right,short,1536,0,0
-standard-kvm-batched-report,right,cross,12800,0,0
-standard-kvm-batched-report,right,pipe,81408,0,0

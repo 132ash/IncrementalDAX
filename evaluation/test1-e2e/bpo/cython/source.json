@@ -1,0 +1,13 @@
+{
+  "sample": "fVJUAI6m",
+  "si_registration": "w3WAaSLc",
+  "execution": {
+    "A": "Qary7D1J",
+    "S": "d74AMQ10",
+    "I": "d74AMQ10"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096
+}

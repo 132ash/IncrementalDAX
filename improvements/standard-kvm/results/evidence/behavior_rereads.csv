@@ -1,7 +1,0 @@
-graph,branch,parent,aligned,origin,parent_pages,read_pages,direct_pages,full_reads,tail_reads,overlap_pages,fault_only,first_modified,no_observation,modified_after_read,read_after_change,parent_files,read_files,read_visits,read_bytes,overlap_bytes,fault_visits
-django-patr,g1r2,g0r2,True,g0r2,1541,1333,0,1001,332,1333,0,0,208,27,0,334,333,3480,12332477,12332477,0
-django-patr,g2r0,g1r2,True,g0r2,1514,1306,0,976,330,1306,0,0,208,0,0,332,331,3438,12169513,12169513,0
-django-patr,g2r0,g1r2,True,g1r2,47,27,0,25,2,27,0,0,20,0,0,4,2,69,270697,270697,0
-django-patr,g2r1,g1r2,True,g0r2,1514,1306,0,976,330,1306,0,0,208,0,0,332,331,3438,12169513,12169513,0
-django-patr,g2r1,g1r2,True,g1r2,47,27,0,25,2,27,0,0,20,0,0,4,2,69,270697,270697,0
-ruff-bpo,trunk2,trunk1,True,trunk1,431985,37743,0,36291,1438,37743,9,117284,276949,26,90,5276,1463,217508,828799740,828799368,9

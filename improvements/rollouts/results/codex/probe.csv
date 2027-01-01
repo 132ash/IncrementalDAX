@@ -1,2 +1,0 @@
-provider,model,cli_version,reasoning_effort,ledger_sha256,cli_calls,underlying_requests,provider_attempts,provider_receipts,provider_unknown,budget_tokens,held_tokens,estimated_usd,prompt_tokens,completion_tokens,cache_hit_tokens,max_inflight,model_observed,queued_ns,backoff_ns,retries,status
-codex-cli,gpt-6.1-sol,codex-cli 0.177.4,high,8a37a284925f059b5a713fea3483da927d9ded49308677a4d868ad2976d71512,1,,1,1,0,422,0,,403,19,0,1,,39665,0,0,verified

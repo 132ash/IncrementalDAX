@@ -7,7 +7,7 @@ import shutil
 
 from evaluation.workloads.common.sampling.request_queue import CODEX_STATE, STATE, sampling_lease
 from evaluation.workloads.common.sampling.rollout import FORK_SCOPES
-from evaluation.workloads.common.graphs.rollout_inventory import FLASH_REGISTRATION, check_binding, check_registration
+from evaluation.workloads.common.graphs.rollout_inventory import BPO_SCOPES, FLASH_REGISTRATION, check_binding, check_registration
 from evaluation.workloads.runner.events import canonical, check, identity
 from evaluation.workloads.common.sampling.provenance import clean, read, rollout
 
@@ -35,7 +35,7 @@ def release_completed(base, task):
     with sampling_lease(STATE if flash else CODEX_STATE):
         expected = check_registration(base, codex=not flash, flash=flash)
         rows = [r for r in expected if r["task"] == task]
-        check(len(rows) == (1 if expected[0].get("scope") in FORK_SCOPES else 3), "unexpected task")
+        check(len(rows) == (1 if expected[0].get("scope") in (*FORK_SCOPES, *BPO_SCOPES) else 3), "unexpected task")
         cases = [(row["graph"], base / "upstream/sample" / row["graph"], row["input_digest"]) for row in rows]
         for _, folder, _ in cases:
             check_binding(read(folder / "trajectory.json"), expected)

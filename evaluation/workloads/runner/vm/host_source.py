@@ -3,7 +3,7 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 
-from ..backends import (AHEAD_BUILD, CLEAR_BUILD, COLD_BUILD, COLD_MODES, COMBINED_BUILDS, DEMAND, DERIVATIVES, FAST_BUILD, FAST_MODES, HOST_BUILD, IDAX, INDEXED_BUILDS, RESTORE_BUILD, STATIC,
+from ..backends import (AHEAD_BUILD, BATCHED_REPORT_BUILD, CLEAR_BUILD, COLD_BUILD, COLD_MODES, COMBINED_BUILDS, DEMAND, DERIVATIVES, FAST_BUILD, FAST_MODES, HOST_BUILD, IDAX, INDEXED_BUILDS, RESTORE_BUILD, STATIC,
                         RAM_BUILDS, READ_MODES, REPORT_BUILD, SEQUENTIAL_BUILD, SPARSE_BUILD, STANDARD_BUILD, STANDARD_BUILDS, STANDARD_GUEST, STANDARD_VMM)
 
 WAKE_BUILDS = ('standard-kvm-wake', *INDEXED_BUILDS)
@@ -22,9 +22,10 @@ def _buffered_wake(target):
             and target.get("ram_lower") == "buffered" and target.get("guest_expedited") is True)
 
 
-def check_clear(target, flags):
+def check_clear(target, flags, *, bpo=False):
     """Guest checkpoint eviction is exclusive to the S control on this build."""
-    if (target.get("backend") != STATIC or target.get("optimization_build") != CLEAR_BUILD
+    supported = (CLEAR_BUILD, BATCHED_REPORT_BUILD) if bpo else (CLEAR_BUILD,)
+    if (target.get("backend") != STATIC or target.get("optimization_build") not in supported
             or not _buffered_wake(target) or flags != {"clear_cache": "Y"}):
         raise ValueError("guest clearing requires S on buffered expedited clear without other controls")
 

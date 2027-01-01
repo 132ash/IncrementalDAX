@@ -11,11 +11,10 @@ __pycache__/
 *.pem
 *.key
 
-# Keep readable motivation summaries; regenerate detailed measurements locally.
-/moti/results/**/*
-!/moti/results/**/
-!/moti/results/**/*.md
-!/moti/results/exp1-single-app-smoke/agentenv/figures/*.svg
+# Private local inputs left outside the published workload tree.
+/moti/
+/idaxfs/performance/
+/IDAX_sandbox/results/
 
 # Slides and generated document exports are local artifacts.
 *.pptx

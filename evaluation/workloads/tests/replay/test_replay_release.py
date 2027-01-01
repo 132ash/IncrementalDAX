@@ -6,10 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from evaluation.workloads.runner.backends import BRANCH_VARIANTS, CLEAR_BUILD
+from evaluation.workloads.runner.backends import BRANCH_VARIANTS
 from evaluation.workloads.runner.events import identity
 from evaluation.workloads.common.replay import cost, receipts
-from evaluation.checkpoint.rollout import pages
 
 
 def test_replay_release_requires_verified_idle_run_and_independent_backing(tmp_path, monkeypatch):
@@ -66,18 +65,15 @@ def test_replay_release_requires_verified_idle_run_and_independent_backing(tmp_p
 
 
 @pytest.mark.parametrize("run", [True, False])
-def test_new_diagnostic_and_timed_cells_release_before_next_launch(tmp_path, monkeypatch, run):
+def test_new_timed_cells_release_before_next_launch(tmp_path, monkeypatch, run):
     source = tmp_path / "frozen/graph.json"
     graph = dict(waves=[], digest="graph")
     actions = []
     ticks = iter(range(1, 30, 2))
-    for module in (cost, pages):
-        monkeypatch.setattr(module, "read_graph", lambda _: graph)
-        monkeypatch.setattr(module, "release_runtime", lambda path, row: actions.append(("release", path.name)))
+    monkeypatch.setattr(cost, "read_graph", lambda _: graph)
+    monkeypatch.setattr(cost, "release_runtime", lambda path, row: actions.append(("release", path.name)))
     monkeypatch.setattr(cost, "approved_rollout", lambda *a: [source])
     monkeypatch.setattr(cost, "shared_seed", lambda _: None)
-    monkeypatch.setattr(pages, "build_identity", lambda _: "build")
-    manifest = dict(build_id="build", standard_kvm=dict(build=CLEAR_BUILD))
 
     def audit(*args):
         start = next(ticks)
@@ -85,19 +81,11 @@ def test_new_diagnostic_and_timed_cells_release_before_next_launch(tmp_path, mon
         return {}, dict(precheck_ns=start, finish_ns=start+1, result_sha256=str(start), backing="same",
                         build="build", digest="graph", calls=1, saves=0, ends=1, passed=1)
 
-    async def diagnose(seed, batch, variant, source):
-        actions.append(("start", variant))
-
-    monkeypatch.setattr(pages, "diagnose", diagnose)
-    monkeypatch.setattr(pages, "audit", audit)
     monkeypatch.setattr(cost, "execute", lambda base, name, *a, **kw: actions.append(("start", name[-1])))
     monkeypatch.setattr(cost, "report", lambda base, batch, *a: (audit(batch)[1], []))
-    batches = [tmp_path / ("graph-diag-" + label) for label in pages.ARMS]
-    batches[1].mkdir()
     (tmp_path / "graph-r1-D").mkdir()
-    pages.report(source, batches, manifest, run=run)
     cost.matrix(tmp_path, source, ["r1"], run=run)
     expected = ([("start", "S"), ("audit", "S"), ("release", "S"), ("audit", "D"),
                  ("start", "I"), ("audit", "I"), ("release", "C")] if run
                 else [("audit", label) for label in "SDI"])
-    assert actions == expected * 2
+    assert actions == expected

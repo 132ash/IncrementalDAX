@@ -7,9 +7,8 @@ import subprocess
 import time
 
 from IDAX_sandbox.scripts.build_manifest import build_identity
-from evaluation.workloads.runner.backends import BRANCH_VARIANTS, READAHEAD_BUILD
+from evaluation.workloads.runner.backends import BATCHED_REPORT_BUILD, BRANCH_VARIANTS, CLEAR_BUILD, READAHEAD_BUILD
 from evaluation.workloads.runner.events import check
-from evaluation.workloads.runner.policy import EXPLORE_CAPS, graph_path
 from evaluation.workloads.runner.run import read_graph
 
 RECHECKS = ("verify1", "verify2")
@@ -22,7 +21,22 @@ def intervals(name):
     return 20 if name in RECHECKS + CROSSED else 5
 
 
-def seed_info(base, caps=EXPLORE_CAPS, *, expected_build=READAHEAD_BUILD, graph_paths=None, arms="SC"):
+def asi_manifest(base, arm):
+    """Pin native and upstream replays to their own reviewed installations."""
+    from evaluation.workloads.common.replay.bpo import BUILD_ID
+    from evaluation.workloads.runner.evidence import BUILDS
+    check(arm in ("A", "S", "C"), "unknown ASI arm")
+    upstream = arm == "A"
+    path = base / ("upstream/manifest.json" if upstream else "manifest.json")
+    manifest = json.loads(path.read_bytes())
+    check(build_identity(manifest) == manifest["build_id"] == (BUILDS["A"] if upstream else BUILD_ID)
+          and manifest["build_flavor"] == ("upstream" if upstream else "integrated")
+          and (upstream or manifest["standard_kvm"]["build"] == BATCHED_REPORT_BUILD),
+          "different ASI build")
+    return manifest
+
+
+def seed_info(base, caps, *, expected_build=READAHEAD_BUILD, graph_paths=None, arms="SC"):
     manifest = json.loads((base / "manifest.json").read_bytes())
     flags = manifest["standard_kvm"]
     if (flags["build"] != expected_build or not flags["base"] or not flags["firstread"]
@@ -35,10 +49,14 @@ def seed_info(base, caps=EXPLORE_CAPS, *, expected_build=READAHEAD_BUILD, graph_
                     standard_prefault="ahead", drop_host_caches=False, require_prepared=True)
     if not expected.items() <= target.items():
         raise ValueError("unexpected seed configuration")
+    return prepared_info(seed, manifest, caps, graph_paths, arms)
+
+
+def prepared_info(seed, manifest, caps, graph_paths, arms):
     # Unselected tasks can have additional prebuilt images in the seed.
     # Only those inventory-only labels may use the default lookup on a custom run.
     paths = graph_paths or {}
-    images = {read_graph(paths[g] if g in paths else graph_path(g))["input"]["spec"]["image"]["reference"]
+    images = {read_graph(paths[g])["input"]["spec"]["image"]["reference"]
               for g in caps}
     prepared = []
     for arm in arms:
@@ -101,8 +119,8 @@ def settle(base, required):
     return samples
 
 
-def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None,
-            expected_build=READAHEAD_BUILD, graph_paths=None, clear=False):
+def execute(base, name, order, *, caps, quiet_intervals=None,
+            expected_build=READAHEAD_BUILD, graph_paths=None, clear=False, asi=False):
     if not base.is_absolute() or base.is_relative_to(RUN.parents[1]):
         raise ValueError("use a private absolute directory outside the repository")
     if graph_paths is not None:
@@ -111,13 +129,27 @@ def execute(base, name, order, *, caps=EXPLORE_CAPS, quiet_intervals=None,
             if graph not in caps or not path or not path.is_absolute() or path.name != graph + ".json":
                 raise ValueError("missing or mismatched replay graph path")
     if clear:
-        from evaluation.workloads.runner.backends import CLEAR_BUILD
-        if expected_build != CLEAR_BUILD or any(a != "S" for _, a in order):
+        if expected_build not in (CLEAR_BUILD, BATCHED_REPORT_BUILD) or any(a != "S" for _, a in order):
             raise ValueError("guest cache clearing requires the explicit S build")
-    arms = "SMC" if any(arm == "M" for _, arm in order) else "SC"
-    build, images = seed_info(base, caps, expected_build=expected_build, graph_paths=graph_paths, arms=arms)
+    seed = base / "seed"
+    if asi:
+        from .prepare import asi_config
+        from evaluation.workloads.runner.policy import asi_cap
+        (label, arm), = order
+        variant = "I" if arm == "C" else arm
+        check((base / "asi.json").is_file() and not clear and expected_build == BATCHED_REPORT_BUILD
+              and quiet_intervals == 20 and graph_paths and caps.keys() == graph_paths.keys()
+              and set(caps.values()) == {asi_cap(base, arm)} and name == f"{label}-r1-{variant}",
+              "unexpected ASI replay settings")
+        asi_config(base, arm)
+        if arm == "A":
+            seed = base / "upstream"
+        build, images = prepared_info(seed, asi_manifest(base, arm), caps, graph_paths, "A" if arm == "A" else "SC")
+    else:
+        arms = "SMC" if any(arm == "M" for _, arm in order) else "SC"
+        build, images = seed_info(base, caps, expected_build=expected_build, graph_paths=graph_paths, arms=arms)
     batch = base / name
-    subprocess.run([RUN, "repeat", base / "seed", batch], check=True)
+    subprocess.run([RUN, "repeat", seed, batch], check=True)
     ready = dict(build=build, prepared=images, order=order, cpus=CPUS, node=0,
                  samples=settle(base, quiet_intervals or intervals(name)))
     (batch / "ready.json").write_text(json.dumps(ready))

@@ -1,4 +1,4 @@
-# M1 架构与代码落点
+# Firecracker 集成架构
 
 这里描述嵌套宿主上的同栈移植。当前应用对照的 A 使用上游构建，C 使用集成构建，配置差异见[评测手册](../../evaluation/workloads/runner/README.md)。
 
@@ -20,7 +20,7 @@ flowchart LR
 
 ## 设备与来源
 
-[设备路线核对](device-route.md) 选择 Platform-MMIO。控制区为 `0xc0020000` 起的 128 KiB，使用 GSI 5，guest 通过 ACPI GSI API 取得实际 Linux IRQ。数据 aperture 从 `0x4000000000` 开始，容量 64 GiB，其中顶部 1 GiB 用于紧凑 mmap 窗口。它不属于普通 GuestMemory，不进入 virtio DMA 或 RAM 快照，也不交给 buddy allocator。
+IDAX 使用 Platform-MMIO 注册独立设备。控制区为 `0xc0020000` 起的 128 KiB，使用 GSI 5，guest 通过 ACPI GSI API 取得实际 Linux IRQ。数据 aperture 从 `0x4000000000` 开始，容量 64 GiB，其中顶部 1 GiB 用于紧凑 mmap 窗口。它不属于普通 GuestMemory，不进入 virtio DMA 或 RAM 快照，也不交给 buddy allocator。
 
 VMM 只预留一个连续只读 HVA 区域、使用一个固定只读 KVM memslot。broker 通过 Unix socket 的 SCM_RIGHTS 传递不可变来源 FD，绑定保存 device/inode/length、generation 和 token；来源使用 `MAP_PRIVATE | PROT_READ`。来源替换借助 mmap/MMU notifier/TLB 同步失效旧映射。guest 按需建立设备页描述，不为整个 64 GiB aperture 提前创建 struct page。
 
@@ -48,7 +48,6 @@ helper 不依赖可写根上的程序/日志/状态。连接断开或超时使�
 
 使用现有 OverlayBD `SegmentMapping.zeroed`：ZERO 覆盖父层旧值，HOLE 继承父层。RAM image offset 是各 GuestMemory region 的累计长度，而不是裸 GPA；aperture 不参与累计。恢复仍使用合并后的 memory ublk 和原 File backend，没有另造 RAM 格式。
 
-[实验 T](../../improvements/STATUS.md)还接受同步确认的旧页丢弃，仍需在暂停后核对页表。该路径要求已经写回并成功安装 DAX。原位接管 D 尚未实现。
 
 ## 来源寿命与本机 repository
 
@@ -72,7 +71,7 @@ OCI 基础镜像一次性物化为 native 正文和 4 KiB radix 索引，缓存�
 | `scripts/broker.py`, `scripts/control.py` | 每沙箱 native 生命周期、FD 传递、捕获事务与分支 hardlink |
 | `src/agentenv/idax.rs` | 内部配置、broker runtime、repository bundle 校验/发布、来源租约 |
 | `scripts/apply-agentenv.py`, `scripts/agentenv_p3.py` | 新建/捕获/恢复及 POSIX repository 集成，不改外部接口 |
-| `tests/p0.py`–`tests/p4.py` | CLI 生命周期、PFN 链路、故障边界与真实任务对照 |
+| [集成测试](../tests/) | CLI 生命周期、页框共享、分支隔离与快照压缩 |
 | `scripts/observe.py`, `src/measure/` | 暂停采样、PFN 并集、cgroup、guest 文件缓存和工具时间 |
 
-所有生成的 vendor 改动都可由这些源文件和脚本重建；`patches/` 用于审查集成位置。M1 依赖原仓库当前工作树中的 IDAX 存储和内核实现，不是脱离原仓库的独立发布包。
+集成构建依赖同一仓库中的 [IDAX 存储和内核源码](../../idaxfs/README.md)，由[构建脚本](../scripts/build.sh)准备依赖树。

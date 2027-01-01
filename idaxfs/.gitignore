@@ -7,9 +7,6 @@
 /results/
 __pycache__/
 
-# Historical experiment stages and generated evidence stay local.
-/performance/[0-9][0-9]-*/
-/performance/evidence/
 *.py[cod]
 *.log
 *.pstats
@@ -25,15 +22,3 @@ __pycache__/
 *.zip
 *.o
 *.ko
-
-# Publish compact summaries and figures; regenerate detailed tables locally.
-/performance/data/*
-!/performance/data/README.md
-!/performance/data/summary.csv
-!/performance/data/coverage.csv
-!/performance/data/contract.json
-!/performance/data/comparison.png
-!/performance/data/comparison.svg
-!/performance/data/mechanisms/
-/performance/data/mechanisms/*
-!/performance/data/mechanisms/README.md

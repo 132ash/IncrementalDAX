@@ -1,17 +1,32 @@
-"""Delivery contracts for independent shells on the eight pinned images."""
+"""Delivery contracts for independent shells on pinned images."""
 
 import shlex
+from hashlib import sha256
+from pathlib import Path
 from textwrap import indent
 
 from evaluation.workloads.inputs import workload
 from evaluation.workloads.tasks.maven.contract import MAVEN
 from evaluation.workloads.tasks.c4.contract import C4
-from evaluation.workloads.tasks.hf.contract import HF
-from evaluation.workloads.tasks.retail.contract import RETAIL
-from evaluation.workloads.tasks.tokens.contract import TOKENS
-from evaluation.workloads.tasks.sqlite.contract import SQLITE
-from evaluation.workloads.tasks.django.contract import definition as django
+from evaluation.workloads.tasks.pdf.contract import PDF
+from evaluation.workloads.tasks.cython.contract import definition as cython
+from evaluation.workloads.tasks.fasttext.contract import FASTTEXT
 from evaluation.workloads.tasks.xarray.contract import definition as xarray
+
+SCREENING = {"pdf": PDF, "cython": cython(), "fasttext": FASTTEXT}
+
+
+def private_input(base, task):
+    """The distribution contains only a filename and hash, never the private set."""
+    entry = SCREENING.get(task, {}).get("private")
+    if entry is None:
+        return None
+    name, digest = entry
+    path = Path(base) / "verifier" / name
+    if path.resolve(strict=True) != path or sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError("wrong verifier input for " + task)
+    return path
+
 
 # Only failures inside the application check become an unsuccessful delivery.
 # A missing verifier, interpreter, or working directory fails the operation.
@@ -33,13 +48,13 @@ print(json.dumps(dict(score=sum(passed.values()), passed=all(passed.values()),
 """
 
 
-def _check(names, code):
-    return (_HEADER + f"passed = dict.fromkeys({names.split()!r}, False)\ntry:\n"
+def _check(names, code, precheck=""):
+    return (_HEADER + precheck + f"passed = dict.fromkeys({names.split()!r}, False)\ntry:\n"
             + indent(code.strip(), "    ") + "\nexcept Exception:\n    pass\n" + _RESULT)
 
 
 def _digest(files, *, checkout=False):
-    """Hash the small delivery entry points, never generated datasets or models."""
+    """Hash only the registered deliverables and optional Python changes."""
     return _HEADER + f"""
 items = {{}}
 for name in {files!r}:
@@ -56,15 +71,38 @@ print(sha256(json.dumps(items, sort_keys=True).encode()).hexdigest() if items el
 """
 
 
-def task_spec(task):
+def task_spec(task, *, legacy_probe=False):
     """Return fixed commands independent of the agent's current directory."""
     definitions = {
-        "maven": MAVEN, "c4": C4, "hf": HF, "tokens": TOKENS, "retail": RETAIL, "sqlite": SQLITE,
-        "django": django(), "xarray": xarray(),
+        **SCREENING, "maven": MAVEN, "c4": C4, "xarrayclean": xarray(),
     }
     if task not in definitions:
         raise ValueError(f"unknown rollout task: {task}")
-    return shell_spec(workload(task)["cwd"], definitions[task], checkout=task in ("django", "xarray"))
+    definition = cython(legacy=True) if task == "cython" and legacy_probe else definitions[task]
+    result = shell_spec(workload(task)["cwd"], definition, checkout=task == "xarrayclean")
+    if task in ("pdf", "cython"):
+        folder, base, patterns = {
+            "pdf": (".", workload(task)["spec"]["base_commit"], ["*.js", "*.mjs", "*.json"]),
+            "cython": ("pyknotid", workload(task)["spec"]["base_commit"], ["*.py", "*.pyx", "*.pxd"]),
+        }[task]
+        result["artifact"] = _artifact_command(definition, result["cwd"], folder, base, patterns)
+    if "private" in definition:
+        result["private"] = list(definition["private"])
+    return result
+
+
+def _artifact_command(spec, cwd, folder, base, patterns):
+    source = _HEADER + f"""
+items = {{}}
+for name in {spec['files']!r}:
+    if nonempty(Path(name)):
+        items[name] = sha256(Path(name).read_bytes()).hexdigest()
+diff = run('git', '-C', {folder!r}, 'diff', '--no-ext-diff', '--no-color', {base!r}, '--', *{patterns!r})
+if not diff.returncode and diff.stdout:
+    items['tracked'] = sha256(diff.stdout).hexdigest()
+print(sha256(json.dumps(items, sort_keys=True).encode()).hexdigest() if items else 'ABSENT')
+"""
+    return "(cd -- " + shlex.quote(cwd) + " && " + shlex.join(["python3", "-I", "-B", "-c", source]) + ")"
 
 
 def shell_spec(cwd, spec, *, checkout=False):
@@ -75,7 +113,12 @@ def shell_spec(cwd, spec, *, checkout=False):
         return "(cd -- " + shlex.quote(cwd) + " && " + shlex.join(
             [interpreter, "-I", "-B", "-c", source]) + ")"
 
-    check = command(_check(spec["checks"], spec["body"]))
+    verify_input = ""
+    if "private" in spec:
+        name, digest = spec["private"]
+        verify_input = (f"if sha256(Path('/opt/asb-input/{name}').read_bytes()).hexdigest() != {digest!r}:\n"
+                        "    raise SystemExit('wrong terminal verifier input')\n")
+    check = command(_check(spec["checks"], spec["body"], verify_input))
     final = spec.get("final")
     return dict(cwd=cwd, prompt=spec["prompt"], check=check,
                 verify=command(_check(*final)) if final else check,

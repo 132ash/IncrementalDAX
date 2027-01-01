@@ -27,7 +27,7 @@ from evaluation.workloads.tests.fixtures import clean_service
 def batch(base, monkeypatch):
     for key in run.API_KEYS:
         monkeypatch.delenv(key, raising=False)
-    register(base, flash=True)
+    register(base, flash=True, pilot="maven")
     mock_epcc(monkeypatch, lambda data: pytest.fail("unexpected decision"), native=True)
     probe = flash.client(base / "flash/probe.jsonl", "probe", RequestQueue(base / "queue"),
                          key="fixture-secret", native=True)
@@ -86,7 +86,7 @@ def test_gate_precedes_preparation_and_any_export(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="isolated"):
         collect.offline(tmp_path, None)
     monkeypatch.setattr(isolation, "require_offline", lambda: None)
-    with pytest.raises(ValueError, match="0/24"):
+    with pytest.raises(ValueError, match="0/3"):
         collect.offline(tmp_path, None)
     source = upstream / "sample/maven-rollout-bpo/trajectory.json"
     source.parent.mkdir(parents=True)
@@ -133,9 +133,9 @@ def test_sampling_stages_are_separate_and_stop_on_first_failure(tmp_path, monkey
 def test_disallow_legacy_trace_with_clear_installation(tmp_path, monkeypatch):
     path = tmp_path / "target.json"
     path.write_text(json.dumps(dict(optimization_build=CLEAR_BUILD)))
-    args = SimpleNamespace(replay=True, target=path, task="maven", clear_cache=False)
+    args = SimpleNamespace(arm="S", replay=True, target=path, task="maven", clear_cache=False)
     monkeypatch.setattr(run, "read_graph", lambda path: dict(task=args.task, strategy="branch-bpo"))
-    with pytest.raises(ValueError, match="audited rollout"):
+    with pytest.raises(ValueError, match="expected a rollout"):
         asyncio.run(run.execute(args))
 
 
@@ -159,7 +159,7 @@ def test_recompute_real_client_journal_with_a_retry(tmp_path, monkeypatch):
     assert not group["stopped"] and group["held_usd"] == pytest.approx(entries[2]["usd"])
 
 
-@pytest.mark.parametrize("epcc", [False, True])
+@pytest.mark.parametrize("epcc", [True])
 def test_release_only_complete_unreferenced_task_layers(tmp_path, monkeypatch, epcc):
     from evaluation.workloads.common.sampling import release
 
@@ -336,171 +336,3 @@ def test_native_review_drains_four_requests_and_keeps_valid_siblings(tmp_path, m
     del resume["review_policy"]
     with pytest.raises(ValueError, match="review policy"):
         flash_ledger(label, entries, set(), [], row, [])
-
-
-def test_client_check_rejects_registered_batch_and_cannot_be_a_raw_sample(tmp_path, monkeypatch):
-    from evaluation.workloads.common.sampling import client_check
-    from evaluation.workloads.runner.events import canonical
-    batch(tmp_path, monkeypatch)
-    monkeypatch.setattr(client_check, "sampling_lease", nullcontext)
-    monkeypatch.setenv("EPCC_API_KEY", "fixture")
-    with pytest.raises(ValueError, match="independent"):
-        client_check.run(tmp_path)
-    trace = tmp_path / "trajectory.json"
-    trace.write_bytes(canonical(dict(origin=flash.ORIGIN, record_type=client_check.LABEL,
-                                     strategy=client_check.LABEL)) + b"\n")
-    with pytest.raises(ValueError, match="upstream trajectory"):
-        run.read_trajectory(trace)
-
-
-def test_maven_check_is_one_independent_shell_with_the_full_delivery_contract(tmp_path):
-    from evaluation.workloads.runner.engine import rollout_shell
-    from evaluation.workloads.runner.events import canonical
-    from evaluation.workloads.common.contracts import task_spec
-    from evaluation.workloads.common.sampling import client_check as client
-
-    design = client.registration(maven=True)
-    first = registration()[0]
-    assert design["width"] == 1 and design["purpose"] == "maven-check"
-    assert design["contract"] == task_spec("maven") and identity(design["contract"]) == first["contract"]
-    assert design["input"]["input_digest"] == first["input_digest"]
-    assert design["feedback_rules_sha256"] == first["feedback_rules_sha256"] == identity(flash.FEEDBACK_RULES)
-    assert all(first[k] == v for k, v in design["provider"].items())
-    assert client.checked_transport(design) is None
-    for change in (dict(width=8), dict(contract=client.SPEC), dict(feedback_rules_sha256="0"*64),
-                   dict(provider=flash.config(archived=flash.TEXT_TURNS))):
-        with pytest.raises(ValueError, match="changed client check"):
-            client.checked_transport(design | change)
-    record = dict(record_type="rollout-check", strategy="maven-check", origin=flash.ORIGIN)
-    assert rollout_shell(record)
-    path = tmp_path / "trajectory.json"
-    path.write_bytes(canonical(record) + b"\n")
-    with pytest.raises(ValueError, match="upstream trajectory"):
-        run.read_trajectory(path)
-    with pytest.raises(ValueError, match="not a replay graph"):
-        run.read_graph(path)
-
-
-def test_independent_check_retains_only_the_original_legacy_contracts(monkeypatch):
-    from evaluation.workloads.common.sampling import client_check as client
-    from evaluation.workloads.tests.sampling import review_vm
-
-    for maven in (False, True):
-        new = client.registration(maven=maven)
-        for key in ("protocol", "shell_policy", "feedback_rules_sha256", "stable_note_sha256", "review_policy"):
-            with pytest.raises(ValueError, match="changed client check"):
-                client.checked_transport({k: v for k, v in new.items() if k != key})
-        original = client.registration(maven=maven, protocol=None)
-        assert original["provider"] == flash.config() and client.checked_transport(original) is None
-        for key in ("shell_policy", "shell_note_sha256", "feedback_rules_sha256"):
-            original.pop(key, None)
-        assert client.checked_transport(original) is None
-    monkeypatch.setattr(client, "LABEL", review_vm.LABEL)
-    fixture = review_vm.design()["registration"]
-    assert fixture["provider"] == flash.config() and "shell_policy" not in fixture
-    assert client.checked_transport(fixture) is None
-    text = review_vm.design(archived=flash.TEXT_TURNS)["registration"]
-    assert client.checked_transport(text) == flash.TEXT_TURNS
-
-
-@pytest.mark.parametrize("maven", [False, True])
-def test_native_independent_dispatch_and_offline_report(tmp_path, monkeypatch, maven):
-    import time
-    from unittest.mock import AsyncMock, Mock
-    from evaluation.workloads.runner import engine
-    from evaluation.workloads.common.sampling import client_check as client
-
-    settings = client.registration(maven=maven)
-    width, spec = settings["width"], settings["contract"]
-    checks = "script info debug stderr" if maven else "all prefix missing"
-    keys = checks.split()
-    upstream = tmp_path / "upstream"
-    upstream.mkdir()
-    (upstream / "target.json").write_text("{}")
-
-    def choose(data):
-        assert data["feedback_rules"] == "\n".join([flash.FEEDBACK_RULES, flash.SHELL_NOTE, flash.STABLE_NOTE])
-        return ("submit", None) if data["history"] else ("inspect", "pwd")
-
-    def malformed_first_decision(index, action, command):
-        data = reply(index, action, command)
-        if index == 1:  # The native probe is request zero.
-            data["choices"][0]["message"]["content"] += " trailing"
-        return data
-
-    async def create(work):
-        assert work["env"]["RES_OPTIONS"] == settings["resolver_options"] == "attempts:0"
-        sid = len(backend.vm_evidence)
-        backend.sandbox_ids[sid] = str(sid)
-        backend.vm_evidence.append(dict(sandbox_id=str(sid), vcpu=1, memory_mib=4096, diskseq=sid,
-                                        root_sources=[dict(role="upper", device=1, inode=sid)]))
-        return sid
-
-    async def execute(sid, step):
-        assert step["digest"] and step["persistent"] and step["timeout"] == 900
-        result = dict(exit_code=0, stdout_truncated=False, stderr_truncated=False, stderr="", timed_out=False,
-                      shell_state_id=identity(sid))
-        if step["command"] == "pwd":
-            assert step["guard"]
-            return dict(result, subshell=False, stdout=spec["cwd"])
-        assert "guard" not in step
-        if step["command"] == spec["artifact"]:
-            return dict(result, stdout="a"*64)
-        assert step["command"] == spec["verify"]
-        return dict(result, stdout=json.dumps(dict(checks=dict.fromkeys(keys, True), score=len(keys), passed=True)))
-
-    backend = SimpleNamespace(session=SimpleNamespace(target=dict(memory_mib=4096), profile=dict(build_flavor="upstream")),
-                              vm_evidence=[], sandbox_ids={}, live=set(), capabilities={}, create=create, exec=execute,
-                              delete=AsyncMock(), root_io=lambda sid: dict(diskseq=sid, read_sectors=0, write_sectors=0))
-
-    async def run_case(case, work, plan, target, out, *, engine_factory):
-        out.mkdir()
-        runner = engine_factory(backend, None)
-        runner.origin, runner.work = time.monotonic_ns(), work
-        await runner.collect(runner)
-        trace = runner.graph
-        trace["digest"] = engine.graph_id(trace)
-        assert trace["record_type"] == "rollout-check" and engine.rollout_shell(trace)
-        result = dict(status="PASS", variant="A", backend="agentenv-upstream", build_id=client.rollout.BUILDS["A"],
-                      effective=dict(allow_internet_access=False), graph_id=trace["digest"], wait=runner.wait,
-                      input_digest=work["input_digest"], prepared_cache_verified=True, prepared_cache_root="fixture",
-                      evidence=dict(vms=backend.vm_evidence), service_cleanup=clean_service(), events=runner.rows,
-                      elapsed_ns=runner.now(), peak_snapshots=0)
-        (out / "trajectory.json").write_text(json.dumps(trace))
-        (out / "result.json").write_text(json.dumps(result))
-        return result
-
-    def release(base, label, cases, *, allow_failure):
-        result = client.read(base / "check/result.json")
-        (upstream / "released").mkdir()
-        proof = dict(results={label: identity(result)}, prepared=dict(root="fixture", cleanup=clean_service()))
-        (upstream / "released" / (label + ".json")).write_text(json.dumps(proof))
-
-    mock_epcc(monkeypatch, choose, make_reply=malformed_first_decision, native=True)
-    monkeypatch.setenv("EPCC_API_KEY", "fixture-secret")
-    monkeypatch.setattr(client, "sampling_lease", lambda: nullcontext(tmp_path / "queue"))
-    monkeypatch.setattr(client, "isolate_service", lambda _: None)
-    monkeypatch.setattr(client, "ready", AsyncMock(return_value=(settings["input"], {}, {})))
-    monkeypatch.setattr(client, "load_asb_runtime", lambda: SimpleNamespace(run_case=run_case))
-    monkeypatch.setattr(client, "release_cases", release)
-    monkeypatch.setattr(engine, "GuestChecks", Mock())
-    monkeypatch.setattr(engine, "sample_guest", AsyncMock(return_value={}))
-    client.run(tmp_path, maven=maven)
-    report = client.report(tmp_path)
-    assert report["protocol"] == flash.PROTOCOL and report["response_format"] == "tool_calls"
-    assert report["verified"] == width and report["tools"] == [1]*width and report["review_policy"] == flash.AUTO_REVIEW
-    assert report["reviewed"] == report["provider_unknown"] == report["retries"] == 1
-    assert report["registration_sha256"] == identity(settings)
-    dispatch = tmp_path / "check/dispatch.jsonl"
-    original = dispatch.read_bytes()
-    dispatch.write_bytes(b"")
-    with pytest.raises(ValueError, match="unpaired fork dispatch"):
-        client.report(tmp_path)
-    dispatch.write_bytes(original)
-    ledger = tmp_path / "check.jsonl"
-    entries = client.rollout.rows(ledger)
-    review, = (e for e in entries if e["event"] == "resume")
-    del review["reviewed_sha256"]
-    ledger.write_text("".join(json.dumps(e) + "\n" for e in entries))
-    with pytest.raises(ValueError, match="missing reviewed client journal"):
-        client.report(tmp_path)

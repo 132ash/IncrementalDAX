@@ -1,0 +1,7 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+pdf-rollout-bpo,r1,A,trunk0,6155.561414,1661.742188,
+pdf-rollout-bpo,r1,A,trunk1,2420.486864,672.851562,
+pdf-rollout-bpo,r1,S,trunk0,1135.63081,1242.363281,0
+pdf-rollout-bpo,r1,S,trunk1,766.685833,394.171875,0
+pdf-rollout-bpo,r1,I,trunk0,1546.463142,1205.730469,11985
+pdf-rollout-bpo,r1,I,trunk1,652.250766,77.402344,1784

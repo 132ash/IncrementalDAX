@@ -1,16 +1,22 @@
-# 冻结图目录
+# BPO 图如何从轨迹构建
 
-**当前真实轨迹从 [rollout/](rollout/) 进入。** [采样序列与导出表](../trajectories/README.md)逐项对应来源、任务、批次和适用协议。在仓库根用 `evaluation/run.sh corpus verify` 检查当前输入。
+[六题索引](../README.md) · [切点与后续工作](../../test1-e2e/bpo/WORKLOADS.md) · [逐步证据](../trajectories/README.md) · [导出与执行](../REPLAY.md)
 
-| 图集 | 可用入口 |
+## 由真实状态分叉
+
+1. 在上游 AgentENV 完成自然主干与终验。Codex 逐步检查命令、反馈、读写、产物版本和后续工作，选择一个或两个完整 TOOL 边界。保存依据、来源、父链、路数和待补路径。工具统计只提供线索。
+2. 从干净 VM 重建同一条主干。每到切点就保存，核验父 VM 退出后从该快照恢复主干。主干完成后，在末波恢复四条独立侧枝。每条分支只继承本路祖先的状态和允许的历史。
+3. [冻结器](../common/graphs/portable.py)去除等待和反馈正文，将发现主干放入 `natural`，在 `waves` 中只保留一次主干重建和四路续作。保留提交、非零退出和终验失败。三系统执行同一份图，分别生成自己的快照。
+
+以 [Maven](bpo/maven.json) 为例，三个主干段的 TOOL 数为 5、12、20。T5 对应 `trunk0`，T17 对应 `trunk1`。`b0p0`、`b0p1` 从前者恢复，`b1p0`、`b1p1` 从后者恢复。整图共 37 + 24 + 32 + 16 + 12 = 121 次 TOOL。末波结束后释放两个保存点。
+
+## 当前执行版本
+
+[bpo/](bpo/) 每题一份 JSON。`sample` 和 `scope` 给出采样号与登记范围，`image` 和 `digest` 分别标识镜像和冻结图。`paths` 给出分支、父快照、保存点、工具数和终验结果。`passed=null` 表示在此保存，`false` 表示终验失败。`release` 列出该波结束后释放的保存点。
+
+| 轨迹 | 采用的命令 |
 | --- | --- |
-| [C4 实采三图](rollout/c4/40N9xYUg/) | `corpus export c4`。BPO 主干在第 5、9 次工具后保存，另有四路同波 |
-| [Maven 自然三图](rollout/maven/tdBcsxQa/frozen/) | `corpus export maven`。TVCache 原图八路没有公共前缀 |
-| [Maven 准备阶段分叉](rollout/maven/tdBcsxQa/controlled/) | `corpus export maven-prefix`。原三策略系统对照使用这棵受控树 |
-| [Maven 早晚分叉](rollout/maven/nZFxdK9O/controlled/) | `corpus export maven-stages`。此批次只计量 TVCache |
+| [Xarray](../trajectories/bpo/xarray.jsonl) | `b0p2` T9 在指定目录查找 dataset.py，限深 7。内容搜索限深 5，仅扫描 Python、patch 和 diff 文件 |
+| [Cython](../trajectories/bpo/cython.jsonl) | `b1p0` T3 两个管道用 `sed -n` 读到末尾，分别显示 80、120 行，要求退出 0 |
 
-导出命令使用 `evaluation/run.sh` 前缀，并在末尾指定仓库外的新目录。图文件的原名在各批次内保留。跨批比较同时核对图摘要、调度和反馈协议。
-
-## 历史输入
-
-原入口 `evaluation/run.sh check` 核对历史图集。根目录的 [digests.csv](digests.csv) 只登记这一层的历史文件。早期 [agent](agent/)、[branch](branch/)、[branch-gpt](branch-gpt/)、[explore](explore/) 和 [sessions](sessions/) 的图与当前 rollout 分开保存，详见[历史回放](../../archive/workloads/README.md)。例如根目录的 [c4-bpo.json](c4-bpo.json) 与 [C4 实采 BPO](rollout/c4/40N9xYUg/frozen/c4-rollout-bpo.json) 是不同输入。
+[轨迹](../trajectories/README.md)与三系统结果对应同一执行版本。实验机的原始采样记录用于核对决策和读写来源。C4 在同题三图登记内选取 BPO，导出时需要完整登记。其余五题单图登记。

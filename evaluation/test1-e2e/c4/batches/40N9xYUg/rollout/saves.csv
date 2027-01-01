@@ -1,7 +1,0 @@
-graph,round,variant,cut,snapshot_ms,ram_mib,installed,attempted,cleared,skipped,resident,scan_ns,confirm_ns
-c4-rollout-bpo,r1,S,trunk0,879.160091,476.742188,0,,,,,,
-c4-rollout-bpo,r1,S,trunk1,1287.836208,1137.972656,0,,,,,,
-c4-rollout-bpo,r1,D,trunk0,797.319343,471.140625,0,19523,19143,380,0,9163247,769513
-c4-rollout-bpo,r1,D,trunk1,1176.083908,429.984375,0,231811,231322,489,0,49027442,17548894
-c4-rollout-bpo,r1,I,trunk0,855.068576,449.65625,9065,,,,,,
-c4-rollout-bpo,r1,I,trunk1,1720.139186,475.730469,178063,,,,,,

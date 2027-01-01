@@ -8,14 +8,6 @@ import subprocess
 
 PREFIX = "idaxfs/"
 MAX_BLOB = 1024 * 1024
-SUMMARIES = {
-    "README.md", "summary.csv", "coverage.csv", "contract.json",
-    "comparison.png", "comparison.svg", "mechanisms/README.md",
-}
-MOTI_FIGURES = {
-    "moti/results/exp1-single-app-smoke/agentenv/figures/latency-by-action.svg",
-    "moti/results/exp1-single-app-smoke/agentenv/figures/memory-breakdown.svg",
-}
 GENERATED = (
     "build/", "target/", "runtime/", "results/", "improvement/",
     "linux/vendor/", "vendor/", "toolchains/rust/",
@@ -35,9 +27,7 @@ def excluded(path):
         return "local credential configuration"
     if path.endswith((".pptx", ".pdf", ".pem", ".key")):
         return "local document export or credential"
-    if path.startswith("moti/results/") and not path.endswith(".md") and path not in MOTI_FIGURES:
-        return "detailed motivation measurement"
-    if path.startswith(("incremental-dax/", "motivation/")):
+    if path.startswith(("moti/", "incremental-dax/", "motivation/")):
         return "obsolete repository layout"
     if path.startswith("evaluation/"):
         if any(p in {"runs", "build", "target", "vendor", "runtime", "results"} for p in parts[1:-1]):
@@ -60,21 +50,12 @@ def excluded(path):
     if not path.startswith(PREFIX):
         return None
     rel = path[len(PREFIX):]
-    # Versioned execution plans and their review reports are documentation.
-    # Raw measurements and build artifacts under improvement remain excluded.
-    if rel.startswith(('improvement/IDAX-next/', 'improvement/round3/')) and rel.endswith('.md') and rel.count('/') == 2:
-        return None
     if rel.startswith(GENERATED):
         return "generated output or historical experiment"
     if "__pycache__" in rel.split("/") or rel.endswith(SUFFIXES) or ".tar." in rel:
         return "binary artifact, archive or diagnostic log"
-    if rel.startswith("performance/data/"):
-        if rel[len("performance/data/"):] not in SUMMARIES:
-            return "detailed experiment data"
-    elif rel.startswith("performance/"):
-        child = rel[len("performance/"):].split("/", 1)
-        if len(child) > 1 and child[0] not in {"scripts", "fixtures"}:
-            return "historical performance stage"
+    if rel.startswith("performance/"):
+        return "unpublished local measurement"
     return None
 
 

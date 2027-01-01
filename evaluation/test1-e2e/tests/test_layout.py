@@ -1,23 +1,25 @@
-"""Keep task scripts separate from the shared entry and per-batch evidence."""
-from pathlib import Path
+"""Keep one set of current tables per task. All reviewable inputs belong to workloads."""
+from evaluation.workloads.common.graphs import corpus as catalog
+from evaluation.workloads.common.replay.asi_summary import E2E, TABLES
+from evaluation.workloads.runner.policy import BPO_TASKS
 
-ROOT = Path(__file__).resolve().parents[1]
+TASKS = {"c4", "maven", "pdf", "fasttext", "xarray", "cython"}
 
 
-def test_task_owns_scripts_and_batch_owns_tables():
-    tasks = {p.name for p in (ROOT.parent / "workloads/tasks").iterdir() if p.is_dir()}
-    for path in ROOT.rglob("*"):
-        if "__pycache__" in path.parts or path.name.startswith("."):
-            continue
-        rel = path.relative_to(ROOT)
-        assert not path.is_symlink(), rel
-        if not path.is_file() or path.suffix == ".md" or rel == Path("run.sh"):
-            continue
-        parts = rel.parts
-        if parts[0] == "tests" and path.suffix == ".py":
-            continue
-        assert parts[0] in tasks and (ROOT / parts[0] / "README.md").is_file(), rel
-        if path.suffix in {".py", ".sh"}:
-            assert len(parts) >= 3 and parts[1] in {"scripts", "tests"}, rel
-        else:
-            assert len(parts) >= 4 and parts[1] == "batches", rel
+def directories(root):
+    return {p.name for p in root.iterdir() if p.is_dir() and p.name != "__pycache__"}
+
+
+def test_current_publication():
+    assert E2E.name == "bpo" and not TASKS.intersection(directories(E2E.parent))
+    assert set(catalog.SOURCES) == TASKS == directories(E2E) - {"tests"}
+    assert {catalog.task(name) for name in TASKS} == set(BPO_TASKS)
+    assert directories(catalog.WORKLOADS / "tasks") == TASKS
+    for section, ext in (("graphs", ".json"), ("trajectories", ".jsonl")):
+        folder = catalog.WORKLOADS / section
+        assert {f.name for f in (folder / "bpo").iterdir()} == {t + ext for t in TASKS}
+    for name in TASKS:
+        folder = E2E / name
+        assert directories(folder) <= {"tests", "scripts"}
+        assert {p.name for p in folder.iterdir() if p.is_file()} == {"README.md", "source.json", *TABLES}
+    assert not any(p.is_symlink() or p.name == "batches" for p in E2E.rglob("*"))

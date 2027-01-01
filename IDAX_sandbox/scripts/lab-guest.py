@@ -97,7 +97,7 @@ def run(*args, **kwargs):
 
 
 def main():
-    phase=sys.argv[1] if len(sys.argv)>1 else 'p1'
+    phase=sys.argv[1] if len(sys.argv)>1 else 'shared_mapping'
     ROOT.mkdir(parents=True)
     for name in ('scripts', 'tests'):
         shutil.copytree(Path('/host') / name, ROOT / name)
@@ -109,10 +109,7 @@ def main():
     (ROOT / 'results').mkdir()
     service=None
     try:
-        if phase!='p1':service=setup_service(mode='overlaybd' if phase=='p0' else 'idax',launch=phase!='p4')
-        if phase=='p4':
-            shutil.copytree('/host/build/workload',ROOT/'build/workload')
-            shutil.copytree('/host/src/measure',ROOT/'src/measure')
+        if phase!='shared_mapping':service=setup_service(mode='overlaybd' if phase=='overlay_lifecycle' else 'idax',launch=phase!='compaction')
         test_script=sys.argv[2] if len(sys.argv)>2 and sys.argv[2] else None
         run(sys.executable, str(Path('/host')/test_script if test_script else ROOT/f'tests/{phase}.py'))
         report = json.loads((ROOT / f'results/{phase}.json').read_text())

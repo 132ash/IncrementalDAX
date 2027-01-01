@@ -6,7 +6,8 @@ from pathlib import Path
 
 from evaluation.workloads.inputs import workload
 from evaluation.workloads.runner.backends import (
-    BRANCH_VARIANTS, CLEAR_BUILD, DEMAND_BUILD, READAHEAD_BUILD, READAROUND_BUILD, SHARED_READ_BUILDS, STREAM_BUILD, get_profile,
+    BATCHED_REPORT_BUILD, BRANCH_VARIANTS, CLEAR_BUILD, DEFAULT_IDAX, DEMAND_BUILD, READAHEAD_BUILD,
+    READAROUND_BUILD, SHARED_READ_BUILDS, STREAM_BUILD, UPSTREAM, get_profile,
 )
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.host import ready
@@ -31,6 +32,22 @@ def config(seed):
     check(required.items() <= cfg.items() and "repeat_of" not in cfg
           and cfg["optimization_build"] in (READAHEAD_BUILD, STREAM_BUILD, CLEAR_BUILD, *SHARED_READ_BUILDS, DEMAND_BUILD, READAROUND_BUILD),
           "unexpected seed")
+    return cfg
+
+
+def asi_config(base, arm):
+    """Only the two explicit init profiles may back this comparison."""
+    check(arm in ("A", "S", "C"), "unknown ASI arm")
+    seed = base / ("upstream" if arm == "A" else "seed")
+    check(seed.is_absolute() and seed == seed.resolve(strict=True)
+          and not seed.is_relative_to(Path(__file__).resolve().parents[3]), "expected a private ASI seed")
+    options = (dict(optimization_build="opt19-next", replay_vcpus=1, replay_guest_mib=4096)
+               if arm == "A" else dict(DEFAULT_IDAX, optimization_build=BATCHED_REPORT_BUILD))
+    cfg = read(seed / "target.json")
+    check(cfg == dict(fair=True, branching_zero=True, require_prepared=True, drop_host_caches=False,
+                      image_cache_root=str(seed / "prepared-caches"), runtime_root=str(seed / "runtime"),
+                      regctl_config=str(Path(__file__).resolve().parents[3] / "IDAX_sandbox/runtime/regctl.json"),
+                      images={}, **options), "unexpected ASI seed")
     return cfg
 
 
@@ -116,7 +133,11 @@ def verify(target):
           and not any(v for k, v in prep["cleanup"].items() if k != "credentials_removed"),
           "unverified preparation")
     flush, = prep["flush_audits"]
-    check([flush] == read(root / "flush-audits.json") and observed(flush)
+    # Upstream does not promise IDAX's durable FLUSH. Preserve its own audit,
+    # including an explicit unknown result, without granting it that guarantee.
+    upstream = target["backend"] == UPSTREAM
+    check([flush] == read(root / "flush-audits.json") and flush["scope"] == "preparation"
+          and (observed(flush) or (upstream and flush["durable_flush"] == "unknown"))
           and flush["backend"] == target["backend"] and flush["build_id"] == target["build_id"]
           and flush["boot_id"] == Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
           "missing independent FLUSH")
@@ -124,9 +145,13 @@ def verify(target):
     return prep
 
 
+def changed(artifacts, parent):
+    """Artifact names whose installed content differs from the parent build."""
+    return {k for k, v in artifacts.items() if v["sha256"] != parent["artifacts"][k]["sha256"]}
+
+
 def compare_vmm(parent, child):
     """Permit only the known stream -> readaround substitution, including identical kernel."""
-    from evaluation.setup.sparse_build import changed
     flags = parent["standard_kvm"]
     check(flags["build"] == STREAM_BUILD and flags["stream"] and
           child["standard_kvm"] == dict(flags, build=READAROUND_BUILD, readaround=True)
@@ -184,13 +209,48 @@ async def prepare(seed, tasks, source=None):
             print(arm, task, prep["root"], flush=True)
 
 
+async def prepare_asi(seed, tasks, *, upstream_only=False):
+    """Share S/I inodes. Upstream uses a different OverlayBD conversion key."""
+    from .readiness import asi_manifest
+    base = seed.parent
+    fixed = read(base / "asi.json")
+    task = fixed["task"]
+    check(seed == base / "seed" and list(tasks) == [task]
+          and upstream_only == ("reused" in fixed or fixed.get("order") == "A")
+          and not (base / "asi-seeds-released.json").exists(), "unexpected ASI preparation")
+    upstream = asi_config(base, "A")
+    current = resolve_target(UPSTREAM, upstream)
+    manifest = base / "upstream/manifest.json"
+    if not manifest.exists():
+        with manifest.open("xb") as stream:
+            stream.write(Path(current["manifest_path"]).read_bytes())
+    check(read(current["manifest_path"]) == asi_manifest(base, "A"), "changed upstream installation")
+    if not upstream_only:
+        native = resolve_target(BRANCH_VARIANTS["S"], asi_config(base, "S"))
+        check(read(native["manifest_path"]) == asi_manifest(base, "S"), "changed integrated installation")
+        await prepare(seed, [task])
+    work, target, _ = await ready(base / "upstream/target.json", task, "A", build=True)
+    prep = verify(target)
+    check(prep["spec"]["images"] == [work["spec"]["image"]["reference"]]
+          and prep["spec"]["storage_mode"] == "overlaybd", "different upstream image")
+    print("A", task, prep["root"], flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("seed", type=Path)
     parser.add_argument("tasks", nargs="+")
-    parser.add_argument("--source", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--source", type=Path)
+    mode.add_argument("--asi", action="store_true", help="also prepare independent upstream AgentENV")
+    parser.add_argument("--upstream-only", action="store_true", help="prepare only the missing ASI upstream arm")
     args = parser.parse_args()
-    asyncio.run(prepare(args.seed, args.tasks, args.source))
+    if args.asi:
+        asyncio.run(prepare_asi(args.seed, args.tasks, upstream_only=args.upstream_only))
+    elif args.upstream_only:
+        parser.error("--upstream-only requires --asi")
+    else:
+        asyncio.run(prepare(args.seed, args.tasks, args.source))
 
 
 if __name__ == "__main__":

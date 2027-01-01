@@ -1,65 +1,15 @@
-# test1-e2e · 真实工具轨迹上的系统对照
+# 端到端实验
 
-[当前测试进度](ACCEPTANCE.md) · [下一步选题与测试](NEXT.md) · [实采轨迹和冻结图](../workloads/trajectories/README.md) · [目录约束](AGENTS.md)
+[六题 BPO 结果](bpo/README.md) · [峰值与累计内存](bpo/RESULTS.md) · [分支与保存点](bpo/WORKLOADS.md) · [验收](bpo/ACCEPTANCE.md)
 
-**核心问题是父 VM 退出后，多个后继还在读它写出的文件时，按版本共享能否降低整组内存，并维持工具响应和整图时延。** [当前默认版 C4 BPO](ACCEPTANCE.md#当前默认-idax-的-c4-bpo-结果)的单次峰值为 8.056 GiB。相对历史 S 低 19.43%，相对历史 D 低 11.23%。新旧内核和批次不同，同版复测待做。
+结果先分回放策略，再分任务。当前发布 [BPO](bpo/) 的六张图、三个系统共 18 份结果。AgentENV 整组上限 32 GiB，TrEnv-X 同栈代理与 IDAX 各 12 GiB。后续 TVCache 和 PaTR 分别使用 `tvcache/` 和 `patr/`，有数据时建目录。
 
-## 为什么换成开放式采样
-
-[早期八任务](../../improvements/rollouts/controlled/llm/results/ACCEPTANCE.md#在线采样)由研究者规定工具实现、候选空间、分叉位置和评分，模型根据反馈选择参数。这样可以固定读写规模、复现机制，但实验设计本身就可能制造共读或冷数据。
-
-- [受控 C4](../../improvements/rollouts/controlled/gpt/README.md#讨论的起点)要求生成训练集和验证集，后继只处理验证集。少带一份用不到的训练缓存就可能省内存，难以由此判断多路重读同版文件的收益。
-- [受控 GPT 批次](../../improvements/rollouts/controlled/gpt/README.md#讨论的起点)的 TVCache 合并了 155 次调用，其中 101 次来自固定或分组步骤。这样的共享前缀包含模板的贡献。另一端，[Maven 自然八路](maven/batches/tdBcsxQa/ANALYSIS.md)的第一步就不同，完全没有公共前缀。受控树能测给定树形的成本，其分叉频率不能外推到自然任务。
-
-现在让模型在隔离 VM 中自行决定用什么命令、生成什么中间文件、遇到错误怎样修正。**采样时观察真实选择，计时时固定这些选择。** 如果每个系统各自在线求解，工具、产物、分支和模型等待都可能改变。冻结后重放同一批工具，可以把这些差异从系统比较中排除。研究者仍按轨迹选择分叉位置，因此结论限于选中的场景。
-
-## 现在怎样采样和回放
-
-1. **登记和采样。** 在上游 AgentENV A 上固定任务、镜像、交付与终验、模型和资源。当前 C4 用 [`--pilot c4 --codex-design`](../workloads/SAMPLING.md#登记和在线采样)，由 `deepseek-v4-flash` 选择命令，执行器在分支 VM 的持久 shell 中运行。每路只看到自身及祖先历史，记录原始派发、反馈、读写、退出与用量。其他任务的指定位置续采仍需按[选题计划](NEXT.md#2-按候选题先采-bpo)接入。
-2. **先看 BPO。** Codex 通读完整自然主干，核对逐工具读写、产物版本及后续用途，用 [`review` 与 `decide`](../workloads/SAMPLING.md#c4-逐次决定与续采)记录来源摘要、父链、完整工具边界和选择理由。复验前缀，保存、父退出、恢复。在一个切点派四路，或两个切点各派两路。主干另计。
-3. **入选后补齐三图。** 同题同批按 BPO → PaTR → TVCache 复用有来源的决策和路径。PaTR 按代比较，只依据当代边界前的进展选父。TVCache 从四条完整来源逐步核验原操作与反馈，折叠相同前缀。保留自然图，分叉不足时按[派生规则](../workloads/TVCACHE.md)另建并验证受控树。筛选失败和补采都留在分母中。
-4. **离线冻结。** 在线采样结束后移除凭据，核对工具、父链、产物、终验和释放记录。锁定同一套三图、输入和反馈摘要。[冻结图](../workloads/graphs/README.md)去掉模型等待，保留失败操作与预期反馈。三图未齐时列为缺项。
-5. **离线回放。** 按[正式协议](../workloads/REPLAY.md#正式系统对照)，每图依次冷启 S、D、I 各一次。每台 1 vCPU、4 GiB，整组 12 GiB、无交换，每波最多四路。各系统从同一输入自行创建检查点、退出父 VM、恢复并执行原命令与终验。计时保留真实工具、同步、保存与恢复开销，另核验退出和释放。首差停查，不改命令、不补跑，不在正式批插入页探针。单题计划九次，实际完成数见[进度](ACCEPTANCE.md#各批次到哪一步)。
-
-## 寻找什么样的工作负载
-
-先查父代写出了什么，再看后继有没有真的使用它。优先选择**父代生成较大产物、多个后继持续读同版、只改局部且跨保存点仍要重读**的任务。多模块构建后反复修复与测试、数据预处理后多轮分析都是候选。实际轨迹决定是否入选。
-
-| 看什么 | 如何判断 |
+| 用途 | 入口 |
 | --- | --- |
-| 分支还有多少工作 | 分开计整图、单路和恢复后新增 TOOL。C4 末波各 3、3、0、1 次，Maven 六个侧枝各 17–37 次。关注后继的排错、修订和再验证 |
-| 读到了哪一版 | 关联父代创建、封层、后继读取和改写。区分基础镜像、同版增量、各路副本和终验临时文件。记录共同读者、覆盖范围和时间重叠 |
-| 哪些场景收益有限 | 保留只读基础镜像、父 RAM 已能共享热页、大量重写或很快提交的样本。记录未入选理由，禁止按系统收益选图 |
+| 查看六题的实际命令 | [轨迹](../workloads/trajectories/README.md) 与 [图结构](../workloads/graphs/README.md) |
+| 检查已发布数据 | `evaluation/run.sh check` |
+| 导出表格 | `evaluation/run.sh e2e asi-summary` 或 `evaluation/run.sh e2e asi-memory xarray` |
+| 从实验机回执复算 | `sudo -n evaluation/run.sh e2e verify --raw` |
+| 重新执行 | [制备](../setup/README.md) 与 [回放指引](../workloads/REPLAY.md#执行) |
 
-## 怎样判断 IDAX 的优势
-
-| 系统 | 保存与后继读取 | 对照回答的问题 |
-| --- | --- | --- |
-| S，TrEnv-X 同栈代理 | DAX 共享基础镜像，保留父 RAM 写时复制。保存时驻留的热页可由后继继承，缺失的增量文件页可能各自从块设备重新装入 | **I 对 S 是主要比较。** 在已有基底共享和 RAM 继承时，按版本共享增量还能省多少内存 |
-| D，清缓存代理 | 在 S 上仅增加保存前清除可回收的普通文件页。清掉的页若被后继需要，须重新读取 | **I 对 D 是补充比较。** 主动减小 RAM 导出后，再读和重新缓存的代价有多大 |
-| I，IDAX | 封层后按块版本定位来源，交接合格驻留页。后继可按需映射同一只读来源，修改时再隔离。未命中或不合格的范围仍可能走普通缓存 | 对照 S 和 D，检查收益能否持续到后继并发阶段，并量出保存、恢复和工具时延代价 |
-
-**最能区分 I 和 S 的场景是不同父快照的后继重读同一版文件。** 同一父快照的兄弟可能已经通过 RAM 继承共享热页。若早期编译产物跨两次保存都未变，两组兄弟却分别缓存了它，I 仍可按相同封存来源共享。另一个机会是保存时文件页已被淘汰，后继重新读入时还能按版本找到来源。
-
-[历史 Maven BPO 页诊断](maven/batches/tdBcsxQa/PAGE_CACHE.md#2-bpo-揭示了两种共享机会)在 D 相对 I 冗余差最大的共同观测点对齐了 5,137 页。S 有 23.18 MiB 额外副本，其中 21.89 MiB 来自不同父快照。I 在该点没有额外副本。这个例子解释了为什么选题要看**跨父快照的同版读者**，不能将一个时点的局部差额当成整图峰值收益。
-
-衡量系统收益时先核对交付、反馈、父退出、隔离、持久性和释放。再对同图同构建比较整组峰值、并发均值、内存时间积和墙钟，分列新增 RAM 导出、保存、恢复到首反馈、工具时延和块读量。RAM 导出量是累计写出量，峰值是瞬时驻留，二者不能相加。若要量化物理副本，需在独立诊断批核对同版本、同偏移、同时驻留的实际读者和宿主页框。原生 TrEnv-X 尚未独立部署对测。
-
-## 按任务查结果
-
-| 任务 | 采样、构图与成本 | 专项验证 |
-| --- | --- | --- |
-| [C4 任务索引](c4/README.md) | [40N9xYUg 实采三图与首差](c4/batches/40N9xYUg/ANALYSIS.md) · [逐工具表](c4/batches/40N9xYUg/rollout/tools.csv) | [分片物理共享](c4/batches/ITKvs5XD/ANALYSIS.md) · [最新默认版单组 BPO](c4/batches/kVXvC4gp/ACCEPTANCE.md) · [早期试点缺项](c4/batches/rqWPq8JD/ACCEPTANCE.md) |
-| [Maven 任务索引](maven/README.md) | [tdBcsxQa 历史三策略](maven/batches/tdBcsxQa/ANALYSIS.md) · [文件页归因](maven/batches/tdBcsxQa/PAGE_CACHE.md) | [nZFxdK9O 早晚分叉](maven/batches/nZFxdK9O/ACCEPTANCE.md) · [交互树](maven/batches/nZFxdK9O/rollout/tree.html) |
-
-任务目录维护本题的 `scripts/`、`tests/` 和 `batches/<批次>/`。精简表在批次的 `rollout/`，分析、失败分母和验收与表同批。跨任务的目录测试留在 [tests/](tests/)。历史目录调整与调度改动见[归档验收](../archive/test1-e2e.md)。
-
-## 按工作阶段查入口
-
-| 阶段 | 入口 |
-| --- | --- |
-| 复查与选题 | `evaluation/run.sh corpus verify` 核对仓内输入。`evaluation/run.sh e2e verify c4` 和 `evaluation/run.sh e2e verify maven` 复核结果表，保留未执行项 |
-| 采样与构图 | 先执行 [BPO 筛选](NEXT.md)。对入选任务按[采样规则](../workloads/SAMPLING.md)和[分叉规则](../workloads/TVCACHE.md)完成三图，先离线核验再冻结 |
-| 导出与制备 | 从[已核验输入](../workloads/trajectories/README.md#离线核验和导出)导出至仓库外新批次。按[构建指引](../setup/README.md)选择与原登记相符的范围，核对后备、资源和恢复承诺 |
-| 系统对照 | [当前协议](../workloads/REPLAY.md#正式系统对照)每图按四路调度，S、D、I 各冷启动一次，零模型等待，不跑页级诊断和独立后缀。每题三图共九次。Maven 旧批按[原调度](../workloads/REPLAY.md#历史批次的对照与复算)核对 |
-| 复算与交付 | [回放表](../workloads/REPLAY.md#输出与复算)按原始回执复算。先保留首差、失败、回退和清理证据，再更新批次验收与[测试进度](ACCEPTANCE.md) |
+[六题三图计划](SIX_TASKS_THREE_GRAPHS.md)列出接下来要补齐的 36 份 PaTR 和 TVCache 观测。结果按[目录约束](AGENTS.md)分策略和任务发布。

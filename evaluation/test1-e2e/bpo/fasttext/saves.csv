@@ -1,0 +1,7 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+fasttext-rollout-bpo,r1,A,trunk0,14610.981787,3354.1875,
+fasttext-rollout-bpo,r1,A,trunk1,9961.454545,1835.238281,
+fasttext-rollout-bpo,r1,S,trunk0,2538.234316,2542.46875,0
+fasttext-rollout-bpo,r1,S,trunk1,1314.711945,1096.867188,0
+fasttext-rollout-bpo,r1,I,trunk0,2309.078752,2053.082031,82078
+fasttext-rollout-bpo,r1,I,trunk1,789.544028,140.019531,117409

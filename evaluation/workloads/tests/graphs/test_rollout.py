@@ -6,22 +6,21 @@ import pytest
 
 from evaluation.workloads.common.sampling.agent_provider import AgentProviderError
 from evaluation.workloads.inputs import rollout_workload, workload
-from evaluation.workloads.common.graphs.portable import export, export_rollouts, portable
+from evaluation.workloads.common.graphs.portable import portable
 from evaluation.workloads.common.sampling.rollout import (
     Rollout,
-    WIDTHS,
     hint,
     prompt,
     suggestions,
     action_key,
     logical_paths,
-    old_inputs,
+    prior_evidence,
 )
-from evaluation.workloads.runner.engine import Engine as Runner, graph_id, validate
+from evaluation.workloads.runner.engine import Engine as Runner, validate
 from evaluation.workloads.runner.events import canonical, identity
 from evaluation.workloads.runner.metrics import quality, verify_events
-from evaluation.workloads.runner.policy import AGENT_TASKS
-from evaluation.workloads.runner.run import next_sample, read_graph, read_trajectory
+from evaluation.workloads.runner.policy import BPO_TASKS
+from evaluation.workloads.runner.run import next_sample
 from evaluation.workloads.common.graphs.suffix import leaves, single
 from evaluation.workloads.common.replay.replay import replay_feedback
 from evaluation.workloads.common.graphs.trie import fold
@@ -32,7 +31,7 @@ from evaluation.workloads.tests.fixtures import Engine, Path, Playback, Provider
     ("bpo", 3, 9, 56, 0), ("tvcache", 1, 7, 106, 0), ("patr", 9, 12, 64, 16),
 ])
 def test_all_pinned_contracts_freeze_and_match_their_own_events(strategy, saves, forks, calls, scores):
-    for task in AGENT_TASKS:
+    for task in BPO_TASKS:
         raw = sample(strategy, task=task)
         graph = portable(raw)
         summary = quality(graph)
@@ -105,11 +104,11 @@ def test_no_graph_on_unresolved_provider_failure_or_old_concurrency():
 
 
 def test_prior_sessions_distinguish_manual_setup_and_unshared_tool_prefix():
-    guided, gpt, smoke = old_inputs("maven", workload("maven"))
+    guided, gpt, smoke = prior_evidence("maven", workload("maven"))
     assert guided["excluded"] == gpt["excluded"] == "guided"
     assert smoke["manual_setup"] == 3 and smoke["common_tools"] == 0 and smoke["failures"] > 0
     with pytest.raises(ValueError, match="changed prior"):
-        old_inputs("maven", dict(workload("maven"), cwd="/"))
+        prior_evidence("maven", dict(workload("maven"), cwd="/"))
 
 
 @pytest.mark.parametrize("invalid", [{"completion_tokens": 4097}, {"cache_hit_tokens": 15},
@@ -346,105 +345,6 @@ def test_fork_cut_is_on_the_build_command_only_on_the_trunk():
         assert cut(command, "b0p0") is None
 
 
-def codex_trace(task, strategy, *, immediate=False, mixed=False):
-    """Exercise the actual CLI prompt and metadata checks without launching a model."""
-    from evaluation.archive.workloads import codex_provider
-
-    class Stub:
-        cfg = codex_provider.provider_config()
-        cost = None
-        tokens = 0
-
-        async def decide(self, query, rid):
-            answer = dict(submit=True) if immediate else dict(role="inspect", command="ls")
-            if mixed and rid == "t1-1":
-                answer["role"] = "prepare"
-            if mixed and rid == "t2-1":
-                answer = dict(adopt=True)
-            self.tokens += 15
-            return answer, dict(prompt_tokens=10, completion_tokens=5, cache_hit_tokens=2, observed_wait_ns=1,
-                                model_observed=None, events=["thread.started", "turn.started", "item.completed",
-                                                             "turn.completed"],
-                                attempt_digest=identity([task, strategy, rid]), request_id=rid,
-                                response_sha256=identity(answer), prompt_sha256=identity(query),
-                                provider_request_sha256=identity([task, strategy, rid, query]))
-
-    engine = Engine(strategy, task)
-    raw = engine.graph
-    raw["origin"] = "codex-cli"
-    asyncio.run(Rollout(raw, Stub())(engine))
-    raw["digest"] = graph_id(raw)
-    return raw
-
-
-def test_codex_prefix_uses_effective_action_and_excludes_hint_metadata():
-    raw = codex_trace("maven", "rollout-tvcache", mixed=True)
-    pilots = raw["waves"][0]["paths"]
-    assert pilots[0]["ops"][1]["role"] == "inspect" and pilots[1]["ops"][1]["role"] == "prepare"
-    assert raw["turns"]["t2"][0]["adopt"]
-    graph = portable(raw)
-    first, second = graph["waves"][0]["paths"]
-    assert first["traces"] == ["t0", "t2", "t3", "t4", "t5", "t6", "t7"]
-    assert second["traces"] == ["t1"]
-    assert "replay_expected" not in first["ops"][0]
-    second["ops"][0]["role"] = "attempt"
-    reject(graph)
-
-
-@pytest.mark.parametrize("strategy", WIDTHS)
-def test_codex_raw_sessions_are_neither_replayable_nor_individually_exportable(tmp_path, strategy):
-    raw = codex_trace("xarray", strategy)
-    file = tmp_path / "trajectory.json"
-    file.write_bytes(canonical(raw) + b"\n")
-    assert read_trajectory(file) == raw
-    with pytest.raises(ValueError, match="not a replay graph"):
-        read_graph(file)
-    with pytest.raises(ValueError, match="complete batch"):
-        export(file, tmp_path / "frozen")
-    with pytest.raises(ValueError, match="upstream trajectory"):
-        asyncio.run(Runner.playback(Playback(raw)))
-    assert not (tmp_path / "frozen").exists()
-    frozen = portable(raw)
-    assert "record_type" not in frozen and frozen["sample_digest"] == raw["digest"]
-    assert all(o["kind"] != "WAIT" and "feedback" not in o for p in logical_paths(frozen) for o in p["ops"])
-    if strategy == "rollout-tvcache":
-        assert len(logical_paths(frozen)) == 8 and quality(frozen)["frontier"] == "1"
-    else:
-        assert single(frozen, leaves(frozen)[0])["origin"] == "codex-cli"
-    runner = Playback(frozen)
-    asyncio.run(Runner.playback(runner))
-    verify_events(frozen, dict(events=runner.events))
-    next(iter(raw["turns"].values()))[0]["inference"]["prompt_sha256"] = "a" * 64
-    reject(raw)
-    frozen["prompt"] = "unexpected text"
-    reject(frozen)
-
-
-def test_codex_export_checks_last_digest_before_compiling_first_trajectory(tmp_path, monkeypatch):
-    from evaluation.workloads.common.graphs.rollout_inventory import register, registration
-
-    monkeypatch.setattr("evaluation.workloads.isolation.require_offline", lambda: None)
-    register(tmp_path, codex=True)
-    next_sample(tmp_path, "maven-rollout-tvcache", codex=True)
-    with pytest.raises(ValueError, match="out of order"):
-        next_sample(tmp_path, "maven-rollout-bpo", codex=True)
-    verified = {}
-    for row in registration(codex=True):
-        trace = codex_trace(row["task"], row["strategy"], immediate=True)
-        label = row["graph"]
-        source = tmp_path / "upstream/sample" / label
-        source.mkdir(parents=True)
-        (source / "trajectory.json").write_bytes(canonical(trace) + b"\n")
-        verified[label] = trace["digest"]
-    with pytest.raises(ValueError, match="changed after audit"):
-        export_rollouts(tmp_path, {**verified, label: "0" * 64})
-    assert not (tmp_path / "frozen").exists()
-    export_rollouts(tmp_path, verified)
-    for label in verified:
-        frozen = read_graph(tmp_path / "frozen" / (label + ".json"))
-        assert frozen["sample_digest"] == verified[label] and quality(frozen)["calls"] == 0
-
-
 @pytest.mark.parametrize("source", [{}, {"scope": "maven-fork"}, {"protocol": "native-rollout-v2"}])
 def test_offline_resolver_applies_to_registered_graphs_and_legacy_fork(source):
     from types import SimpleNamespace
@@ -456,8 +356,8 @@ def test_offline_resolver_applies_to_registered_graphs_and_legacy_fork(source):
         raise RuntimeError("stop before VM startup")
 
     work = dict(env={"LANG": "C"})
-    runner = SimpleNamespace(work=work, graph=source, probe=None, rows=[], now=lambda: 0,
-                             backend=SimpleNamespace(create=create))
+    runner = SimpleNamespace(work=work, graph=source, replay=False, probe=None, rows=[], now=lambda: 0,
+                             backend=SimpleNamespace(create=create, session=SimpleNamespace(target={})))
     with pytest.raises(RuntimeError, match="before VM"):
         asyncio.run(PathRun(runner, dict(id="root", parent=None)).start())
     assert work == dict(env={"LANG": "C"})
@@ -513,7 +413,7 @@ def test_interrupted_tool_is_private_and_has_no_fabricated_feedback(tmp_path):
     assert event["interrupted_sha256"] == identity(item)
 
 
-@pytest.mark.parametrize("codex", [False, True], ids=["epcc", "codex"])
+@pytest.mark.parametrize("codex", [False], ids=["epcc"])
 def test_dispatched_command_without_feedback_stops_retry(tmp_path, codex):
     from evaluation.workloads.common.graphs.rollout_inventory import register
 

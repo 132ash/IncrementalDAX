@@ -1,49 +1,27 @@
 """Frozen workload budgets and scoped broker options for compatible builds."""
-from pathlib import Path
+import json
 
-GRAPHS = Path(__file__).resolve().parents[1] / "graphs"
-DELIVERY = GRAPHS / "sessions/c4-delivery.json"
-SMOKE = GRAPHS / "sessions/maven-offline-smoke.json"
-EXPLORATION = GRAPHS / "explore"
-EXPLORE_TASKS = ("c4", "sqlite", "hf", "tokens", "retail", "maven")
-EXPLORE_STRATEGIES = ("explore-bpo", "explore-tvcache", "explore-patr")
-EXPLORE_CAPS = {f"{t}-{s}": 12 for t in EXPLORE_TASKS for s in EXPLORE_STRATEGIES}
-AGENT_DIR = GRAPHS / "agent"
-AGENT_TASKS = (*EXPLORE_TASKS, "django", "xarray")
-AGENT_WIDTHS = {"agent-bpo": 8, "agent-tvcache": 4, "agent-patr": 2}
-BRANCH_DIR = GRAPHS / "branch"
-BRANCH_GPT_DIR = GRAPHS / "branch-gpt"
-BRANCH_WIDTHS = {"branch-bpo": 8, "branch-tvcache": 8, "branch-patr": 4}
-BRANCH_CAPS = {f"{t}-{s}": 12 for t in AGENT_TASKS for s in BRANCH_WIDTHS}
-AGENT_CAPS = {f"{t}-{s}": 12 for t in AGENT_TASKS for s in AGENT_WIDTHS}
-LEGACY_CONTROLLED = ("sqlite", "c4", "hf")
-CAPS = {
-    "django-bpo": 4, "django-tvcache": 2.25, "django-patr": 4,
-    "xarray-bpo": 30.5, "xarray-tvcache": 30.5, "xarray-patr": 30.5,
-    "ruff-bpo": 30.5, "ruff-tvcache": 30.5, "ruff-patr-long": 30.5,
-    **{f"{t}-{s}": 12 for t in LEGACY_CONTROLLED for s in ("bpo", "tvcache", "patr")},
-}
+BPO_TASKS = ("maven", "fasttext", "c4", "cython", "xarrayclean", "pdf")
+ROLLOUT_TASKS = frozenset(BPO_TASKS)
 COMPACT = {"IDAX_HANDOFF_COMPACT": "on"}
+UPSTREAM_RETEST_GIB = 32
+ASI_CAPS = {"A": UPSTREAM_RETEST_GIB, "S": 12, "I": 12}
 
 
-def recordable(task, strategy):
-    if strategy in EXPLORE_STRATEGIES:
-        return task in EXPLORE_TASKS
-    if strategy == "bpo-release":
-        return task == "c4"
-    return task in LEGACY_CONTROLLED and strategy in ("bpo", "tvcache", "patr")
+def upstream_only(base):
+    return any((base / key).is_file() for key in ("limited-source.json", "budget-source.json"))
 
 
-def graph_path(label):
-    for session in (SMOKE, DELIVERY):
-        if label == session.stem:
-            return session
-    if label in BRANCH_CAPS:
-        return BRANCH_DIR / (label + ".json")
-    if label in AGENT_CAPS:
-        return AGENT_DIR / (label + ".json")
-    if label in EXPLORE_CAPS:
-        return EXPLORATION / (label + ".json")
-    if label in CAPS:
-        return GRAPHS / (label + ".json")
-    raise ValueError("unknown frozen graph")
+def asi_cap(base, arm):
+    """Use the registered per-system limits. Preserve the original closed receipts."""
+    lock = base / "asi.json"
+    policy = json.loads(lock.read_bytes()) if lock.is_file() else {}
+    if "caps_gib" in policy:
+        if policy["caps_gib"] != ASI_CAPS or policy.get("order") != "SIA" or upstream_only(base):
+            raise ValueError("invalid three-system memory limits")
+        return ASI_CAPS["I" if arm == "C" else arm]
+    if upstream_only(base):
+        if arm != "A":
+            raise ValueError("memory retest admits only AgentENV")
+        return UPSTREAM_RETEST_GIB
+    return 12

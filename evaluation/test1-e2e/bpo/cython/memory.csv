@@ -1,0 +1,4 @@
+task,batch,variant,cap_gib,cap_hits,peak_gib,seconds,gib_s,tools,tool_read_bytes,top_branch,top_index,top_read_bytes,measured_tools,rise_branch,rise_index,mapped_growth,terminal_count,damon_max_branch,damon_max_bytes,host_pgscan
+cython,Qary7D1J,A,32,0,4.973724,263.590938,760.79042,143,583561216,trunk0,15,68235264,93,b0p1,1,369643520,5,b0p0,308563968,0
+cython,d74AMQ10,S,12,0,4.131554,258.26218,625.841653,143,135868416,b1p1,16,12587008,91,b1p1,1,303165440,5,b0p0,223727616,0
+cython,d74AMQ10,I,12,0,3.593407,258.246518,542.503835,143,33255424,b0p0,1,2985984,92,b1p0,1,223514624,5,trunk2,106876928,0

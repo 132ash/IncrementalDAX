@@ -2,13 +2,11 @@
 import argparse
 from collections import Counter, defaultdict
 import csv
-import json
 from functools import partial
 from io import StringIO
 from pathlib import Path
 import re
 
-from evaluation.archive.workloads import codex_ledger
 from evaluation.workloads.common.sampling import flash
 from evaluation.workloads.inputs import ROLLOUT_GUEST, guest_size, recorded_workload, rollout_workload, workload
 from evaluation.workloads.common.sampling.request_queue import HTTP_CONCURRENCY
@@ -52,8 +50,7 @@ from evaluation.workloads.common.sampling.billing import (
 
 # The summary may be shared. Do not copy exceptions from private receipts,
 # command lines or API response bodies into it.
-INVALID_RECEIPT = (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, AttributeError,
-                   codex_ledger.CodexFailure)
+INVALID_RECEIPT = (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, AttributeError)
 
 
 def segments(graph):
@@ -183,7 +180,7 @@ def verify_errors(graph, entries):
 def _failed_references(folder, raw, paths):
     """Reconstruct legitimate reuse, even when the last TOOL never returned."""
     from evaluation.workloads.common.graphs import shared_tree
-    from evaluation.workloads.common.sampling import design, shared
+    from evaluation.workloads.common.sampling import derived, design, shared
     from evaluation.workloads.tasks.c4.frontier import validate_path
 
     prior = shared.previous(raw, folder.parent.parent / "sample")
@@ -192,11 +189,15 @@ def _failed_references(folder, raw, paths):
     refs, histories = {}, {None: []}
     requests = raw.get("requests", [])
     designed = raw.get("schedule") == flash.DESIGNED
+    seeded = designed and raw["strategy"] == shared.BPO and raw.get("scope") in derived.SCOPES
     for p in paths:
         name, parent = p["id"], p["parent"]
         history = histories[name] = histories[parent].copy()
         donor, depth = None, 0
-        if designed and raw["strategy"] == shared.BPO and name.startswith("trunk"):
+        if seeded and name == "natural":
+            donor = derived.load(folder.parents[2], raw)
+            depth = derived.PARTIAL.get(raw["scope"], len(donor["ops"]) - 1)
+        elif designed and raw["strategy"] == shared.BPO and name.startswith("trunk"):
             donor = design.natural(raw)
             depth = len(donor["ops"]) - 1
         elif raw["strategy"] == shared.PATR:
@@ -226,14 +227,23 @@ def _failed_references(folder, raw, paths):
             n = len(history)
             check(turn["stage"] == shared.stage(history) and turn["hint"] is None and turn["adopt"] is False,
                   "changed interrupted pilot request")
-            if donor and n < depth and (raw["strategy"] == shared.TV or donor["ops"][:n] == history):
+            if seeded and donor and not (name == "natural" and raw["scope"] in derived.PARTIAL):
+                check(n < depth, "decision beyond derived submission")
+            rebuild = designed and raw["strategy"] == shared.BPO and name.startswith("trunk")
+            if donor and n < depth and (seeded or rebuild or raw["strategy"] == shared.TV or donor["ops"][:n] == history):
                 source = donor["ops"][n]
                 check("inference" not in turn and turn.get("reuse") == shared.reference(donor, n)
                       and turn["role"] == source.get("role", "submit"), "changed failed reuse origin")
+                if seeded and name == "natural" and source["kind"] == "TOOL":
+                    # The reference binds the original receipt. The dispatch binds the reviewed edit.
+                    source = dict(source, command=derived.edit(raw["scope"], n + 1, source["command"]))
                 refs[name, i] = source
                 # Keep the first divergent TOOL itself as failure evidence.
                 if i < len(tools) and i + 1 < len(turns):
-                    if designed and name.startswith(("s", "trunk")):
+                    if rebuild:
+                        check(shared.same_step(raw, shared.public_op(raw, tools[i]), source),
+                              "continued beyond trunk divergence")
+                    elif designed and name.startswith(("s", "trunk")):
                         check(shared.public_op(raw, tools[i]) == source, "continued beyond raw divergence")
                     elif raw["strategy"] == shared.TV:
                         shared.checked_step(raw, tools[i], source)
@@ -492,7 +502,8 @@ def failed_rows(base, label, completed, groups, *, paths=None, expected=None):
     """Count issued calls separately from operations with verified feedback."""
     u = base / "upstream"
     task = label.split("-")[0]
-    spec = task_spec(task)
+    from evaluation.workloads.tasks.cython.contract import FAILED_CONTRACT
+    spec = task_spec(task, legacy_probe=bool(expected and expected[0].get("contract") == FAILED_CONTRACT))
     attempts = sorted((u / "failed").glob(label + "-*"), key=lambda p: int(p.name.rsplit("-", 1)[1]))
     if not attempts:
         return
@@ -762,14 +773,17 @@ def audit(base, label, entries, groups, *, expected, before_freeze=False, codex=
         from evaluation.workloads.common.sampling.shared import check_sources, previous
         check_sources(g, previous(g, folder.parent))
     if g.get("schedule") == flash.DESIGNED:
+        from evaluation.workloads.common.sampling import derived
         from evaluation.workloads.common.sampling.design import check_journal
+        if g.get("scope") in derived.SCOPES:
+            derived.load(base, g)
         check_journal(folder, g, result)
     physical_paths(folder, g, result)
     if codex or epcc:
         check(g["origin"] == (flash.ORIGIN if epcc else "codex-cli") and not (folder / "graph.json").exists()
               and all(guest_size(v) == guest_size(g["input"]["spec"]) for v in result["evidence"]["vms"]),
               "wrong rollout trajectory or VM")
-        costs = flash_costs(g, entries, groups) if epcc else codex_ledger.graph_costs(g, entries, groups)
+        costs = flash_costs(g, entries, groups)
     else:
         costs = graph_costs(g, entries, groups)
         verify_errors(g, entries)
@@ -798,48 +812,6 @@ def audit(base, label, entries, groups, *, expected, before_freeze=False, codex=
             for k, v in summary.items()}, paths, nodes
 
 
-def _rejected_usage(base, label, debit):
-    """Report what the CLI printed. A rejected decision never refunds its reservation."""
-    from evaluation.archive.workloads import codex_provider as cli
-    path = base / "cli" / label / (str(debit["index"]) + ".json")
-    if not path.exists():
-        return {}
-    receipt = cli.load_attempt(base, label, debit["index"], debit)
-    detail = dict(receipt_sha256=identity(receipt), cli_exit=receipt["exit_code"],
-                  reconnect_event=int(cli.reconnecting(receipt["stdout"])))
-    try:
-        rows = [json.loads(line) for line in receipt["stdout"].splitlines()]
-        usage, = [row["usage"] for row in rows if row["type"] == "turn.completed"]
-        inp, cached, out = cli.usage_counts(usage)
-    except INVALID_RECEIPT:
-        return detail
-    return dict(**detail, reported_input_tokens=inp, reported_cached_input_tokens=cached, reported_output_tokens=out)
-
-
-def _cli_ledger(base, label, entries, seen, schedule, row, errors):
-    from evaluation.archive.workloads import codex_provider as cli
-
-    groups = codex_ledger.reconcile(label, entries, cfg=cli.audit_config(base), seen=seen, schedule=schedule)
-    reserved = {str(e["index"]) + ".json" for e in entries if e["event"] == "reserve"}
-    check({p.name for p in (base / "cli" / label).glob("*.json")} <= reserved, "unbilled CLI invocation")
-    codex_ledger.verify_failures(base, label, entries)
-    observed = set()
-    for event in entries:
-        if event["event"] == "receipt":
-            cli.verify_attempt(base, label, event["reservation"], event["meta"])
-            if event["meta"]["model_observed"]:
-                observed.add(event["meta"]["model_observed"])
-        elif event["event"] == "unknown":
-            debit = entries[event["reservation"]]
-            errors.append(dict(graph=label, reservation=event["reservation"], reason=event["error"],
-                               request_id=debit["request_id"], retry_after_ns=event["retry_after_ns"],
-                               held_tokens=debit["tokens"], **_rejected_usage(base, label, debit)))
-    row.update(codex_ledger.amounts(entries), max_inflight=max(g["max_inflight"] for g in groups),
-               model_observed=" ".join(sorted(observed)))
-    row.update({k: sum(g[k] for g in groups) for k in ("queued_ns", "backoff_ns", "retries")})
-    return groups
-
-
 def _offline(base):
     if any((base / name).exists() for name in (CODEX_REGISTRATION, FLASH_REGISTRATION)):
         from evaluation.workloads.isolation import require_offline
@@ -850,8 +822,7 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
     """Keep the full denominator even when the batch stopped without a single graph."""
     upstream = base / "upstream"
     epcc = (base / FLASH_REGISTRATION).exists() or (base / "flash/probe.jsonl").exists()
-    codex = not epcc and ((base / CODEX_REGISTRATION).exists() or (base / "cli/probe.jsonl").exists()
-                          or any((upstream / "sample").glob("*/trajectory.json")))
+    codex = False
     traced = codex or epcc
     try:
         expected = expected_registration(base, codex=codex, flash=epcc)
@@ -880,11 +851,6 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
                     check(archived, "changed registration")
                 else:
                     expected = check_registration(base, flash=True)
-            elif codex and report_incomplete:
-                from evaluation.archive.workloads.codex_provider import audit_config
-                cfg = audit_config(base)
-                expected = [{**r, **cfg} for r in expected]
-                check(canonical(read(base / CODEX_REGISTRATION)) == canonical(expected), "changed registration")
             else:
                 expected = check_registration(base, codex=codex, flash=epcc)
             registered = identity(expected)
@@ -936,10 +902,9 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
               else ("provider", "model", "cli_version", "reasoning_effort"))
     if epcc and archived is None:
         fields += ("response_format", "format_sha256", "require_reasoning_evidence")
-    ledger_check = partial(flash_ledger, archived=archived) if epcc else partial(_cli_ledger, base)
+    ledger_check = partial(flash_ledger, archived=archived)
     probe_ok = False
     if traced and (costs or samples or failed or probe_path.exists()):
-        from evaluation.archive.workloads.codex_provider import verify_probe
         # One independent format check precedes every VM. Its debits share the
         # same queue but are never included in any graph's charges.
         probe = {k: expected[0][k] for k in fields}
@@ -951,8 +916,6 @@ def tables(base, *, quarantine_overflow=False, before_freeze=False, report_incom
             if epcc:
                 check(len(groups) == 1 and not groups[0]["stopped"], "incomplete Flash probe")
                 flash.verify_probe(base, archived=archived, native=probe.get("response_format") == "tool_calls")
-            else:
-                verify_probe(base)
             probe["status"] = "verified"
             probe_ok = True
         except INVALID_RECEIPT:

@@ -4,8 +4,10 @@ from hashlib import sha256
 import json
 
 from evaluation.workloads.common.sampling import flash
-from evaluation.workloads.tasks.xarray import legacy as xarray
+from evaluation.workloads.tasks.cython import functions
+from evaluation.workloads.tasks.xarray import pipeline
 from evaluation.workloads.runner import metrics
+from evaluation.workloads.runner.backends import UPSTREAM
 from evaluation.workloads.runner.engine import observable, rollout_shell
 from evaluation.workloads.runner.events import check, identity
 from evaluation.workloads.runner.vm import dax_evidence, ram
@@ -39,14 +41,16 @@ def paths(folder, graph, r):
     vms = {v["sandbox_id"]: v for v in r["evidence"]["vms"]}
     ram.audit_ram(events, vms, waves=True)
     dax_evidence.validate_dax(events, r["backend"], fair=True)
-    if graph["task"] == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash"):
-        xarray.audit(graph)
-        graph = xarray.expand(graph)
     raw = rows(folder / "feedback.jsonl")
     feedback = {v["event"]: v for v in raw}
     check(len(raw) == len(feedback), "duplicate feedback")
     source = graph.get("source", graph)
     runtime_reader = None
+    if functions.applies(source):
+        runtime_reader = functions.load(folder.parents[3], source)
+        if source["digest"] == functions.REVISED:
+            check((folder.parents[3] / "test-summary.json").read_bytes() == functions.receipt(),
+                  "different pytest log reader")
     if (source.get("schedule") == flash.MAVEN_SCHEDULE and graph.get("digests_only")
             and folder.parent.parent.name == "replay"):
         from evaluation.workloads.tasks.maven.jvm import load
@@ -54,6 +58,16 @@ def paths(folder, graph, r):
     if source.get("protocol"):
         check(all(e.get("resolver_options") == "attempts:0" for e in events if e["kind"] == "START"),
               "different shell resolver")
+    if source.get("task") == "pdf":
+        from evaluation.workloads.tasks.pdf import formatter, loopback, pending
+        if loopback.applies(source):
+            check((folder.parents[3] / "formatter.json").read_bytes() == formatter.receipt()
+                  and (folder.parents[3] / "pending.json").read_bytes() == pending.receipt()
+                  and (folder.parents[3] / "guest-bootstrap.json").read_bytes() == loopback.receipt()
+                  and all(("empty_hosts_sha256" not in e if r["backend"] == UPSTREAM
+                           else e.get("empty_hosts_sha256") == loopback.DIGEST)
+                          for e in events if e["kind"] == "START"),
+                  "different PDF.js loopback bootstrap")
     if flash.maven_graph(source):
         check(all(e.get("shell_limit") == source["limits"]["process_limit"]
                   and e.get("shell_env_id") == identity(source["limits"]["shell_env"])
@@ -112,24 +126,32 @@ def paths(folder, graph, r):
                 check(index == e["index"], "action index")
                 if op["kind"] == "WAIT":
                     continue
+                if e["kind"] == "VERIFY":
+                    from evaluation.workloads.common.contracts import SCREENING
+                    private = SCREENING.get(graph["task"], {}).get("private")
+                    if private:
+                        check(e.get("verifier_sha256") == private[1], "missing terminal verifier")
                 f = feedback.pop(e["event_id"], None)
                 check(f is not None, f"missing VM feedback for {branch} at operation {index}")
                 observed = observable(f["actual"], command=op["command"], verbatim=rollout_shell(graph))
                 if source.get("protocol") and graph.get("digests_only"):
                     from evaluation.workloads.common.replay.replay import (
                         GUEST_RULE,
-                        MAVEN_UNITS,
+                        operation_reader,
                         compare_operation,
                         guest_evidence,
                     )
-                    check(e.get("reader") == (MAVEN_UNITS if flash.maven_graph(source) else None),
+                    check(e.get("reader") == operation_reader(source, op, folder=folder),
                           "inconsistent runtime reader")
                     guest = guest_evidence(r, e) if op.get("replay_rules") == [GUEST_RULE] else None
                     if op["expected"] in (runtime_reader or {}).get("available", {}):
                         guest = f["actual"].get("root_available_kib")
-                    check(e.get("reader_digest") == (runtime_reader or {}).get("digest"), "mixed JVM reader")
+                    check(e.get("reader_digest") == (runtime_reader or {}).get("digest"), "mixed replay reader")
+                    if pipeline.applies(graph.get("digest")):
+                        op = pipeline.matched(graph, op, e, folder=folder)
                     raw_id, compared, reason = compare_operation(graph, op, observed, guest=guest,
-                                                                  reader=e.get("reader"), runtime=runtime_reader)
+                                                                  reader=e.get("reader"), runtime=runtime_reader,
+                                                                  folder=folder)
                     check(not reason and raw_id == e["raw_feedback_id"], "replay evidence mismatch")
                 else:
                     if "replay_expected" in op and graph["strategy"].startswith("rollout-"):

@@ -1,7 +1,5 @@
 """Check the boundaries used for the five-system main table without a VM."""
 from copy import deepcopy
-import csv
-import json
 
 import pytest
 
@@ -67,7 +65,7 @@ def test_multiroot_paths_count_all_tools_but_only_the_first_after_restore():
         return dict(id=name, parent=parent, save=name if save else None,
                     ops=[dict(kind=k) for k in ("TOOL", "SCORE", "TOOL")])
 
-    graph = dict(strategy="branch-patr", waves=[dict(paths=[path("a", save=True), path("b")]),
+    graph = dict(strategy="rollout-tvcache", waves=[dict(paths=[path("a", save=True), path("b")]),
                                                dict(paths=[path("c", "a")])])
     events = []
     for wave in graph["waves"]:
@@ -95,22 +93,6 @@ def test_multiroot_paths_count_all_tools_but_only_the_first_after_restore():
     events[-2]["restore_to_first_ns"] = 39
     with pytest.raises(ValueError, match="extra first"):
         event_metrics(r, graph)
-
-
-def test_failed_idax_counts_as_i_without_exporting_raw_errors(tmp_path, monkeypatch):
-    folder = tmp_path / "replay" / "hf-agent-bpo" / "C"
-    folder.mkdir(parents=True)
-    (tmp_path / "target.json").write_text("{}")
-    failure = dict(status="FAIL", variant="C", backend=main_report.BRANCH_VARIANTS["C"], error="sensitive")
-    (folder / "result.json").write_text(json.dumps(failure))
-    monkeypatch.setattr(main_report, "check_inputs", lambda *args: {"hf-agent-bpo": {}})
-    main_report.report(tmp_path / "report", [tmp_path])
-    path = tmp_path / "report/failures.csv"
-    row, = csv.DictReader(path.read_text().splitlines())
-    assert row["arm"] == "I" and row["cleanup_verified"] == "False" and "sensitive" not in path.read_text()
-    assert not (tmp_path / "report/runs.csv").exists()
-    with pytest.raises(ValueError, match="duplicate"):
-        main_report.report(tmp_path / "duplicate", [tmp_path, tmp_path])
 
 
 def test_verified_flag_alone_does_not_rule_out_a_leak():

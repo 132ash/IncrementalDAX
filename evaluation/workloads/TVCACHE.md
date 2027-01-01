@@ -1,6 +1,6 @@
 # TVCache 的四路共享回放
 
-[新三图计划](../../improvements/current/SAMPLING_DESIGN.md#codex-如何构建三图)按 **BPO → PaTR → TVCache** 复用同批同题的真实轨迹。三图都由 Codex 设计。在 TVCache 阶段，Codex 通读来源、逐工具读写和实际反馈，选定四条完整路径、三处切点与补采位置。代码负责精确比较、验证和执行。自动选择器的标签、排序和漏判均不决定分叉。历史八路 Maven 的规则和结果在[文末](#历史八路与结构检查验收)。
+[新三图计划](../../improvements/current/SAMPLING_DESIGN.md#codex-如何构建三图)按 **BPO → PaTR → TVCache** 复用同批同题的真实轨迹。三图都由 Codex 设计。在 TVCache 阶段，Codex 通读来源、逐工具读写和实际反馈，选定四条完整路径、三处切点与补采位置。代码负责精确比较、验证和执行。自动选择器的标签、排序和漏判均不决定分叉。[当前六题结果](../test1-e2e/README.md)只覆盖 BPO。
 
 ## 怎样才算合格
 
@@ -51,25 +51,3 @@ sudo -n /usr/bin/python3 -EB -m evaluation.workloads.common.graphs.tvcache_shape
 查看 `shared.sources`、`supplements`、`meets_target`、分叉深度、`early_forks` 和 `deep_forks` 对应的实际路径。记录每条路径的 `tools_by_trace`、六对路径的 `pairs_by_depth`、选用理由和未覆盖项。结构检查不替代[整批准入](common/graphs/rollout_inventory.py)。
 
 报告前缀减少的调用次数时，用选中四路独立展开的 TOOL 总数减去树上实际执行的 TOOL 数，再除以展开总数。单列采样、补采、验证和系统回放成本。该比例描述所选树的离线复用，不能据此推算模型自然命中率或 IDAX 的内存收益。
-
-## 历史八路与结构检查验收
-
-早期 Maven 先独立采两路，再由六路按允许的连续提示各自冷启。保留八条原始轨迹与反馈，先冻结自然图。旧结构检查要求至少三个累计 TOOL 深度、有嵌套、至少 4/8 路进入有效分叉。旧的 [v5 准备变换](SAMPLING.md#从同批-tvcache-构造多深度受控前缀)保留各路求解后缀，用等价准备动作形成共享。后续[三阶段树](SAMPLING.md#从准备到交付的八路分叉)从同批一条已验证的 t4 求解轨迹派生八种组合。两个变体均在独立 A 上重新执行，分别导出受控包，保留原图、清单、输入、BPO 和 PaTR。
-
-复核历史批时，将 `B` 指向相应批次目录。命令同时输出 `natural` 和 `controlled`，核对来源及八路结构。下表按早晚判据重看，历史测量与原验收保持不变。
-
-~~~bash
-file=maven-rollout-tvcache.json
-sudo -n /usr/bin/python3 -EB -m evaluation.workloads.common.graphs.tvcache_shape \
-    "$B/frozen/$file" "$B/controlled/frozen/$file"
-~~~
-
-| 图 | 根数 | 有效分叉深度 | 覆盖 | 28 对轨迹的共同前缀 | 判定 |
-| --- | ---: | --- | ---: | --- | --- |
-| [自然图](../test1-e2e/maven/batches/tdBcsxQa/ANALYSIS.md) | 8 | 无 | 0/8 | 深度 0 有 28 对 | 缺少分叉 |
-| 受控树 v5 | 1 | 1、2、2、3，有嵌套 | 8/8 | 深度 1、2、3 各有 15、12、1 对 | 只有早分叉 |
-| [准备、编译、交付三阶段树](../test1-e2e/maven/batches/nZFxdK9O/ACCEPTANCE.md) | 1 | 4、19、20、28、29、29、30 | 8/8 | 深度 4 有 16 对，19 和 20 各 4 对，28 至 30 共 4 对 | 早晚均达标 |
-
-三阶段树按 v5 的 t4 是否执行第 5、21、31 条 TOOL 派生八种选择。八路已在独立 A 上执行并核对全部 260 份反馈。只含后段分叉的中间版本未进入计时。这一历史消融设计只用于对应批次，新四路树排除仅靠省略步骤产生的分叉。
-
-[共享树测试](tests/graphs/test_shared_tree.py)覆盖精确折叠、真实后继、补采位置、C4 分片状态和最后一波释放。[历史结构回归](tests/graphs/test_tvcache_shape.py)保留逐路 1/3 和 1/2 边界、首次尝试失败、伪分叉及来源错配检查。C4 的实际树形和内存收益留到实采与系统对照后验证。

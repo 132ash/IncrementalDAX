@@ -1,0 +1,7 @@
+graph,round,variant,cut,snapshot_ms,ram_mib,installed
+maven-rollout-bpo,r1,A,trunk0,2391.633303,1666.445312,
+maven-rollout-bpo,r1,A,trunk1,3654.812123,767.59375,
+maven-rollout-bpo,r1,S,trunk0,1768.008643,984.214844,0
+maven-rollout-bpo,r1,S,trunk1,636.306311,274.449219,0
+maven-rollout-bpo,r1,I,trunk0,1164.880305,389.523438,153874
+maven-rollout-bpo,r1,I,trunk1,457.011571,76.660156,876

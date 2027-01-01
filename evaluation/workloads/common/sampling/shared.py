@@ -30,6 +30,14 @@ def tools(path):
     return [o for o in path["ops"] if o["kind"] == "TOOL"]
 
 
+def same_step(graph, observed, reference):
+    """Apply only the registered TOOL projection. Keep raw keys for ancestry."""
+    if (graph.get("limits", {}).get("prefix") == flash.TOOL_PREFIX and observed["kind"] == "TOOL"
+            and observed.get("replay_rules") and "replay_expected" in observed):
+        observed = dict(observed, expected=reference["expected"])
+    return observed == reference
+
+
 def checked_step(graph, actual, reference):
     """A clock may differ on the verification VM. Never use its normalized hash as a trie key."""
     public = public_op(graph, actual)
@@ -230,6 +238,9 @@ class Session:
                         original = prior["natural"][original["reuse"]["index"]]
                     original = original["inference"]
                     check(identity(query) == original["prompt_sha256"], "different PaTR history or prompt")
+                if name == "natural" and role != "submit":
+                    from .derived import edit
+                    command = edit(self.graph["scope"], n + 1, command)
                 turn.update(reuse=reference(donor, n))
             else:
                 request = f"{name}-{i}"
@@ -250,7 +261,8 @@ class Session:
                 op["c4_frontier"] = op["feedback"]["c4_frontier"]
             current = public_op(self.graph, op)
             if s.schedule == flash.DESIGNED and "reuse" in turn and (s.strategy == BPO or name.startswith("s")):
-                check(current == source, f"first raw prefix divergence at {name} T{n+1}")
+                if name != "natural":
+                    check(same_step(self.graph, current, source), f"first raw prefix divergence at {name} T{n+1}")
             elif s.strategy == TV and "reuse" in turn:
                 checked_step(self.graph, op, source)
             ops.append(current)

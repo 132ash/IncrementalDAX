@@ -4,6 +4,7 @@ from collections import defaultdict
 from math import ceil
 from evaluation.workloads.runner.events import check
 from evaluation.workloads.runner.engine import validate
+from evaluation.workloads.tasks.xarray import pipeline
 
 G = 2**30
 M = 2**20
@@ -261,14 +262,10 @@ def _rollout_barriers(graph, events):
 
 def verify_events(graph, receipt, *, page_trace=False):
     """Compare per-path receipts without imposing a total order on concurrent branches."""
-    if (graph.get("task") == "xarray" and graph.get("origin") not in ("epcc-tools", "codex-cli", "epcc-flash")
-            or graph.get("strategy") == "offline-smoke"):
-        from evaluation.workloads.tasks.xarray.legacy import matched
-        graph = matched(graph, receipt["events"])
     ops = defaultdict(list)
     for e in receipt["events"]:
         if e["kind"] in ("WAIT", "TOOL", "SCORE", "VERIFY", "ARTIFACT"):
-            ops[e["branch_id"]].append((e["kind"], e.get("feedback_id"), e.get("exit_code")))
+            ops[e["branch_id"]].append(e)
         if page_trace:
             if e["kind"] == "TOOL":
                 check("pages" in e, "missing diagnostic tool")
@@ -276,8 +273,13 @@ def verify_events(graph, receipt, *, page_trace=False):
             check("pages" not in e and "mapping" not in e, "instrumented performance cell")
     for wave in graph["waves"]:
         for path in wave["paths"]:
-            expected = [(o["kind"], o.get("replay_expected", o.get("expected")), o.get("status"))
-                        for o in path["ops"]]
-            check(ops.pop(path["id"], []) == expected, "off-graph feedback for " + path["id"])
+            events = ops.pop(path["id"], [])
+            expected = path["ops"]
+            if pipeline.applies(graph.get("digest")) and len(events) == len(expected):
+                expected = [pipeline.matched(graph, op, e, receipt=receipt)
+                            for op, e in zip(expected, events)]
+            check([(e["kind"], e.get("feedback_id"), e.get("exit_code")) for e in events]
+                  == [(o["kind"], o.get("replay_expected", o.get("expected")), o.get("status")) for o in expected],
+                  "off-graph feedback for " + path["id"])
     check(not ops, "extra branch")
     _rollout_barriers(graph, receipt["events"])

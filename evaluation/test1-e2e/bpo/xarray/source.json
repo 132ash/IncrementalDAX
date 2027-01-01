@@ -1,0 +1,13 @@
+{
+  "sample": "gtaDFicw",
+  "si_registration": "59r5DeQP",
+  "execution": {
+    "A": "LEq2ltoY",
+    "S": "59r5DeQP",
+    "I": "59r5DeQP"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096
+}

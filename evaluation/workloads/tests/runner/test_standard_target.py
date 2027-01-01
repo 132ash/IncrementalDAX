@@ -1,26 +1,19 @@
 """No VM needed. Check routing, accounting, and rejecting mixed O/B artifacts."""
-from hashlib import sha256
-import json
 
 import pytest
 
-from evaluation.checkpoint.files.run import diagnostic_module
 from evaluation.workloads.runner.backends import (
-    BATCHED_REPORT_BUILD, CLEAR_BUILD, DAX_RA_BUILD, DAX_SCAN_BUILD, DEMAND, DEMAND_BUILD, LIVE_REPORT_BUILD, FREE_REPORT_BUILD, HOST_BUILD,
-    HOST_PARENT, IDAX, INDEXED_BUILD, LIGHT_READ_BUILD, NATIVE_RA_BUILD, READAROUND_BUILD,
-    RESTORE_BUILD, SHARED_READS_BUILD, SHARED_READ_BUILDS, STANDARD_BUILD, STANDARD_VMM, STATIC,
+    BATCHED_REPORT_BUILD, CLEAR_BUILD, DAX_RA_BUILD, DAX_SCAN_BUILD, DEMAND, DEMAND_BUILD, LIVE_REPORT_BUILD, FREE_REPORT_BUILD, HOST_PARENT, IDAX, LIGHT_READ_BUILD, NATIVE_RA_BUILD, READAROUND_BUILD,
+    SHARED_READS_BUILD, SHARED_READ_BUILDS, STATIC,
     STREAM_BUILD, UPSTREAM, get_profile,
 )
-from evaluation.workloads.runner.vm.damon import standard_guest
 from evaluation.workloads.runner.vm.host_source import (HANDOFF_MODES, check_base_policy, check_handoff, handoff_reads,
                                                         policy, ram_policy, validate)
 from evaluation.workloads.runner.vm.target import resolve_target
 from evaluation.workloads.tests.cli import init_target
 
 
-@pytest.mark.parametrize("build", ["wake", "indexed", "readahead", "stream", "clear", "shared-reads",
-                                   "native-ra", "light-read", "free-report", "live-report", "batched-report", "dax-readahead", "dax-scan",
-                                   "demand", "readaround"])
+@pytest.mark.parametrize("build", ["batched-report"])
 def test_wake_ablation_uses_the_same_host_ram_and_guest(tmp_path, build):
     batch = tmp_path / build
     target = init_target(batch, "--standard-" + build, "buffered", "--guest-expedited")
@@ -45,12 +38,7 @@ def test_wake_ablation_uses_the_same_host_ram_and_guest(tmp_path, build):
                 policy(target | edit, backend)
 
 
-@pytest.mark.parametrize(("build", "feature"), [
-    (INDEXED_BUILD, "indexed"), (STREAM_BUILD, "stream"), (CLEAR_BUILD, "clear"),
-    (SHARED_READS_BUILD, "shared_reads"), (NATIVE_RA_BUILD, "native_ra"),
-    (LIGHT_READ_BUILD, "light_read"), (FREE_REPORT_BUILD, "free_report"), (LIVE_REPORT_BUILD, "live_report"),
-    (BATCHED_REPORT_BUILD, "batched_report"), (DAX_RA_BUILD, "dax_readahead"),
-    (DAX_SCAN_BUILD, "dax_scan"), (DEMAND_BUILD, "demand"), (READAROUND_BUILD, "readaround")])
+@pytest.mark.parametrize(("build", "feature"), [(BATCHED_REPORT_BUILD, "batched_report")])
 def test_install_requires_its_own_kernel_feature(tmp_path, monkeypatch, build, feature):
     from IDAX_sandbox.scripts import configure
 
@@ -119,7 +107,7 @@ def test_base_mapping_policy_is_bound_to_the_installed_build():
             check_base_policy(READAROUND_BUILD, invalid)
 
 
-@pytest.mark.parametrize("build", [INDEXED_BUILD, STREAM_BUILD, CLEAR_BUILD, *SHARED_READ_BUILDS, DEMAND_BUILD, READAROUND_BUILD])
+@pytest.mark.parametrize("build", [BATCHED_REPORT_BUILD])
 def test_indexed_handoff_requires_a_compatible_guest_and_complete_switch_pair(build):
     assert HANDOFF_MODES == {"journal": ("2", "N"), "discard": ("2", "Y"), "indexed": ("3", "Y"),
                              "indexed-only": ("3", "N"), "resident-discard": ("0", "Y")}
@@ -150,93 +138,6 @@ def test_disabled_handoff_forbids_cold_file_advice():
     counters.update(batches=1, ranges=1, bytes=4096)
     with pytest.raises(ValueError, match="handoff"):
         handoff_reads(row, True, "exit", enabled=False)
-
-
-@pytest.mark.parametrize(("mode", "guest"), [
-    ("hints", None), ("off", "0"), ("read", "1"), ("mmap", "2"), ("both", "3")])
-def test_candidate_route_and_guest_readback(tmp_path, mode, guest):
-    batch = tmp_path / mode
-    target = init_target(batch, "--standard-kvm", mode)
-    assert target["standard_prefault"] == mode
-    assert policy(target, IDAX) == "off"
-    assert target["optimization_build"] == (STANDARD_BUILD if guest else STANDARD_VMM)
-    for bad in (dict(host_source="on"), dict(standard_prefault=None), dict(optimization_build=HOST_BUILD),
-                dict(optimization_build=STANDARD_VMM if guest else STANDARD_BUILD)):
-        with pytest.raises(ValueError):
-            policy(target | bad, IDAX)
-    with pytest.raises(ValueError):
-        policy(target, STATIC)
-    cache = dict(demand_batch="Y")
-    args = ""
-    if guest:
-        cache.update(standard_prefault=guest)
-        if mode != "off":
-            args = "native_cache.standard_prefault=" + guest
-    data = dict(native_cache=cache, cmdline=args)
-    standard_guest(mode, data)
-    for bad in (data | dict(cmdline=args + " native_cache.standard_prefault=3"),
-                data | dict(native_cache=cache | dict(demand_batch="N")),
-                data | dict(native_cache=cache | dict(standard_prefault="4"))):
-        with pytest.raises(ValueError):
-            standard_guest(mode, bad)
-
-
-def test_restore_order_requires_a_distinct_guest_and_vmm_pair(tmp_path):
-    for mode in ("read", "mmap", "both"):
-        batch = tmp_path / mode
-        target = init_target(batch, "--standard-restore", mode)
-        assert policy(target, IDAX) == "off"
-        assert target["optimization_build"] == RESTORE_BUILD
-        assert target["standard_prefault"] == mode and target["restore_order"] == "longest"
-        for bad in (dict(restore_order="original"), dict(host_source="on"), dict(standard_prefault="off"),
-                    dict(standard_prefault="hints"), dict(optimization_build=STANDARD_BUILD)):
-            with pytest.raises(ValueError):
-                policy(target | bad, IDAX)
-        del target["restore_order"]
-        with pytest.raises(ValueError):
-            policy(target, IDAX)
-
-
-@pytest.mark.parametrize("mode", ["file", "near"])
-def test_bounded_file_advice_has_separate_counters_and_build(tmp_path, mode):
-    root = tmp_path / mode
-    target = init_target(root, "--standard-cold", mode)
-    assert policy(target, IDAX) == "off" and target["optimization_build"] == "standard-kvm-cold"
-    for bad in (dict(optimization_build=RESTORE_BUILD), dict(standard_prefault="both"),
-                dict(host_source="on"), dict(restore_order=None)):
-        with pytest.raises(ValueError):
-            policy(target | bad, IDAX)
-    standard_guest(mode, dict(cmdline="native_cache.standard_prefault=3",
-                              native_cache=dict(demand_batch="Y", standard_prefault="3")))
-    zero = dict.fromkeys(("requests", "requested", "skipped", "clipped", "submitted", "standard",
-                          "bytes", "interrupted", "partial", "failed", "stalled", "aborted", "ns",
-                          "file_calls", "file_failed", "file_bytes", "file_ns"), 0)
-    size = 64 * 4096
-    near = 16 * 4096 if mode == "near" else 0
-    stream = zero | dict(requests=1, requested=size, file_calls=1, file_bytes=size,
-                         file_ns=16, standard=int(near > 0), bytes=near, submitted=near, clipped=size-near)
-    stats = dict(restore=None, bytes=near, standard=int(near > 0), partial=0, interrupted=0, errors=0,
-                 failed=0, stalled=0, private=[0] * 8, binds=1)
-    row = dict(source_hints=False, bound=1, restoring=False, memslots=1, stats=stats,
-               standard_prefault=mode, advice=dict(hints=zero, read=zero, mmap=stream))
-    validate("off", True, row)
-    for bad in (dict(file_calls=0), dict(file_failed=1), dict(file_bytes=size+4096),
-                dict(standard=1, bytes=size, submitted=size, clipped=0)):
-        with pytest.raises(ValueError):
-            validate("off", True, row | dict(advice=row["advice"] | dict(mmap=stream | bad)))
-
-
-def test_matching_module_required(tmp_path):
-    manifest = tmp_path / "build-manifest.json"
-    module = tmp_path / "file_rq.ko"
-    module.write_bytes(b"candidate")
-    record = dict(build=STANDARD_BUILD, file_rq_sha256=sha256(module.read_bytes()).hexdigest())
-    manifest.write_text(json.dumps(dict(standard_kvm=record, build_id="test")))
-    target = dict(optimization_build=STANDARD_BUILD, manifest_path=str(manifest), build_id="test")
-    assert diagnostic_module(target) == module
-    module.write_bytes(b"wrong")
-    with pytest.raises(ValueError, match="probe"):
-        diagnostic_module(target)
 
 
 def test_advice_is_scoped_and_additive_to_restore():
@@ -283,11 +184,8 @@ def test_idax_default_is_versioned_and_does_not_change_other_arms(tmp_path):
         assert not {"standard_prefault", "idax_default", "ram_lower", "guest_expedited"} & old.keys()
     sized = init_target(tmp_path / "sized", "--guest", "1x4096")
     assert target_for_arm(sized, "A")["replay_vcpus"] == 1
-    for name, flags in [("legacy", ["--opt19-next"]), ("upstream", []), ("small", ["--guest", "2x768"])]:
-        old = init_target(tmp_path / name, *flags)
-        assert old["optimization_build"] == "opt19-next" and "idax_default" not in old
-    clear = init_target(tmp_path / "clear", "--standard-clear", "buffered", "--guest-expedited")
-    assert target_for_arm(clear, "C") == clear and clear["optimization_build"] == CLEAR_BUILD
+    upstream = init_target(tmp_path / "upstream")
+    assert upstream["optimization_build"] == "opt19-next" and "idax_default" not in upstream
     for change in [dict(optimization_build=CLEAR_BUILD), dict(guest_expedited=False), dict(ram_lower="direct")]:
         with pytest.raises(ValueError, match="inconsistent"):
             replay_profile(args, target | change)

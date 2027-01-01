@@ -1,0 +1,13 @@
+{
+  "sample": "7D880m0m",
+  "si_registration": "r8kzltdu",
+  "execution": {
+    "A": "YWAe0bwp",
+    "S": "r8kzltdu",
+    "I": "r8kzltdu"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096
+}

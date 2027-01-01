@@ -1,4 +1,4 @@
-"""Check one clean S/D/I run per shared graph and the registered historical matrices."""
+"""Measure frozen replay cells and verify timing, backing, and release receipts."""
 import argparse
 from collections import Counter
 import json
@@ -6,10 +6,11 @@ from pathlib import Path
 
 from IDAX_sandbox.scripts.build_manifest import build_identity
 from evaluation.workloads.runner.audit import clear_samples
-from evaluation.workloads.runner.backends import CLEAR_BUILD, SHARED_READ_BUILDS
+from evaluation.workloads.runner.backends import BATCHED_REPORT_BUILD, CLEAR_BUILD
 from evaluation.workloads.runner.events import canonical, check
 from evaluation.workloads.runner.main_report import measure
 from evaluation.workloads.runner.metrics import blocks, dump, metrics
+from evaluation.workloads.runner.policy import asi_cap
 from evaluation.workloads.runner.run import approved_rollout, read_graph
 from evaluation.workloads.runner.waves import memory_bins
 from evaluation.workloads.common.graphs.suffix import leaves, single
@@ -69,31 +70,60 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def report(base, batch, label, arm, graph, rnd, variant, *, shared_reads=False):
-    if shared_reads:
-        from evaluation.workloads.tasks.c4.shared_reads import GROUP, DIGEST, LABEL
-        check((batch, label, arm, graph["digest"], rnd, variant) ==
-              (base / GROUP, LABEL, "C", DIGEST, "trial", "I"), "not a shared reader trial")
-    expected = SHARED_READ_BUILDS if shared_reads else (CLEAR_BUILD,)
-    manifest = read(base / "manifest.json")
-    check(build_identity(manifest) == manifest["build_id"] and
-          manifest["standard_kvm"]["build"] in expected, "different installation")
+def report(base, batch, label, arm, graph, rnd, variant, *, memory=None):
+    row, saves = _observation(base, batch, label, arm, graph, rnd, variant, memory=memory)
+    check(not row["cap_hits"], "failed run or wrong build")
+    return row, saves
+
+
+def limited_upstream(base, batch, label, arm, graph, rnd, variant):
+    """Describe a completed but memory-limited A separately from accepted timing rows."""
+    check((base / "asi.json").is_file() and arm == variant == "A", "expected ASI upstream")
+    row, saves = _observation(base, batch, label, arm, graph, rnd, variant)
+    check(row["cap_hits"] > 0, "expected a memory-limited observation")
+    return row, saves
+
+
+def _observation(base, batch, label, arm, graph, rnd, variant, *, memory=None):
+    expected = (CLEAR_BUILD,)
+    if (base / "bpo.json").exists():
+        from .bpo import locked
+        source = locked(base)
+        check(label == source.stem and graph == read_graph(source)
+              and batch == base / f"{label}-r1-{variant}" and rnd == "r1"
+              and arm == ("C" if variant == "I" else "S"), "wrong BPO cell")
+        expected = (BATCHED_REPORT_BUILD,)
+    asi = (base / "asi.json").exists()
+    if asi:
+        from .asi import arm_for, locked
+        from evaluation.setup.experiment.readiness import asi_manifest
+        source, previous = locked(base)
+        check(label == source.stem and graph == read_graph(source)
+              and batch == base / f"{label}-r1-{variant}" and rnd == "r1"
+              and arm == arm_for(variant) and (not previous or variant == "A"), "wrong ASI cell")
+        manifest = asi_manifest(base, arm)
+    else:
+        manifest = read(base / "manifest.json")
+        check(build_identity(manifest) == manifest["build_id"] and
+              manifest["standard_kvm"]["build"] in expected, "different installation")
     ready = validate_ready(batch, manifest, [(label, arm)], 20)
     folder = batch / "replay" / label / arm
     target = read(batch / "target.json")
     data = (folder / "result.json").read_bytes()
     r = json.loads(data)
-    row, _ = measure(folder, graph, target, data, clear=variant == "D")
+    limit = asi_cap(base, arm) if asi else 12
+    row, _ = measure(folder, graph, target, data, clear=variant == "D", cap_gib=limit)
     common = metrics(r)
     evidence = verify(folder, manifest, graph, target, ready, r)
-    check(row["build"] == manifest["build_id"] and not any(row[k] for k in ("cap_hits", "oom", "oom_kill")),
+    check(row["build"] == manifest["build_id"] and not any(row[k] for k in ("oom", "oom_kill")),
           "failed run or wrong build")
     with (folder / "monitor/host-timeseries.jsonl").open() as stream:
         samples = [json.loads(line) for line in stream]
     columns = ("digest", "build", "result_sha256", "seconds", "peak_gib", "avg_gib", "gib_s", "peak_ambiguous",
                "tool_mean_ms", "tool_p95_ms", "checkpoint_sum_ms", "restore_mean_ms", "first_count",
                "first_mean_ms", "first_p95_ms", "cap_hits", "oom", "oom_kill")
-    out = dict(graph=label, round=rnd, variant=variant, position=1 if shared_reads else ORDER[rnd].index(variant)+1,
+    order = read(base / "asi.json")["order"] if asi else ORDER.get(rnd)
+    out = dict(graph=label, round=rnd, variant=variant, position=order.index(variant)+1,
                **evidence, **{k: row.get(k) for k in columns}, **overlap(r, samples))
     out.update(source=graph.get("source", graph)["digest"], solo=int("leaf" in graph))
     if shared(graph):
@@ -113,6 +143,11 @@ def report(base, batch, label, arm, graph, rnd, variant, *, shared_reads=False):
         if save["kind"] != "SNAPSHOT":
             continue
         name = save["branch_id"]
+        if arm == "A":
+            check(asi and not passes, "unexpected upstream checkpoint policy")
+            cuts.append(dict(graph=label, round=rnd, variant=variant, cut=name,
+                             snapshot_ms=save["elapsed_ns"]/1e6, ram_mib=save["ram_layers"][-1]["size"]/2**20))
+            continue
         cap = save["dax"]["capture"]
         check(cap["guest_root"]["incremental_dax"] is (variant == "I")
               and cap["handoff_enabled"] is (variant == "I"), "wrong incremental policy")
@@ -127,6 +162,9 @@ def report(base, batch, label, arm, graph, rnd, variant, *, shared_reads=False):
         out.update(leaf=name, parent=graph["waves"][-1]["paths"][0]["parent"],
                    suffix_s=(end-begin)/1e9, suffix_gib_s=part["gib_s"],
                    suffix_avg_gib=part["gib_s"]*1e9/(end-begin), sharing_bytes=0)
+    if memory is not None:
+        from .asi_memory import summarize
+        memory.append(summarize(base, graph, out, limit, r, samples))
     return out, cuts
 
 
@@ -134,6 +172,12 @@ def matrix(base, source, rounds=None, run=False, solo=False):
     original = read_graph(source)
     inventory = approved_rollout(source, original)
     check(source in inventory and source.parent.parent == base, "expected an approved full graph")
+    build = CLEAR_BUILD
+    bpo = (base / "bpo.json").exists()
+    if bpo:
+        from .bpo import check_release, locked
+        check(source == locked(base), "outside the selected BPO")
+        build = BATCHED_REPORT_BUILD
     current = shared(original)
     if rounds is None:
         rounds = SHARED_ROUNDS if current else tuple(ORDER)
@@ -168,7 +212,7 @@ def matrix(base, source, rounds=None, run=False, solo=False):
                     paths = {p.stem: p for p in inventory}
                     paths[label] = path
                     execute(base, name, [(label, arm)], caps=dict.fromkeys(paths, 12), graph_paths=paths,
-                            quiet_intervals=20, expected_build=CLEAR_BUILD, clear=variant == "D")
+                            quiet_intervals=20, expected_build=build, clear=variant == "D")
                 row, saves = report(base, batch, label, arm, graph, rnd, variant)
                 check(not rows or all(rows[0][k] == row[k] for k in ("backing", "build")), "unmatched runs")
                 current = tuple(row[k] for k in ("digest", "calls", "saves", "ends", "passed"))
@@ -178,6 +222,8 @@ def matrix(base, source, rounds=None, run=False, solo=False):
                 serial(rows)
                 if fresh:
                     release_runtime(batch / "replay" / label / arm, row)
+                if bpo:
+                    check_release(batch / "replay" / label / arm)
     return rows, cuts
 
 

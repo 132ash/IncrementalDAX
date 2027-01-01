@@ -1,11 +1,24 @@
 """Check effective capture and guest switches. Retire only verified disposable RAM links."""
 from pathlib import Path
 import re
-from evaluation.workloads.runner.backends import BRANCH_VARIANTS, CLEAR_BUILD, SHARED_READ_BUILDS, INDEXED_BUILDS, PUBLISH_BUILDS, get_profile
+from evaluation.workloads.runner.backends import BATCHED_REPORT_BUILD, BRANCH_VARIANTS, CLEAR_BUILD, SHARED_READ_BUILDS, INDEXED_BUILDS, PUBLISH_BUILDS, get_profile
 from evaluation.workloads.runner.events import check
 from .policy import COMPACT
 from .ram_verify import validate_timing
 from .vm.host_source import HANDOFF_MODES
+
+
+COUNTERS = ("removed installed eligible sent acked busy alloc_failed failed timeouts "
+            "ranges calls tlb_ns wait_ns host_ns held peak_held sentinels verified "
+            "bad_sentinel samples lost").split()
+
+
+def discard_counts(value: str) -> dict:
+    """Guest cumulative counters, except held (live) and samples (this cut)."""
+    parts = value.split()
+    check(len(parts) == len(COUNTERS) and all(re.fullmatch(r"[0-9]+", v) for v in parts),
+          "invalid native_cache discard_counts")
+    return dict(zip(COUNTERS, map(int, parts), strict=True))
 
 
 def _server_build(receipt):
@@ -35,12 +48,35 @@ def check_policy(receipt, policy, *, extra=None):
         validate_timing(event, stream=streaming)
 
 
+def check_upstream_bpo(receipt):
+    """Verify the same upstream installation and OverlayBD policy used to sample the graph."""
+    from .evidence import BUILDS
+    profile = get_profile(BRANCH_VARIANTS["A"], fair=True)
+    evidence = receipt["evidence"]
+    services = evidence["services"]
+    daemon = services["uvm-ublk-daemon"]
+    effective = receipt["effective"]
+    check(receipt["build_id"] == BUILDS["A"] and receipt["build_flavor"] == "upstream"
+          and receipt["backend"] == profile["name"] and receipt["variant"] == "A"
+          and receipt["requested"] == dict(profile, allow_internet_access=False)
+          and effective["allow_internet_access"] is False and services["server"]["env"] == {}
+          and effective["storage_mode"] == "overlaybd" and effective["broker"] is False
+          and daemon["root_io_engine"] == 2 and daemon["upper_direct_io"] is True
+          and all(v["backing"] == "overlaybd" and v["broker"] is False for v in evidence["vms"]),
+          "unexpected upstream build, networking or root storage")
+    check(receipt["switches"] == {} and not receipt["reclaim"]
+          and all("dax" not in e for e in receipt["events"])
+          and all("native_cache" not in sample for sample in receipt["guest_capabilities"]),
+          "integrated checkpoint policy on upstream AgentENV")
+
+
 def clear_samples(receipt):
     """Recover each actual save once, including a root observed only via children."""
     flags = receipt["switches"]
     enabled = "clear_cache" in flags
     build = _server_build(receipt)
-    if build != CLEAR_BUILD:
+    comparison = build == BATCHED_REPORT_BUILD and receipt.get("batch", "").endswith("-rollout-bpo-r1-D")
+    if build != CLEAR_BUILD and not comparison:
         check(not enabled, "guest clear switch on unsupported build")
         if build not in SHARED_READ_BUILDS:
             return {}
@@ -105,7 +141,6 @@ def readbacks(receipt):
         flags = dict(handoff_mode="0", discard_handoff="N")
         tracked = True
     if tracked:
-        from evaluation.checkpoint.pages import discard_counts
         installed = {}
         pending = set()
     for event in receipt["events"]:
@@ -179,56 +214,3 @@ def retire(root, result):
         if (re.fullmatch(r"sha256_[0-9a-f]{64}\.overlaybd\.commit", path.name)
                 and not path.is_symlink() and path.is_file()):
             path.unlink()
-
-
-def check_version(receipt, mode, trace, root):
-    """Check effective state on both sides of the device after cold boot and restore."""
-    from .backends import version_options
-    env = version_options(mode, trace=trace, root=root)
-    check_policy(receipt, "C", extra=env)
-    active = mode != "off"
-    samples = list(receipt["guest_capabilities"])
-    for event in receipt["events"]:
-        for key in ("guest_capabilities", "exit_guest_capabilities"):
-            if key in event:
-                samples.append(event[key])
-        if event["kind"] not in ("SNAPSHOT", "FORK"):
-            continue
-        dev = event["dax"]["discard"]
-        check(dev["offered"] is active and dev["acked"] is active and not dev["failed"]
-              and dev["completed"] <= dev["requests"], "virtio-blk DISCARD negotiation or error")
-        if event["kind"] != "SNAPSHOT":
-            continue
-        capture = event["dax"]["capture"]
-        io = capture["native_io"]
-        check(not io["discard_errors"] and io["discard_trace"] is trace
-              and not io.get("trace_errors") and io["discard_bytes"] % 512 == 0
-              and dev["sectors"] * 512 >= io["discard_bytes"]
-              and (active or io["discards"] == dev["requests"] == 0), "native DISCARD mismatch")
-        policy = capture["block_index"]["compact_policy"]
-        check(policy["trace"] is trace and policy["reuse"] is (mode == "reuse")
-              and policy["defer"] is (mode == "defer"), "compaction policy mismatch")
-        check(bool(event.get("mutation_trace")) is trace, "wrong trace state")
-    check(samples, "missing cold guest")
-    for sample in samples:
-        disk = sample["version_disk"]
-        check(disk["limit"] == (262144 if active else 0) and disk["mounts"]
-              and all(("discard" in m.split(",")) == active for m in disk["mounts"])
-              and disk["dirty"] == dict(dirty_background_bytes=0, dirty_background_ratio=10,
-                  dirty_ratio=20, dirty_bytes=0, dirty_writeback_centisecs=500, dirty_expire_centisecs=3000),
-              "guest release or writeback policy mismatch")
-        params = sample["native_cache"]
-        check(params["discard_handoff"] == "N" and params["handoff_mode"] == "0"
-              and params["full_overwrite"] == "Y", "unexpected guest handoff")
-    if not trace:
-        check(receipt["version_usage"] and not receipt["version_usage"][-1]["after"]["held"],
-              "missing final publication barrier")
-        for event in receipt["events"]:
-            if event["kind"] != "RETIRE":
-                continue
-            io = event["version_io"]
-            vmm = io["vmm"]
-            check(io["limit"] >= 262144 and not vmm["failed"] and vmm["acked"] is active
-                  and vmm["offered"] is active and vmm["completed"] <= vmm["requests"]
-                  and io["sectors"] >= vmm["sectors"] and (active or not io["sectors"]),
-                  "inconsistent VMM and native discard counters at exit")

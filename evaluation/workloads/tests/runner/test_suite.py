@@ -1,6 +1,5 @@
 """Offline controls only. No model, service, VM or frozen user input is required."""
 import csv
-from importlib import import_module
 import json
 
 import pytest
@@ -12,7 +11,6 @@ from evaluation.workloads.runner.backends import BRANCH_VARIANTS
 from evaluation.setup.experiment.readiness import validate_ready
 from evaluation.setup.experiment.readiness import CPUS
 from evaluation.workloads.common.replay import cost, receipts, suite
-from evaluation.checkpoint.rollout import pages
 
 
 @pytest.mark.parametrize("pilot", ["c4", "maven", None])
@@ -27,8 +25,7 @@ def test_shared_sweep_is_one_clean_round_per_graph(tmp_path, monkeypatch, pilot)
     monkeypatch.setattr(cost, "shared_seed", lambda _: None)
     for module in (suite, cost):
         monkeypatch.setattr(module, "read_graph", graphs.__getitem__)
-        monkeypatch.setattr(module, "leaves", lambda _: pytest.fail("built solo projections"))
-    monkeypatch.setattr(pages, "report", lambda *a, **kw: pytest.fail("scheduled a diagnostic"))
+    monkeypatch.setattr(cost, "leaves", lambda _: pytest.fail("built solo projections"))
     launches, released = [], []
     def execute(base, name, order, **options):
         assert options["quiet_intervals"] == 20 and set(options["caps"].values()) == {12}
@@ -65,18 +62,14 @@ def test_shared_controls_fail_before_any_run(tmp_path, monkeypatch):
     sources = [tmp_path / "frozen" / f"maven-rollout-{s}.json" for s in ("bpo", "tvcache", "patr")]
     graphs = {p: dict(digest=p.stem, strategy=p.stem[6:], schedule=flash.SHARED_SCHEDULE,
                       waves=[dict(paths=[{}]*4)]) for p in sources}
-    tv = import_module("evaluation.test1-e2e.maven.scripts.tvcache_compare")
-    for module in (suite, tv):
-        monkeypatch.setattr(module, "approved", lambda *a, **k: sources)
-        monkeypatch.setattr(module, "read_graph", graphs.__getitem__)
+    monkeypatch.setattr(suite, "approved", lambda *a, **k: sources)
+    monkeypatch.setattr(suite, "read_graph", graphs.__getitem__)
     for name in (*run.API_KEYS, "CODEX_HOME"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(cost, "approved_rollout", lambda *a: sources)
     monkeypatch.setattr(cost, "read_graph", graphs.__getitem__)
     monkeypatch.setattr(cost, "shared_seed", lambda _: pytest.fail("started timing"))
     out = tmp_path / "out"
-    with pytest.raises(ValueError, match="all three graphs"):
-        tv.compare(tmp_path, out, run=True)
     for options in (dict(rounds=["r1", "r2"]), dict(solo=True)):
         with pytest.raises(ValueError, match="one S/D/I"):
             cost.matrix(tmp_path, sources[0], run=True, **options)
@@ -228,69 +221,3 @@ def test_order_and_effects_keep_both_baselines_and_undefined_ratios():
                     rows[:-1] + [dict(rows[-1], result_sha256=rows[0]["result_sha256"])]):
         with pytest.raises(ValueError):
             receipts.serial(invalid)
-
-
-def test_no_fork_is_distinct_from_a_fork_with_no_observed_pair():
-    report = dict(graph="id", comparisons={"D": pages.aligned(dict(D={}, I={}), "D", {})}, intersection={})
-    empty, = pages.table(dict(report, branches=[]))
-    assert empty["G_mib"] == 0 and empty["status"] == "no_fork"
-    graph, parent = pages.table(dict(report, branches=["a"]))
-    assert "G_mib" not in graph and parent["cut"] == "a" and parent["status"] == "no_observed_pair"
-
-
-def test_failed_diagnosis_stops_sweep_without_shrinking_inventory(tmp_path, monkeypatch):
-    inputs = [tmp_path / f"g{n}.json" for n in range(3)]
-    monkeypatch.setattr(suite, "approved", lambda _: inputs)
-    monkeypatch.setattr(suite, "read_graph", lambda source: dict(waves=[], digest=source.stem))
-    monkeypatch.setattr(cost, "read", lambda _: {})
-    def fail(source, *args, **kwargs):
-        assert source == inputs[0]
-        raise ValueError("feedback mismatch")
-    monkeypatch.setattr(pages, "report", fail)
-    monkeypatch.setattr(cost, "matrix", lambda *args, **kw: pytest.fail("started timing"))
-    with pytest.raises(ValueError, match="feedback mismatch"):
-        suite.suite(tmp_path, tmp_path / "report")
-    with (tmp_path / "report/status.csv").open() as stream:
-        rows = list(csv.DictReader(stream))
-    assert [row["graph"] for row in rows] == [p.stem for p in inputs]
-    assert [row["diagnostics"] for row in rows] == ["incomplete", "pending", "pending"]
-    assert all(row["timing"] == "pending" for row in rows)
-
-
-@pytest.mark.parametrize("pilot,size", [(None, 24), ("maven", 3)])
-def test_complete_sweep_reports_every_graph_including_no_forks(tmp_path, monkeypatch, pilot, size):
-    rollout_inventory.register(tmp_path, pilot=pilot)
-    entries = rollout_inventory.check_registration(tmp_path)
-    sources = [tmp_path / "frozen" / (e["graph"] + ".json") for e in entries]
-    monkeypatch.setattr(suite, "approved", lambda _: sources)
-    monkeypatch.setattr(suite, "read_graph", lambda p: dict(waves=[], digest=p.stem))
-    monkeypatch.setattr(cost, "read", lambda _: dict(build_id="same"))
-    clock = iter(range(1, 1000, 2))
-    def evidence(source):
-        begin = next(clock)
-        return dict(precheck_ns=begin, finish_ns=begin+1, backing=source.stem.split("-")[0],
-                    result_sha256=str(begin))
-    checked = []
-    def diagnosis(source, batches, manifest, *, run):
-        assert not run and len(batches) == 3
-        checked.append(source)
-        runs = {v: dict(**evidence(source), cuts={}, operations={}) for v in "SDI"}
-        pair = {b: pages.aligned({b: {}, "I": {}}, b, {}) for b in "SD"}
-        return dict(graph=source.stem, build="same", branches=[], runs=runs,
-                    comparisons=pair, intersection=pair)
-    def costs(base, source, rounds, *, run, solo):
-        assert not run and solo and checked == sources
-        return [dict(**evidence(source), source=source.stem, graph=source.stem, digest=source.stem,
-                     build="same", round=r, variant=v, position=n, solo=0)
-                for r in rounds for n, v in enumerate(cost.ORDER[r], 1)], []
-    monkeypatch.setattr(pages, "report", diagnosis)
-    monkeypatch.setattr(cost, "matrix", costs)
-    out = tmp_path / "out"
-    suite.suite(tmp_path, out)
-    for table, per_graph in (("status", 1), ("diagnostics", 3), ("sharing", 4), ("cost", 6), ("effects", 4)):
-        with (out / (table + ".csv")).open() as stream:
-            rows = list(csv.DictReader(stream))
-        assert len(rows) == per_graph * size
-        assert {r["graph"] for r in rows} == {p.stem for p in sources}
-        if table == "status":
-            assert all(r["diagnostics"] == r["timing"] == "verified" for r in rows)

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import re
 import time
+import sys
 from build_manifest import load_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,7 @@ def run(*args, **kwargs):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--phase',choices=['p0','p1','p2','p3','p4'],default='p1')
+    parser.add_argument('--phase',choices=['overlay_lifecycle','shared_mapping','idax_lifecycle','snapshot_isolation','compaction'],default='shared_mapping')
     parser.add_argument('--output-dir',type=Path,default=ROOT/'results')
     parser.add_argument('--test-script',default='')
     parser.add_argument('--env',action='append',default=[],metavar='IDAX_NAME=VALUE',
@@ -32,6 +33,11 @@ def main():
         key,separator,value=entry.partition('=')
         if not separator or not re.fullmatch(r'IDAX_[A-Z0-9_]+',key):parser.error('--env requires IDAX_NAME=VALUE')
         environment[key]=value
+    if args.phase == 'compaction':
+        sys.path.insert(0, str(ROOT.parent))
+        from evaluation.workloads.inputs import rollout_workload
+        image = rollout_workload("xarrayclean")["spec"]["image"]["reference"]
+        environment["IDAX_COMPACTION_IMAGE"] = image
     if args.test_script:
         script=(ROOT/args.test_script).resolve()
         assert script.is_file() and script.is_relative_to(ROOT), 'test script must be inside sandbox tree'
@@ -64,7 +70,7 @@ exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
         run('cpio','-o','-H','newc','--quiet',cwd=initrd,input=('\n'.join(entries)+'\n').encode(),stdout=stream)
     run('qemu-img','create','-q','-f','qcow2','-F','raw','-b',REPO/'idaxfs/runtime/images/guest-root.ext4',work/'root.qcow2')
     with (work/'scratch.ext4').open('wb') as stream:
-        stream.truncate((64 if args.phase=='p4' else 8)<<30)
+        stream.truncate((64 if args.phase=='compaction' else 8)<<30)
     run('mkfs.ext4','-q','-F',work/'scratch.ext4')
     kernel=ROOT/'build/integrated/kernel-host/arch/x86/boot/bzImage'
     package=ROOT/'build/lab-package'
@@ -84,12 +90,12 @@ exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
             if source.is_file():shutil.copyfile(source,package/'lib'/source.name)
     shutil.copy2('/usr/sbin/xtables-legacy-multi',package/'bin/xtables-legacy-multi')
     shutil.copytree('/usr/lib/x86_64-linux-gnu/xtables',package/'xtables',dirs_exist_ok=True)
-    if args.phase!='p1':
+    if args.phase!='shared_mapping':
         (ROOT/'runtime/aenv/image-cache').mkdir(parents=True,exist_ok=True)
         run('sudo','-n','cp','-a',ROOT/'runtime/aenv/image-cache',package)
         run('sudo','-n','chmod','-R','a+rX',package/'image-cache')
-    cpus=16 if args.phase=='p4' else 8
-    ram=24576 if args.phase=='p4' else 8192
+    cpus=16 if args.phase=='compaction' else 8
+    ram=24576 if args.phase=='compaction' else 8192
     (output/'environment.json').write_text(json.dumps({'outer_host':os.uname().release,
         'lab_kernel':str(kernel),'lab_kernel_bytes':kernel.stat().st_size,'lab_kernel_mtime_ns':kernel.stat().st_mtime_ns,
         'tested_vmm':'Firecracker','cpus':cpus,'ram_mib':ram,'experiment_environment':environment},indent=2)+'\n')
@@ -108,7 +114,7 @@ exec switch_root /newroot /bin/bash /host/scripts/lab-init.sh PHASE TEST_SCRIPT
                 '-device','virtio-9p-pci,fsdev=out,mount_tag=out',
                 '-netdev','user,id=net0','-device','virtio-net-pci,netdev=net0'],stdout=stream,stderr=subprocess.STDOUT,
                 preexec_fn=(lambda:os.sched_setaffinity(0,cpu_set)) if cpu_set else None)
-            process.wait(timeout=7200 if args.phase=='p4' else 600)
+            process.wait(timeout=7200 if args.phase=='compaction' else 600)
         report=json.loads((output/f'results/{args.phase}.json').read_text())
         report['run']=str(output.relative_to(ROOT))+'/'+report.get('run','results')
         report['host']='owned nested KVM host with IDAX source mapping'

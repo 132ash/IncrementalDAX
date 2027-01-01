@@ -1,5 +1,6 @@
 """The rollout batch is indivisible. Replay only needs its audit and frozen inputs."""
 import csv
+from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
 import json
@@ -23,25 +24,25 @@ from evaluation.workloads.inputs import ROLLOUT_GUEST, guest_size, rollout_workl
 from evaluation.workloads.common.sampling.request_queue import HTTP_CONCURRENCY
 from evaluation.workloads.common.sampling.rollout import FORK_SCOPES, PROTOCOL, SHARED_ORDER, WIDTHS, limits, provider_config
 from evaluation.workloads.runner.events import canonical, check, identity
-from evaluation.workloads.runner.policy import AGENT_TASKS
+from evaluation.workloads.runner.policy import BPO_TASKS
+from evaluation.workloads.tasks.cython.contract import FAILED_CONTRACT
 from evaluation.workloads.common.contracts import task_spec
+from evaluation.workloads.common.sampling import derived
 
 FLASH_REGISTRATION = "flash-registration.json"
 CODEX_REGISTRATION = "codex-registration.json"
-PILOT_TASKS = ("maven", "c4", *FORK_SCOPES)
+BPO_SCOPES = tuple(task + "-bpo" for task in BPO_TASKS if task != "c4") + tuple(derived.SCOPES)
+PILOT_TASKS = ("maven", "c4", *FORK_SCOPES, *BPO_SCOPES)
 _DEFAULT = object()
 
 
 def _provider(codex, flash, *, native):
-    if codex:
-        from evaluation.archive.workloads.codex_provider import provider_config as cli_config
-        check(not flash, "ambiguous rollout client")
-        return cli_config()
+    check(not codex, "only EPCC rollout sampling is supported")
     return provider_config(open_ended=flash, native=native)
 
 
 def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_policy=None,
-                 native=None, protocol=PROTOCOL, schedule=_DEFAULT, legacy_guest=False):
+                 native=None, protocol=PROTOCOL, schedule=_DEFAULT, legacy_guest=False, legacy_probe=False):
     """Describe a batch. protocol=None reconstructs pre-v2 Flash receipts."""
     if flash is None:
         flash = not codex
@@ -55,7 +56,9 @@ def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_po
     check(schedule is None or current and (pilot == "maven" and schedule == MAVEN_SCHEDULE
           or shared and pilot not in FORK_SCOPES and not legacy_guest),
           "unexpected rollout schedule")
-    check(schedule != DESIGNED or pilot == "c4", "Codex design requires a C4 triplet")
+    bpo_only = pilot in BPO_SCOPES
+    check(not bpo_only or schedule == DESIGNED, "BPO screening requires manual design")
+    check(schedule != DESIGNED or pilot == "c4" or bpo_only, "unsupported Codex design scope")
     fork_check = pilot in FORK_SCOPES
     if native is None:
         native = current or fork_check
@@ -78,18 +81,18 @@ def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_po
         check(isinstance(batch_id, str) and re.fullmatch("[0-9a-f]{32}", batch_id), "invalid Flash pilot or batch id")
     if pilot is None:
         check(current or batch_id is None, "unexpected pilot batch id")
-        tasks = ("maven", *(t for t in AGENT_TASKS if t != "maven"))
+        tasks = BPO_TASKS
     else:
         check(flash and not codex and pilot in PILOT_TASKS, "invalid Flash pilot registration")
-        tasks = (pilot.removesuffix("-fork"),)
+        tasks = (derived.SCOPES.get(pilot, pilot.removesuffix("-fork").removesuffix("-bpo")),)
     provider = _provider(codex, flash, native=native)
     rows = []
     for task in tasks:
         work = rollout_workload(task) if current and not legacy_guest else workload(task)
-        spec = task_spec(task)
+        spec = task_spec(task, legacy_probe=legacy_probe)
         if codex or flash:
             check(work["cwd"] == spec["cwd"], "unexpected rollout workload")
-        for strategy in (("rollout-bpo",) if fork_check else SHARED_ORDER if shared else WIDTHS):
+        for strategy in (("rollout-bpo",) if fork_check or bpo_only else SHARED_ORDER if shared else WIDTHS):
             rows.append(dict(task=task, strategy=strategy, graph=task + "-" + strategy,
                              input_digest=work["input_digest"], image=work["spec"]["image"]["digest"],
                              cwd=work["cwd"], contract=identity(spec), capacity=4 if shared else WIDTHS[strategy],
@@ -111,7 +114,7 @@ def registration(*, codex=False, flash=None, pilot=None, batch_id=None, shell_po
                 rows[-1].update(protocol=protocol, native=True)
             if schedule:
                 rows[-1].update(schedule=schedule)
-    check(len(rows) == (1 if fork_check else 3 if pilot else 24), "unexpected rollout scope")
+    check(len(rows) == (1 if fork_check or bpo_only else 3 if pilot else 3 * len(BPO_TASKS)), "unexpected rollout scope")
     return rows
 
 
@@ -122,7 +125,8 @@ def _scope(first):
               and first.get("input_digest") == workload(first["task"])["input_digest"])
     return dict(pilot=first.get("scope"), batch_id=first.get("batch_id"), shell_policy=first.get("shell_policy"),
                 native=first.get("response_format") == "tool_calls", protocol=first.get("protocol"),
-                schedule=first.get("schedule"), legacy_guest=legacy)
+                schedule=first.get("schedule"), legacy_guest=legacy,
+                legacy_probe=first.get("contract") == FAILED_CONTRACT)
 
 
 def expected_registration(base, *, codex=False, flash=None):
@@ -132,7 +136,13 @@ def expected_registration(base, *, codex=False, flash=None):
         stored = json.loads(path.read_bytes())
         check(isinstance(stored, list) and stored and isinstance(stored[0], dict), "invalid Flash registration")
         options = _scope(stored[0])
-    return registration(codex=codex, flash=flash, **options)
+    expected = registration(codex=codex, flash=flash, **options)
+    # Pre-fix single-graph attempts all stopped before freezing. Reconstruct
+    # their stricter comparison exactly when auditing the original failures.
+    if (options.get("pilot") in BPO_SCOPES
+            and options["pilot"] not in derived.SCOPES and stored[0]["limits"].get("prefix") == "raw"):
+        expected[0]["limits"]["prefix"] = "raw"
+    return expected
 
 
 def check_binding(graph, expected):
@@ -151,7 +161,7 @@ def check_binding(graph, expected):
                   for row in expected), "wrong registered rollout input")
     else:
         check("protocol" not in graph, "unexpected rollout protocol")
-    if first.get("scope") in FORK_SCOPES:
+    if first.get("scope") in (*FORK_SCOPES, *derived.SCOPES):
         check(graph.get("scope") == first["scope"], "foreign pilot trajectory")
     else:
         check("scope" not in graph, "unexpected engineering trajectory")
@@ -192,6 +202,11 @@ def check_registration(base, *, codex=False, flash=None, online=False):
     check(path.is_file() and canonical(json.loads(path.read_bytes())) == canonical(expected),
           "rollout registration changed")
     if online:
+        check(expected[0]["contract"] != FAILED_CONTRACT, "invalid archived Cython probe")
+        scope = expected[0].get("scope")
+        if scope in BPO_SCOPES:
+            check(expected[0]["limits"]["prefix"] != "raw", "old BPO prefix registration is offline only")
+        check(scope not in derived.REPLACED, f"use {derived.REPLACED.get(scope)}")
         check(expected[0].get("protocol") == PROTOCOL, "historical rollout registration is offline only")
         check(all(guest_size(r) == ROLLOUT_GUEST for r in expected),
               "historical guest size is offline only, register a new 1x4096 batch")
@@ -202,6 +217,7 @@ def check_registration(base, *, codex=False, flash=None, online=False):
 
 def register(base, *, codex=False, flash=None, pilot=None, design=False):
     """Allow a restart with prior failed attempts and their original ledgers."""
+    check(pilot not in derived.REPLACED, f"use {derived.REPLACED.get(pilot)}")
     if not codex and flash is not False and (base / FLASH_REGISTRATION).exists():
         expected = check_registration(base, flash=True, online=True)
         check(expected[0].get("scope") == pilot and (expected[0].get("schedule") == DESIGNED) == design,
@@ -210,6 +226,8 @@ def register(base, *, codex=False, flash=None, pilot=None, design=False):
     expected = registration(codex=codex, flash=flash, pilot=pilot,
                             schedule=DESIGNED if design else _DEFAULT,
                             batch_id=secrets.token_hex(16) if not codex and flash is not False else None)
+    if pilot in derived.SCOPES:
+        derived.load(base, expected[0])
     path = registration_path(base, expected)
     if path.exists():
         check_registration(base, codex=codex, flash=flash)
@@ -319,7 +337,39 @@ def control_receipt(graph, manifest):
                 saves=sum(bool(p["save"]) for p in paths), forks=sum(p["parent"] is not None for p in paths))
 
 
+def edited_tool(graph):
+    """read_graph already verified the executable digest, including the private edit record."""
+    if graph["task"] == "xarrayclean":
+        from evaluation.workloads.tasks.xarray import pipeline as policy
+        branch, step = "b0p2", 9
+    else:
+        check(graph["task"] == "cython", "unexpected BPO tool edit")
+        from evaluation.workloads.tasks.cython import functions as policy
+        branch, step = "b1p0", 3
+    edit = graph["tool_edit"]
+    path = graph["waves"][-1]["paths"][2]
+    check(graph["digest"] == policy.REVISED and edit["source"] == policy.GRAPH
+          and path["id"] == edit["branch"] == branch and edit["tool"] == step,
+          "unregistered BPO tool edit")
+    return path["ops"][step-1]
+
+
+def sampling_view(graph):
+    """Use the recorded sampling status for the private decision and billing audit only."""
+    view = deepcopy(graph)
+    op = edited_tool(view)
+    edit = view.pop("tool_edit")
+    view["digest"] = edit["source"]
+    op.clear()
+    op.update(edit["original"])
+    return view
+
+
 def approved(base, *, scope=None):
+    return list(approved_inventory(base, scope=scope))
+
+
+def approved_inventory(base, *, scope=None):
     """Rebuild the entire registered inventory on the replay host without reading private traces."""
     from evaluation.workloads.runner.run import read_graph
 
@@ -349,13 +399,17 @@ def approved(base, *, scope=None):
     names = {e["graph"] + ".json" for e in expected} | {e["task"] + ".input.json" for e in expected}
     check({p.name for p in directory.glob("*.json")} == names, "wrong frozen rollout inventory")
     receipt = identity(expected)
-    paths = []
+    graphs = {}
     prior = {}
     for row, entry in zip(rows, expected, strict=True):
         task = entry["task"]
         path = directory / (entry["graph"] + ".json")
-        graph = read_graph(path)
+        graph = graphs[path] = read_graph(path)
         check(path.read_bytes() == canonical(graph) + b"\n", "unverified noncanonical rollout " + entry["graph"])
+        # Check the executable digest before reversing any edit for the sampling audit.
+        if task == "xarrayclean":
+            from evaluation.workloads.tasks.xarray import pipeline
+            check(graph["digest"] != pipeline.GRAPH, "retired Xarray BPO, use the bounded graph")
         check_binding(graph, expected)
         unmetered = False
         if graph.get("schedule") in FOUR_WAY:
@@ -380,6 +434,8 @@ def approved(base, *, scope=None):
                   and source["digest"] != graph["digest"], "wrong Maven prefix source")
             check_binding(source, expected)
             graph = source
+        if "tool_edit" in graph:
+            graph = sampling_view(graph)
         if "presentation" in graph:
             check(row.get("presentation_digest") == identity(graph["presentation"]), "unbound Maven log reader")
         check(row.get("clock_profile") == graph.get("clock_profile"),
@@ -406,5 +462,4 @@ def approved(base, *, scope=None):
               "unverified rollout " + entry["graph"])
         if codex or flash:
             _trace_summary(row, graph, flash=flash)
-        paths.append(path)
-    return paths
+    return graphs

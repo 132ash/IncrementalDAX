@@ -6,6 +6,4 @@
 - [镜像缓存](scripts/prepared_image_cache.py)与[驻留检查](scripts/zero_residency.py)校验镜像身份、共享边界和冷启动条件。
 - [内存上限](scripts/host_density.py)和[宿主观测](scripts/host_sandbox_monitor.py)提供整组用量与压力计数。页级取证单独解释，见[统计边界](docs/HOST_PHYSICAL_METRICS.md)。
 
-[离线测试](tests/)覆盖当前运行时的主要故障。旧任务注册表、历史调度器、未锁定的服务模板与报表矩阵已移除。构建来源按[常规锁](../../IDAX_sandbox/config/sources.lock.json)或[公平对照锁](../../IDAX_sandbox/config/agentenv-fair.lock.json)核对。当前服务仅支持 `off` 和 `light`。整组资源观测使用 cgroup，文件页共享通过独立的[检查点探针](../checkpoint/probes/README.md)核对。旧的暂停式校准和对应宿主补丁已退役。
-
-[旧工具与计划](../../improvements/REFERENCES.md) · [来源记录](docs/adapt/PROVENANCE.md)
+[离线测试](tests/)覆盖镜像制备、服务退出、内存限制和采样隔离。上游许可见 [AgentENV](third_party/AgentENV.LICENSE)。

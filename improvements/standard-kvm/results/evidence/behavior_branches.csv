@@ -1,7 +1,0 @@
-graph,branch,mutations_known,checkpoint,W,W_bytes,new_bytes,truncated_bytes,other_bytes,born_bytes,growth_bytes,below_eof_bytes,unknown_eof_bytes,pairs,adjacent,adjacent_bytes,repeat_bytes,repeat_calls,page_visits,repeat_visits,full_visits,N,T,T_zero,X,L,replaced,H,A,P,direct,files,live_pages,single_full,merged_full,tail_pages,live_bytes,runs,d_upper_pages,run_p50,run_p95,max_run
-django-patr,g0r2,True,True,343,5553081,5553081,0,0,5553081,5553081,0,0,7,7,720647,0,0,1544,1,1208,336,1,1,3,334,1,0,0,0,0,336,1541,1208,1208,333,5553073,334,0,2,15,208
-django-patr,g1r2,True,True,6,186989,105666,81323,0,105666,186989,0,0,0,0,0,0,0,49,0,43,4,4,4,4,2,2,0,0,0,0,6,47,43,43,4,186981,4,0,10,15,15
-django-patr,g2r0,True,False,2,8,8,0,0,8,8,0,0,0,0,0,0,0,2,0,0,2,0,0,2,0,0,0,0,0,0,2,0,0,0,0,0,0,0,,,
-django-patr,g2r1,True,False,2,8,8,0,0,8,8,0,0,0,0,0,0,0,2,0,0,2,0,0,2,0,0,0,0,0,0,2,0,0,0,0,0,0,0,,,
-ruff-bpo,trunk1,True,True,814225,2182473010,2085991051,96481959,0,2182473010,1816489130,365983880,0,807209,184823,1530971078,10472,350,1269482,732095,402297,7524,228,228,2189,509,33,0,0,0,0,7016,431985,323145,425071,5268,1755258146,5276,0,1,190,25104
-ruff-bpo,trunk2,True,True,583394,1051472833,1051130580,342253,0,1051130580,946644749,104828084,0,581787,99155,822545912,776,47,820577,562940,162253,1603,124,124,236,99,13,0,0,0,0,1607,234167,140021,232657,1445,955692391,1450,0,2,279,28508

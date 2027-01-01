@@ -55,19 +55,9 @@ def portable(graph, *, clock_profile=None):
                 for key in ("response", "call_id"):
                     op.pop(key, None)
                 if "feedback" in op:
-                    if graph["strategy"] == "delivery":
-                        from evaluation.workloads.tasks.c4 import c4_delivery
-                        op["expected"] = identity(c4_delivery.feedback(op["feedback"], op["command"]))
-                    if graph["strategy"] == "offline-smoke":
-                        from evaluation.workloads.tasks.maven.maven_smoke import PROVIDER_QUERY, feedback
-                        view = feedback(op["feedback"])
-                        op["expected"] = identity(view)
-                        if op["command"].splitlines()[-1] == PROVIDER_QUERY:
-                            # Under pipefail the same head output may leave grep with SIGPIPE.
-                            op["alternate"] = dict(status=141, expected=identity(dict(view, exit_code=141)))
                     if graph.get("protocol") and op["kind"] == "TOOL":
-                        from evaluation.workloads.common.replay.replay import comparison
-                        compared, rules = comparison(frozen, op["feedback"])
+                        from evaluation.workloads.common.replay.replay import freeze_comparison
+                        compared, rules = freeze_comparison(frozen, path["id"], op)
                         if rules:
                             op.update(replay_expected=identity(compared), replay_rules=rules)
                     elif ((not traced or graph.get("scope") == "maven-fork")

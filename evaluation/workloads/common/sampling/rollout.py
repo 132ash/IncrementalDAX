@@ -2,7 +2,6 @@
 import asyncio
 import json
 import re
-from collections import Counter
 from functools import partial
 
 from evaluation.workloads.common.sampling.agent_provider import (
@@ -12,10 +11,10 @@ from evaluation.workloads.common.sampling.agent_provider import (
     _price,
     branch_config,
 )
-from evaluation.workloads.common.sampling import flash, shared_frontier
+from evaluation.workloads.common.sampling import derived, flash, shared_frontier
 from evaluation.workloads.common.sampling.request_queue import HTTP_CONCURRENCY
 from evaluation.workloads.runner.events import canonical, check, feedback, identity, wait
-from evaluation.workloads.runner.policy import AGENT_TASKS, BRANCH_DIR, BRANCH_GPT_DIR, DELIVERY, SMOKE
+from evaluation.workloads.runner.policy import ROLLOUT_TASKS
 from evaluation.workloads.common.contracts import task_spec
 from evaluation.workloads.common.graphs.trie import expand
 from evaluation.workloads.common.sampling.hints import CUT_ROLES, action_key, suggestible
@@ -54,10 +53,10 @@ def limits(strategy, *, open_ended=True, scope=None, protocol=None, schedule=Non
     if protocol is not None:
         from evaluation.workloads.common.replay.replay import policy
         check(open_ended and protocol == PROTOCOL, "unknown rollout protocol")
-        bounds.update(review_policy=flash.AUTO_REVIEW, feedback_policy=policy(schedule=schedule, task=task),
+        bounds.update(review_policy=flash.AUTO_REVIEW, feedback_policy=policy(schedule=schedule, task=task, scope=scope),
                       stable_note_sha256=identity(flash.STABLE_NOTE), resolver_options="attempts:0")
     if schedule in flash.FOUR_WAY:
-        check(protocol == PROTOCOL and scope not in FORK_SCOPES and task in AGENT_TASKS,
+        check(protocol == PROTOCOL and scope not in FORK_SCOPES and task in ROLLOUT_TASKS,
               "invalid shared schedule")
         bounds.update(schedule=schedule, width=4, stage="attempt-count-v1")
         if task == "maven":
@@ -66,9 +65,18 @@ def limits(strategy, *, open_ended=True, scope=None, protocol=None, schedule=Non
         if task == "c4":
             bounds["c4_note_sha256"] = identity(flash.DESIGN_NOTE if schedule == flash.DESIGNED else flash.C4_NOTE)
         if schedule == flash.DESIGNED:
-            check(task == "c4", "unsupported designed task")
-            bounds.update(reviewer="codex", prefix="raw", observe="/app/shards",
+            if task == "c4":
+                bounds["observe"] = "/app/shards"
+            else:
+                check(strategy == "rollout-bpo", "only BPO screening is supported for this task")
+            bounds.update(reviewer="codex", prefix="raw" if task == "c4" else flash.TOOL_PREFIX,
                           natural_trunk=True, boundary="completed-tool", selection="recorded")
+            if scope in derived.SCOPES:
+                check(scope.startswith(task + "-"), "different derived task")
+                receipt, seed, actions = derived.pins(scope)
+                bounds.update(seed=seed, actions=actions, source_receipt=receipt)
+                if note := flash.reproducibility_note(scope):
+                    bounds.update(reproducibility_note_sha256=identity(note))
         if strategy == "rollout-bpo":
             bounds.update(max_cuts=2, branches=4, allocation="even")
         elif strategy == "rollout-patr":
@@ -109,42 +117,50 @@ def limits(strategy, *, open_ended=True, scope=None, protocol=None, schedule=Non
     return bounds
 
 
-def old_inputs(task, work):
-    """Pin prior evidence, including failures. These contracts are incompatible."""
-    from evaluation.workloads.runner.engine import graph_id
+def prior_evidence(task, work):
+    """Preserve the exclusion records in the frozen corpus without loading superseded graphs."""
     from evaluation.workloads.inputs import rollout_workload, workload
 
-    original = workload(task)
-    check(work == original or work == rollout_workload(task), "changed prior graph, task or image")
-    paths = [d / f"{task}-branch-tvcache.json" for d in (BRANCH_DIR, BRANCH_GPT_DIR)]
-    if task in ("maven", "c4"):
-        paths.append(SMOKE if task == "maven" else DELIVERY)
-    result = []
-    for path in paths:
-        g = json.loads(path.read_bytes())
-        check(g["digest"] == graph_id(g) and g["input"] == original and g["task"] == task,
-              "changed prior graph, task or image")
-        guided = g["strategy"] == "branch-tvcache"
-        if guided:
-            traces, setup = expand(g["waves"]), []
-        else:
-            # These two sessions had a hand-written setup and, for C4,
-            # prescribed consumers. Only compare their development paths.
-            setup, = g["waves"][0]["paths"]
-            check(setup["id"] == "setup", "missing old manual setup")
-            traces, setup = g["waves"][1]["paths"], setup["ops"]
-        tools = [[op for op in p["ops"] if op["kind"] == "TOOL"] for p in traces]
-        repeated = Counter(key for trace in tools for key in {identity(o["command"]) for o in trace})
-        common = 0
-        for actions in zip(*tools):
-            if len({identity(action_key(o)) for o in actions}) != 1:
-                break
-            common += 1
-        result.append(dict(digest=g["digest"], strategy=g["strategy"], manual_setup=len(setup),
-                           failures=sum(o["status"] != 0 for trace in tools for o in trace),
-                           repeated=sum(n > 1 for n in repeated.values()), common_tools=common,
-                           excluded="guided" if guided else "setup/contract"))
-    return result
+    check(work in (workload(task), rollout_workload(task)), "changed prior graph, task or image")
+    # Each row is a rejected source, never an input for prefix construction.
+    exclusions = {
+        "maven": (
+            ("7e1dd1c0ccb899be927c95838fa919229205823e5969d48e559b1356569d1a85",
+             "branch-tvcache", "guided", 0, 1, 13, 0),
+            ("5d00a57d73c07a88486a233b11e97a4159a5b7edb950c0f50e52774d4596b2c6",
+             "branch-tvcache", "guided", 0, 2, 12, 0),
+            ("84bb715542fc23629d1f3e291b0edfe4e864c6f101c17e72d1e28f25151bb319",
+             "offline-smoke", "setup/contract", 3, 0, 0, 4),
+        ),
+        "c4": (
+            ("98fa1ccb292f1c123fd73ca13a3780411b9347ff492b74ff7b435fd395820519",
+             "branch-tvcache", "guided", 0, 1, 12, 0),
+            ("c0f453815c9dd4c3598dd4cecae15970cc97fb9bc24dd200c809344ec44d529d",
+             "branch-tvcache", "guided", 0, 2, 11, 0),
+            ("9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400",
+             "delivery", "setup/contract", 1, 0, 1, 0),
+        ),
+    }
+    return [
+        dict(digest=digest, strategy=strategy, excluded=reason, manual_setup=setup,
+             common_tools=common, repeated=repeated, failures=failures)
+        for digest, strategy, reason, setup, common, repeated, failures in exclusions.get(task, ())
+    ]
+
+
+def sampler(graph, root, queue, sampling_key):
+    """Submit registered native tool calls through the isolated EPCC client."""
+    from evaluation.workloads.isolation import isolate_service
+
+    check(graph["origin"] == flash.ORIGIN and queue is not None
+          and graph.get("protocol") == flash.PROTOCOL and graph.get("native") is True
+          and graph.get("shell_policy") == flash.SHELL_POLICY,
+          "sampling requires registered native Flash tools and a persistent shell")
+    label = graph["task"] + "-" + graph["strategy"]
+    client = flash.client(root / "costs" / (label + ".jsonl"), label, queue,
+                          pool=isolate_service(HTTP_CONCURRENCY), key=sampling_key,
+                          scope=graph.get("scope"), native=True)
+    return Rollout(graph, client)
 
 
 def suggestions(pilots, turns, *, schedule=None):
@@ -281,9 +297,6 @@ def contract(origin, *, native=False):
     """Use the same pure prompt and receipt checks online and during offline audit."""
     if origin == flash.ORIGIN:
         return flash.config(native=native), flash.prompt, partial(flash.check_receipt, native=native)
-    if origin == "codex-cli":
-        from evaluation.archive.workloads import codex_provider, codex_ledger
-        return codex_provider.provider_config(), codex_provider.prompt, codex_ledger.check_receipt
     check(origin == "epcc-tools", "unrecognized rollout source")
     return provider_config(open_ended=False), prompt, check_receipt
 
@@ -414,7 +427,7 @@ class Rollout(ShellSession):
         super().__init__(graph, provider, task_spec(graph["task"]))
         graph.update(limits=limits(self.strategy, open_ended=self.open_ended, scope=self.scope,
                                    protocol=self.protocol, schedule=self.schedule, task=self.task),
-                     prior=[] if self.scope in FORK_SCOPES else old_inputs(graph["task"], graph["input"]))
+                     prior=[] if self.scope in FORK_SCOPES else prior_evidence(graph["task"], graph["input"]))
 
     async def tv(self, engine):
         engine.graph["layout"] = "independent"
@@ -565,7 +578,7 @@ def check_trace_format(g, frozen, tv):
             keys.update(("protocol", "native"))
             if "schedule" in g:
                 check((shared or flash.maven_graph(g) and g["task"] == "maven")
-                      and "scope" not in g, "unexpected rollout schedule")
+                      and ("scope" not in g or g["scope"] in derived.SCOPES), "unexpected rollout schedule")
                 keys.add("schedule")
                 if shared:
                     keys.add("donors")
@@ -576,7 +589,11 @@ def check_trace_format(g, frozen, tv):
                 keys.update({"rollout-tvcache": ("requests", "sources") if shared else ("assignments",),
                              "rollout-bpo": ("candidates", "selected"),
                              "rollout-patr": ("winners",)}[g["strategy"]])
-        if "scope" in g:
+        if g.get("scope") in derived.SCOPES:
+            keys.add("scope")
+            check(g["scope"].startswith(g["task"] + "-") and g.get("schedule") == flash.DESIGNED
+                  and g["strategy"] == "rollout-bpo", "unexpected derived engineering scope")
+        elif "scope" in g:
             keys.add("scope")
             check(g["scope"] in FORK_SCOPES and g["scope"] == g["task"] + "-fork" and g["strategy"] == "rollout-bpo"
                   and g.get("shell_policy") == flash.SHELL_POLICY, "unexpected engineering graph")
@@ -635,6 +652,9 @@ def check_trace_format(g, frozen, tv):
 
 def audit(g):
     """Reconstruct every prompt on private inputs and check the public schedule."""
+    if "tool_edit" in g:
+        from evaluation.workloads.common.graphs.rollout_inventory import sampling_view
+        return audit(sampling_view(g))
     if "control" in g:
         from evaluation.workloads.tasks.maven import maven_prefix
         return maven_prefix.audit(g)
@@ -657,11 +677,11 @@ def audit(g):
                               schedule=schedule, task=task)
     if traced:
         check_trace_format(g, frozen, tv)
-    check(task in AGENT_TASKS and g["capacity"] == (4 if shared else WIDTHS[strategy])
+    check(task in ROLLOUT_TASKS and g["capacity"] == (4 if shared else WIDTHS[strategy])
           and g["contract"] == identity(spec)
           and g["limits"] == limits(strategy, open_ended=open_ended, scope=scope, protocol=protocol, schedule=schedule, task=task)
           and g["provider"] == cfg
-          and (g["prior"] == [] if scope in FORK_SCOPES else frozen or g["prior"] == old_inputs(task, g["input"])),
+          and (g["prior"] == [] if scope in FORK_SCOPES else frozen or g["prior"] == prior_evidence(task, g["input"])),
           "wrong rollout contract")
     paths = logical_paths(g)
     check(g["errors"] == {} and "provider_error" not in g["endings"].values(),
@@ -723,11 +743,17 @@ def audit(g):
                       and (frozen or o["feedback"].get("c4_scripts") == o["c4_scripts"]),
                       "unverified C4 script evidence")
             if protocol == PROTOCOL and o and "replay_expected" in o:
-                from evaluation.workloads.common.replay.replay import check_rules, diagnostic_rule
+                from evaluation.workloads.common.replay.replay import check_rules, diagnostic_rule, reviewed_display
                 check(frozen and kind == "TOOL" and re.fullmatch("[a-f0-9]{64}", o["replay_expected"])
                       and o["replay_expected"] != o["expected"], "invalid comparison digest")
-                if not diagnostic_rule(g.get("guest_profile"), o.get("replay_rules")):
-                    check_rules(task, o.get("replay_rules"))
+                display = reviewed_display(g, o) if name.startswith("b") else None
+                if display:
+                    rules = o["replay_rules"]
+                    check(display.RULE in rules and rules == sorted(set(rules)), "wrong reviewed diagnostic")
+                    if len(rules) > 1:
+                        check_rules(task, [r for r in rules if r != display.RULE], scope=scope)
+                elif not diagnostic_rule(g.get("guest_profile"), o.get("replay_rules")):
+                    check_rules(task, o.get("replay_rules"), scope=scope)
                 keys.update(("replay_expected", "replay_rules"))
             elif o and "replay_expected" in o:
                 check((not traced or scope == "maven-fork") and frozen and task == "maven" and kind == "TOOL"

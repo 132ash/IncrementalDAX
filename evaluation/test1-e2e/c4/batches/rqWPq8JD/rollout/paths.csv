@@ -1,6 +1,0 @@
-graph,wave,branch,parent,saved,decisions,reused,sources,tools,nonzero,exit_codes,timeouts,stages,ending,checks,score,passed
-c4-rollout-bpo,0,trunk0,,0,9,0,,8,0,,0,ambiguous@5,submitted,4,4,1
-c4-rollout-patr,0,g0p0,,0,14,1,rollout-bpo/trunk0,13,1,1@9,0,ambiguous@7,submitted,,,
-c4-rollout-patr,0,g0p1,,0,11,0,,10,0,,0,ambiguous@8,submitted,,,
-c4-rollout-patr,0,g0p2,,0,13,0,,13,2,1@7 124@13,1,,,,,
-c4-rollout-patr,0,g0p3,,0,22,0,,21,2,141@1 1@8,0,ambiguous@6 ambiguous@15,submitted,,,

@@ -1,2 +1,0 @@
-provider,model,response_model,thinking,reasoning_effort,decision_format,ledger_sha256,provider_attempts,provider_receipts,provider_unknown,verified_tokens,prompt_tokens,completion_tokens,cache_hit_tokens,reasoning_tokens,reasoning_receipts,effort_confirmed,estimated_usd,max_inflight,queued_ns,backoff_ns,retries,reviewed,review_ns,resumed_requests,status
-epcc,deepseek-v4-flash,deepseek-flash,enabled,high,flash-json-v1,5a4405b0c0d19dcf7883b559dfd2bc69c2cbc328fa6eb9a7f9f92a478645a23d,1,1,0,586,510,76,256,64,1,0,0.000168936,1,9257,0,0,0,0,0,verified

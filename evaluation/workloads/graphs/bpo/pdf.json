@@ -1,0 +1,82 @@
+{
+  "task": "pdf",
+  "sample": "TtCTxBmT",
+  "scope": "pdf-cli-bpo",
+  "graph": "pdf-rollout-bpo",
+  "digest": "ee1e29b8165f0eab7482fab8eda7f1c305176726578f1b72819f2d144189e96c",
+  "image": "sha256:34d357e1c46b8b094927cc9c00fefb3a68d355e36afa48005fe5fa8c6bd6f525",
+  "waves": [
+    {
+      "paths": [
+        {
+          "id": "trunk0",
+          "parent": null,
+          "save": "trunk0",
+          "tools": 63,
+          "passed": null
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "trunk1",
+          "parent": "trunk0",
+          "save": "trunk1",
+          "tools": 6,
+          "passed": null
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "trunk2",
+          "parent": "trunk1",
+          "save": null,
+          "tools": 5,
+          "passed": true
+        }
+      ],
+      "release": []
+    },
+    {
+      "paths": [
+        {
+          "id": "b0p0",
+          "parent": "trunk0",
+          "save": null,
+          "tools": 28,
+          "passed": false
+        },
+        {
+          "id": "b0p1",
+          "parent": "trunk0",
+          "save": null,
+          "tools": 26,
+          "passed": false
+        },
+        {
+          "id": "b1p0",
+          "parent": "trunk1",
+          "save": null,
+          "tools": 11,
+          "passed": false
+        },
+        {
+          "id": "b1p1",
+          "parent": "trunk1",
+          "save": null,
+          "tools": 7,
+          "passed": false
+        }
+      ],
+      "release": [
+        "trunk0",
+        "trunk1"
+      ]
+    }
+  ]
+}

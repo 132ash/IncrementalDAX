@@ -138,6 +138,7 @@ the originals. Use the actual results to decide which fixes and further checks a
 
 SHARED_SCHEDULE = "shared-rollout-v1"
 DESIGNED = "codex-design-v1"
+TOOL_PREFIX = "registered-tool-comparison-v1"
 FOUR_WAY = (SHARED_SCHEDULE, DESIGNED)
 DESIGN_NOTE = """Keep your diagnostics repeatable across clean machines. Do not print directory
 timestamps, free space, host or process information. Use small fixtures for parameter experiments.
@@ -150,9 +151,18 @@ BRANCH_NOTE = """Continue from the current shell state. Choose a distinct meanin
 for solving the task. Do not add filler or repeat a completed step."""
 
 
+def reproducibility_note(scope):
+    if scope == "fasttext-fit-bpo":
+        from evaluation.workloads.tasks.fasttext.stabilize import FIT_NOTE
+        return FIT_NOTE
+    if scope == "fasttext-derived-bpo":
+        from evaluation.workloads.tasks.fasttext.stabilize import NOTE
+        return NOTE
+
+
 def maven_graph(graph):
     return graph.get("schedule") == MAVEN_SCHEDULE or (
-        graph.get("schedule") == SHARED_SCHEDULE and graph.get("task") == "maven")
+        graph.get("schedule") in FOUR_WAY and graph.get("task") == "maven")
 
 
 def prompt(spec, history, stage, left, offered, *, legacy_feedback=False, shell_policy=None, scope=None,
@@ -169,6 +179,8 @@ def prompt(spec, history, stage, left, offered, *, legacy_feedback=False, shell_
     if protocol == PROTOCOL:
         data["feedback_rules"] += "\n" + (MAVEN_NOTE if maven_graph(dict(task=task, schedule=schedule)) else STABLE_NOTE)
         if schedule in FOUR_WAY:
+            if note := reproducibility_note(scope):
+                data["feedback_rules"] += "\n" + note
             if task == "c4":
                 data["feedback_rules"] += "\n" + (DESIGN_NOTE if schedule == DESIGNED else C4_NOTE)
             if branch:

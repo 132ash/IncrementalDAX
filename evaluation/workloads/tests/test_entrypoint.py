@@ -1,35 +1,28 @@
 """Offline routing and identity checks for the shared application workflow."""
-from collections import Counter
-import csv
 import json
-from pathlib import Path
 
 import pytest
 
-from evaluation.workloads.runner.run import parse_args, read_graph
-from evaluation.workloads.runner.policy import (
-    AGENT_CAPS, AGENT_DIR, AGENT_TASKS, BRANCH_CAPS, BRANCH_DIR, BRANCH_GPT_DIR,
-    CAPS, EXPLORATION, EXPLORE_CAPS, EXPLORE_TASKS, GRAPHS, graph_path,
-)
-from evaluation.workloads.inputs import NAMES, OFFLINE, image_tasks, workload
-from evaluation.workloads.common.graphs.portable import export
+from evaluation.workloads.runner.run import parse_args
+from evaluation.workloads.runner.policy import BPO_TASKS
+from evaluation.workloads.inputs import NAMES, OFFLINE
 from evaluation.workloads.tests.cli import cli
 
-LEGACY_TASKS = {"django", "ruff", "xarray", "hf", "c4", "sqlite"}
-COLLECTIONS = [
-    (GRAPHS, CAPS, LEGACY_TASKS, ""),
-    (EXPLORATION, EXPLORE_CAPS, EXPLORE_TASKS, "explore-"),
-    (AGENT_DIR, AGENT_CAPS, AGENT_TASKS, "agent-"),
-    (BRANCH_DIR, BRANCH_CAPS, AGENT_TASKS, "branch-"),
-    (BRANCH_GPT_DIR, BRANCH_CAPS, AGENT_TASKS, "branch-"),
-]
+
+def test_current_catalog_and_offline_commands(tmp_path):
+    assert set(NAMES) == set(BPO_TASKS) == {"c4", "maven", "pdf", "cython", "xarrayclean", "fasttext"}
+    assert set(OFFLINE) == set(NAMES) - {"xarrayclean"}
+    assert cli(tmp_path, "check").returncode == 0
+    for command in ("record", "catalog", "diagnose", "view", "validate", "suite"):
+        assert cli(tmp_path, command, tmp_path / "batch").returncode == 2
+    assert not (tmp_path / "batch").exists()
 
 
 def test_repeat_keeps_the_sealed_cache_but_owns_new_outputs(tmp_path):
     import asyncio
     from evaluation.workloads.runner.host import ready
     source, repeat = tmp_path / "source", tmp_path / "again"
-    assert cli(tmp_path, "init", source, "--guest", "1x4096", "--standard-readahead",
+    assert cli(tmp_path, "init", source, "--guest", "1x4096", "--standard-batched-report",
                "buffered", "--guest-expedited").returncode == 0
     assert cli(tmp_path, "repeat", source, repeat).returncode != 0
     cache = source / "prepared-caches" / "idax-full"
@@ -43,114 +36,13 @@ def test_repeat_keeps_the_sealed_cache_but_owns_new_outputs(tmp_path):
     assert cli(tmp_path, "repeat", source, repeat).returncode != 0
     assert cli(tmp_path, "repeat", source, cache / "nested").returncode != 0
     with pytest.raises(ValueError, match="replay-only"):
-        asyncio.run(ready(target, "sqlite", "C", build=True))
-
-
-def test_cli_outside_checkout_needs_no_key_for_check_or_init(tmp_path):
-    # The CLI validates every graph against its frozen input and digest.
-    # Match each printed receipt once, even for labels shared by two catalogs.
-    result = cli(tmp_path, "check")
-    assert result.returncode == 0, result.stderr
-    lines = Counter(result.stdout.splitlines())
-    assert set(NAMES) == LEGACY_TASKS | set(EXPLORE_TASKS)
-    assert set(OFFLINE) == set(EXPLORE_TASKS) == {"c4", "sqlite", "hf", "tokens", "retail", "maven"}
-    assert set(AGENT_TASKS) == set(EXPLORE_TASKS) | {"django", "xarray"}
-    images = image_tasks()
-    for task in NAMES:
-        spec = workload(task)["spec"]
-        assert images[spec["task_id"]]["image"] == spec["image"]
-    for directory, caps, tasks, prefix in COLLECTIONS:
-        with (directory / "digests.csv").open() as stream:
-            rows = list(csv.DictReader(stream))
-        assert len(rows) == len(caps) == 3 * len(tasks)
-        assert {(r["task"], r["strategy"].removesuffix("-long")) for r in rows} == {
-            (task, prefix + strategy) for task in tasks for strategy in ("bpo", "tvcache", "patr")}
-        assert {f.name for f in directory.glob("*.json")} == (
-            {label + ".json" for label in caps} | {task + ".input.json" for task in tasks})
-        assert {row["task"] + "-" + row["strategy"] for row in rows} == set(caps)
-        for row in rows:
-            label = f"{row['task']}-{row['strategy']}"
-            expected_dir = BRANCH_DIR if directory == BRANCH_GPT_DIR else directory
-            assert graph_path(label) == expected_dir / (label + ".json")
-            line = f"{label} {row['digest']} {caps[label]} GiB"
-            assert lines[line] > 0, line
-            lines[line] -= 1
-    batch = tmp_path / "a new batch"
-    assert cli(tmp_path, "init", batch).returncode == 0
-    target = batch / "target.json"
-    original = target.read_bytes()
-    config = json.loads(original)
-    assert config["optimization_build"] == "standard-kvm-batched-report"
-    assert config["idax_default"] is True
-    assert Path(config["runtime_root"]) == batch / "runtime"
-    assert not config["drop_host_caches"] and config["require_prepared"]
-    assert cli(tmp_path, "init", batch).returncode != 0
-    assert cli(tmp_path, "sample", batch, "django", "patr", "4").returncode == 2
-    assert cli(tmp_path, "sample", batch, "ruff", "patr-long", "4").returncode == 2
-    assert cli(tmp_path, "sample", batch, "c4", "agent-bpo", "8").returncode == 2
-    assert cli(tmp_path, "record", batch, "django", "patr").returncode == 2
-    assert cli(tmp_path, "record", batch, "sqlite", "pilot").returncode == 2
-    assert cli(tmp_path, "record", batch, "maven", "bpo").returncode == 2
-    assert cli(tmp_path, "record", batch, "ruff", "explore-patr").returncode == 2
-    assert cli(tmp_path, "replay", batch, "sqlite-unknown", "C").returncode == 2
-    assert cli(tmp_path, "diagnose", batch, "ruff", "fault").returncode == 2
-    assert target.read_bytes() == original
-
-
-def test_agent_catalog_checks_all_tasks_before_publication(tmp_path):
-    for path in AGENT_DIR.glob("*.json"):
-        (tmp_path / path.name).symlink_to(path)
-    digest = tmp_path / "digests.csv"
-    missing = tmp_path / "xarray-agent-patr.json"
-    missing.unlink()
-    assert cli(tmp_path, "catalog", tmp_path, "--agent").returncode != 0
-    assert not digest.exists()
-    missing.symlink_to(AGENT_DIR / missing.name)
-    result = cli(tmp_path, "catalog", tmp_path, "--agent")
-    assert result.returncode == 0, result.stderr
-    assert digest.read_bytes() == (AGENT_DIR / digest.name).read_bytes()
-    assert cli(tmp_path, "catalog", tmp_path, "--agent").returncode != 0
-
-
-@pytest.mark.parametrize("stage", ["edges", "retained", "layout", "content", "writer", "branch"])
-def test_reports_reject_relative_output_outside_checkout(tmp_path, stage):
-    args = [tmp_path]
-    if stage in ("edges", "retained"):
-        args.append(tmp_path)
-    args.append("relative-output")
-    if stage == "branch":
-        args.append("django-patr")
-    result = cli(tmp_path, stage + "-report", *args)
-    assert result.returncode == 2 and f"evaluation/run.sh {stage}-report " in result.stderr
-    assert not list(tmp_path.iterdir())
+        asyncio.run(ready(target, "c4", "C", build=True))
 
 
 def test_probe_requires_explicit_host_and_rejects_extra_arguments(tmp_path):
     for args in ([], ["unknown"], ["stock", "patched"]):
         result = cli(tmp_path, "kvm-probe", *args)
         assert result.returncode == 2 and "kvm-probe stock|patched" in result.stderr
-
-
-def test_expedited_rcu_requires_an_explicit_buffered_guest(tmp_path):
-    from evaluation.workloads.runner.backends import IDAX, UPSTREAM
-    from evaluation.workloads.runner.vm.host_source import policy
-
-    batch = tmp_path / "rcu"
-    for args in ((), ("--standard-handoff",), ("--standard-slim", "buffered"),
-                 ("--standard-handoff-placement", "buffered")):
-        assert cli(tmp_path, "init", batch, *args, "--guest-expedited").returncode == 2
-    assert cli(tmp_path, "init", batch, "--standard-handoff", "buffered", "--guest-expedited").returncode == 0
-    target = json.loads((batch / "target.json").read_bytes())
-    assert target["guest_expedited"] is True and policy(target, IDAX) == "off"
-    with pytest.raises(ValueError):
-        policy(target, UPSTREAM)
-    for update in (dict(guest_expedited=1), dict(guest_expedited="on"), dict(guest_expedited=False),
-                   dict(optimization_build="standard-kvm-handoff-placement")):
-        with pytest.raises(ValueError):
-            policy(target | update, IDAX)
-    del target["ram_lower"]
-    with pytest.raises(ValueError):
-        policy(target, IDAX)
 
 
 def test_expedited_rcu_requires_unambiguous_guest_readback():
@@ -177,157 +69,7 @@ def test_only_the_correct_replay_arm_accepts_each_switch(tmp_path, capsys):
     ]:
         replay = ["--replay", "x", "--arm"]
         assert parse_args(paths + switch + replay + [arm]).arm == arm
-        for flags in (replay + [other], ["--record", "bpo"], replay + [arm, "--reclaim"]):
+        for flags in (replay + [other], ["--sample", "rollout-bpo"], replay + [arm, "--reclaim"]):
             with pytest.raises(SystemExit) as error:
                 parse_args(paths + switch + flags)
             assert error.value.code == 2 and reason in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("option", ["--trace-layout", "--trace-content", "--trace-writers", "--trace-branches"])
-def test_layout_trace_rejects_sampling_cache_advice_and_other_arms(tmp_path, option, capsys):
-    args = [str(tmp_path / "target.json"), "ruff", str(tmp_path / "out"), option]
-    assert parse_args(args + ["--replay", "x", "--arm", "C"]).arm == "C"
-    for flags in (["--replay", "x", "--arm", "M"],
-                  ["--replay", "x", "--arm", "C", "--reclaim"],
-                  ["--sample", "patr-long", "--arm", "A"],
-                  ["--replay", "x", "--arm", "C", "--trace-sources"]):
-        with pytest.raises(SystemExit) as error:
-            parse_args(args + flags)
-        reason = "not allowed with argument" if "--trace-sources" in flags else "source tracing requires a C replay"
-        assert error.value.code == 2 and reason in capsys.readouterr().err
-
-
-def test_offline_export_does_not_replace_an_existing_graph(tmp_path):
-    source = GRAPHS / "django-patr.json"
-    graph = json.loads(source.read_bytes())
-    graph["digest"] = "stale"
-    invalid = tmp_path / "bad.json"
-    invalid.write_text(json.dumps(graph))
-    with pytest.raises(ValueError, match="changed graph"):
-        read_graph(invalid)
-    with pytest.raises(ValueError, match="changed graph"):
-        export(invalid, tmp_path / "frozen")
-    assert not (tmp_path / "frozen").exists()
-
-    from evaluation.workloads.runner.engine import graph_id
-    from evaluation.workloads.runner.events import identity
-    feedback = dict(exit_code=0, stdout="a private result")
-    op = dict(kind="TOOL", feedback=feedback, expected=identity(feedback), response="private")
-    branch = dict(id="root", parent=None, save=None, ops=[op])
-    sample = dict(schema=1, capacity=1, task="django", strategy="pilot", input=workload("django"),
-                  waves=[dict(paths=[branch], release=[])])
-    sample["digest"] = graph_id(sample)
-    raw = tmp_path / "sample.json"
-    raw.write_text(json.dumps(sample))
-    export(raw, tmp_path / "frozen")
-    published = tmp_path / "frozen/django-pilot.json"
-    original = published.read_bytes()
-    assert b"private" not in original and read_graph(published)["digests_only"]
-    with pytest.raises(FileExistsError):
-        export(raw, tmp_path / "frozen")
-    assert published.read_bytes() == original
-
-
-def test_xarray_replays_the_two_frozen_cuts_and_only_the_original_tools():
-    from evaluation.workloads.tasks.xarray.legacy import expand, first_wave
-    from evaluation.workloads.runner.engine import validate, graph_id
-    from evaluation.workloads.runner.metrics import quality, verify_events
-    graph = read_graph(GRAPHS / "xarray-bpo.json")
-    events = []
-    for wave in graph["waves"]:
-        for path in wave["paths"]:
-            for i, op in enumerate(path["ops"]):
-                ref = op.get("alternate", op)
-                events.append(dict(kind=op["kind"], branch_id=path["id"], index=i,
-                                   feedback_id=ref["expected"], exit_code=ref["status"]))
-    verify_events(graph, dict(events=events))
-    events[7]["exit_code"] = 0
-    with pytest.raises(ValueError, match="feedback"):
-        verify_events(graph, dict(events=events))
-    m = quality(graph)
-    assert (m["calls"], m["saves"], m["forks"], m["model_turns"]) == (104, 2, 8, 0)
-    assert m["frontier"] == "1 4 4" and m["depth"] == 2
-    ops = [op for wave in expand(graph)["waves"] for p in wave["paths"] for op in p["ops"]]
-    assert all("timeout --signal=TERM --kill-after=10s 300s bash -o pipefail -c" in op["command"]
-               for op in ops if op["kind"] == "TOOL")
-    assert sum(op["kind"] == "ARTIFACT" for op in ops) == 7
-    assert [op["action"] for op in ops if op["status"] == 127] == ["read_repo/003"]
-    assert [op["action"] for op in ops if op["status"] == 141] == ["early_1_inspect/004"]
-    prefix = first_wave(graph)
-    assert quality(prefix)["calls"] == 17 and validate(prefix) == 1
-    graph["waves"][1]["paths"].reverse()
-    graph["digest"] = graph_id(graph)
-    with pytest.raises(ValueError, match="topology"):
-        validate(graph)
-
-
-def test_two_independent_maven_sessions():
-    from evaluation.workloads.runner.engine import graph_id
-    from evaluation.workloads.runner.metrics import quality, verify_events
-    from evaluation.workloads.tasks.maven.maven_smoke import audit
-    graph = read_graph(graph_path("maven-offline-smoke"))
-    assert graph["digests_only"] and graph["digest"] == "84bb715542fc23629d1f3e291b0edfe4e864c6f101c17e72d1e28f25151bb319"
-    stats = quality(graph)
-    assert (stats["calls"], stats["forks"], stats["saves"]) == (31, 2, 1)
-    events = []
-    for wave in graph["waves"]:
-        for path in wave["paths"]:
-            for i, op in enumerate(path["ops"]):
-                observed = op.get("alternate", op)
-                events.append(dict(index=i, kind=op["kind"], branch_id=path["id"],
-                                   exit_code=observed["status"], feedback_id=observed["expected"]))
-    sigpipe, = [e for e in events if e["exit_code"] == 141]
-    verify_events(graph, dict(events=events))
-    sigpipe["exit_code"] = 0
-    with pytest.raises(ValueError, match="off-graph"):
-        verify_events(graph, dict(events=events))
-    graph["waves"][1]["paths"][0]["ops"][-1]["command"] = "true"
-    graph["digest"] = graph_id(graph)
-    with pytest.raises(ValueError, match="verdict"):
-        audit(graph)
-
-
-def test_smoke_keeps_error_text_and_checks_wc():
-    from evaluation.workloads.tasks.maven.maven_smoke import feedback
-    stamp = "2026-12-28T04:30:22.123456Z"
-    error = " main ERROR Log4j API could not find a logging provider.\n"
-    size = len(stamp + error)
-    output = f"result 0\n{size} smoke.out\n 0 smoke.err\n{size} total\n{stamp}{error}"
-    view = dict(stdout=output, stdout_truncated=False, stderr="unchanged")
-    normal = feedback(view)
-    assert normal["stdout"].endswith("<timestamp>" + error)
-    assert "<length> smoke.out" in normal["stdout"] and normal["stderr"] == view["stderr"]
-    assert feedback(dict(view, stdout=output.replace(str(size) + " total", "99 total"))) != normal
-    assert feedback(dict(view, stdout=stamp + " unrelated\n"))["stdout"].startswith(stamp)
-    assert feedback(dict(view, stdout_truncated=True))["stdout"] == output
-
-
-def test_delivery_checks_both_consumers_of_each_candidate():
-    from evaluation.workloads.runner.metrics import quality
-    from evaluation.workloads.tasks.c4.c4_delivery import audit
-    graph = read_graph(graph_path("c4-delivery"))
-    assert graph["digests_only"] and graph["digest"] == "9bf3bf4be15fd3df0abe79a1268215203d44b29ab4423111fa03e6bd89333400"
-    stats = quality(graph)
-    assert (stats["frontier"], stats["calls"], stats["forks"], stats["saves"]) == ("1 2 4", 20, 6, 3)
-    leaf = graph["waves"][-1]["paths"][-1]
-    leaf["parent"] = "alpha"
-    with pytest.raises(ValueError, match="lineage"):
-        audit(graph)
-    leaf["parent"] = "beta"
-    leaf["ops"][-1]["command"] = "true"
-    with pytest.raises(ValueError, match="verification"):
-        audit(graph)
-
-
-def test_delivery_only_masks_the_ls_parent_timestamp_in_the_initial_probe():
-    from evaluation.workloads.tasks.c4.c4_delivery import feedback
-    graph = read_graph(graph_path("c4-delivery"))
-    command = graph["waves"][1]["paths"][1]["ops"][0]["command"]
-    listing = "drwxr-xr-x 21 root root   4096 Dec 28 14:14 ..\n800M\tc4_sample\n"
-    view = dict(stdout=listing, stdout_truncated=False)
-    normal = feedback(view, command)
-    assert normal["stdout"] == listing.replace("Dec 28 14:14", "<boot-time>")
-    assert feedback(dict(view, stdout=listing.replace("14:14", "15:07")), command) == normal
-    assert feedback(dict(view, stdout=listing.replace("800M", "900M")), command) != normal
-    assert feedback(view, "ls -la") == view
-    assert feedback(dict(view, stdout_truncated=True), command)["stdout"] == listing

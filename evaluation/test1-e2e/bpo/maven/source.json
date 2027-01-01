@@ -1,0 +1,13 @@
+{
+  "sample": "uTtVJsDu",
+  "si_registration": "0OjCRtZS",
+  "execution": {
+    "A": "RMe2jvUV",
+    "S": "PVAOMcr8",
+    "I": "PVAOMcr8"
+  },
+  "wait": "zero",
+  "swap_gib": 0,
+  "vcpu": 1,
+  "memory_mib": 4096
+}
